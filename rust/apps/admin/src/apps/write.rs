@@ -218,7 +218,10 @@ pub async fn save_app(app: Arc<AdminApp>, req: Req, site: Arc<Site>) -> Result<R
     let panels = site.panels();
     if incoming.is_empty() {
         let values = current_values(panels, panel, &guild_id).await;
-        let body = object(vec![("saved", Value::Array(Vec::new())), ("values", values)]);
+        let body = object(vec![
+            ("saved", Value::Array(Vec::new())),
+            ("values", values),
+        ]);
         return Ok(jsonsafe::reply(200, body));
     }
     let sources = sources_for_keys(panel, &incoming);
@@ -324,7 +327,10 @@ pub async fn add_item(app: Arc<AdminApp>, req: Req, site: Arc<Site>) -> Result<R
         other => Value::String(python::str_of(&other)),
     };
     let items = list_items(panels, collection, &guild_id).await?;
-    Ok(jsonsafe::reply(200, object(vec![("id", id), ("items", items)])))
+    Ok(jsonsafe::reply(
+        200,
+        object(vec![("id", id), ("items", items)]),
+    ))
 }
 
 /// PUT /admin/api/apps/{app_id}/collections/{key}/{item_id}（`update_item`）。一覧の 1 件を変える。
@@ -466,7 +472,10 @@ mod tests {
             CONFIRM_GUILD_ID,
             NOT_ADMIN,
         ] {
-            assert!(source.contains(&format!("detail=\"{message}\"")), "{message}");
+            assert!(
+                source.contains(&format!("detail=\"{message}\"")),
+                "{message}"
+            );
         }
         for format in [
             "f\"登録できるのは {collection.max_items} 件までです。\"",
@@ -483,12 +492,23 @@ mod tests {
     #[test]
     fn the_deleting_user_is_read_like_python() {
         assert_eq!(deleting_user_id(None), Ok("0".to_string()));
-        assert_eq!(deleting_user_id(Some(&json!({"id": ""}))), Ok("0".to_string()));
-        assert_eq!(deleting_user_id(Some(&json!({"id": " 12 "}))), Ok("12".to_string()));
+        assert_eq!(
+            deleting_user_id(Some(&json!({"id": ""}))),
+            Ok("0".to_string())
+        );
+        assert_eq!(
+            deleting_user_id(Some(&json!({"id": " 12 "}))),
+            Ok("12".to_string())
+        );
         assert_eq!(deleting_user_id(Some(&json!([]))), Ok("0".to_string()));
         let crash = deleting_user_id(Some(&json!("x"))).unwrap_err();
         assert_eq!(crash.kind, "AttributeError");
-        assert_eq!(deleting_user_id(Some(&json!({"id": "x"}))).unwrap_err().kind, "ValueError");
+        assert_eq!(
+            deleting_user_id(Some(&json!({"id": "x"})))
+                .unwrap_err()
+                .kind,
+            "ValueError"
+        );
     }
 
     /// 変えた項目の供給元だけを、語の順に 1 回ずつ取ること（TTS の声と接続先 VC とチャンネルは別の供給元）。
@@ -502,7 +522,10 @@ mod tests {
             "nothing": 1
         });
         let sources = sources_for_keys(tts, incoming.as_object().unwrap());
-        assert_eq!(sources, [ChoiceSource::TtsVoices, ChoiceSource::VoiceChannels]);
+        assert_eq!(
+            sources,
+            [ChoiceSource::TtsVoices, ChoiceSource::VoiceChannels]
+        );
         let logging = schema::schema().panel("logging").unwrap();
         let incoming = json!({
             "log_channel_id": "1",

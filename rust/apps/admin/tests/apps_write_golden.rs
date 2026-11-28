@@ -121,7 +121,10 @@ impl UserStateEraser for FakeEraser {
             .unwrap_or_else(PoisonError::into_inner)
             .push(guild_id.to_string());
         let answer = if self.answer.get("$raise").is_some() {
-            Err(self.answer["message"].as_str().unwrap_or_default().to_string())
+            Err(self.answer["message"]
+                .as_str()
+                .unwrap_or_default()
+                .to_string())
         } else {
             Ok(Counts {
                 events: self.answer["events"].as_i64().unwrap(),
@@ -416,5 +419,8 @@ fn the_fixture_reaches_every_setter() {
         }
     }
     let missing: Vec<&String> = wanted.difference(&reached).collect();
-    assert!(missing.is_empty(), "基準の例が通っていない書く関数: {missing:?}");
+    assert!(
+        missing.is_empty(),
+        "基準の例が通っていない書く関数: {missing:?}"
+    );
 }

@@ -39,8 +39,7 @@ pub const LOG_LEVELS: [&str; 4] = ["NONE", "ERROR", "INFO", "DEBUG"];
 pub const TTS_MAX_LENGTH: &str =
     "webapp_admin.schema.panels.tts._int_setting.<locals>.getter[fallback=100,key=max_length]";
 /// 読み上げの全体の上限を読む関数（`tts._speak_max_length`）。
-pub const TTS_SPEAK_MAX_LENGTH: &str =
-    "webapp_admin.schema.panels.tts._int_setting.<locals>.getter[fallback=200,key=speak_max_length]";
+pub const TTS_SPEAK_MAX_LENGTH: &str = "webapp_admin.schema.panels.tts._int_setting.<locals>.getter[fallback=200,key=speak_max_length]";
 /// リアクションロールの項目の ID の区切り（`reaction_roles._ID_SEPARATOR`）。
 pub const ID_SEPARATOR: char = ':';
 
@@ -110,8 +109,14 @@ pub const SETTERS: &[(&str, Setter)] = &[
         "services.settings_store.set_earthquake_channel",
         set_earthquake_channel,
     ),
-    ("services.settings_store.set_goodbye_channel", set_goodbye_channel),
-    ("services.settings_store.set_goodbye_message", set_goodbye_message),
+    (
+        "services.settings_store.set_goodbye_channel",
+        set_goodbye_channel,
+    ),
+    (
+        "services.settings_store.set_goodbye_message",
+        set_goodbye_message,
+    ),
     (
         "services.settings_store.set_response_channel_id",
         set_response_channel_id,
@@ -132,8 +137,14 @@ pub const SETTERS: &[(&str, Setter)] = &[
         "services.settings_store.set_vc_notify_role_id",
         set_vc_notify_role_id,
     ),
-    ("services.settings_store.set_welcome_channel", set_welcome_channel),
-    ("services.settings_store.set_welcome_message", set_welcome_message),
+    (
+        "services.settings_store.set_welcome_channel",
+        set_welcome_channel,
+    ),
+    (
+        "services.settings_store.set_welcome_message",
+        set_welcome_message,
+    ),
     ("services.tts_store.set_tts_enabled", set_tts_enabled),
     ("services.tts_store.set_tts_read_name", set_tts_read_name),
     ("services.tts_store.set_tts_vc_notify", set_tts_vc_notify),
@@ -157,22 +168,37 @@ pub const SETTERS: &[(&str, Setter)] = &[
         "webapp_admin.schema.panels.earthquake._set_notify_types",
         earthquake_notify_types,
     ),
-    ("webapp_admin.schema.panels.tts._set_max_length", tts_max_length),
+    (
+        "webapp_admin.schema.panels.tts._set_max_length",
+        tts_max_length,
+    ),
     ("webapp_admin.schema.panels.tts._set_rate", tts_rate),
     (
         "webapp_admin.schema.panels.tts._set_speak_max_length",
         tts_speak_max_length,
     ),
-    ("webapp_admin.schema.panels.tts._set_vc_channel", tts_vc_channel),
+    (
+        "webapp_admin.schema.panels.tts._set_vc_channel",
+        tts_vc_channel,
+    ),
     ("webapp_admin.schema.panels.tts._set_voice", tts_voice),
 ];
 
 /// 一覧に足す関数（名前の順）。
 pub const ADDERS: &[(&str, Adder)] = &[
     ("webapp_admin.schema.panels.news_feeds._add", news_add),
-    ("webapp_admin.schema.panels.reaction_roles._add", reaction_add),
-    ("webapp_admin.schema.panels.security._bypass_add", bypass_add),
-    ("webapp_admin.schema.panels.security._trusted_add", trusted_add),
+    (
+        "webapp_admin.schema.panels.reaction_roles._add",
+        reaction_add,
+    ),
+    (
+        "webapp_admin.schema.panels.security._bypass_add",
+        bypass_add,
+    ),
+    (
+        "webapp_admin.schema.panels.security._trusted_add",
+        trusted_add,
+    ),
     ("webapp_admin.schema.panels.sticky._add", sticky_add),
     ("webapp_admin.schema.panels.tts._dict_add", tts_dict_add),
     ("webapp_admin.schema.panels.tts._watch_add", tts_watch_add),
@@ -200,9 +226,15 @@ pub const REMOVERS: &[(&str, Remover)] = &[
         trusted_remove,
     ),
     ("webapp_admin.schema.panels.sticky._remove", sticky_remove),
-    ("webapp_admin.schema.panels.tts._dict_remove", tts_dict_remove),
+    (
+        "webapp_admin.schema.panels.tts._dict_remove",
+        tts_dict_remove,
+    ),
     ("webapp_admin.schema.panels.tts._user_reset", tts_user_reset),
-    ("webapp_admin.schema.panels.tts._watch_remove", tts_watch_remove),
+    (
+        "webapp_admin.schema.panels.tts._watch_remove",
+        tts_watch_remove,
+    ),
 ];
 
 fn find<T: Copy>(table: &[(&str, T)], name: &str) -> Option<T> {
@@ -342,7 +374,10 @@ fn update_block(guild_id: &str, name: &'static str, pairs: Vec<(&'static str, Va
 
 /// `set_log_channel`。
 fn set_log_channel(ctx: &Ctx<'_>, value: &Value) -> Result<Plan, Crash> {
-    Ok(update_guild(ctx.guild_id, vec![("log_channel_id", value.clone())]))
+    Ok(update_guild(
+        ctx.guild_id,
+        vec![("log_channel_id", value.clone())],
+    ))
 }
 
 /// `set_log_level`（`level.upper()` が `_LEVEL_PRIORITY` に無ければ ValueError）。
@@ -359,44 +394,72 @@ fn set_log_level(ctx: &Ctx<'_>, value: &Value) -> Result<Plan, Crash> {
         let message = format!("不正なログレベル: {level}. 使用可能: NONE, ERROR, INFO, DEBUG");
         return Err(Crash::new("ValueError", message));
     }
-    Ok(update_guild(ctx.guild_id, vec![("log_level", Value::String(upper))]))
+    Ok(update_guild(
+        ctx.guild_id,
+        vec![("log_level", Value::String(upper))],
+    ))
 }
 
 /// `set_response_channel_id`（ChatGPT の応答チャンネル）。
 fn set_response_channel_id(ctx: &Ctx<'_>, value: &Value) -> Result<Plan, Crash> {
-    Ok(update_guild(ctx.guild_id, vec![("response_channel_id", value.clone())]))
+    Ok(update_guild(
+        ctx.guild_id,
+        vec![("response_channel_id", value.clone())],
+    ))
 }
 
 // ── ウェルカム・グッバイ・VC 通知 ─────────────────────────────────
 
 /// `set_welcome_channel`。
 fn set_welcome_channel(ctx: &Ctx<'_>, value: &Value) -> Result<Plan, Crash> {
-    Ok(update_block(ctx.guild_id, "welcome", vec![("channel_id", value.clone())]))
+    Ok(update_block(
+        ctx.guild_id,
+        "welcome",
+        vec![("channel_id", value.clone())],
+    ))
 }
 
 /// `set_welcome_message`。
 fn set_welcome_message(ctx: &Ctx<'_>, value: &Value) -> Result<Plan, Crash> {
-    Ok(update_block(ctx.guild_id, "welcome", vec![("message", value.clone())]))
+    Ok(update_block(
+        ctx.guild_id,
+        "welcome",
+        vec![("message", value.clone())],
+    ))
 }
 
 /// `set_goodbye_channel`。
 fn set_goodbye_channel(ctx: &Ctx<'_>, value: &Value) -> Result<Plan, Crash> {
-    Ok(update_block(ctx.guild_id, "goodbye", vec![("channel_id", value.clone())]))
+    Ok(update_block(
+        ctx.guild_id,
+        "goodbye",
+        vec![("channel_id", value.clone())],
+    ))
 }
 
 /// `set_goodbye_message`。
 fn set_goodbye_message(ctx: &Ctx<'_>, value: &Value) -> Result<Plan, Crash> {
-    Ok(update_block(ctx.guild_id, "goodbye", vec![("message", value.clone())]))
+    Ok(update_block(
+        ctx.guild_id,
+        "goodbye",
+        vec![("message", value.clone())],
+    ))
 }
 
 /// `set_vc_notify_channel_id`。
 fn set_vc_notify_channel_id(ctx: &Ctx<'_>, value: &Value) -> Result<Plan, Crash> {
-    Ok(update_guild(ctx.guild_id, vec![("vc_notify_channel_id", value.clone())]))
+    Ok(update_guild(
+        ctx.guild_id,
+        vec![("vc_notify_channel_id", value.clone())],
+    ))
 }
 
 /// `set_vc_notify_role_id`。
 fn set_vc_notify_role_id(ctx: &Ctx<'_>, value: &Value) -> Result<Plan, Crash> {
-    Ok(update_guild(ctx.guild_id, vec![("vc_notify_role_id", value.clone())]))
+    Ok(update_guild(
+        ctx.guild_id,
+        vec![("vc_notify_role_id", value.clone())],
+    ))
 }
 
 /// `set_vc_notify_filter_role_id`。
@@ -409,13 +472,21 @@ fn set_vc_notify_filter_role_id(ctx: &Ctx<'_>, value: &Value) -> Result<Plan, Cr
 
 /// `set_earthquake_channel`。
 fn set_earthquake_channel(ctx: &Ctx<'_>, value: &Value) -> Result<Plan, Crash> {
-    Ok(update_block(ctx.guild_id, "earthquake", vec![("channel_id", value.clone())]))
+    Ok(update_block(
+        ctx.guild_id,
+        "earthquake",
+        vec![("channel_id", value.clone())],
+    ))
 }
 
 /// `earthquake._set_min_scale`（`set_earthquake_min_scale(guild_id, int(value))`）。
 fn earthquake_min_scale(ctx: &Ctx<'_>, value: &Value) -> Result<Plan, Crash> {
     let scale = int_value(&int_of(value)?);
-    Ok(update_block(ctx.guild_id, "earthquake", vec![("min_scale", scale)]))
+    Ok(update_block(
+        ctx.guild_id,
+        "earthquake",
+        vec![("min_scale", scale)],
+    ))
 }
 
 /// 地震の通知の種類（パネルの `NOTIFY_TYPES` の鍵の並び。宣言の通知の種類の入力欄の固定の選択肢）。
@@ -523,17 +594,29 @@ fn djaudio_max_urls(ctx: &Ctx<'_>, value: &Value) -> Result<Plan, Crash> {
 
 /// `set_tts_enabled`。
 fn set_tts_enabled(ctx: &Ctx<'_>, value: &Value) -> Result<Plan, Crash> {
-    Ok(update_block(ctx.guild_id, "tts", vec![("enabled", value.clone())]))
+    Ok(update_block(
+        ctx.guild_id,
+        "tts",
+        vec![("enabled", value.clone())],
+    ))
 }
 
 /// `set_tts_vc_notify`。
 fn set_tts_vc_notify(ctx: &Ctx<'_>, value: &Value) -> Result<Plan, Crash> {
-    Ok(update_block(ctx.guild_id, "tts", vec![("vc_notify", value.clone())]))
+    Ok(update_block(
+        ctx.guild_id,
+        "tts",
+        vec![("vc_notify", value.clone())],
+    ))
 }
 
 /// `set_tts_read_name`。
 fn set_tts_read_name(ctx: &Ctx<'_>, value: &Value) -> Result<Plan, Crash> {
-    Ok(update_block(ctx.guild_id, "tts", vec![("read_name", value.clone())]))
+    Ok(update_block(
+        ctx.guild_id,
+        "tts",
+        vec![("read_name", value.clone())],
+    ))
 }
 
 /// `set_tts_channels(guild_id, watch_channel_ids, vc_channel_id)`（2 つを丸ごと置き換える）。
@@ -578,13 +661,21 @@ fn tts_voice(ctx: &Ctx<'_>, value: &Value) -> Result<Plan, Crash> {
     if voice.is_empty() {
         return Ok(Plan::nothing());
     }
-    Ok(update_block(ctx.guild_id, "tts", vec![("default_voice", Value::String(voice))]))
+    Ok(update_block(
+        ctx.guild_id,
+        "tts",
+        vec![("default_voice", Value::String(voice))],
+    ))
 }
 
 /// `tts._set_rate`（`set_tts_default_rate(guild_id, int(value))`）。
 fn tts_rate(ctx: &Ctx<'_>, value: &Value) -> Result<Plan, Crash> {
     let rate = int_value(&int_of(value)?);
-    Ok(update_block(ctx.guild_id, "tts", vec![("default_rate", rate)]))
+    Ok(update_block(
+        ctx.guild_id,
+        "tts",
+        vec![("default_rate", rate)],
+    ))
 }
 
 /// `tts._set_max_length`（`set_tts_max_lengths(guild_id, int(value), _speak_max_length(guild_id))`）。
@@ -699,7 +790,10 @@ fn tts_user_reset(ctx: &Ctx<'_>, item_id: &str) -> Result<Plan, Crash> {
 /// `set_security_timeout_enabled`（`bool(enabled)`）。
 fn set_security_timeout_enabled(ctx: &Ctx<'_>, value: &Value) -> Result<Plan, Crash> {
     let enabled = Value::Bool(python::truthy(value));
-    Ok(update_guild(ctx.guild_id, vec![("security_timeout_enabled", enabled)]))
+    Ok(update_guild(
+        ctx.guild_id,
+        vec![("security_timeout_enabled", enabled)],
+    ))
 }
 
 /// `add_trusted_users`・`remove_trusted_users`・`add_bypass_roles`・`remove_bypass_roles`（`_parse_id_list` で読み、
@@ -736,7 +830,12 @@ fn trusted_add(
 /// `security._trusted_remove`。
 fn trusted_remove(ctx: &Ctx<'_>, item_id: &str) -> Result<Plan, Crash> {
     let user = int_of_text(item_id)?;
-    Ok(change_id_list(ctx.guild_id, "trusted_user_ids", user, false))
+    Ok(change_id_list(
+        ctx.guild_id,
+        "trusted_user_ids",
+        user,
+        false,
+    ))
 }
 
 /// `security._bypass_add`。
@@ -992,7 +1091,10 @@ mod tests {
     fn constants_match_python() {
         let logging = include_str!("../../../../../services/logging_service.py");
         for (i, level) in LOG_LEVELS.iter().enumerate() {
-            assert!(logging.contains(&format!("    \"{level}\": {i},\n")), "{level}");
+            assert!(
+                logging.contains(&format!("    \"{level}\": {i},\n")),
+                "{level}"
+            );
         }
         let reaction = include_str!("../../../../../webapp_admin/schema/panels/reaction_roles.py");
         assert!(reaction.contains(&format!("_ID_SEPARATOR = \"{ID_SEPARATOR}\"")));
@@ -1006,7 +1108,9 @@ mod tests {
     fn apply(plan: Plan, guild: Value) -> (Value, Value) {
         let mut settings = Settings::default();
         settings.guilds.insert(GUILD.to_string(), guild);
-        let returned = plan.mutation.map_or(Value::Null, |mutation| mutation(&mut settings));
+        let returned = plan
+            .mutation
+            .map_or(Value::Null, |mutation| mutation(&mut settings));
         let after = settings.guilds.get(GUILD).cloned().unwrap_or(Value::Null);
         (after, returned)
     }
@@ -1032,7 +1136,13 @@ mod tests {
         let (after, _) = apply(plan, json!({"x": 1}));
         assert_eq!(
             keys(&after),
-            ["x", "djaudio", "djaudio_cache_ttl", "djaudio_cooldown", "djaudio_max_urls"]
+            [
+                "x",
+                "djaudio",
+                "djaudio_cache_ttl",
+                "djaudio_cooldown",
+                "djaudio_max_urls"
+            ]
         );
         assert_eq!(after["djaudio_cache_ttl"], Value::Null);
         assert_eq!(after["djaudio_cooldown"], json!(45));
@@ -1041,7 +1151,14 @@ mod tests {
         assert_eq!(after["djaudio"], json!({"max_urls": 10}));
         let watch = set_djaudio_watch_channel(&ctx, &json!(5)).unwrap();
         let (after, _) = apply(watch, json!({"djaudio": "x"}));
-        assert_eq!(keys(&after), ["djaudio", "djaudio_watch_channel_id", "djaudio_watch_channel"]);
+        assert_eq!(
+            keys(&after),
+            [
+                "djaudio",
+                "djaudio_watch_channel_id",
+                "djaudio_watch_channel"
+            ]
+        );
     }
 
     /// 一覧の ID は数の小さい順に並べ直し、重なりと読めない要素を落とすこと（文字の ID も数になる）。
@@ -1096,13 +1213,21 @@ mod tests {
     #[test]
     fn tts_setters_read_the_other_half() {
         let mut stored = Settings::default();
-        stored.guilds.insert(GUILD.to_string(), json!({"tts": {"max_length": 50}}));
+        stored
+            .guilds
+            .insert(GUILD.to_string(), json!({"tts": {"max_length": 50}}));
         let settings: Result<Arc<Settings>, String> = Ok(Arc::new(stored));
         let ctx = ctx_for(&settings);
         assert!(tts_voice(&ctx, &json!(null)).unwrap().mutation.is_none());
         let (after, _) = apply(tts_speak_max_length(&ctx, &json!(60)).unwrap(), json!({}));
-        assert_eq!(after, json!({"tts": {"max_length": 50, "speak_max_length": 60}}));
+        assert_eq!(
+            after,
+            json!({"tts": {"max_length": 50, "speak_max_length": 60}})
+        );
         let (after, _) = apply(tts_max_length(&ctx, &json!(70)).unwrap(), json!({}));
-        assert_eq!(after, json!({"tts": {"max_length": 70, "speak_max_length": 200}}));
+        assert_eq!(
+            after,
+            json!({"tts": {"max_length": 70, "speak_max_length": 200}})
+        );
     }
 }

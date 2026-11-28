@@ -318,10 +318,7 @@ impl SettingsStore {
                         not_loaded_message(self.load_timeout),
                     ));
                 };
-                cache
-                    .transact(mutate)
-                    .await
-                    .map_err(|e| write_crash(&e))
+                cache.transact(mutate).await.map_err(|e| write_crash(&e))
             }
         }
     }

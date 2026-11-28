@@ -156,18 +156,35 @@ async fn admin_writes_reach_the_bot_through_the_notification() {
     assert_eq!(admin.snapshot().await.unwrap().version, base);
     wait_for_listeners(&pool, 2).await;
 
-    set(&admin, "services.logging_service.set_log_level", json!("DEBUG")).await;
+    set(
+        &admin,
+        "services.logging_service.set_log_level",
+        json!("DEBUG"),
+    )
+    .await;
     assert_eq!(stored_version(&pool).await, base + 1);
     let arrived = wait_until(Duration::from_secs(10), || bot.version() == base + 1).await;
     assert!(arrived, "10 秒で Bot に届かない");
-    let guild = bot.snapshot().guild(900_000_000_000_000_001).cloned().unwrap();
+    let guild = bot
+        .snapshot()
+        .guild(900_000_000_000_000_001)
+        .cloned()
+        .unwrap();
     assert_eq!(guild["log_level"], "DEBUG");
-    assert!(guild.get(TOUCHED_AT_KEY).is_some(), "時刻が押されていない: {guild}");
+    assert!(
+        guild.get(TOUCHED_AT_KEY).is_some(),
+        "時刻が押されていない: {guild}"
+    );
     // 管理画面の手元も、通知を待たずに新しい中身を読む。
     assert_eq!(admin.try_snapshot().unwrap().version, base + 1);
 
     // 同じ値をもう一度書いても、版番号は上がらない（通知も出ない）。
-    set(&admin, "services.logging_service.set_log_level", json!("DEBUG")).await;
+    set(
+        &admin,
+        "services.logging_service.set_log_level",
+        json!("DEBUG"),
+    )
+    .await;
     assert_eq!(stored_version(&pool).await, base + 1);
 }
 

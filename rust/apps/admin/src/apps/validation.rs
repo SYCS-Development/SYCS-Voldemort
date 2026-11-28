@@ -495,12 +495,18 @@ fn validate_number(
     if let Some(min) = rule.min
         && compare_int(&value, min) == Ordering::Less
     {
-        return Err(Refused::Invalid(format!("{} 以上で入力してください。", shown(min))));
+        return Err(Refused::Invalid(format!(
+            "{} 以上で入力してください。",
+            shown(min)
+        )));
     }
     if let Some(max) = rule.max
         && compare_int(&value, max) == Ordering::Greater
     {
-        return Err(Refused::Invalid(format!("{} 以下で入力してください。", shown(max))));
+        return Err(Refused::Invalid(format!(
+            "{} 以下で入力してください。",
+            shown(max)
+        )));
     }
     Ok(Clean::Int(value))
 }
@@ -570,7 +576,9 @@ fn validate_text(rule: &Rule, raw: &Value) -> Result<Clean, Refused> {
     if let Some(max_len) = rule.max_len
         && text.chars().count() > max_len
     {
-        return Err(Refused::Invalid(format!("{max_len} 文字以内で入力してください。")));
+        return Err(Refused::Invalid(format!(
+            "{max_len} 文字以内で入力してください。"
+        )));
     }
     // `sanitize(text, field.max_len or MAX_STR_LEN)`。
     let limit = rule.max_len.filter(|n| *n != 0).unwrap_or_else(max_str_len);
@@ -694,14 +702,23 @@ mod tests {
             let want: Vec<&str> = panel.collections.iter().map(|c| c.key.as_str()).collect();
             assert_eq!(collections, want, "{}", panel.id);
         }
-        let feeds = panel_rules("news-feeds").unwrap().collection("feeds").unwrap();
+        let feeds = panel_rules("news-feeds")
+            .unwrap()
+            .collection("feeds")
+            .unwrap();
         assert_eq!(feeds.max_items, Some(10));
         let interval = feeds.field("interval").unwrap();
         assert_eq!((interval.min, interval.max), (Some(5), Some(1440)));
         assert_eq!(interval.default, json!(60));
         assert!(rule("tts", "default_voice").free_text);
-        assert_eq!(rule("tts", "default_voice").source, Some(ChoiceSource::TtsVoices));
-        assert_eq!(rule("logging", "log_level").statics.as_ref().unwrap().len(), 4);
+        assert_eq!(
+            rule("tts", "default_voice").source,
+            Some(ChoiceSource::TtsVoices)
+        );
+        assert_eq!(
+            rule("logging", "log_level").statics.as_ref().unwrap().len(),
+            4
+        );
     }
 
     /// 文字の上限・期間の単位・真と読む文字・0 以下の単位が、Python のソースと同じであること。
@@ -757,13 +774,34 @@ mod tests {
         let none = Map::new();
         let full = json!({"channels": [{"value": "12", "label": "# a"}]});
         let full = full.as_object().unwrap();
-        assert_eq!(validate_field(channel, &json!(false), &none), Ok(Clean::Null));
-        assert_eq!(validate_field(channel, &json!(" 012 "), &none), Ok(Clean::Int("12".into())));
-        assert_eq!(validate_field(channel, &json!(" 12 "), full), Ok(Clean::Int("12".into())));
-        assert_eq!(validate_field(channel, &json!("012"), full), Err(invalid(NOT_IN_LIST)));
-        assert_eq!(validate_field(channel, &json!("00"), &none), Err(invalid(NOT_AN_ID)));
-        assert_eq!(validate_field(channel, &json!("1_2"), &none), Err(invalid(NOT_AN_ID)));
-        assert_eq!(validate_field(channel, &json!("１２"), &none), Ok(Clean::Int("12".into())));
+        assert_eq!(
+            validate_field(channel, &json!(false), &none),
+            Ok(Clean::Null)
+        );
+        assert_eq!(
+            validate_field(channel, &json!(" 012 "), &none),
+            Ok(Clean::Int("12".into()))
+        );
+        assert_eq!(
+            validate_field(channel, &json!(" 12 "), full),
+            Ok(Clean::Int("12".into()))
+        );
+        assert_eq!(
+            validate_field(channel, &json!("012"), full),
+            Err(invalid(NOT_IN_LIST))
+        );
+        assert_eq!(
+            validate_field(channel, &json!("00"), &none),
+            Err(invalid(NOT_AN_ID))
+        );
+        assert_eq!(
+            validate_field(channel, &json!("1_2"), &none),
+            Err(invalid(NOT_AN_ID))
+        );
+        assert_eq!(
+            validate_field(channel, &json!("１２"), &none),
+            Ok(Clean::Int("12".into()))
+        );
         let crash = validate_field(channel, &json!("²"), &none).unwrap_err();
         assert_eq!(
             crash,
@@ -777,12 +815,21 @@ mod tests {
     /// 文字: 長さは削る前に数え、NUL と改行をそろえ、1 行なら前後の空白を落とし、空は未設定か必須の文。
     #[test]
     fn texts_are_checked_like_validate_text() {
-        let dictionary = panel_rules("tts").unwrap().collection("dictionary").unwrap();
+        let dictionary = panel_rules("tts")
+            .unwrap()
+            .collection("dictionary")
+            .unwrap();
         let word = dictionary.field("word").unwrap();
         let none = Map::new();
         let raw = json!(" a\u{0}b\r\n ");
-        assert_eq!(validate_field(word, &raw, &none), Ok(Clean::Text("ab".into())));
-        assert_eq!(validate_field(word, &json!("   "), &none), Err(invalid(REQUIRED)));
+        assert_eq!(
+            validate_field(word, &raw, &none),
+            Ok(Clean::Text("ab".into()))
+        );
+        assert_eq!(
+            validate_field(word, &json!("   "), &none),
+            Err(invalid(REQUIRED))
+        );
         let long = "x".repeat(51);
         assert_eq!(
             validate_field(word, &json!(long), &none),
@@ -792,6 +839,9 @@ mod tests {
         let kept = Ok(Clean::Text("  a\nb  ".into()));
         assert_eq!(validate_field(message, &json!("  a\rb  "), &none), kept);
         assert_eq!(validate_field(message, &json!(""), &none), Ok(Clean::Null));
-        assert_eq!(validate_field(message, &json!(5), &none), Ok(Clean::Text("5".into())));
+        assert_eq!(
+            validate_field(message, &json!(5), &none),
+            Ok(Clean::Text("5".into()))
+        );
     }
 }

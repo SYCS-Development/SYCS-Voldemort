@@ -130,7 +130,12 @@ fn the_fixture_covers_every_field() {
         .as_array()
         .unwrap()
         .iter()
-        .map(|field| format!("{} {} {}", field["panel"], field["collection"], field["key"]))
+        .map(|field| {
+            format!(
+                "{} {} {}",
+                field["panel"], field["collection"], field["key"]
+            )
+        })
         .collect();
     let mut ours = Vec::new();
     for panel in &schema().panels {

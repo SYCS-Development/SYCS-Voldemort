@@ -21,9 +21,9 @@ use sqlx::PgPool;
 use sycs_core::user_state::is_repairable;
 use tracing::{error, warn};
 
+use crate::apps::Panels;
 use crate::apps::setters;
 use crate::apps::store;
-use crate::apps::Panels;
 use crate::errors::Crash;
 use crate::python;
 use crate::users::store::PgUserStates;
@@ -63,7 +63,9 @@ pub struct Unconfigured;
 
 impl UserStateEraser for Unconfigured {
     fn delete_guild(&self, _guild_id: &str) -> EraseFuture<'_> {
-        Box::pin(async { Err("利用者の状態の置き場につないでいません".to_string()) })
+        Box::pin(async {
+            Err("利用者の状態の置き場につないでいません".to_string())
+        })
     }
 }
 
@@ -208,8 +210,12 @@ mod tests {
     }
 
     fn make_panels(settings: SettingsStore, eraser: Arc<dyn UserStateEraser>) -> Panels {
-        Panels::new(Arc::new(settings), Voices::disabled(), DjaudioDefaults::PYTHON)
-            .with_user_state_eraser(eraser)
+        Panels::new(
+            Arc::new(settings),
+            Voices::disabled(),
+            DjaudioDefaults::PYTHON,
+        )
+        .with_user_state_eraser(eraser)
     }
 
     fn stored(guilds: serde_json::Value) -> Settings {
