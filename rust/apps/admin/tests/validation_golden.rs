@@ -134,7 +134,11 @@ fn extra_fields_answer_like_python() {
     let raws = data["raws"].as_array().unwrap();
     let fields = data["extra_fields"].as_array().unwrap();
     let rows = data["extra_rows"].as_array().unwrap();
-    assert!(fields.len() >= 4, "作った入力欄が足りない（{}）", fields.len());
+    assert!(
+        fields.len() >= 4,
+        "作った入力欄が足りない（{}）",
+        fields.len()
+    );
     let mut wrong = Vec::new();
     for row in rows {
         let field = &fields[usize::try_from(row["f"].as_u64().unwrap()).unwrap()];
