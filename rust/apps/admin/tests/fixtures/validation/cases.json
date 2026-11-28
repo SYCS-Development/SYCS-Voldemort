@@ -104,5 +104,11 @@
   {"name": "user_settings_empty", "panel": "tts", "collection": "user_settings", "choices": "none", "incoming": {}},
   {"name": "sticky_unset_and_blank", "panel": "sticky", "collection": "stickies", "choices": "full", "incoming": {"channel_id": 0, "content": "   "}}
  ],
- "humanize": [-5, 0, 1, 59, 60, 61, 90, 120, 3600, 3601, 7200, 86400, 86401, 172800, 2592000, 2592001]
+ "humanize": [-5, 0, 1, 59, 60, 61, 90, 120, 3600, 3601, 7200, 86400, 86401, 172800, 2592000, 2592001],
+ "extra_fields": [
+  {"key": "voice_without_free_text", "widget": "select", "choice_source": "tts_voices", "nullable": false},
+  {"key": "nullable_voice_without_free_text", "widget": "select", "choice_source": "tts_voices"},
+  {"key": "channel_with_free_text", "widget": "channel", "free_text": true, "nullable": false},
+  {"key": "required_nullable_text", "widget": "text", "required": true, "max_len": 20}
+ ]
 }

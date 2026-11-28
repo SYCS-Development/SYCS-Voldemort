@@ -95,6 +95,23 @@ class ValidationFixtureTests(unittest.TestCase):
         self.assertEqual(self._result("djaudio", "cache_ttl", 2592001), {"invalid": "30日 以下で入力してください。"})
         self.assertIn([60, "1分"], self.output["humanize"])
 
+    def test_selects_without_free_text_are_refused_without_choices(self):
+        """手入力を許していない選択は、一覧が取れないと「選択肢を取得できませんでした。…」で断ること。
+
+        いまの宣言の選択は、どれも固定の選択肢か手入力を許すので、この分岐は作った入力欄（extra_fields）でしか
+        通らない。作った入力欄の wire は Field.to_json() そのもの（free_text は偽なので書かれない）。
+        """
+        extra = self.output["extra_fields"]
+        index = next(i for i, f in enumerate(extra) if f["key"] == "voice_without_free_text")
+        self.assertNotIn("free_text", extra[index]["wire"])
+        self.assertEqual(extra[index]["wire"]["choice_source"], "tts_voices")
+        position = self.output["raws"].index("Kyoko")
+        found = {r["c"]: r["result"] for r in self.output["extra_rows"] if (r["f"], r["r"]) == (index, position)}
+        refused = {"invalid": "選択肢を取得できませんでした。時間をおいて再試行してください。"}
+        self.assertEqual(found["none"], refused)
+        self.assertEqual(found["empty"], refused)
+        self.assertEqual(found["full"], {"value": "Kyoko"})
+
     def test_long_texts_are_refused_before_they_are_cut(self):
         """長さの上限を超えた文字は、黙って切らずに断ること（削る前の長さで数える）。"""
         result = self._result("tts", "word", "x" * 51, collection="dictionary")

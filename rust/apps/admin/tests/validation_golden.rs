@@ -122,6 +122,48 @@ fn every_field_answers_like_python() {
     );
 }
 
+/// 宣言には無いが、検証の分岐を通すために作った入力欄（`extra_fields`。一覧が取れないとき手入力を許していない選択、
+/// 手入力を許す ID、未設定を許すのに必須の文字など）も、全部 Python と同じ答えであること。規則は Python の
+/// `Field.to_json()`（基準の `wire`）から、本番と同じ [`Rule::from_wire`] で作る。
+///
+/// いまの宣言では、供給元のある選択は読み上げの声だけで、それは手入力を許すので、「選択肢を取得できませんでした。」の
+/// 分岐はほかの表では通らない（変異テストで見つけた）。その答えが基準に入っていることも確かめる。
+#[test]
+fn extra_fields_answer_like_python() {
+    let data = expected();
+    let raws = data["raws"].as_array().unwrap();
+    let fields = data["extra_fields"].as_array().unwrap();
+    let rows = data["extra_rows"].as_array().unwrap();
+    assert!(fields.len() >= 4, "作った入力欄が足りない（{}）", fields.len());
+    let mut wrong = Vec::new();
+    for row in rows {
+        let field = &fields[usize::try_from(row["f"].as_u64().unwrap()).unwrap()];
+        let raw = &raws[usize::try_from(row["r"].as_u64().unwrap()).unwrap()];
+        let name = row["c"].as_str().unwrap();
+        let choices = data["choices"][name].as_object().unwrap();
+        let rule = Rule::from_wire(&field["wire"]).unwrap();
+        assert_eq!(rule.widget.as_str(), field["widget"].as_str().unwrap());
+        let got = field_outcome(&validate_field(&rule, raw, choices));
+        if !same(&row["result"], &got) {
+            wrong.push(format!(
+                "{} に {raw}（選択肢 {name}）:\n    Python {}\n    Rust   {got}",
+                field["key"], row["result"]
+            ));
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "Python と違う（{} 件）:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
+    let refused = json!({"invalid": sycs_admin::apps::validation::NO_CHOICES});
+    assert!(
+        rows.iter().any(|row| row["result"] == refused),
+        "一覧が取れないときに手入力を許していない選択を断る例が、基準に無い"
+    );
+}
+
 /// 基準の入力欄が、宣言の入力欄（パネルの直下と一覧）をちょうど全部含むこと（宣言に入力欄が増えたら作り直す）。
 #[test]
 fn the_fixture_covers_every_field() {

@@ -13,6 +13,10 @@ validate_field に通し、答え（値か、利用者に見せる誤りの文�
     values_cases  validate_values（パネル・届いた辞書・選択肢の組）
     item_cases    validate_item（パネル・一覧・届いた辞書・選択肢の組）
     humanize      duration.humanize に通す秒の並び
+    extra_fields  宣言には無いが、検証の分岐を通すために作る入力欄（key・widget と、choice_source・free_text・
+                  nullable・required・default・min・max・max_len）。いまの宣言では通らない分岐（一覧が取れないとき、
+                  手入力を許していない選択を断る、など）を確かめるため。Field を作り、Field.to_json() を wire として
+                  基準に書く（Rust は本番と同じく wire から規則を作る）。表は宣言の入力欄と同じ作り方
 
 作り直すとき（本番と同じ依存 requirements.txt で。CI の「基準」が tools/fixtures/regen.py から回す）:
 
@@ -72,24 +76,64 @@ def fields() -> list[tuple[str, Any, Any]]:
     return found
 
 
-def field_rows(raws: list[Any], choices: dict[str, Any]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """入力欄の一覧と、入力欄 × 選択肢の組 × 入力 → 答えの表。"""
+def results(index: int, field: Any, raws: list[Any], choices: dict[str, Any]) -> list[dict[str, Any]]:
+    """1 つの入力欄 × 選択肢の組 × 入力 → 答え（ID と選択は全部の組、ほかは none だけ）。"""
     from webapp_admin.schema.validation import validate_field
 
+    rows: list[dict[str, Any]] = []
+    names = list(choices) if field.widget.value in CHOICE_WIDGETS else ["none"]
+    for name in names:
+        for position, raw in enumerate(raws):
+
+            def call(field: Any = field, raw: Any = raw, name: str = name) -> Any:
+                """1 項目を検証する（ループの値を閉じ込める）。"""
+                return validate_field(field, raw, choices[name])
+
+            rows.append({"f": index, "c": name, "r": position, "result": outcome(call)})
+    return rows
+
+
+def field_rows(raws: list[Any], choices: dict[str, Any]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """入力欄の一覧と、入力欄 × 選択肢の組 × 入力 → 答えの表。"""
     listed: list[dict[str, Any]] = []
     rows: list[dict[str, Any]] = []
     for index, (panel_id, collection_key, field) in enumerate(fields()):
         widget = field.widget.value
         listed.append({"panel": panel_id, "collection": collection_key, "key": field.key, "widget": widget})
-        names = list(choices) if widget in CHOICE_WIDGETS else ["none"]
-        for name in names:
-            for position, raw in enumerate(raws):
+        rows.extend(results(index, field, raws, choices))
+    return listed, rows
 
-                def call(field: Any = field, raw: Any = raw, name: str = name) -> Any:
-                    """1 項目を検証する（ループの値を閉じ込める）。"""
-                    return validate_field(field, raw, choices[name])
 
-                rows.append({"f": index, "c": name, "r": position, "result": outcome(call)})
+def made_field(spec: dict[str, Any]) -> Any:
+    """例の書き方（extra_fields の 1 つ）から Field を作る（get・set は持たない）。"""
+    from webapp_admin.schema.types_def import ChoiceSource, Field, Widget
+
+    source = spec.get("choice_source")
+    return Field(
+        spec["key"],
+        spec["key"],
+        Widget(spec["widget"]),
+        default=spec.get("default"),
+        min=spec.get("min"),
+        max=spec.get("max"),
+        max_len=spec.get("max_len"),
+        choices=ChoiceSource(source) if source else None,
+        nullable=bool(spec.get("nullable", True)),
+        required=bool(spec.get("required", False)),
+        free_text=bool(spec.get("free_text", False)),
+    )
+
+
+def extra_rows(
+    specs: list[dict[str, Any]], raws: list[Any], choices: dict[str, Any]
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """作った入力欄の一覧（wire は Field.to_json()）と、その答えの表（宣言の入力欄と同じ作り方）。"""
+    listed: list[dict[str, Any]] = []
+    rows: list[dict[str, Any]] = []
+    for index, spec in enumerate(specs):
+        field = made_field(spec)
+        listed.append({"key": field.key, "widget": field.widget.value, "wire": harness.encode(field.to_json())})
+        rows.extend(results(index, field, raws, choices))
     return listed, rows
 
 
@@ -133,12 +177,15 @@ def build(document: dict[str, Any]) -> dict[str, Any]:
     raws = [expand(raw) for raw in document["raws"]]
     choices = document["choices"]
     listed, rows = field_rows(raws, choices)
+    extra_listed, extra = extra_rows(document["extra_fields"], raws, choices)
     return {
         "generated_by": GENERATED_BY,
         "raws": harness.encode(raws),
         "choices": choices,
         "fields": listed,
         "rows": rows,
+        "extra_fields": extra_listed,
+        "extra_rows": extra,
         "values_cases": values_rows(document["values_cases"], choices),
         "item_cases": item_rows(document["item_cases"], choices),
         "humanize": [[seconds, humanize(seconds)] for seconds in document["humanize"]],
