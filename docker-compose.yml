@@ -327,12 +327,11 @@ services:
       valkey:
         condition: service_started
     # 既定はいまと同じ（ホストの全部の口の 5001）。nginx（下の profile nginx）がホストの 5001 を受けるときは、
-    # ここを別の口へ逃がす（例: ADMIN_HOST_BIND=127.0.0.1・ADMIN_HOST_PORT=15001）。ADMIN_HOST_PORT には番号だけを
-    # 書くこと（IP は ADMIN_HOST_BIND。空ならいまと同じ全部の口）。
+    # ここを別の口へ逃がす（例: ADMIN_HOST_PORT=127.0.0.1:15001。番号の前に IP も書ける）。
+    # **短い書き方のままにすること。** 長い書き方の host_ip を空の既定で書くと、Portainer の compose が
+    # 「invalid ip address」で読めず、スタックごと再デプロイできなくなる（2026-11-29 に本番で起きた）。
     ports:
-      - target: 5001
-        published: "${ADMIN_HOST_PORT:-5001}"
-        host_ip: "${ADMIN_HOST_BIND:-}"
+      - "${ADMIN_HOST_PORT:-5001}:5001"
     environment:
       - TZ=Asia/Tokyo
       - DISCORD_BOT_TOKEN=${DISCORD_BOT_TOKEN}
@@ -440,11 +439,9 @@ services:
       valkey:
         condition: service_started
     # 既定はいまと同じ（ホストの全部の口の 8001）。nginx がホストの 8001 を受けるときは、管理画面と同じく
-    # WEB_HOST_BIND・WEB_HOST_PORT で別の口へ逃がす。
+    # WEB_HOST_PORT で別の口へ逃がす（例: WEB_HOST_PORT=127.0.0.1:18001）。短い書き方のままにすること（管理画面と同じ）。
     ports:
-      - target: 8000
-        published: "${WEB_HOST_PORT:-8001}"
-        host_ip: "${WEB_HOST_BIND:-}"
+      - "${WEB_HOST_PORT:-8001}:8000"
     environment:
       - TZ=Asia/Tokyo
       - METALPRICE_API_KEY=${METALPRICE_API_KEY}
@@ -569,8 +566,8 @@ services:
   # ホストの同じ口で受けるので、Cloudflare のトンネルの設定は変えなくてよい。静的ファイル（/static/）は焼き込んだ
   # ものを Python と同じ見出しで返し、配信のファイルは Rust の配信が確かめたものを置き場から送り、ほかは上流へ回す。
   #
-  # **既定では起動しない**（profile nginx）。起こすときは、管理画面と Web のホストの口を先に逃がす（ADMIN_HOST_BIND・
-  # ADMIN_HOST_PORT・WEB_HOST_BIND・WEB_HOST_PORT。同じ口は 2 つのコンテナで取り合えない）。手順は docs/UPGRADE.ja.md の 6.。
+  # **既定では起動しない**（profile nginx）。起こすときは、管理画面と Web のホストの口を先に逃がす（ADMIN_HOST_PORT=
+  # 127.0.0.1:15001・WEB_HOST_PORT=127.0.0.1:18001 など。同じ口は 2 つのコンテナで取り合えない）。手順は docs/UPGRADE.ja.md の 6.。
   sycs-voldemort-nginx:
     image: ${NGINX_IMAGE:-ghcr.io/sukun-inu/sycs-voldemort-nginx:main}
     pull_policy: ${NGINX_PULL_POLICY:-always}
