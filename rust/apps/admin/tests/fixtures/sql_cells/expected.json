@@ -1,0 +1,3893 @@
+{
+ "generated_by": "rust/apps/admin/tests/fixtures/sql_cells/generate.py",
+ "base_url": "http://testserver",
+ "cookie_name": "admin_session",
+ "secret": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+ "now": 1798761600,
+ "max_age": 3600,
+ "sessions": {
+  "dev": {
+   "user": {
+    "id": "4242",
+    "username": "tester",
+    "global_name": "Tester",
+    "avatar": null
+   },
+   "_csrf_token": "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+  }
+ },
+ "pg_types": [
+  [
+   16,
+   "bool"
+  ],
+  [
+   17,
+   "bytea"
+  ],
+  [
+   18,
+   "char"
+  ],
+  [
+   19,
+   "name"
+  ],
+  [
+   20,
+   "int8"
+  ],
+  [
+   21,
+   "int2"
+  ],
+  [
+   22,
+   "int2vector"
+  ],
+  [
+   23,
+   "int4"
+  ],
+  [
+   24,
+   "regproc"
+  ],
+  [
+   25,
+   "text"
+  ],
+  [
+   26,
+   "oid"
+  ],
+  [
+   27,
+   "tid"
+  ],
+  [
+   28,
+   "xid"
+  ],
+  [
+   29,
+   "cid"
+  ],
+  [
+   30,
+   "oidvector"
+  ],
+  [
+   32,
+   "pg_ddl_command"
+  ],
+  [
+   71,
+   "pg_type"
+  ],
+  [
+   75,
+   "pg_attribute"
+  ],
+  [
+   81,
+   "pg_proc"
+  ],
+  [
+   83,
+   "pg_class"
+  ],
+  [
+   114,
+   "json"
+  ],
+  [
+   142,
+   "xml"
+  ],
+  [
+   143,
+   "_xml"
+  ],
+  [
+   194,
+   "pg_node_tree"
+  ],
+  [
+   199,
+   "_json"
+  ],
+  [
+   210,
+   "_pg_type"
+  ],
+  [
+   269,
+   "table_am_handler"
+  ],
+  [
+   270,
+   "_pg_attribute"
+  ],
+  [
+   271,
+   "_xid8"
+  ],
+  [
+   272,
+   "_pg_proc"
+  ],
+  [
+   273,
+   "_pg_class"
+  ],
+  [
+   325,
+   "index_am_handler"
+  ],
+  [
+   600,
+   "point"
+  ],
+  [
+   601,
+   "lseg"
+  ],
+  [
+   602,
+   "path"
+  ],
+  [
+   603,
+   "box"
+  ],
+  [
+   604,
+   "polygon"
+  ],
+  [
+   628,
+   "line"
+  ],
+  [
+   629,
+   "_line"
+  ],
+  [
+   650,
+   "cidr"
+  ],
+  [
+   651,
+   "_cidr"
+  ],
+  [
+   700,
+   "float4"
+  ],
+  [
+   701,
+   "float8"
+  ],
+  [
+   705,
+   "unknown"
+  ],
+  [
+   718,
+   "circle"
+  ],
+  [
+   719,
+   "_circle"
+  ],
+  [
+   774,
+   "macaddr8"
+  ],
+  [
+   775,
+   "_macaddr8"
+  ],
+  [
+   790,
+   "money"
+  ],
+  [
+   791,
+   "_money"
+  ],
+  [
+   829,
+   "macaddr"
+  ],
+  [
+   869,
+   "inet"
+  ],
+  [
+   1000,
+   "_bool"
+  ],
+  [
+   1001,
+   "_bytea"
+  ],
+  [
+   1002,
+   "_char"
+  ],
+  [
+   1003,
+   "_name"
+  ],
+  [
+   1005,
+   "_int2"
+  ],
+  [
+   1006,
+   "_int2vector"
+  ],
+  [
+   1007,
+   "_int4"
+  ],
+  [
+   1008,
+   "_regproc"
+  ],
+  [
+   1009,
+   "_text"
+  ],
+  [
+   1010,
+   "_tid"
+  ],
+  [
+   1011,
+   "_xid"
+  ],
+  [
+   1012,
+   "_cid"
+  ],
+  [
+   1013,
+   "_oidvector"
+  ],
+  [
+   1014,
+   "_bpchar"
+  ],
+  [
+   1015,
+   "_varchar"
+  ],
+  [
+   1016,
+   "_int8"
+  ],
+  [
+   1017,
+   "_point"
+  ],
+  [
+   1018,
+   "_lseg"
+  ],
+  [
+   1019,
+   "_path"
+  ],
+  [
+   1020,
+   "_box"
+  ],
+  [
+   1021,
+   "_float4"
+  ],
+  [
+   1022,
+   "_float8"
+  ],
+  [
+   1027,
+   "_polygon"
+  ],
+  [
+   1028,
+   "_oid"
+  ],
+  [
+   1033,
+   "aclitem"
+  ],
+  [
+   1034,
+   "_aclitem"
+  ],
+  [
+   1040,
+   "_macaddr"
+  ],
+  [
+   1041,
+   "_inet"
+  ],
+  [
+   1042,
+   "bpchar"
+  ],
+  [
+   1043,
+   "varchar"
+  ],
+  [
+   1082,
+   "date"
+  ],
+  [
+   1083,
+   "time"
+  ],
+  [
+   1114,
+   "timestamp"
+  ],
+  [
+   1115,
+   "_timestamp"
+  ],
+  [
+   1182,
+   "_date"
+  ],
+  [
+   1183,
+   "_time"
+  ],
+  [
+   1184,
+   "timestamptz"
+  ],
+  [
+   1185,
+   "_timestamptz"
+  ],
+  [
+   1186,
+   "interval"
+  ],
+  [
+   1187,
+   "_interval"
+  ],
+  [
+   1231,
+   "_numeric"
+  ],
+  [
+   1248,
+   "pg_database"
+  ],
+  [
+   1263,
+   "_cstring"
+  ],
+  [
+   1266,
+   "timetz"
+  ],
+  [
+   1270,
+   "_timetz"
+  ],
+  [
+   1560,
+   "bit"
+  ],
+  [
+   1561,
+   "_bit"
+  ],
+  [
+   1562,
+   "varbit"
+  ],
+  [
+   1563,
+   "_varbit"
+  ],
+  [
+   1700,
+   "numeric"
+  ],
+  [
+   1790,
+   "refcursor"
+  ],
+  [
+   2201,
+   "_refcursor"
+  ],
+  [
+   2202,
+   "regprocedure"
+  ],
+  [
+   2203,
+   "regoper"
+  ],
+  [
+   2204,
+   "regoperator"
+  ],
+  [
+   2205,
+   "regclass"
+  ],
+  [
+   2206,
+   "regtype"
+  ],
+  [
+   2207,
+   "_regprocedure"
+  ],
+  [
+   2208,
+   "_regoper"
+  ],
+  [
+   2209,
+   "_regoperator"
+  ],
+  [
+   2210,
+   "_regclass"
+  ],
+  [
+   2211,
+   "_regtype"
+  ],
+  [
+   2249,
+   "record"
+  ],
+  [
+   2275,
+   "cstring"
+  ],
+  [
+   2276,
+   "any"
+  ],
+  [
+   2277,
+   "anyarray"
+  ],
+  [
+   2278,
+   "void"
+  ],
+  [
+   2279,
+   "trigger"
+  ],
+  [
+   2280,
+   "language_handler"
+  ],
+  [
+   2281,
+   "internal"
+  ],
+  [
+   2283,
+   "anyelement"
+  ],
+  [
+   2287,
+   "_record"
+  ],
+  [
+   2776,
+   "anynonarray"
+  ],
+  [
+   2842,
+   "pg_authid"
+  ],
+  [
+   2843,
+   "pg_auth_members"
+  ],
+  [
+   2949,
+   "_txid_snapshot"
+  ],
+  [
+   2950,
+   "uuid"
+  ],
+  [
+   2951,
+   "_uuid"
+  ],
+  [
+   2970,
+   "txid_snapshot"
+  ],
+  [
+   3115,
+   "fdw_handler"
+  ],
+  [
+   3220,
+   "pg_lsn"
+  ],
+  [
+   3221,
+   "_pg_lsn"
+  ],
+  [
+   3310,
+   "tsm_handler"
+  ],
+  [
+   3361,
+   "pg_ndistinct"
+  ],
+  [
+   3402,
+   "pg_dependencies"
+  ],
+  [
+   3500,
+   "anyenum"
+  ],
+  [
+   3614,
+   "tsvector"
+  ],
+  [
+   3615,
+   "tsquery"
+  ],
+  [
+   3642,
+   "gtsvector"
+  ],
+  [
+   3643,
+   "_tsvector"
+  ],
+  [
+   3644,
+   "_gtsvector"
+  ],
+  [
+   3645,
+   "_tsquery"
+  ],
+  [
+   3734,
+   "regconfig"
+  ],
+  [
+   3735,
+   "_regconfig"
+  ],
+  [
+   3769,
+   "regdictionary"
+  ],
+  [
+   3770,
+   "_regdictionary"
+  ],
+  [
+   3802,
+   "jsonb"
+  ],
+  [
+   3807,
+   "_jsonb"
+  ],
+  [
+   3831,
+   "anyrange"
+  ],
+  [
+   3838,
+   "event_trigger"
+  ],
+  [
+   3904,
+   "int4range"
+  ],
+  [
+   3905,
+   "_int4range"
+  ],
+  [
+   3906,
+   "numrange"
+  ],
+  [
+   3907,
+   "_numrange"
+  ],
+  [
+   3908,
+   "tsrange"
+  ],
+  [
+   3909,
+   "_tsrange"
+  ],
+  [
+   3910,
+   "tstzrange"
+  ],
+  [
+   3911,
+   "_tstzrange"
+  ],
+  [
+   3912,
+   "daterange"
+  ],
+  [
+   3913,
+   "_daterange"
+  ],
+  [
+   3926,
+   "int8range"
+  ],
+  [
+   3927,
+   "_int8range"
+  ],
+  [
+   4066,
+   "pg_shseclabel"
+  ],
+  [
+   4072,
+   "jsonpath"
+  ],
+  [
+   4073,
+   "_jsonpath"
+  ],
+  [
+   4089,
+   "regnamespace"
+  ],
+  [
+   4090,
+   "_regnamespace"
+  ],
+  [
+   4096,
+   "regrole"
+  ],
+  [
+   4097,
+   "_regrole"
+  ],
+  [
+   4191,
+   "regcollation"
+  ],
+  [
+   4192,
+   "_regcollation"
+  ],
+  [
+   4451,
+   "int4multirange"
+  ],
+  [
+   4532,
+   "nummultirange"
+  ],
+  [
+   4533,
+   "tsmultirange"
+  ],
+  [
+   4534,
+   "tstzmultirange"
+  ],
+  [
+   4535,
+   "datemultirange"
+  ],
+  [
+   4536,
+   "int8multirange"
+  ],
+  [
+   4537,
+   "anymultirange"
+  ],
+  [
+   4538,
+   "anycompatiblemultirange"
+  ],
+  [
+   4600,
+   "pg_brin_bloom_summary"
+  ],
+  [
+   4601,
+   "pg_brin_minmax_multi_summary"
+  ],
+  [
+   5017,
+   "pg_mcv_list"
+  ],
+  [
+   5038,
+   "pg_snapshot"
+  ],
+  [
+   5039,
+   "_pg_snapshot"
+  ],
+  [
+   5069,
+   "xid8"
+  ],
+  [
+   5077,
+   "anycompatible"
+  ],
+  [
+   5078,
+   "anycompatiblearray"
+  ],
+  [
+   5079,
+   "anycompatiblenonarray"
+  ],
+  [
+   5080,
+   "anycompatiblerange"
+  ]
+ ],
+ "cells": [
+  {
+   "name": "ints",
+   "result": {
+    "columns": [
+     {
+      "name": "a",
+      "type": "int2"
+     },
+     {
+      "name": "b",
+      "type": "int2"
+     },
+     {
+      "name": "c",
+      "type": "int4"
+     },
+     {
+      "name": "d",
+      "type": "int4"
+     },
+     {
+      "name": "e",
+      "type": "int8"
+     },
+     {
+      "name": "f",
+      "type": "int8"
+     },
+     {
+      "name": "g",
+      "type": "int8"
+     },
+     {
+      "name": "h",
+      "type": "int8"
+     },
+     {
+      "name": "i",
+      "type": "oid"
+     }
+    ],
+    "rows": [
+     [
+      1,
+      -2,
+      3,
+      2147483647,
+      4,
+      "-9223372036854775808",
+      "9223372036854775807",
+      "9007199254740993",
+      4294967295
+     ]
+    ],
+    "rowCount": 1,
+    "truncated": false,
+    "status": "SELECT",
+    "sql": "SELECT 1::int2 AS a, -2::int2 AS b, 3::int4 AS c, 2147483647::int4 AS d, 4::int8 AS e, (-9223372036854775808)::int8 AS f, 9223372036854775807::int8 AS g, 9007199254740993::int8 AS h, 4294967295::oid AS i"
+   }
+  },
+  {
+   "name": "bool_and_null",
+   "result": {
+    "columns": [
+     {
+      "name": "t",
+      "type": "bool"
+     },
+     {
+      "name": "f",
+      "type": "bool"
+     },
+     {
+      "name": "n",
+      "type": "int4"
+     },
+     {
+      "name": "s",
+      "type": "text"
+     },
+     {
+      "name": "d",
+      "type": "numeric"
+     },
+     {
+      "name": "ts",
+      "type": "timestamptz"
+     },
+     {
+      "name": "a",
+      "type": "int4[]"
+     }
+    ],
+    "rows": [
+     [
+      true,
+      false,
+      null,
+      null,
+      null,
+      null,
+      null
+     ]
+    ],
+    "rowCount": 1,
+    "truncated": false,
+    "status": "SELECT",
+    "sql": "SELECT true AS t, false AS f, NULL::int4 AS n, NULL::text AS s, NULL::numeric AS d, NULL::timestamptz AS ts, NULL::int4[] AS a"
+   }
+  },
+  {
+   "name": "floats",
+   "result": {
+    "columns": [
+     {
+      "name": "a",
+      "type": "float4"
+     },
+     {
+      "name": "b",
+      "type": "float8"
+     },
+     {
+      "name": "c",
+      "type": "float8"
+     },
+     {
+      "name": "d",
+      "type": "float8"
+     },
+     {
+      "name": "e",
+      "type": "float4"
+     },
+     {
+      "name": "f",
+      "type": "float8"
+     },
+     {
+      "name": "g",
+      "type": "float8"
+     },
+     {
+      "name": "h",
+      "type": "float8"
+     },
+     {
+      "name": "i",
+      "type": "float4"
+     },
+     {
+      "name": "j",
+      "type": "float4"
+     }
+    ],
+    "rows": [
+     [
+      1.100000023841858,
+      1.1,
+      "NaN",
+      "Infinity",
+      "-Infinity",
+      -0.0,
+      1e+300,
+      1e-05,
+      16777216.0,
+      0.10000000149011612
+     ]
+    ],
+    "rowCount": 1,
+    "truncated": false,
+    "status": "SELECT",
+    "sql": "SELECT 1.1::float4 AS a, 1.1::float8 AS b, 'NaN'::float8 AS c, 'Infinity'::float8 AS d, '-Infinity'::float4 AS e, '-0'::float8 AS f, 1e300::float8 AS g, 1e-5::float8 AS h, 16777216::float4 AS i, 0.1::float4 AS j"
+   }
+  },
+  {
+   "name": "numerics",
+   "result": {
+    "columns": [
+     {
+      "name": "a",
+      "type": "numeric"
+     },
+     {
+      "name": "b",
+      "type": "numeric"
+     },
+     {
+      "name": "c",
+      "type": "numeric"
+     },
+     {
+      "name": "d",
+      "type": "numeric"
+     },
+     {
+      "name": "e",
+      "type": "numeric"
+     },
+     {
+      "name": "f",
+      "type": "numeric"
+     },
+     {
+      "name": "g",
+      "type": "numeric"
+     },
+     {
+      "name": "h",
+      "type": "numeric"
+     },
+     {
+      "name": "i",
+      "type": "numeric"
+     },
+     {
+      "name": "j",
+      "type": "numeric"
+     },
+     {
+      "name": "k",
+      "type": "numeric"
+     },
+     {
+      "name": "l",
+      "type": "numeric"
+     },
+     {
+      "name": "m",
+      "type": "numeric"
+     },
+     {
+      "name": "n",
+      "type": "numeric"
+     },
+     {
+      "name": "o",
+      "type": "numeric"
+     }
+    ],
+    "rows": [
+     [
+      "1.50",
+      "1E+4",
+      "1E-7",
+      "123456789012345678901234567890.123456789",
+      "NaN",
+      "0",
+      "0.00",
+      "-12.5",
+      "100.00",
+      "1E-10",
+      "12345678",
+      "1E+8",
+      "0.5",
+      "-0.0001",
+      "99999999999999999999"
+     ]
+    ],
+    "rowCount": 1,
+    "truncated": false,
+    "status": "SELECT",
+    "sql": "SELECT 1.50::numeric AS a, 10000::numeric AS b, 0.0000001::numeric AS c, 123456789012345678901234567890.123456789::numeric AS d, 'NaN'::numeric AS e, 0::numeric AS f, 0.00::numeric AS g, (-12.5)::numeric AS h, 100::numeric(10,2) AS i, 1e-10::numeric AS j, 12345678::numeric AS k, 100000000::numeric AS l, 0.5::numeric AS m, (-0.0001)::numeric AS n, 99999999999999999999::numeric AS o"
+   }
+  },
+  {
+   "name": "numeric_special",
+   "result": {
+    "columns": [
+     {
+      "name": "a",
+      "type": "numeric"
+     },
+     {
+      "name": "b",
+      "type": "numeric"
+     }
+    ],
+    "rows": [
+     [
+      "Infinity",
+      "-Infinity"
+     ]
+    ],
+    "rowCount": 1,
+    "truncated": false,
+    "status": "SELECT",
+    "sql": "SELECT 'Infinity'::numeric AS a, '-Infinity'::numeric AS b"
+   }
+  },
+  {
+   "name": "texts",
+   "result": {
+    "columns": [
+     {
+      "name": "a",
+      "type": "text"
+     },
+     {
+      "name": "b",
+      "type": "text"
+     },
+     {
+      "name": "c",
+      "type": "varchar"
+     },
+     {
+      "name": "d",
+      "type": "bpchar"
+     },
+     {
+      "name": "e",
+      "type": "name"
+     },
+     {
+      "name": "f",
+      "type": "text"
+     }
+    ],
+    "rows": [
+     [
+      "abc",
+      "",
+      "こんにちは",
+      "x  ",
+      "name",
+      "quote\" and \\ and tab\t"
+     ]
+    ],
+    "rowCount": 1,
+    "truncated": false,
+    "status": "SELECT",
+    "sql": "SELECT 'abc'::text AS a, ''::text AS b, 'こんにちは'::varchar(10) AS c, 'x'::char(3) AS d, 'name'::name AS e, 'quote\" and \\ and tab\t'::text AS f"
+   }
+  },
+  {
+   "name": "long_text",
+   "result": {
+    "columns": [
+     {
+      "name": "a",
+      "type": "text"
+     },
+     {
+      "name": "b",
+      "type": "text"
+     },
+     {
+      "name": "c",
+      "type": "text"
+     }
+    ],
+    "rows": [
+     [
+      "ああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああああ…",
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…"
+     ]
+    ],
+    "rowCount": 1,
+    "truncated": false,
+    "status": "SELECT",
+    "sql": "SELECT repeat('あ', 4001) AS a, repeat('x', 4000) AS b, repeat('x', 4001) AS c"
+   }
+  },
+  {
+   "name": "json_types",
+   "result": {
+    "columns": [
+     {
+      "name": "a",
+      "type": "json"
+     },
+     {
+      "name": "b",
+      "type": "jsonb"
+     },
+     {
+      "name": "c",
+      "type": "jsonb"
+     },
+     {
+      "name": "d",
+      "type": "jsonb"
+     },
+     {
+      "name": "e",
+      "type": "jsonpath"
+     }
+    ],
+    "rows": [
+     [
+      "{\"a\": 1, \"b\": [1, 2]}",
+      "{\"a\": [true, null], \"b\": 1}",
+      "[]",
+      "\"x\"",
+      "$.\"a\"[*]"
+     ]
+    ],
+    "rowCount": 1,
+    "truncated": false,
+    "status": "SELECT",
+    "sql": "SELECT '{\"a\": 1, \"b\": [1, 2]}'::json AS a, '{\"b\": 1, \"a\": [true, null]}'::jsonb AS b, '[]'::jsonb AS c, '\"x\"'::jsonb AS d, '$.a[*]'::jsonpath AS e"
+   }
+  },
+  {
+   "name": "bytes",
+   "result": {
+    "columns": [
+     {
+      "name": "a",
+      "type": "bytea"
+     },
+     {
+      "name": "b",
+      "type": "bytea"
+     },
+     {
+      "name": "c",
+      "type": "bytea"
+     },
+     {
+      "name": "d",
+      "type": "bytea"
+     },
+     {
+      "name": "e",
+      "type": "char"
+     }
+    ],
+    "rows": [
+     [
+      "\\x00ff10",
+      "\\x",
+      "\\xabababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab…",
+      "\\x0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "\\x61"
+     ]
+    ],
+    "rowCount": 1,
+    "truncated": false,
+    "status": "SELECT",
+    "sql": "SELECT '\\x00ff10'::bytea AS a, ''::bytea AS b, decode(repeat('ab', 2001), 'hex') AS c, decode(repeat('00', 2000), 'hex') AS d, 'a'::\"char\" AS e"
+   }
+  },
+  {
+   "name": "uuid",
+   "result": {
+    "columns": [
+     {
+      "name": "a",
+      "type": "uuid"
+     },
+     {
+      "name": "b",
+      "type": "uuid"
+     }
+    ],
+    "rows": [
+     [
+      "12345678-1234-5678-1234-567812345678",
+      "00000000-0000-0000-0000-000000000000"
+     ]
+    ],
+    "rowCount": 1,
+    "truncated": false,
+    "status": "SELECT",
+    "sql": "SELECT '12345678-1234-5678-1234-567812345678'::uuid AS a, '00000000-0000-0000-0000-000000000000'::uuid AS b"
+   }
+  },
+  {
+   "name": "dates",
+   "result": {
+    "columns": [
+     {
+      "name": "a",
+      "type": "date"
+     },
+     {
+      "name": "b",
+      "type": "date"
+     },
+     {
+      "name": "c",
+      "type": "date"
+     },
+     {
+      "name": "d",
+      "type": "date"
+     },
+     {
+      "name": "e",
+      "type": "date"
+     },
+     {
+      "name": "f",
+      "type": "date"
+     },
+     {
+      "name": "g",
+      "type": "date"
+     }
+    ],
+    "rows": [
+     [
+      "2020-01-02",
+      "9999-12-31",
+      "0001-01-01",
+      "0001-01-01",
+      "9999-12-31",
+      "2000-01-01",
+      "1999-12-31"
+     ]
+    ],
+    "rowCount": 1,
+    "truncated": false,
+    "status": "SELECT",
+    "sql": "SELECT '2020-01-02'::date AS a, 'infinity'::date AS b, '-infinity'::date AS c, '0001-01-01'::date AS d, '9999-12-31'::date AS e, '2000-01-01'::date AS f, '1999-12-31'::date AS g"
+   }
+  },
+  {
+   "name": "timestamps",
+   "result": {
+    "columns": [
+     {
+      "name": "a",
+      "type": "timestamp"
+     },
+     {
+      "name": "b",
+      "type": "timestamptz"
+     },
+     {
+      "name": "c",
+      "type": "timestamp"
+     },
+     {
+      "name": "d",
+      "type": "timestamptz"
+     },
+     {
+      "name": "e",
+      "type": "timestamp"
+     },
+     {
+      "name": "f",
+      "type": "timestamp"
+     },
+     {
+      "name": "g",
+      "type": "timestamptz"
+     },
+     {
+      "name": "h",
+      "type": "timestamp"
+     }
+    ],
+    "rows": [
+     [
+      "2020-01-02T03:04:05.600000",
+      "2020-01-01T18:04:05+00:00",
+      "9999-12-31T23:59:59.999999",
+      "0001-01-01T00:00:00",
+      "2020-01-02T00:00:00",
+      "1999-12-31T23:59:59.999999",
+      "2000-01-01T00:00:00+00:00",
+      "0001-01-01T00:00:00"
+     ]
+    ],
+    "rowCount": 1,
+    "truncated": false,
+    "status": "SELECT",
+    "sql": "SELECT '2020-01-02 03:04:05.6'::timestamp AS a, '2020-01-02 03:04:05+09'::timestamptz AS b, 'infinity'::timestamp AS c, '-infinity'::timestamptz AS d, '2020-01-02 00:00:00'::timestamp AS e, '1999-12-31 23:59:59.999999'::timestamp AS f, '2000-01-01 00:00:00'::timestamptz AS g, '0001-01-01 00:00:00'::timestamp AS h"
+   }
+  },
+  {
+   "name": "times",
+   "result": {
+    "columns": [
+     {
+      "name": "a",
+      "type": "time"
+     },
+     {
+      "name": "b",
+      "type": "timetz"
+     },
+     {
+      "name": "c",
+      "type": "time"
+     },
+     {
+      "name": "d",
+      "type": "timetz"
+     },
+     {
+      "name": "e",
+      "type": "time"
+     },
+     {
+      "name": "f",
+      "type": "timetz"
+     }
+    ],
+    "rows": [
+     [
+      "03:04:05.123000",
+      "03:04:05+09:00",
+      "23:59:59.999999",
+      "03:04:05-05:30",
+      "00:00:00",
+      "03:04:05.500000+00:00"
+     ]
+    ],
+    "rowCount": 1,
+    "truncated": false,
+    "status": "SELECT",
+    "sql": "SELECT '03:04:05.123'::time AS a, '03:04:05+09'::timetz AS b, '23:59:59.999999'::time AS c, '03:04:05-05:30'::timetz AS d, '00:00:00'::time AS e, '03:04:05.5+00'::timetz AS f"
+   }
+  },
+  {
+   "name": "intervals",
+   "result": {
+    "columns": [
+     {
+      "name": "a",
+      "type": "interval"
+     },
+     {
+      "name": "b",
+      "type": "interval"
+     },
+     {
+      "name": "c",
+      "type": "interval"
+     },
+     {
+      "name": "d",
+      "type": "interval"
+     },
+     {
+      "name": "e",
+      "type": "interval"
+     },
+     {
+      "name": "f",
+      "type": "interval"
+     },
+     {
+      "name": "g",
+      "type": "interval"
+     }
+    ],
+    "rows": [
+     [
+      "1 day, 2:03:04.500000",
+      "425 days, 0:00:00",
+      "-1 day, 0:00:00",
+      "0:00:00",
+      "436 days, 1:00:00",
+      "-1 day, 23:59:59",
+      "2 days, 0:00:00"
+     ]
+    ],
+    "rowCount": 1,
+    "truncated": false,
+    "status": "SELECT",
+    "sql": "SELECT '1 day 02:03:04.5'::interval AS a, '1 year 2 mons'::interval AS b, '-1 days'::interval AS c, '0 seconds'::interval AS d, '13 months 40 days 25 hours'::interval AS e, '-00:00:01'::interval AS f, '2 days'::interval AS g"
+   }
+  },
+  {
+   "name": "network",
+   "result": {
+    "columns": [
+     {
+      "name": "a",
+      "type": "inet"
+     },
+     {
+      "name": "b",
+      "type": "inet"
+     },
+     {
+      "name": "c",
+      "type": "inet"
+     },
+     {
+      "name": "d",
+      "type": "cidr"
+     },
+     {
+      "name": "e",
+      "type": "cidr"
+     },
+     {
+      "name": "f",
+      "type": "inet"
+     }
+    ],
+    "rows": [
+     [
+      "192.168.0.1/24",
+      "10.0.0.1",
+      "::1",
+      "10.0.0.0/8",
+      "2001:db8::/32",
+      "192.168.0.1"
+     ]
+    ],
+    "rowCount": 1,
+    "truncated": false,
+    "status": "SELECT",
+    "sql": "SELECT '192.168.0.1/24'::inet AS a, '10.0.0.1'::inet AS b, '::1'::inet AS c, '10.0.0.0/8'::cidr AS d, '2001:db8::/32'::cidr AS e, '192.168.0.1/32'::inet AS f"
+   }
+  },
+  {
+   "name": "text_codec_types",
+   "result": {
+    "columns": [
+     {
+      "name": "a",
+      "type": "regclass"
+     },
+     {
+      "name": "b",
+      "type": "regtype"
+     },
+     {
+      "name": "c",
+      "type": "regproc"
+     },
+     {
+      "name": "d",
+      "type": "tsvector"
+     },
+     {
+      "name": "e",
+      "type": "tsquery"
+     },
+     {
+      "name": "f",
+      "type": "aclitem"
+     },
+     {
+      "name": "g",
+      "type": "int2vector[]"
+     },
+     {
+      "name": "h",
+      "type": "macaddr"
+     }
+    ],
+    "rows": [
+     [
+      "pg_class",
+      "integer",
+      "now",
+      "'b':2",
+      "'a' & 'b'",
+      "postgres=r/postgres",
+      [
+       1,
+       2
+      ],
+      "08:00:2b:01:02:03"
+     ]
+    ],
+    "rowCount": 1,
+    "truncated": false,
+    "status": "SELECT",
+    "sql": "SELECT 'pg_class'::regclass AS a, 'int4'::regtype AS b, 'now'::regproc AS c, to_tsvector('english', 'a b') AS d, 'a & b'::tsquery AS e, 'postgres=r/postgres'::aclitem AS f, '1 2'::int2vector AS g, '08:00:2b:01:02:03'::macaddr AS h"
+   }
+  },
+  {
+   "name": "misc_ints",
+   "result": {
+    "columns": [
+     {
+      "name": "a",
+      "type": "pg_lsn"
+     },
+     {
+      "name": "b",
+      "type": "xid8"
+     },
+     {
+      "name": "c",
+      "type": "tid"
+     },
+     {
+      "name": "d",
+      "type": "xid"
+     },
+     {
+      "name": "e",
+      "type": "cid"
+     }
+    ],
+    "rows": [
+     [
+      23803720,
+      12345,
+      [
+       1,
+       2
+      ],
+      5,
+      6
+     ]
+    ],
+    "rowCount": 1,
+    "truncated": false,
+    "status": "SELECT",
+    "sql": "SELECT '0/16B3748'::pg_lsn AS a, '12345'::xid8 AS b, '(1,2)'::tid AS c, '5'::xid AS d, '6'::cid AS e"
+   }
+  },
+  {
+   "name": "void",
+   "result": {
+    "columns": [
+     {
+      "name": "a",
+      "type": "void"
+     }
+    ],
+    "rows": [
+     [
+      null
+     ]
+    ],
+    "rowCount": 1,
+    "truncated": false,
+    "status": "SELECT",
+    "sql": "SELECT pg_sleep(0) AS a"
+   }
+  },
+  {
+   "name": "arrays_numbers",
+   "result": {
+    "columns": [
+     {
+      "name": "a",
+      "type": "int4[]"
+     },
+     {
+      "name": "b",
+      "type": "int4[]"
+     },
+     {
+      "name": "c",
+      "type": "int8[]"
+     },
+     {
+      "name": "d",
+      "type": "int4[]"
+     },
+     {
+      "name": "e",
+      "type": "numeric[]"
+     },
+     {
+      "name": "f",
+      "type": "bool[]"
+     },
+     {
+      "name": "g",
+      "type": "float8[]"
+     },
+     {
+      "name": "h",
+      "type": "int2[]"
+     }
+    ],
+    "rows": [
+     [
+      [
+       1,
+       2,
+       3
+      ],
+      [
+       [
+        1,
+        2
+       ],
+       [
+        3,
+        4
+       ]
+      ],
+      [
+       1,
+       null
+      ],
+      [],
+      [
+       "1.5",
+       "2.5"
+      ],
+      [
+       true,
+       false
+      ],
+      [
+       1.5,
+       null
+      ],
+      [
+       1,
+       2
+      ]
+     ]
+    ],
+    "rowCount": 1,
+    "truncated": false,
+    "status": "SELECT",
+    "sql": "SELECT ARRAY[1,2,3]::int4[] AS a, ARRAY[[1,2],[3,4]]::int4[] AS b, ARRAY[1,NULL]::int8[] AS c, '{}'::int4[] AS d, ARRAY[1.5,2.5]::numeric[] AS e, ARRAY[true,false]::bool[] AS f, ARRAY[1.5,NULL]::float8[] AS g, ARRAY[1,2]::int2[] AS h"
+   }
+  },
+  {
+   "name": "arrays_text",
+   "result": {
+    "columns": [
+     {
+      "name": "a",
+      "type": "text[]"
+     },
+     {
+      "name": "b",
+      "type": "varchar[]"
+     },
+     {
+      "name": "c",
+      "type": "text[]"
+     },
+     {
+      "name": "d",
+      "type": "text[]"
+     },
+     {
+      "name": "e",
+      "type": "text[]"
+     }
+    ],
+    "rows": [
+     [
+      [
+       "a",
+       "b c",
+       null
+      ],
+      [
+       "a",
+       "b"
+      ],
+      [
+       "x\"y",
+       "z,w",
+       "{q}",
+       "NULL"
+      ],
+      [],
+      [
+       "a\\b"
+      ]
+     ]
+    ],
+    "rowCount": 1,
+    "truncated": false,
+    "status": "SELECT",
+    "sql": "SELECT ARRAY['a','b c',NULL]::text[] AS a, ARRAY['a','b']::varchar[] AS b, ARRAY['x\"y','z,w','{q}','NULL']::text[] AS c, '{}'::text[] AS d, ARRAY['a\\b']::text[] AS e"
+   }
+  },
+  {
+   "name": "arrays_other",
+   "result": {
+    "columns": [
+     {
+      "name": "a",
+      "type": "date[]"
+     },
+     {
+      "name": "b",
+      "type": "uuid[]"
+     },
+     {
+      "name": "c",
+      "type": "json[]"
+     },
+     {
+      "name": "d",
+      "type": "bytea[]"
+     },
+     {
+      "name": "e",
+      "type": "time[]"
+     },
+     {
+      "name": "f",
+      "type": "interval[]"
+     },
+     {
+      "name": "g",
+      "type": "aclitem[]"
+     },
+     {
+      "name": "h",
+      "type": "regclass[]"
+     },
+     {
+      "name": "i",
+      "type": "inet[]"
+     }
+    ],
+    "rows": [
+     [
+      [
+       "2020-01-01"
+      ],
+      [
+       "12345678-1234-5678-1234-567812345678"
+      ],
+      [
+       "{\"a\":1}"
+      ],
+      [
+       "\\x01"
+      ],
+      [
+       "03:04:05"
+      ],
+      [
+       "1 day, 0:00:00"
+      ],
+      [
+       "postgres=r/postgres"
+      ],
+      [
+       "pg_class"
+      ],
+      [
+       "192.168.0.1/24"
+      ]
+     ]
+    ],
+    "rowCount": 1,
+    "truncated": false,
+    "status": "SELECT",
+    "sql": "SELECT ARRAY['2020-01-01']::date[] AS a, ARRAY['12345678-1234-5678-1234-567812345678'::uuid] AS b, ARRAY['{\"a\":1}'::json] AS c, ARRAY['\\x01'::bytea] AS d, ARRAY['03:04:05'::time] AS e, ARRAY['1 day'::interval] AS f, ARRAY['postgres=r/postgres'::aclitem] AS g, ARRAY['pg_class'::regclass] AS h, ARRAY['192.168.0.1/24'::inet] AS i"
+   }
+  },
+  {
+   "name": "no_rows",
+   "result": {
+    "columns": [
+     {
+      "name": "a",
+      "type": "int4"
+     },
+     {
+      "name": "b",
+      "type": "text"
+     }
+    ],
+    "rows": [],
+    "rowCount": 0,
+    "truncated": false,
+    "status": "SELECT",
+    "sql": "SELECT 1::int4 AS a, 'x'::text AS b WHERE false"
+   }
+  },
+  {
+   "name": "several_rows",
+   "result": {
+    "columns": [
+     {
+      "name": "n",
+      "type": "int4"
+     },
+     {
+      "name": "t",
+      "type": "text"
+     }
+    ],
+    "rows": [
+     [
+      1,
+      "1"
+     ],
+     [
+      2,
+      "2"
+     ],
+     [
+      3,
+      "3"
+     ]
+    ],
+    "rowCount": 3,
+    "truncated": false,
+    "status": "SELECT",
+    "sql": "SELECT n, n::text AS t FROM generate_series(1, 3) AS n"
+   }
+  },
+  {
+   "name": "truncated",
+   "result": {
+    "columns": [
+     {
+      "name": "n",
+      "type": "int4"
+     }
+    ],
+    "rows": [
+     [
+      1
+     ],
+     [
+      2
+     ],
+     [
+      3
+     ]
+    ],
+    "rowCount": 3,
+    "truncated": true,
+    "status": "SELECT",
+    "sql": "SELECT n FROM generate_series(1, 10) AS n"
+   }
+  },
+  {
+   "name": "limit_exact",
+   "result": {
+    "columns": [
+     {
+      "name": "n",
+      "type": "int4"
+     }
+    ],
+    "rows": [
+     [
+      1
+     ],
+     [
+      2
+     ],
+     [
+      3
+     ]
+    ],
+    "rowCount": 3,
+    "truncated": false,
+    "status": "SELECT",
+    "sql": "SELECT n FROM generate_series(1, 3) AS n"
+   }
+  },
+  {
+   "name": "duplicate_column_names",
+   "result": {
+    "columns": [
+     {
+      "name": "a",
+      "type": "int4"
+     },
+     {
+      "name": "a",
+      "type": "int4"
+     },
+     {
+      "name": "A b",
+      "type": "int4"
+     }
+    ],
+    "rows": [
+     [
+      1,
+      2,
+      3
+     ]
+    ],
+    "rowCount": 1,
+    "truncated": false,
+    "status": "SELECT",
+    "sql": "SELECT 1 AS a, 2 AS a, 3 AS \"A b\""
+   }
+  },
+  {
+   "name": "python_differs_record",
+   "result": {
+    "columns": [
+     {
+      "name": "r",
+      "type": "record"
+     }
+    ],
+    "rows": [
+     [
+      [
+       1,
+       "a"
+      ]
+     ]
+    ],
+    "rowCount": 1,
+    "truncated": false,
+    "status": "SELECT",
+    "sql": "SELECT ROW(1, 'a') AS r"
+   },
+   "python_only": "asyncpg の Record（Python は <Record …> の文字）。Rust はタプルの並び"
+  },
+  {
+   "name": "python_differs_range",
+   "result": {
+    "columns": [
+     {
+      "name": "r",
+      "type": "int4range"
+     }
+    ],
+    "rows": [
+     [
+      "<Range [1, 5)>"
+     ]
+    ],
+    "rowCount": 1,
+    "truncated": false,
+    "status": "SELECT",
+    "sql": "SELECT int4range(1, 5) AS r"
+   },
+   "python_only": "asyncpg の Range（Python は Range(…) の文字）。Rust は Postgres の文字"
+  },
+  {
+   "name": "python_differs_geometric_and_bits",
+   "result": {
+    "columns": [
+     {
+      "name": "p",
+      "type": "point"
+     },
+     {
+      "name": "b",
+      "type": "bit"
+     }
+    ],
+    "rows": [
+     [
+      [
+       1.0,
+       2.0
+      ],
+      "<BitString 101>"
+     ]
+    ],
+    "rowCount": 1,
+    "truncated": false,
+    "status": "SELECT",
+    "sql": "SELECT point(1, 2) AS p, B'101'::bit(3) AS b"
+   },
+   "python_only": "asyncpg の Point・BitString など（Python は専用の値の文字）。Rust は Postgres の文字"
+  }
+ ],
+ "live": [
+  {
+   "name": "live_readonly_blocks_writes",
+   "steps": [
+    {
+     "status": 200,
+     "headers": [
+      [
+       "host",
+       "testserver"
+      ],
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "user-agent",
+       "testclient"
+      ],
+      [
+       "x-csrftoken",
+       "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+      ],
+      [
+       "cookie",
+       "admin_session=eyJ1c2VyIjogeyJpZCI6ICI0MjQyIiwgInVzZXJuYW1lIjogInRlc3RlciIsICJnbG9iYWxfbmFtZSI6ICJUZXN0ZXIiLCAiYXZhdGFyIjogbnVsbH0sICJfY3NyZl90b2tlbiI6ICJ0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0In0=.azbsgA.oap6SlhQ6BHmxeTvcYkeCidgxzc"
+      ],
+      [
+       "content-type",
+       "application/json"
+      ]
+     ],
+     "view": {
+      "results": [],
+      "error": {
+       "message": "cannot execute INSERT in a read-only transaction",
+       "sqlstate": "25006",
+       "detail": null,
+       "hint": null,
+       "position": null,
+       "statementIndex": 0
+      },
+      "committed": false
+     }
+    },
+    {
+     "status": 200,
+     "headers": [
+      [
+       "host",
+       "testserver"
+      ],
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "user-agent",
+       "testclient"
+      ],
+      [
+       "x-csrftoken",
+       "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+      ],
+      [
+       "cookie",
+       "admin_session=eyJ1c2VyIjogeyJpZCI6ICI0MjQyIiwgInVzZXJuYW1lIjogInRlc3RlciIsICJnbG9iYWxfbmFtZSI6ICJUZXN0ZXIiLCAiYXZhdGFyIjogbnVsbH0sICJfY3NyZl90b2tlbiI6ICJ0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0In0=.azbsgA.oap6SlhQ6BHmxeTvcYkeCidgxzc"
+      ],
+      [
+       "content-type",
+       "application/json"
+      ]
+     ],
+     "view": {
+      "results": [
+       {
+        "columns": [
+         {
+          "name": "n",
+          "type": "int8"
+         }
+        ],
+        "rows": [
+         [
+          0
+         ]
+        ],
+        "rowCount": 1,
+        "truncated": false,
+        "status": "SELECT",
+        "sql": "SELECT count(*) AS n FROM sqled_live_t"
+       }
+      ],
+      "error": null,
+      "committed": false
+     }
+    },
+    {
+     "status": 200,
+     "headers": [
+      [
+       "host",
+       "testserver"
+      ],
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "user-agent",
+       "testclient"
+      ],
+      [
+       "x-csrftoken",
+       "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+      ],
+      [
+       "cookie",
+       "admin_session=eyJ1c2VyIjogeyJpZCI6ICI0MjQyIiwgInVzZXJuYW1lIjogInRlc3RlciIsICJnbG9iYWxfbmFtZSI6ICJUZXN0ZXIiLCAiYXZhdGFyIjogbnVsbH0sICJfY3NyZl90b2tlbiI6ICJ0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0In0=.azbsgA.oap6SlhQ6BHmxeTvcYkeCidgxzc"
+      ],
+      [
+       "content-type",
+       "application/json"
+      ]
+     ],
+     "view": {
+      "results": [],
+      "error": {
+       "message": "cannot execute CREATE TABLE in a read-only transaction",
+       "sqlstate": "25006",
+       "detail": null,
+       "hint": null,
+       "position": null,
+       "statementIndex": 0
+      },
+      "committed": false
+     }
+    },
+    {
+     "status": 200,
+     "headers": [
+      [
+       "host",
+       "testserver"
+      ],
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "user-agent",
+       "testclient"
+      ],
+      [
+       "x-csrftoken",
+       "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+      ],
+      [
+       "cookie",
+       "admin_session=eyJ1c2VyIjogeyJpZCI6ICI0MjQyIiwgInVzZXJuYW1lIjogInRlc3RlciIsICJnbG9iYWxfbmFtZSI6ICJUZXN0ZXIiLCAiYXZhdGFyIjogbnVsbH0sICJfY3NyZl90b2tlbiI6ICJ0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0In0=.azbsgA.oap6SlhQ6BHmxeTvcYkeCidgxzc"
+      ],
+      [
+       "content-type",
+       "application/json"
+      ]
+     ],
+     "view": {
+      "results": [
+       {
+        "columns": [
+         {
+          "name": "a",
+          "type": "int4"
+         }
+        ],
+        "rows": [
+         [
+          1
+         ]
+        ],
+        "rowCount": 1,
+        "truncated": false,
+        "status": "SELECT",
+        "sql": "SELECT 1 AS a"
+       }
+      ],
+      "error": {
+       "message": "cannot execute UPDATE in a read-only transaction",
+       "sqlstate": "25006",
+       "detail": null,
+       "hint": null,
+       "position": null,
+       "statementIndex": 1
+      },
+      "committed": false
+     }
+    },
+    {
+     "status": 200,
+     "headers": [
+      [
+       "host",
+       "testserver"
+      ],
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "user-agent",
+       "testclient"
+      ],
+      [
+       "x-csrftoken",
+       "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+      ],
+      [
+       "cookie",
+       "admin_session=eyJ1c2VyIjogeyJpZCI6ICI0MjQyIiwgInVzZXJuYW1lIjogInRlc3RlciIsICJnbG9iYWxfbmFtZSI6ICJUZXN0ZXIiLCAiYXZhdGFyIjogbnVsbH0sICJfY3NyZl90b2tlbiI6ICJ0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0In0=.azbsgA.oap6SlhQ6BHmxeTvcYkeCidgxzc"
+      ],
+      [
+       "content-type",
+       "application/json"
+      ]
+     ],
+     "view": {
+      "results": [],
+      "error": {
+       "message": "cannot execute DELETE in a read-only transaction",
+       "sqlstate": "25006",
+       "detail": null,
+       "hint": null,
+       "position": null,
+       "statementIndex": 0
+      },
+      "committed": false
+     }
+    },
+    {
+     "status": 200,
+     "headers": [
+      [
+       "host",
+       "testserver"
+      ],
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "user-agent",
+       "testclient"
+      ],
+      [
+       "x-csrftoken",
+       "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+      ],
+      [
+       "cookie",
+       "admin_session=eyJ1c2VyIjogeyJpZCI6ICI0MjQyIiwgInVzZXJuYW1lIjogInRlc3RlciIsICJnbG9iYWxfbmFtZSI6ICJUZXN0ZXIiLCAiYXZhdGFyIjogbnVsbH0sICJfY3NyZl90b2tlbiI6ICJ0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0In0=.azbsgA.oap6SlhQ6BHmxeTvcYkeCidgxzc"
+      ],
+      [
+       "content-type",
+       "application/json"
+      ]
+     ],
+     "view": {
+      "results": [],
+      "error": {
+       "message": "relation \"sqled_no_such_table\" does not exist",
+       "sqlstate": "42P01",
+       "detail": null,
+       "hint": null,
+       "position": 15,
+       "statementIndex": 0
+      },
+      "committed": false
+     }
+    },
+    {
+     "status": 200,
+     "headers": [
+      [
+       "host",
+       "testserver"
+      ],
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "user-agent",
+       "testclient"
+      ],
+      [
+       "x-csrftoken",
+       "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+      ],
+      [
+       "cookie",
+       "admin_session=eyJ1c2VyIjogeyJpZCI6ICI0MjQyIiwgInVzZXJuYW1lIjogInRlc3RlciIsICJnbG9iYWxfbmFtZSI6ICJUZXN0ZXIiLCAiYXZhdGFyIjogbnVsbH0sICJfY3NyZl90b2tlbiI6ICJ0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0In0=.azbsgA.oap6SlhQ6BHmxeTvcYkeCidgxzc"
+      ],
+      [
+       "content-type",
+       "application/json"
+      ]
+     ],
+     "view": {
+      "results": [],
+      "error": {
+       "message": "syntax error at or near \"SELEC\"",
+       "sqlstate": "42601",
+       "detail": null,
+       "hint": null,
+       "position": 1,
+       "statementIndex": 0
+      },
+      "committed": false
+     }
+    },
+    {
+     "status": 200,
+     "headers": [
+      [
+       "host",
+       "testserver"
+      ],
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "user-agent",
+       "testclient"
+      ],
+      [
+       "x-csrftoken",
+       "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+      ],
+      [
+       "cookie",
+       "admin_session=eyJ1c2VyIjogeyJpZCI6ICI0MjQyIiwgInVzZXJuYW1lIjogInRlc3RlciIsICJnbG9iYWxfbmFtZSI6ICJUZXN0ZXIiLCAiYXZhdGFyIjogbnVsbH0sICJfY3NyZl90b2tlbiI6ICJ0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0In0=.azbsgA.oap6SlhQ6BHmxeTvcYkeCidgxzc"
+      ],
+      [
+       "content-type",
+       "application/json"
+      ]
+     ],
+     "view": {
+      "results": [],
+      "error": {
+       "message": "VACUUM cannot run inside a transaction block",
+       "sqlstate": "25001",
+       "detail": null,
+       "hint": null,
+       "position": null,
+       "statementIndex": 0
+      },
+      "committed": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "live_write_commits_and_rolls_back",
+   "steps": [
+    {
+     "status": 200,
+     "headers": [
+      [
+       "host",
+       "testserver"
+      ],
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "user-agent",
+       "testclient"
+      ],
+      [
+       "x-csrftoken",
+       "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+      ],
+      [
+       "cookie",
+       "admin_session=eyJ1c2VyIjogeyJpZCI6ICI0MjQyIiwgInVzZXJuYW1lIjogInRlc3RlciIsICJnbG9iYWxfbmFtZSI6ICJUZXN0ZXIiLCAiYXZhdGFyIjogbnVsbH0sICJfY3NyZl90b2tlbiI6ICJ0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0In0=.azbsgA.oap6SlhQ6BHmxeTvcYkeCidgxzc"
+      ],
+      [
+       "content-type",
+       "application/json"
+      ]
+     ],
+     "view": {
+      "results": [
+       {
+        "columns": [],
+        "rows": [],
+        "rowCount": 2,
+        "truncated": false,
+        "status": "INSERT 0 2",
+        "sql": "INSERT INTO sqled_live_t (id) VALUES (1), (2)"
+       }
+      ],
+      "error": null,
+      "committed": true
+     }
+    },
+    {
+     "status": 200,
+     "headers": [
+      [
+       "host",
+       "testserver"
+      ],
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "user-agent",
+       "testclient"
+      ],
+      [
+       "x-csrftoken",
+       "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+      ],
+      [
+       "cookie",
+       "admin_session=eyJ1c2VyIjogeyJpZCI6ICI0MjQyIiwgInVzZXJuYW1lIjogInRlc3RlciIsICJnbG9iYWxfbmFtZSI6ICJUZXN0ZXIiLCAiYXZhdGFyIjogbnVsbH0sICJfY3NyZl90b2tlbiI6ICJ0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0In0=.azbsgA.oap6SlhQ6BHmxeTvcYkeCidgxzc"
+      ],
+      [
+       "content-type",
+       "application/json"
+      ]
+     ],
+     "view": {
+      "results": [
+       {
+        "columns": [
+         {
+          "name": "id",
+          "type": "int4"
+         },
+         {
+          "name": "v",
+          "type": "text"
+         }
+        ],
+        "rows": [
+         [
+          1,
+          "x"
+         ],
+         [
+          2,
+          "x"
+         ]
+        ],
+        "rowCount": 2,
+        "truncated": false,
+        "status": "SELECT",
+        "sql": "SELECT id, v FROM sqled_live_t ORDER BY id"
+       }
+      ],
+      "error": null,
+      "committed": false
+     }
+    },
+    {
+     "status": 200,
+     "headers": [
+      [
+       "host",
+       "testserver"
+      ],
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "user-agent",
+       "testclient"
+      ],
+      [
+       "x-csrftoken",
+       "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+      ],
+      [
+       "cookie",
+       "admin_session=eyJ1c2VyIjogeyJpZCI6ICI0MjQyIiwgInVzZXJuYW1lIjogInRlc3RlciIsICJnbG9iYWxfbmFtZSI6ICJUZXN0ZXIiLCAiYXZhdGFyIjogbnVsbH0sICJfY3NyZl90b2tlbiI6ICJ0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0In0=.azbsgA.oap6SlhQ6BHmxeTvcYkeCidgxzc"
+      ],
+      [
+       "content-type",
+       "application/json"
+      ]
+     ],
+     "view": {
+      "results": [
+       {
+        "columns": [],
+        "rows": [],
+        "rowCount": 1,
+        "truncated": false,
+        "status": "INSERT 0 1",
+        "sql": "INSERT INTO sqled_live_t (id) VALUES (3)"
+       }
+      ],
+      "error": {
+       "message": "duplicate key value violates unique constraint \"sqled_live_t_pkey\"",
+       "sqlstate": "23505",
+       "detail": "Key (id)=(1) already exists.",
+       "hint": null,
+       "position": null,
+       "statementIndex": 1
+      },
+      "committed": false
+     }
+    },
+    {
+     "status": 200,
+     "headers": [
+      [
+       "host",
+       "testserver"
+      ],
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "user-agent",
+       "testclient"
+      ],
+      [
+       "x-csrftoken",
+       "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+      ],
+      [
+       "cookie",
+       "admin_session=eyJ1c2VyIjogeyJpZCI6ICI0MjQyIiwgInVzZXJuYW1lIjogInRlc3RlciIsICJnbG9iYWxfbmFtZSI6ICJUZXN0ZXIiLCAiYXZhdGFyIjogbnVsbH0sICJfY3NyZl90b2tlbiI6ICJ0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0In0=.azbsgA.oap6SlhQ6BHmxeTvcYkeCidgxzc"
+      ],
+      [
+       "content-type",
+       "application/json"
+      ]
+     ],
+     "view": {
+      "results": [
+       {
+        "columns": [
+         {
+          "name": "n",
+          "type": "int8"
+         }
+        ],
+        "rows": [
+         [
+          2
+         ]
+        ],
+        "rowCount": 1,
+        "truncated": false,
+        "status": "SELECT",
+        "sql": "SELECT count(*) AS n FROM sqled_live_t"
+       }
+      ],
+      "error": null,
+      "committed": false
+     }
+    },
+    {
+     "status": 200,
+     "headers": [
+      [
+       "host",
+       "testserver"
+      ],
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "user-agent",
+       "testclient"
+      ],
+      [
+       "x-csrftoken",
+       "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+      ],
+      [
+       "cookie",
+       "admin_session=eyJ1c2VyIjogeyJpZCI6ICI0MjQyIiwgInVzZXJuYW1lIjogInRlc3RlciIsICJnbG9iYWxfbmFtZSI6ICJUZXN0ZXIiLCAiYXZhdGFyIjogbnVsbH0sICJfY3NyZl90b2tlbiI6ICJ0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0In0=.azbsgA.oap6SlhQ6BHmxeTvcYkeCidgxzc"
+      ],
+      [
+       "content-type",
+       "application/json"
+      ]
+     ],
+     "view": {
+      "results": [
+       {
+        "columns": [],
+        "rows": [],
+        "rowCount": 1,
+        "truncated": false,
+        "status": "UPDATE 1",
+        "sql": "UPDATE sqled_live_t SET v = 'z' WHERE id = 2"
+       }
+      ],
+      "error": null,
+      "committed": true
+     }
+    },
+    {
+     "status": 200,
+     "headers": [
+      [
+       "host",
+       "testserver"
+      ],
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "user-agent",
+       "testclient"
+      ],
+      [
+       "x-csrftoken",
+       "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+      ],
+      [
+       "cookie",
+       "admin_session=eyJ1c2VyIjogeyJpZCI6ICI0MjQyIiwgInVzZXJuYW1lIjogInRlc3RlciIsICJnbG9iYWxfbmFtZSI6ICJUZXN0ZXIiLCAiYXZhdGFyIjogbnVsbH0sICJfY3NyZl90b2tlbiI6ICJ0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0In0=.azbsgA.oap6SlhQ6BHmxeTvcYkeCidgxzc"
+      ],
+      [
+       "content-type",
+       "application/json"
+      ]
+     ],
+     "view": {
+      "results": [
+       {
+        "columns": [
+         {
+          "name": "id",
+          "type": "int4"
+         },
+         {
+          "name": "v",
+          "type": "text"
+         }
+        ],
+        "rows": [
+         [
+          1,
+          "x"
+         ],
+         [
+          2,
+          "z"
+         ]
+        ],
+        "rowCount": 2,
+        "truncated": false,
+        "status": "SELECT",
+        "sql": "SELECT id, v FROM sqled_live_t ORDER BY id"
+       }
+      ],
+      "error": null,
+      "committed": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "live_user_commit_escapes_readonly",
+   "steps": [
+    {
+     "status": 200,
+     "headers": [
+      [
+       "host",
+       "testserver"
+      ],
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "user-agent",
+       "testclient"
+      ],
+      [
+       "x-csrftoken",
+       "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+      ],
+      [
+       "cookie",
+       "admin_session=eyJ1c2VyIjogeyJpZCI6ICI0MjQyIiwgInVzZXJuYW1lIjogInRlc3RlciIsICJnbG9iYWxfbmFtZSI6ICJUZXN0ZXIiLCAiYXZhdGFyIjogbnVsbH0sICJfY3NyZl90b2tlbiI6ICJ0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0In0=.azbsgA.oap6SlhQ6BHmxeTvcYkeCidgxzc"
+      ],
+      [
+       "content-type",
+       "application/json"
+      ]
+     ],
+     "view": {
+      "results": [
+       {
+        "columns": [],
+        "rows": [],
+        "rowCount": 0,
+        "truncated": false,
+        "status": "COMMIT",
+        "sql": "COMMIT"
+       },
+       {
+        "columns": [],
+        "rows": [],
+        "rowCount": 1,
+        "truncated": false,
+        "status": "INSERT 0 1",
+        "sql": "INSERT INTO sqled_live_t (id) VALUES (7)"
+       }
+      ],
+      "error": null,
+      "committed": false
+     }
+    },
+    {
+     "status": 200,
+     "headers": [
+      [
+       "host",
+       "testserver"
+      ],
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "user-agent",
+       "testclient"
+      ],
+      [
+       "x-csrftoken",
+       "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+      ],
+      [
+       "cookie",
+       "admin_session=eyJ1c2VyIjogeyJpZCI6ICI0MjQyIiwgInVzZXJuYW1lIjogInRlc3RlciIsICJnbG9iYWxfbmFtZSI6ICJUZXN0ZXIiLCAiYXZhdGFyIjogbnVsbH0sICJfY3NyZl90b2tlbiI6ICJ0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0In0=.azbsgA.oap6SlhQ6BHmxeTvcYkeCidgxzc"
+      ],
+      [
+       "content-type",
+       "application/json"
+      ]
+     ],
+     "view": {
+      "results": [
+       {
+        "columns": [
+         {
+          "name": "id",
+          "type": "int4"
+         }
+        ],
+        "rows": [
+         [
+          7
+         ]
+        ],
+        "rowCount": 1,
+        "truncated": false,
+        "status": "SELECT",
+        "sql": "SELECT id FROM sqled_live_t"
+       }
+      ],
+      "error": null,
+      "committed": false
+     }
+    },
+    {
+     "status": 200,
+     "headers": [
+      [
+       "host",
+       "testserver"
+      ],
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "user-agent",
+       "testclient"
+      ],
+      [
+       "x-csrftoken",
+       "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+      ],
+      [
+       "cookie",
+       "admin_session=eyJ1c2VyIjogeyJpZCI6ICI0MjQyIiwgInVzZXJuYW1lIjogInRlc3RlciIsICJnbG9iYWxfbmFtZSI6ICJUZXN0ZXIiLCAiYXZhdGFyIjogbnVsbH0sICJfY3NyZl90b2tlbiI6ICJ0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0In0=.azbsgA.oap6SlhQ6BHmxeTvcYkeCidgxzc"
+      ],
+      [
+       "content-type",
+       "application/json"
+      ]
+     ],
+     "view": {
+      "results": [
+       {
+        "columns": [],
+        "rows": [],
+        "rowCount": 0,
+        "truncated": false,
+        "status": "SET",
+        "sql": "SET TRANSACTION READ WRITE"
+       },
+       {
+        "columns": [],
+        "rows": [],
+        "rowCount": 1,
+        "truncated": false,
+        "status": "INSERT 0 1",
+        "sql": "INSERT INTO sqled_live_t (id) VALUES (8)"
+       }
+      ],
+      "error": null,
+      "committed": false
+     }
+    },
+    {
+     "status": 200,
+     "headers": [
+      [
+       "host",
+       "testserver"
+      ],
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "user-agent",
+       "testclient"
+      ],
+      [
+       "x-csrftoken",
+       "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+      ],
+      [
+       "cookie",
+       "admin_session=eyJ1c2VyIjogeyJpZCI6ICI0MjQyIiwgInVzZXJuYW1lIjogInRlc3RlciIsICJnbG9iYWxfbmFtZSI6ICJUZXN0ZXIiLCAiYXZhdGFyIjogbnVsbH0sICJfY3NyZl90b2tlbiI6ICJ0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0In0=.azbsgA.oap6SlhQ6BHmxeTvcYkeCidgxzc"
+      ],
+      [
+       "content-type",
+       "application/json"
+      ]
+     ],
+     "view": {
+      "results": [
+       {
+        "columns": [
+         {
+          "name": "id",
+          "type": "int4"
+         }
+        ],
+        "rows": [
+         [
+          7
+         ]
+        ],
+        "rowCount": 1,
+        "truncated": false,
+        "status": "SELECT",
+        "sql": "SELECT id FROM sqled_live_t ORDER BY id"
+       }
+      ],
+      "error": null,
+      "committed": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "live_outside_transaction",
+   "steps": [
+    {
+     "status": 200,
+     "headers": [
+      [
+       "host",
+       "testserver"
+      ],
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "user-agent",
+       "testclient"
+      ],
+      [
+       "x-csrftoken",
+       "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+      ],
+      [
+       "cookie",
+       "admin_session=eyJ1c2VyIjogeyJpZCI6ICI0MjQyIiwgInVzZXJuYW1lIjogInRlc3RlciIsICJnbG9iYWxfbmFtZSI6ICJUZXN0ZXIiLCAiYXZhdGFyIjogbnVsbH0sICJfY3NyZl90b2tlbiI6ICJ0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0In0=.azbsgA.oap6SlhQ6BHmxeTvcYkeCidgxzc"
+      ],
+      [
+       "content-type",
+       "application/json"
+      ]
+     ],
+     "view": {
+      "results": [
+       {
+        "columns": [],
+        "rows": [],
+        "rowCount": 0,
+        "truncated": false,
+        "status": "VACUUM",
+        "sql": "VACUUM sqled_live_t"
+       }
+      ],
+      "error": null,
+      "committed": true,
+      "outsideTransaction": true
+     }
+    },
+    {
+     "status": 200,
+     "headers": [
+      [
+       "host",
+       "testserver"
+      ],
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "user-agent",
+       "testclient"
+      ],
+      [
+       "x-csrftoken",
+       "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+      ],
+      [
+       "cookie",
+       "admin_session=eyJ1c2VyIjogeyJpZCI6ICI0MjQyIiwgInVzZXJuYW1lIjogInRlc3RlciIsICJnbG9iYWxfbmFtZSI6ICJUZXN0ZXIiLCAiYXZhdGFyIjogbnVsbH0sICJfY3NyZl90b2tlbiI6ICJ0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0In0=.azbsgA.oap6SlhQ6BHmxeTvcYkeCidgxzc"
+      ],
+      [
+       "content-type",
+       "application/json"
+      ]
+     ],
+     "view": {
+      "results": [
+       {
+        "columns": [],
+        "rows": [],
+        "rowCount": 0,
+        "truncated": false,
+        "status": "VACUUM",
+        "sql": "-- 整理\nVACUUM sqled_live_t"
+       }
+      ],
+      "error": null,
+      "committed": true,
+      "outsideTransaction": true
+     }
+    },
+    {
+     "status": 200,
+     "headers": [
+      [
+       "host",
+       "testserver"
+      ],
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "user-agent",
+       "testclient"
+      ],
+      [
+       "x-csrftoken",
+       "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+      ],
+      [
+       "cookie",
+       "admin_session=eyJ1c2VyIjogeyJpZCI6ICI0MjQyIiwgInVzZXJuYW1lIjogInRlc3RlciIsICJnbG9iYWxfbmFtZSI6ICJUZXN0ZXIiLCAiYXZhdGFyIjogbnVsbH0sICJfY3NyZl90b2tlbiI6ICJ0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0In0=.azbsgA.oap6SlhQ6BHmxeTvcYkeCidgxzc"
+      ],
+      [
+       "content-type",
+       "application/json"
+      ]
+     ],
+     "view": {
+      "results": [],
+      "error": {
+       "message": "relation \"sqled_no_such_table\" does not exist",
+       "sqlstate": "42P01",
+       "detail": null,
+       "hint": null,
+       "position": null,
+       "statementIndex": 0
+      },
+      "committed": false,
+      "outsideTransaction": true
+     }
+    },
+    {
+     "status": 200,
+     "headers": [
+      [
+       "host",
+       "testserver"
+      ],
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "user-agent",
+       "testclient"
+      ],
+      [
+       "x-csrftoken",
+       "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+      ],
+      [
+       "cookie",
+       "admin_session=eyJ1c2VyIjogeyJpZCI6ICI0MjQyIiwgInVzZXJuYW1lIjogInRlc3RlciIsICJnbG9iYWxfbmFtZSI6ICJUZXN0ZXIiLCAiYXZhdGFyIjogbnVsbH0sICJfY3NyZl90b2tlbiI6ICJ0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0In0=.azbsgA.oap6SlhQ6BHmxeTvcYkeCidgxzc"
+      ],
+      [
+       "content-type",
+       "application/json"
+      ]
+     ],
+     "view": {
+      "results": [],
+      "error": {
+       "message": "VACUUM cannot run inside a transaction block",
+       "sqlstate": "25001",
+       "detail": null,
+       "hint": null,
+       "position": null,
+       "statementIndex": 0
+      },
+      "committed": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "live_timeout_is_cut",
+   "steps": [
+    {
+     "status": 200,
+     "headers": [
+      [
+       "host",
+       "testserver"
+      ],
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "user-agent",
+       "testclient"
+      ],
+      [
+       "x-csrftoken",
+       "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+      ],
+      [
+       "cookie",
+       "admin_session=eyJ1c2VyIjogeyJpZCI6ICI0MjQyIiwgInVzZXJuYW1lIjogInRlc3RlciIsICJnbG9iYWxfbmFtZSI6ICJUZXN0ZXIiLCAiYXZhdGFyIjogbnVsbH0sICJfY3NyZl90b2tlbiI6ICJ0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0In0=.azbsgA.oap6SlhQ6BHmxeTvcYkeCidgxzc"
+      ],
+      [
+       "content-type",
+       "application/json"
+      ]
+     ],
+     "view": {
+      "sqlstate": "57014",
+      "statementIndex": 0,
+      "committed": false,
+      "results": 0
+     }
+    },
+    {
+     "status": 200,
+     "headers": [
+      [
+       "host",
+       "testserver"
+      ],
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "user-agent",
+       "testclient"
+      ],
+      [
+       "x-csrftoken",
+       "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+      ],
+      [
+       "cookie",
+       "admin_session=eyJ1c2VyIjogeyJpZCI6ICI0MjQyIiwgInVzZXJuYW1lIjogInRlc3RlciIsICJnbG9iYWxfbmFtZSI6ICJUZXN0ZXIiLCAiYXZhdGFyIjogbnVsbH0sICJfY3NyZl90b2tlbiI6ICJ0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0In0=.azbsgA.oap6SlhQ6BHmxeTvcYkeCidgxzc"
+      ],
+      [
+       "content-type",
+       "application/json"
+      ]
+     ],
+     "view": {
+      "sqlstate": "57014",
+      "statementIndex": 1,
+      "committed": false,
+      "results": 1
+     }
+    },
+    {
+     "status": 200,
+     "headers": [
+      [
+       "host",
+       "testserver"
+      ],
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "user-agent",
+       "testclient"
+      ],
+      [
+       "x-csrftoken",
+       "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+      ],
+      [
+       "cookie",
+       "admin_session=eyJ1c2VyIjogeyJpZCI6ICI0MjQyIiwgInVzZXJuYW1lIjogInRlc3RlciIsICJnbG9iYWxfbmFtZSI6ICJUZXN0ZXIiLCAiYXZhdGFyIjogbnVsbH0sICJfY3NyZl90b2tlbiI6ICJ0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0In0=.azbsgA.oap6SlhQ6BHmxeTvcYkeCidgxzc"
+      ],
+      [
+       "content-type",
+       "application/json"
+      ]
+     ],
+     "view": {
+      "results": [
+       {
+        "columns": [
+         {
+          "name": "ok",
+          "type": "int4"
+         }
+        ],
+        "rows": [
+         [
+          1
+         ]
+        ],
+        "rowCount": 1,
+        "truncated": false,
+        "status": "SELECT",
+        "sql": "SELECT 1 AS ok"
+       }
+      ],
+      "error": null,
+      "committed": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "live_limit_truncates",
+   "steps": [
+    {
+     "status": 200,
+     "headers": [
+      [
+       "host",
+       "testserver"
+      ],
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "user-agent",
+       "testclient"
+      ],
+      [
+       "x-csrftoken",
+       "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+      ],
+      [
+       "cookie",
+       "admin_session=eyJ1c2VyIjogeyJpZCI6ICI0MjQyIiwgInVzZXJuYW1lIjogInRlc3RlciIsICJnbG9iYWxfbmFtZSI6ICJUZXN0ZXIiLCAiYXZhdGFyIjogbnVsbH0sICJfY3NyZl90b2tlbiI6ICJ0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0In0=.azbsgA.oap6SlhQ6BHmxeTvcYkeCidgxzc"
+      ],
+      [
+       "content-type",
+       "application/json"
+      ]
+     ],
+     "view": {
+      "results": [
+       {
+        "columns": [
+         {
+          "name": "n",
+          "type": "int4"
+         }
+        ],
+        "rows": [
+         [
+          1
+         ],
+         [
+          2
+         ],
+         [
+          3
+         ]
+        ],
+        "rowCount": 3,
+        "truncated": true,
+        "status": "SELECT",
+        "sql": "SELECT n FROM generate_series(1, 100000) AS n"
+       }
+      ],
+      "error": null,
+      "committed": false
+     }
+    },
+    {
+     "status": 200,
+     "headers": [
+      [
+       "host",
+       "testserver"
+      ],
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "user-agent",
+       "testclient"
+      ],
+      [
+       "x-csrftoken",
+       "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+      ],
+      [
+       "cookie",
+       "admin_session=eyJ1c2VyIjogeyJpZCI6ICI0MjQyIiwgInVzZXJuYW1lIjogInRlc3RlciIsICJnbG9iYWxfbmFtZSI6ICJUZXN0ZXIiLCAiYXZhdGFyIjogbnVsbH0sICJfY3NyZl90b2tlbiI6ICJ0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0In0=.azbsgA.oap6SlhQ6BHmxeTvcYkeCidgxzc"
+      ],
+      [
+       "content-type",
+       "application/json"
+      ]
+     ],
+     "view": {
+      "results": [
+       {
+        "columns": [
+         {
+          "name": "n",
+          "type": "int4"
+         }
+        ],
+        "rows": [
+         [
+          1
+         ],
+         [
+          2
+         ],
+         [
+          3
+         ],
+         [
+          4
+         ],
+         [
+          5
+         ]
+        ],
+        "rowCount": 5,
+        "truncated": false,
+        "status": "SELECT",
+        "sql": "SELECT n FROM generate_series(1, 5) AS n"
+       }
+      ],
+      "error": null,
+      "committed": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "live_cancel_stops_a_running_query",
+   "cancel": {
+    "query": {
+     "status": 200,
+     "headers": [
+      [
+       "host",
+       "testserver"
+      ],
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "user-agent",
+       "testclient"
+      ],
+      [
+       "x-csrftoken",
+       "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+      ],
+      [
+       "cookie",
+       "admin_session=eyJ1c2VyIjogeyJpZCI6ICI0MjQyIiwgInVzZXJuYW1lIjogInRlc3RlciIsICJnbG9iYWxfbmFtZSI6ICJUZXN0ZXIiLCAiYXZhdGFyIjogbnVsbH0sICJfY3NyZl90b2tlbiI6ICJ0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0In0=.azbsgA.oap6SlhQ6BHmxeTvcYkeCidgxzc"
+      ],
+      [
+       "content-type",
+       "application/json"
+      ]
+     ],
+     "view": {
+      "results": [],
+      "error": {
+       "message": "canceling statement due to user request",
+       "sqlstate": "57014",
+       "detail": null,
+       "hint": null,
+       "position": null,
+       "statementIndex": 0
+      },
+      "committed": false
+     }
+    },
+    "cancel": {
+     "status": 200,
+     "headers": [
+      [
+       "host",
+       "testserver"
+      ],
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "user-agent",
+       "testclient"
+      ],
+      [
+       "x-csrftoken",
+       "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+      ],
+      [
+       "cookie",
+       "admin_session=eyJ1c2VyIjogeyJpZCI6ICI0MjQyIiwgInVzZXJuYW1lIjogInRlc3RlciIsICJnbG9iYWxfbmFtZSI6ICJUZXN0ZXIiLCAiYXZhdGFyIjogbnVsbH0sICJfY3NyZl90b2tlbiI6ICJ0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0In0=.azbsgA.oap6SlhQ6BHmxeTvcYkeCidgxzc"
+      ],
+      [
+       "content-type",
+       "application/json"
+      ]
+     ],
+     "view": {
+      "cancelled": true,
+      "message": "クエリを止めました。"
+     }
+    },
+    "again": {
+     "status": 200,
+     "headers": [
+      [
+       "host",
+       "testserver"
+      ],
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "user-agent",
+       "testclient"
+      ],
+      [
+       "x-csrftoken",
+       "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+      ],
+      [
+       "cookie",
+       "admin_session=eyJ1c2VyIjogeyJpZCI6ICI0MjQyIiwgInVzZXJuYW1lIjogInRlc3RlciIsICJnbG9iYWxfbmFtZSI6ICJUZXN0ZXIiLCAiYXZhdGFyIjogbnVsbH0sICJfY3NyZl90b2tlbiI6ICJ0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0In0=.azbsgA.oap6SlhQ6BHmxeTvcYkeCidgxzc"
+      ],
+      [
+       "content-type",
+       "application/json"
+      ]
+     ],
+     "view": {
+      "cancelled": false,
+      "message": "実行中のクエリはありません。"
+     }
+    }
+   }
+  },
+  {
+   "name": "live_catalog_ddl_and_objects",
+   "steps": [
+    {
+     "status": 200,
+     "headers": [
+      [
+       "host",
+       "testserver"
+      ],
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "user-agent",
+       "testclient"
+      ],
+      [
+       "x-csrftoken",
+       "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+      ],
+      [
+       "cookie",
+       "admin_session=eyJ1c2VyIjogeyJpZCI6ICI0MjQyIiwgInVzZXJuYW1lIjogInRlc3RlciIsICJnbG9iYWxfbmFtZSI6ICJUZXN0ZXIiLCAiYXZhdGFyIjogbnVsbH0sICJfY3NyZl90b2tlbiI6ICJ0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0In0=.azbsgA.oap6SlhQ6BHmxeTvcYkeCidgxzc"
+      ]
+     ],
+     "view": {
+      "ddl": "CREATE TABLE \"public\".\"sqled_live_t\" (\n    \"id\" integer NOT NULL,\n    \"v\" text DEFAULT 'x'::text NOT NULL,\n    \"note\" text,\n    CONSTRAINT \"sqled_live_t_pkey\" PRIMARY KEY (id)\n);\n\nCREATE INDEX sqled_live_t_v_idx ON public.sqled_live_t USING btree (v);"
+     }
+    },
+    {
+     "status": 404,
+     "headers": [
+      [
+       "host",
+       "testserver"
+      ],
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "user-agent",
+       "testclient"
+      ],
+      [
+       "x-csrftoken",
+       "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+      ],
+      [
+       "cookie",
+       "admin_session=eyJ1c2VyIjogeyJpZCI6ICI0MjQyIiwgInVzZXJuYW1lIjogInRlc3RlciIsICJnbG9iYWxfbmFtZSI6ICJUZXN0ZXIiLCAiYXZhdGFyIjogbnVsbH0sICJfY3NyZl90b2tlbiI6ICJ0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0In0=.azbsgA.oap6SlhQ6BHmxeTvcYkeCidgxzc"
+      ]
+     ],
+     "view": {
+      "detail": "そのテーブルは見つかりませんでした。"
+     }
+    },
+    {
+     "status": 200,
+     "headers": [
+      [
+       "host",
+       "testserver"
+      ],
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "user-agent",
+       "testclient"
+      ],
+      [
+       "x-csrftoken",
+       "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+      ],
+      [
+       "cookie",
+       "admin_session=eyJ1c2VyIjogeyJpZCI6ICI0MjQyIiwgInVzZXJuYW1lIjogInRlc3RlciIsICJnbG9iYWxfbmFtZSI6ICJUZXN0ZXIiLCAiYXZhdGFyIjogbnVsbH0sICJfY3NyZl90b2tlbiI6ICJ0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0In0=.azbsgA.oap6SlhQ6BHmxeTvcYkeCidgxzc"
+      ]
+     ],
+     "view": {
+      "name": "sqled_live_t",
+      "kind": "r",
+      "comment": "コメント",
+      "columns": [
+       {
+        "name": "id",
+        "type": "integer",
+        "notNull": true,
+        "pk": true,
+        "default": null
+       },
+       {
+        "name": "v",
+        "type": "text",
+        "notNull": true,
+        "pk": false,
+        "default": "'x'::text"
+       },
+       {
+        "name": "note",
+        "type": "text",
+        "notNull": false,
+        "pk": false,
+        "default": null
+       }
+      ]
+     }
+    },
+    {
+     "status": 502,
+     "headers": [
+      [
+       "host",
+       "testserver"
+      ],
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "user-agent",
+       "testclient"
+      ],
+      [
+       "x-csrftoken",
+       "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+      ],
+      [
+       "cookie",
+       "admin_session=eyJ1c2VyIjogeyJpZCI6ICI0MjQyIiwgInVzZXJuYW1lIjogInRlc3RlciIsICJnbG9iYWxfbmFtZSI6ICJUZXN0ZXIiLCAiYXZhdGFyIjogbnVsbH0sICJfY3NyZl90b2tlbiI6ICJ0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0In0=.azbsgA.oap6SlhQ6BHmxeTvcYkeCidgxzc"
+      ]
+     ],
+     "view": {
+      "detail": "接続できませんでした（database \"sqled_no_such_database\" does not exist）"
+     }
+    }
+   ]
+  }
+ ]
+}

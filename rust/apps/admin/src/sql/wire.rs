@@ -1012,7 +1012,7 @@ mod tests {
         assert_eq!(first, "[Errno 111] Connect call failed ('127.0.0.1', 1)");
         let second = connect_call_failed(&refused, v6);
         assert_eq!(second, "[Errno 111] Connect call failed ('::1', 1, 0, 0)");
-        assert_eq!(combined(&[first.clone()]), first);
+        assert_eq!(combined(std::slice::from_ref(&first)), first);
         assert_eq!(combined(&[first.clone(), first.clone()]), first);
         assert_eq!(
             combined(&[second.clone(), first.clone()]),

@@ -137,7 +137,7 @@ impl PgError {
 #[derive(Clone, Debug, PartialEq)]
 pub enum DbError {
     /// `asyncpg.PostgresError`。
-    Postgres(PgError),
+    Postgres(Box<PgError>),
     /// `asyncio.TimeoutError`（手元の時間切れ）。
     Timeout,
     /// ほかの例外（拾われずに 500）。
@@ -724,7 +724,7 @@ async fn object_rows(conn: &mut dyn Connection) -> Result<(Vec<Record>, Vec<Reco
 
 /// 辞書の鍵（Python の値の等しさで引くための文字）。
 fn key_of(values: &[&PyValue]) -> String {
-    let items: Vec<Value> = values.iter().map(|value| cell::cell(*value)).collect();
+    let items: Vec<Value> = values.iter().map(|value| cell::cell(value)).collect();
     python::dumps(&Value::Array(items), python::COMPACT)
 }
 

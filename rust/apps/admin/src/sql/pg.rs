@@ -380,7 +380,7 @@ fn seconds(timeout: f64) -> Option<Duration> {
 /// 手順の失敗を、Python の例外の分け方に。
 fn db_error(error: wire::WireError) -> DbError {
     match error {
-        wire::WireError::Server(error) => DbError::Postgres(PgError::from_server(&error)),
+        wire::WireError::Server(error) => DbError::Postgres(Box::new(PgError::from_server(&error))),
         wire::WireError::Timeout => DbError::Timeout,
         wire::WireError::Io(text) => {
             DbError::Crash(Crash::new("ConnectionDoesNotExistError", text))

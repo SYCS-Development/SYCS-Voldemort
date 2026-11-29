@@ -109,7 +109,7 @@ fn pg_error(fields: &Value) -> PgError {
 fn failure(spec: &Value) -> Option<DbError> {
     let map = spec.as_object()?;
     if let Some(fields) = map.get("$pg") {
-        return Some(DbError::Postgres(pg_error(fields)));
+        return Some(DbError::Postgres(Box::new(pg_error(fields))));
     }
     if map.contains_key("$timeout") {
         return Some(DbError::Timeout);
