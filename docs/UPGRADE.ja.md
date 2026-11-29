@@ -155,7 +155,7 @@ nginx がすること:
 
 | 確かめること | どう確かめるか | 何がまずいと失敗するか |
 |---|---|---|
-| 起きている | `docker ps` に `sycs-voldemort-nginx`（PORTS が 5001・8001）と `sycs-voldemort-cdn` があり、管理画面が `127.0.0.1:15001`、Web が `127.0.0.1:18001` | nginx が「address already in use」で起きないなら、手順 1. の `*_HOST_BIND`・`*_HOST_PORT` が効いていない |
+| 起きている | `docker ps` に `sycs-voldemort-nginx`（PORTS が 5001・8001）と `sycs-voldemort-cdn` があり、管理画面が `127.0.0.1:15001`、Web が `127.0.0.1:18001` | nginx が「address already in use」で起きないなら、手順 1. の `*_HOST_PORT` が効いていない |
 | 管理画面 | いつもの URL でログインし、設定パネルを 1 つ開いて保存する。`docker logs sycs-voldemort-nginx` にその行が出る | 502 なら nginx から管理画面へ届いていない（`NGINX_ADMIN_UPSTREAM`。既定は `sycs-voldemort-admin:5001`） |
 | 管理画面に記録される接続元が、いままでどおり自分の IP | 開発者パネルのログ（`admin` のカテゴリ）やインシデントの接続元が、自分の IP か Cloudflare の向こうの IP（`172.` で始まる nginx の IP ではない） | `172.` が並ぶなら、`TRUSTED_PROXY_CIDRS` に nginx の帯域が入っていない |
 | 管理画面の見た目 | 画面が崩れていない（CSS・JS・アイコンが読めている）。開発者ツールで `/static/css/base.css` の見出しが `Cache-Control: no-cache, max-age=0, must-revalidate` | 崩れたら `docker logs sycs-voldemort-nginx` の `/static/` の行の状態 |
