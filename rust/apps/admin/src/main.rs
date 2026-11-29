@@ -131,7 +131,7 @@ async fn main() -> ExitCode {
     };
     // 利用者の状態の読み出し（A4）と、サーバーのデータの削除で消すもの（A6）は、同じ束と同じ「表を作ったか」を使う。
     let users = Arc::new(PgUserStates::new(pool.clone()));
-    let eraser = Arc::new(PgUserStateEraser::new(pool, Arc::clone(&users)));
+    let eraser = Arc::new(PgUserStateEraser::new(pool.clone(), Arc::clone(&users)));
     let config = Config::from_env(&env);
     info!(
         "管理画面を起動します: {}:{} 秘密鍵={:?} 監視の置き場={} 信頼するプロキシ={}（X-Forwarded-For をここからだけ受け取る）",
@@ -152,7 +152,7 @@ async fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let dev = DevPanel::from_env(&env, pool.clone());
+    let dev = DevPanel::from_env(&env, pool);
     let (pages, site) = match load_site(discord, stored, panels, dev) {
         Ok(loaded) => loaded,
         Err(e) => {
