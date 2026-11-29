@@ -22,7 +22,7 @@ use sycs_web::proxy::{DEFAULT_TRUSTED_PROXIES, TrustedHosts};
 
 /// 16 進の文字をバイトにする（読めなければ止める）。
 pub fn hex_to_bytes(hex: &str) -> Vec<u8> {
-    assert!(hex.len() % 2 == 0, "16 進の長さが奇数: {hex}");
+    assert!(hex.len().is_multiple_of(2), "16 進の長さが奇数: {hex}");
     (0..hex.len())
         .step_by(2)
         .map(|at| u8::from_str_radix(&hex[at..at + 2], 16).unwrap())
