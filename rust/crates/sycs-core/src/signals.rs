@@ -150,9 +150,15 @@ mod tests {
         assert!(python.contains("Column(\"task\", Text(), nullable=False)"));
         assert!(python.contains("Column(\"dedupe_key\", Text(), nullable=True, unique=True)"));
         assert!(python.contains("Column(\"payload\", Text(), nullable=False)"));
-        assert!(python.contains("update(dev_signal).where(dev_signal.c.dedupe_key == name).values(payload=text)"));
-        assert!(python.contains("insert(dev_signal).values(task=name, dedupe_key=None, payload=text)"));
-        assert!(python.contains("insert(dev_signal).values(task=name, dedupe_key=name, payload=text)"));
+        assert!(python.contains(
+            "update(dev_signal).where(dev_signal.c.dedupe_key == name).values(payload=text)"
+        ));
+        assert!(
+            python.contains("insert(dev_signal).values(task=name, dedupe_key=None, payload=text)")
+        );
+        assert!(
+            python.contains("insert(dev_signal).values(task=name, dedupe_key=name, payload=text)")
+        );
         assert!(python.contains("sorted(str(row[0]) for row in rows)"));
         assert!(CREATE_TABLE_SQL.starts_with("CREATE TABLE IF NOT EXISTS dev_signal ("));
         assert!(CREATE_TABLE_SQL.contains("id bigserial PRIMARY KEY"));
@@ -160,7 +166,10 @@ mod tests {
         assert!(CREATE_TABLE_SQL.contains("dedupe_key text UNIQUE"));
         assert!(CREATE_TABLE_SQL.contains("payload text NOT NULL"));
         assert!(CREATE_TABLE_SQL.contains("created_at timestamptz NOT NULL DEFAULT now()"));
-        assert_eq!(REPLACE_SQL, "UPDATE dev_signal SET payload = $2 WHERE dedupe_key = $1");
+        assert_eq!(
+            REPLACE_SQL,
+            "UPDATE dev_signal SET payload = $2 WHERE dedupe_key = $1"
+        );
         assert_eq!(
             INSERT_SQL,
             "INSERT INTO dev_signal (task, dedupe_key, payload) VALUES ($1, $2, $3)"

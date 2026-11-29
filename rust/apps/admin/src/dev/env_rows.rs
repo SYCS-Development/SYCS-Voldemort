@@ -139,14 +139,20 @@ impl ConfigValues {
     /// 引き方を渡して決める（Python の `config.py` の読み方。本番はプロセスの環境変数）。
     pub fn from_lookup(lookup: &dyn Fn(&str) -> Option<String>) -> Self {
         let raw = |key: &str| env_raw(lookup, key);
-        let base_url = raw("DJAUDIO_BASE_URL").unwrap_or_else(|| DEFAULT_DJAUDIO_BASE_URL.to_string());
+        let base_url =
+            raw("DJAUDIO_BASE_URL").unwrap_or_else(|| DEFAULT_DJAUDIO_BASE_URL.to_string());
         let base_url = base_url.trim_end_matches('/').to_string();
-        let cache_dir = raw("DJAUDIO_CACHE_DIR").unwrap_or_else(|| super::cache::DEFAULT_DIR.to_string());
+        let cache_dir =
+            raw("DJAUDIO_CACHE_DIR").unwrap_or_else(|| super::cache::DEFAULT_DIR.to_string());
         let cache_dir = python_path(&cache_dir);
         let metals = raw("METALS_SITE_URL").unwrap_or_else(|| DEFAULT_METALS_SITE_URL.to_string());
         let metals = format!("{}/", metals.trim_end_matches('/'));
         let admin = raw("ADMIN_SITE_URL").unwrap_or_else(|| DEFAULT_ADMIN_SITE_URL.to_string());
-        let ttl = env_nonnegative(lookup, "DJAUDIO_CACHE_TTL_SECONDS", DEFAULT_DJAUDIO_CACHE_TTL);
+        let ttl = env_nonnegative(
+            lookup,
+            "DJAUDIO_CACHE_TTL_SECONDS",
+            DEFAULT_DJAUDIO_CACHE_TTL,
+        );
         let attrs = vec![
             ("DISCORD_BOT_TOKEN", raw("DISCORD_BOT_TOKEN")),
             ("OPENAI_API_KEY", raw("OPENAI_API_KEY")),
@@ -318,9 +324,13 @@ mod tests {
         assert!(CONFIG_PY.contains(&metals));
         let admin = format!("env_raw(\"ADMIN_SITE_URL\") or \"{DEFAULT_ADMIN_SITE_URL}\"");
         assert!(CONFIG_PY.contains(&admin));
-        let ttl = format!("env_int(\"DJAUDIO_CACHE_TTL_SECONDS\", {DEFAULT_DJAUDIO_CACHE_TTL}, minimum=0)");
+        let ttl = format!(
+            "env_int(\"DJAUDIO_CACHE_TTL_SECONDS\", {DEFAULT_DJAUDIO_CACHE_TTL}, minimum=0)"
+        );
         assert!(CONFIG_PY.contains(&ttl));
-        assert!(CONFIG_PY.contains("Path(__file__).resolve().parent / \"data\" / \"djaudio_cache\""));
+        assert!(
+            CONFIG_PY.contains("Path(__file__).resolve().parent / \"data\" / \"djaudio_cache\"")
+        );
     }
 
     /// pathlib の書き方（重なった `/`・`.`・末尾の `/`・頭の `//`）。
@@ -344,7 +354,8 @@ mod tests {
         ]
         .into_iter()
         .collect();
-        let config = ConfigValues::from_lookup(&|key: &str| base.get(key).map(|v| (*v).to_string()));
+        let config =
+            ConfigValues::from_lookup(&|key: &str| base.get(key).map(|v| (*v).to_string()));
         let now: HashMap<&'static str, &'static str> = [
             ("FLASK_SECRET_KEY", " 0123456789012345678901234567890 "),
             ("OPENAI_API_KEY", "abcd"),

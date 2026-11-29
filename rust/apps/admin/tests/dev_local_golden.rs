@@ -255,7 +255,12 @@ fn signal_rows(signals: &MemorySignals) -> Value {
 }
 
 /// 1 つの例の要求を順に送り、違うところを並べる。
-async fn run_case(data: &Value, case: &Value, pages: &Arc<Pages>, fake: &FakeDiscord) -> Vec<String> {
+async fn run_case(
+    data: &Value,
+    case: &Value,
+    pages: &Arc<Pages>,
+    fake: &FakeDiscord,
+) -> Vec<String> {
     let name = case["name"].as_str().unwrap();
     let monitor = tempfile::tempdir().unwrap();
     let cache = tempfile::tempdir().unwrap();

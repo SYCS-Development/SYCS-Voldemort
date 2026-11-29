@@ -24,8 +24,12 @@ pub type SignalFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, String>> + 
 /// Bot への依頼の置き場。
 pub trait SignalStore: Send + Sync + std::fmt::Debug {
     /// 依頼を 1 つ置く（`dev_signals.write`。`payload` は書く文字のまま）。
-    fn write<'a>(&'a self, task: &'a str, payload: &'a str, per_guild: bool)
-    -> SignalFuture<'a, ()>;
+    fn write<'a>(
+        &'a self,
+        task: &'a str,
+        payload: &'a str,
+        per_guild: bool,
+    ) -> SignalFuture<'a, ()>;
 
     /// 待っている依頼の用途名（`dev_signals.pending`。名前の順）。
     fn pending(&self) -> SignalFuture<'_, Vec<String>>;
@@ -138,7 +142,10 @@ impl MemorySignals {
     fn put(&self, task: &str, payload: &str, per_guild: bool) {
         let mut rows = self.lock();
         let key = (!per_guild).then(|| task.to_string());
-        if let Some(row) = rows.iter_mut().find(|row| key.is_some() && row.dedupe_key == key) {
+        if let Some(row) = rows
+            .iter_mut()
+            .find(|row| key.is_some() && row.dedupe_key == key)
+        {
             row.payload = payload.to_string();
             return;
         }
@@ -242,6 +249,11 @@ mod tests {
         assert!(failing.write("sticky", "x", false).await.is_err());
         assert!(failing.pending().await.is_err());
         assert!(failing.rows().is_empty());
-        assert!(UnconfiguredSignals.write("sticky", "x", false).await.is_err());
+        assert!(
+            UnconfiguredSignals
+                .write("sticky", "x", false)
+                .await
+                .is_err()
+        );
     }
 }

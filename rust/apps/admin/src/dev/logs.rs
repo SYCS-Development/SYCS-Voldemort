@@ -151,7 +151,10 @@ pub fn read(dir: &Path, query: &LogQuery) -> Value {
             ("path", Value::String(path_text(dir, &name))),
             ("structured", Value::Bool(false)),
             ("categories", Value::Array(Vec::new())),
-            ("lines", Value::Array(lines.into_iter().map(Value::String).collect())),
+            (
+                "lines",
+                Value::Array(lines.into_iter().map(Value::String).collect()),
+            ),
         ]);
     }
     let raw = tail_lines(&jsonl, SCAN_LIMIT);
@@ -179,7 +182,10 @@ pub fn read(dir: &Path, query: &LogQuery) -> Value {
         ("source", source),
         ("path", Value::String(path_text(dir, &jsonl_name))),
         ("structured", Value::Bool(true)),
-        ("categories", Value::Array(categories.into_iter().map(Value::String).collect())),
+        (
+            "categories",
+            Value::Array(categories.into_iter().map(Value::String).collect()),
+        ),
         ("scanned", Value::from(rows.len())),
         ("matched", Value::from(matched.len())),
         ("truncated", Value::Bool(truncated)),
@@ -214,7 +220,8 @@ mod tests {
     #[test]
     fn rows_are_filtered_like_python() {
         let row = |value: Value| value.as_object().unwrap().clone();
-        let warning = row(json!({"level": "WARNING", "category": "tts", "message": "Hi", "exc": null}));
+        let warning =
+            row(json!({"level": "WARNING", "category": "tts", "message": "Hi", "exc": null}));
         assert!(row_matches(&warning, 30, "", ""));
         assert!(!row_matches(&warning, 40, "", ""));
         assert!(row_matches(&warning, 10, "tts", "none"));

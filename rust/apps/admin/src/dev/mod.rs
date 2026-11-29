@@ -143,7 +143,8 @@ pub const INVALID_EVENT: &str = "無効な地震イベントJSONです: ";
 /// 地震の電文に `earthquake` か `hypocenter` が無い（`ValueError` の文）。
 pub const NO_HYPOCENTER: &str = "earthquake / hypocenter キーが必要です";
 /// サーバーを選ばずにチャンネルを選んだ。
-pub const CHANNEL_NEEDS_GUILD: &str = "送信先チャンネルを指定する場合は、ギルドも指定してください。";
+pub const CHANNEL_NEEDS_GUILD: &str =
+    "送信先チャンネルを指定する場合は、ギルドも指定してください。";
 /// 設定が無い（settings の GET）。
 pub const NO_SETTINGS: &str = "そのギルドの設定が見つかりません。";
 /// 取り込む設定が辞書でない。
@@ -155,7 +156,8 @@ pub const CACHE_DELETED: &str = "キャッシュを削除しました。";
 /// 期限切れを全部消した。
 pub const CACHE_PURGED: &str = "期限切れキャッシュをすべて削除しました。";
 /// 単独のサロゲートを依頼に書けない（Python の `UnicodeEncodeError` にあたる。位置は入れない）。
-pub const SURROGATE_UNSAVED: &str = "'utf-8' codec can't encode a lone surrogate: surrogates not allowed";
+pub const SURROGATE_UNSAVED: &str =
+    "'utf-8' codec can't encode a lone surrogate: surrogates not allowed";
 
 /// 問い合わせの `source` の形（`Query("bot", pattern=…)`。pydantic は Rust の regex で引く）。
 pub const SOURCE_PATTERN: &str = "^(bot|admin|web|cdn)$";
@@ -230,7 +232,12 @@ impl DevPanel {
     }
 
     /// 依頼を置く（`_write_signal`。置けなければ 503）。
-    async fn write_signal(&self, task: &str, payload: &str, per_guild: bool) -> Result<(), Failure> {
+    async fn write_signal(
+        &self,
+        task: &str,
+        payload: &str,
+        per_guild: bool,
+    ) -> Result<(), Failure> {
         let written = self.signals.write(task, payload, per_guild).await;
         written.map_err(|e| {
             warn!("[DEV] Bot への依頼を保存できませんでした（{task}）: {e}");
@@ -387,7 +394,10 @@ fn json_body(req: &Req) -> Result<Map<String, Value>, Failure> {
 
 /// `_ok(message, **extra)`（`{"ok": true, "message": …, …}`）。
 fn ok(message: String, extra: Vec<(&str, Value)>) -> Reply {
-    let mut pairs = vec![("ok", Value::Bool(true)), ("message", Value::String(message))];
+    let mut pairs = vec![
+        ("ok", Value::Bool(true)),
+        ("message", Value::String(message)),
+    ];
     pairs.extend(extra);
     jsonsafe::reply(200, python::object(pairs))
 }
@@ -446,7 +456,11 @@ fn guild_row(guild: &Value) -> Value {
     let name = guild.get("name").filter(|v| python::truthy(v)).cloned();
     let name = name.unwrap_or_else(|| Value::String("Unknown".to_string()));
     let icon = guild.get("icon").cloned().unwrap_or(Value::Null);
-    python::object(vec![("id", Value::String(id)), ("name", name), ("icon", icon)])
+    python::object(vec![
+        ("id", Value::String(id)),
+        ("name", name),
+        ("icon", icon),
+    ])
 }
 
 /// 全サーバーのスティッキーの一覧（`_all_stickies`。サーバーの ID の順）。`sticky_messages` が真なのに辞書でなければ
@@ -533,7 +547,10 @@ async fn overview(app: Arc<AdminApp>, req: Req, site: Arc<Site>) -> Result<Reply
         .map(|(name, label)| ((*name).to_string(), Value::String((*label).to_string())))
         .collect();
     let mut payload = python::object(vec![
-        ("bot_user", bot_user.unwrap_or_else(|| Value::Object(Map::new()))),
+        (
+            "bot_user",
+            bot_user.unwrap_or_else(|| Value::Object(Map::new())),
+        ),
         ("guilds", Value::Array(rows)),
         ("settings_guild_ids", Value::Array(ids)),
         (
@@ -549,7 +566,10 @@ async fn overview(app: Arc<AdminApp>, req: Req, site: Arc<Site>) -> Result<Reply
         ("stickies", Value::Array(stickies)),
     ]);
     if let (Some(message), Value::Object(map)) = (discord_error, &mut payload) {
-        map.insert("discord_error".to_string(), Value::String(message.to_string()));
+        map.insert(
+            "discord_error".to_string(),
+            Value::String(message.to_string()),
+        );
     }
     Ok(jsonsafe::reply(200, payload))
 }
@@ -571,7 +591,13 @@ fn pattern_value(
     let msg = format!("String should match pattern '{pattern}'");
     let ctx = Some(("pattern", Value::String(pattern.to_string())));
     let input = Value::String(value);
-    errors.push(params::error("string_pattern_mismatch", field, msg, input, ctx));
+    errors.push(params::error(
+        "string_pattern_mismatch",
+        field,
+        msg,
+        input,
+        ctx,
+    ));
     None
 }
 
@@ -582,7 +608,8 @@ fn pattern_regex(pattern: &'static str) -> &'static Regex {
         [SOURCE_PATTERN, LEVEL_PATTERN, CATEGORY_PATTERN]
             .into_iter()
             .map(|p| {
-                let regex = Regex::new(p).unwrap_or_else(|e| panic!("{p} を正規表現にできない: {e}"));
+                let regex =
+                    Regex::new(p).unwrap_or_else(|e| panic!("{p} を正規表現にできない: {e}"));
                 (p, regex)
             })
             .collect()
@@ -629,7 +656,13 @@ async fn logs(app: Arc<AdminApp>, req: Req, site: Arc<Site>) -> Result<Reply, Fa
         Some(32),
         CATEGORY_PATTERN,
     );
-    let q = params::str_value(&mut errors, Field::query("q"), query.get("q"), "", Some(200));
+    let q = params::str_value(
+        &mut errors,
+        Field::query("q"),
+        query.get("q"),
+        "",
+        Some(200),
+    );
     let (Some(source), Some(lines), Some(level), Some(category), Some(q)) =
         (source, lines, level, category, q)
     else {
@@ -699,7 +732,10 @@ async fn import_guild_settings(
         return Err(HttpError::with_detail(500, &message).into());
     }
     store::log_write("replace_guild_settings", &key);
-    Ok(ok(format!("ギルド {gid} の設定をインポートしました。"), Vec::new()))
+    Ok(ok(
+        format!("ギルド {gid} の設定をインポートしました。"),
+        Vec::new(),
+    ))
 }
 
 /// 印の形（`re.fullmatch(r"[A-Za-z0-9_\-]+", token)`。ASCII の英数字と `_`・`-` だけ。これがパスの外へ出ない守り）。
@@ -812,7 +848,8 @@ async fn test_notify(app: Arc<AdminApp>, req: Req, site: Arc<Site>) -> Result<Re
     ]);
     let dev = site.dev();
     let task = format!("test_{kind}");
-    dev.write_signal(&task, &pyjson::dumps(&payload), true).await?;
+    dev.write_signal(&task, &pyjson::dumps(&payload), true)
+        .await?;
     let target = match truthy_id(channel.as_deref()) {
         Some(channel) => format!("ギルド {guild} のチャンネル {channel}（設定は無視）"),
         None => format!("ギルド {guild}"),
@@ -846,7 +883,9 @@ async fn earthquake_replay(
             let message = format!("{INVALID_EVENT}{reason}");
             return Err(HttpError::with_detail(400, &message).into());
         }
-        Err(LoadError::Recursion(reason)) => return Err(Crash::new("RecursionError", reason).into()),
+        Err(LoadError::Recursion(reason)) => {
+            return Err(Crash::new("RecursionError", reason).into());
+        }
     };
     let data = loaded.value;
     if !data.is_dict() {
@@ -949,7 +988,9 @@ mod tests {
             "@router.delete(\"/cache/{token}\")",
             "@router.post(\"/cache/purge\")",
         ] {
-            let at = DEV_PY[from..].find(declared).unwrap_or_else(|| panic!("{declared}"));
+            let at = DEV_PY[from..]
+                .find(declared)
+                .unwrap_or_else(|| panic!("{declared}"));
             from += at;
         }
     }
@@ -963,7 +1004,10 @@ mod tests {
             ("@router.post(\"/earthquake-replay\")", HEAVY_PER_MINUTE),
             ("@router.get(\"/logs\")", READ_PER_MINUTE),
             ("@router.get(\"/settings/{guild_id}\")", READ_PER_MINUTE),
-            ("@router.post(\"/settings/{guild_id}/import\")", HEAVY_PER_MINUTE),
+            (
+                "@router.post(\"/settings/{guild_id}/import\")",
+                HEAVY_PER_MINUTE,
+            ),
             ("@router.delete(\"/cache/{token}\")", READ_PER_MINUTE),
             ("@router.post(\"/cache/purge\")", HEAVY_PER_MINUTE),
         ] {
@@ -972,9 +1016,14 @@ mod tests {
         }
         let overview = "@router.get(\"/overview\")\nasync def overview(";
         assert!(DEV_PY.contains(overview), "overview に制限が付いた");
-        assert!(DEV_PY.contains(&format!("_MAX_IMPORT_BYTES = {} * 1024", MAX_IMPORT_BYTES / 1024)));
+        assert!(DEV_PY.contains(&format!(
+            "_MAX_IMPORT_BYTES = {} * 1024",
+            MAX_IMPORT_BYTES / 1024
+        )));
         assert!(DEV_PY.contains(&format!("sanitize(value or \"\", {ID_LENGTH})")));
-        assert!(DEV_PY.contains(&format!("sanitize(body.get(\"event_json\", \"\"), {EVENT_LENGTH})")));
+        assert!(DEV_PY.contains(&format!(
+            "sanitize(body.get(\"event_json\", \"\"), {EVENT_LENGTH})"
+        )));
     }
 
     /// 表（定期の処理・通知のテストの種類）が Python と同じ並び・同じ文であること。
@@ -983,16 +1032,22 @@ mod tests {
         let mut from = 0;
         for (name, label) in VALID_TASKS {
             let line = format!("\"{name}\": \"{label}\",");
-            let at = DEV_PY[from..].find(&line).unwrap_or_else(|| panic!("{line}"));
+            let at = DEV_PY[from..]
+                .find(&line)
+                .unwrap_or_else(|| panic!("{line}"));
             from += at;
         }
         let mut from = 0;
         for (name, label) in TEST_KINDS {
             let line = format!("\"{name}\": \"{label}\",");
-            let at = TEST_NOTIFY_PY[from..].find(&line).unwrap_or_else(|| panic!("{line}"));
+            let at = TEST_NOTIFY_PY[from..]
+                .find(&line)
+                .unwrap_or_else(|| panic!("{line}"));
             from += at;
         }
-        let kinds = TEST_NOTIFY_PY.find("_TEST_KINDS: dict[str, str] = {").unwrap();
+        let kinds = TEST_NOTIFY_PY
+            .find("_TEST_KINDS: dict[str, str] = {")
+            .unwrap();
         let block = &TEST_NOTIFY_PY[kinds..];
         let block = &block[..block.find('}').unwrap()];
         assert_eq!(block.matches("\": \"").count(), TEST_KINDS.len());

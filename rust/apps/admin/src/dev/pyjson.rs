@@ -161,7 +161,9 @@ impl Parser {
 
     /// `i` から `word` がそのまま並んでいるか。
     fn word(&self, i: usize, word: &str) -> bool {
-        word.chars().enumerate().all(|(k, c)| self.at(i + k) == Some(c))
+        word.chars()
+            .enumerate()
+            .all(|(k, c)| self.at(i + k) == Some(c))
     }
 
     /// `i` からの 4 桁の 16 進（ASCII の 0〜9・a〜f・A〜F）。読めなければ `None`。
@@ -589,20 +591,32 @@ mod tests {
     /// `eq_replay_json_errors_*` が本物の Python と比べる。
     #[test]
     fn errors_name_the_place_like_python() {
-        assert_eq!(decode_error(""), "Expecting value: line 1 column 1 (char 0)");
+        assert_eq!(
+            decode_error(""),
+            "Expecting value: line 1 column 1 (char 0)"
+        );
         assert_eq!(
             decode_error("{"),
             "Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"
         );
-        assert_eq!(decode_error("[1,]"), "Illegal trailing comma before end of array: line 1 column 3 (char 2)");
+        assert_eq!(
+            decode_error("[1,]"),
+            "Illegal trailing comma before end of array: line 1 column 3 (char 2)"
+        );
         assert_eq!(decode_error("{} x"), "Extra data: line 1 column 4 (char 3)");
         assert_eq!(decode_error("01"), "Extra data: line 1 column 2 (char 1)");
-        assert_eq!(decode_error("\"abc"), "Unterminated string starting at: line 1 column 1 (char 0)");
+        assert_eq!(
+            decode_error("\"abc"),
+            "Unterminated string starting at: line 1 column 1 (char 0)"
+        );
         assert_eq!(
             decode_error("{\n  \"a\": 1\n  \"b\": 2\n}"),
             "Expecting ',' delimiter: line 3 column 3 (char 13)"
         );
-        assert_eq!(decode_error("\"\\u12\""), "Invalid \\uXXXX escape: line 1 column 3 (char 2)");
+        assert_eq!(
+            decode_error("\"\\u12\""),
+            "Invalid \\uXXXX escape: line 1 column 3 (char 2)"
+        );
     }
 
     /// 読んだ値を Python と同じ文字に書き戻すこと（小数の repr・NaN・大きい整数・同じ鍵・サロゲートの組・ASCII 以外）。
@@ -612,7 +626,10 @@ mod tests {
                     \"b\": \"\\u00e9\\ud83d\\ude00\\n\", \"a\": {}, \"c\": -0}";
         let loaded = loads(text).unwrap();
         assert!(!loaded.lone_surrogate);
-        assert_eq!(dumps(&loaded.value), "{\"a\": {}, \"b\": \"é😀\\n\", \"c\": 0}");
+        assert_eq!(
+            dumps(&loaded.value),
+            "{\"a\": {}, \"b\": \"é😀\\n\", \"c\": 0}"
+        );
         let list = loads("[1.0, 1e5, -0.0, NaN, -Infinity, 123456789012345678901234, []]").unwrap();
         assert_eq!(
             dumps(&list.value),

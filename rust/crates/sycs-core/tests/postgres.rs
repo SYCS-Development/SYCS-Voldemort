@@ -686,12 +686,20 @@ async fn the_table_is_made_on_first_use_and_left_alone_after() {
 #[ignore = "Postgres が要る（SYCS_TEST_DATABASE_URL）"]
 async fn writes_collapse_by_task_and_stay_apart_per_guild() {
     let pool = isolated_pool("signal_write").await;
-    signals::write(&pool, "news_feeds", "a", false).await.unwrap();
+    signals::write(&pool, "news_feeds", "a", false)
+        .await
+        .unwrap();
     signals::write(&pool, "eq_replay", "b", true).await.unwrap();
-    signals::write(&pool, "news_feeds", "c", false).await.unwrap();
+    signals::write(&pool, "news_feeds", "c", false)
+        .await
+        .unwrap();
     signals::write(&pool, "eq_replay", "d", true).await.unwrap();
     let row = |task: &str, key: Option<&str>, payload: &str| {
-        (task.to_string(), key.map(str::to_string), payload.to_string())
+        (
+            task.to_string(),
+            key.map(str::to_string),
+            payload.to_string(),
+        )
     };
     assert_eq!(
         signal_rows(&pool).await,
