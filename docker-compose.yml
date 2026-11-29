@@ -300,7 +300,11 @@ services:
       - no-new-privileges:true
     read_only: true
     tmpfs:
-      - /tmp
+      # exec を付ける（Docker の tmpfs の既定は noexec）。Rust の Bot の yt-dlp（yt-dlp_linux。Python ごと固めた
+      # 実行ファイル）は、起動のたびに中の部品（libz.so.1 など）を /tmp に書き出して読み込むので、noexec だと
+      # 「libz.so.1: failed to map segment from shared object」で DJAudio が全部失敗する（2026-11-29 に本番で起きた）。
+      # このコンテナで書けるのは /tmp と /app/data（ボリュームは元から exec）だけなので、守りはほとんど変わらない。
+      - /tmp:exec
     pids_limit: 512
     mem_limit: 1g
 
