@@ -123,6 +123,22 @@ jobs:
           --label "org.opencontainers.image.revision=${{ github.sha }}"
           -t sycs-bot-rs:final .
 
+      - name: （記録）exec の無い /tmp では yt-dlp が起動しないこと（原因の見立ての確かめ。落ちても止めない）
+        run: |
+          if docker run --rm --read-only --tmpfs /tmp --entrypoint /usr/local/bin/yt-dlp sycs-bot-rs:final --version > /tmp/noexec.log 2>&1; then
+            echo "exec の無い /tmp でも起動した（見立てと違う）"; cat /tmp/noexec.log
+          else
+            cat /tmp/noexec.log; grep -q "failed to map segment" /tmp/noexec.log && echo "見立てどおり: noexec の /tmp では libz の読み込みで落ちる"
+          fi
+
+      - name: 本番と同じつなぎ方で yt-dlp が起動するか（読み取り専用のルート・exec つきの /tmp の tmpfs）
+        # docker-compose.yml の Bot のサービスと同じ（read_only・tmpfs /tmp:exec）。yt-dlp_linux は起動のたびに部品を
+        # /tmp に書き出して読み込むので、/tmp が noexec だと libz.so.1 の読み込みで落ちる（2026-11-29 に本番で起きた。
+        # イメージを作るときの確かめは普通の /tmp だったので見逃した）。
+        run: >-
+          docker run --rm --read-only --tmpfs /tmp:exec --entrypoint /usr/local/bin/yt-dlp
+          sycs-bot-rs:final --version
+
       - name: GHCR に置く（main への push のときだけ）
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
