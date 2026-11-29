@@ -28,7 +28,9 @@ use sycs_admin::app::{AdminApp, Incoming, Reply};
 use sycs_admin::jsonsafe;
 use sycs_admin::python;
 use sycs_admin::sql::pg::PgBackend;
-use sycs_admin::sql::{Arg, Backend, Connection, PyValue, Server, SqlEditor, cell, pg, run_one, types};
+use sycs_admin::sql::{
+    Arg, Backend, Connection, PyValue, Server, SqlEditor, cell, pg, run_one, types,
+};
 
 const DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/sql_cells");
 /// 走り出した文を見つける問い合わせ（generate.py の `ACTIVE_SQL` と同じ）。
@@ -53,7 +55,8 @@ fn names(value: &Value) -> Vec<String> {
 }
 
 fn database_url() -> String {
-    std::env::var("SYCS_TEST_DATABASE_URL").expect("SYCS_TEST_DATABASE_URL が無い（CI は Postgres を立てる）")
+    std::env::var("SYCS_TEST_DATABASE_URL")
+        .expect("SYCS_TEST_DATABASE_URL が無い（CI は Postgres を立てる）")
 }
 
 fn live_server() -> Server {
@@ -85,9 +88,16 @@ fn the_type_table_matches_pg_type() {
     let data = read("expected.json");
     let mut pg_types = std::collections::HashMap::new();
     for pair in data["pg_types"].as_array().unwrap() {
-        pg_types.insert(pair[0].as_u64().unwrap(), pair[1].as_str().unwrap().to_string());
+        pg_types.insert(
+            pair[0].as_u64().unwrap(),
+            pair[1].as_str().unwrap().to_string(),
+        );
     }
-    assert!(pg_types.len() > 400, "pg_type の行が少ない（{}）", pg_types.len());
+    assert!(
+        pg_types.len() > 400,
+        "pg_type の行が少ない（{}）",
+        pg_types.len()
+    );
     let mut wrong = Vec::new();
     for (oid, name, _) in types::builtin_types() {
         match pg_types.get(&u64::from(*oid)) {
@@ -118,9 +128,17 @@ async fn cells_are_read_like_python() {
     let data = read("expected.json");
     let document = read("cases.json");
     let server = live_server();
-    let mut conn = PgBackend.connect(&server, None, None).await.expect("つなげない");
+    let mut conn = PgBackend
+        .connect(&server, None, None)
+        .await
+        .expect("つなげない");
     let mut wrong = Vec::new();
-    for (case, source) in data["cells"].as_array().unwrap().iter().zip(document["cells"].as_array().unwrap()) {
+    for (case, source) in data["cells"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .zip(document["cells"].as_array().unwrap())
+    {
         let name = case["name"].as_str().unwrap();
         let limit = source.get("limit").and_then(Value::as_i64).unwrap_or(500);
         let sql = source["sql"].as_str().unwrap();
@@ -139,7 +157,10 @@ async fn cells_are_read_like_python() {
         if source.get("python_only").is_some() {
             // asyncpg 独自の値を作る型。Rust は同じ形にならない（列の名前と型の名前だけ比べる）。
             if got["columns"] != want["columns"] {
-                wrong.push(format!("「{name}」の列:\n    Python {}\n    Rust   {}", want["columns"], got["columns"]));
+                wrong.push(format!(
+                    "「{name}」の列:\n    Python {}\n    Rust   {}",
+                    want["columns"], got["columns"]
+                ));
             }
             continue;
         }
@@ -153,10 +174,15 @@ async fn cells_are_read_like_python() {
 
 /// 前準備を、自動コミットで 1 文ずつ流す。
 async fn setup(server: &Server, statements: &Value) {
-    let mut conn = PgBackend.connect(server, None, None).await.expect("つなげない");
+    let mut conn = PgBackend
+        .connect(server, None, None)
+        .await
+        .expect("つなげない");
     for statement in statements.as_array().unwrap() {
         let sql = statement.as_str().unwrap();
-        conn.execute(sql, 15.0).await.unwrap_or_else(|e| panic!("{sql}: {e:?}"));
+        conn.execute(sql, 15.0)
+            .await
+            .unwrap_or_else(|e| panic!("{sql}: {e:?}"));
     }
     conn.close().await;
 }
@@ -170,9 +196,17 @@ fn fill(value: &Value, server: &str, database: &str, escape: bool) -> Value {
             } else {
                 (server.to_string(), database.to_string())
             };
-            Value::String(text.replace("$server", &server).replace("$database", &database))
+            Value::String(
+                text.replace("$server", &server)
+                    .replace("$database", &database),
+            )
         }
-        Value::Array(items) => Value::Array(items.iter().map(|item| fill(item, server, database, escape)).collect()),
+        Value::Array(items) => Value::Array(
+            items
+                .iter()
+                .map(|item| fill(item, server, database, escape))
+                .collect(),
+        ),
         Value::Object(map) => Value::Object(
             map.iter()
                 .map(|(key, item)| (key.clone(), fill(item, server, database, escape)))
@@ -215,7 +249,11 @@ fn view(mut body: Value, step: &Value) -> Value {
         return found;
     }
     if step.get("loose").and_then(Value::as_bool) == Some(true) {
-        let error = body.get("error").filter(|error| error.is_object()).cloned().unwrap_or(json!({}));
+        let error = body
+            .get("error")
+            .filter(|error| error.is_object())
+            .cloned()
+            .unwrap_or(json!({}));
         let pick = |key: &str| error.get(key).cloned().unwrap_or(Value::Null);
         return json!({
             "sqlstate": pick("sqlstate"),
@@ -263,14 +301,25 @@ fn expected_answer(entry: &Value) -> Value {
     json!({"status": entry["status"], "view": entry["view"]})
 }
 
-async fn send(app: &Arc<AdminApp>, entry: &Value, step: &Value, server: &str, database: &str) -> Value {
-    let reply = app.respond(request_of(&entry["headers"], step, server, database)).await;
+async fn send(
+    app: &Arc<AdminApp>,
+    entry: &Value,
+    step: &Value,
+    server: &str,
+    database: &str,
+) -> Value {
+    let reply = app
+        .respond(request_of(&entry["headers"], step, server, database))
+        .await;
     answer(&reply, step)
 }
 
 /// `marker` を含む文が走り出す（state が active になる）のを待つ。
 async fn wait_active(server: &Server, marker: &str) {
-    let mut conn = PgBackend.connect(server, None, None).await.expect("つなげない");
+    let mut conn = PgBackend
+        .connect(server, None, None)
+        .await
+        .expect("つなげない");
     let args = [Arg::Text(marker.to_string())];
     for _ in 0..300 {
         if let Ok(PyValue::Int(count)) = conn.fetchval(ACTIVE_SQL, &args, 5.0).await
@@ -294,7 +343,12 @@ async fn run_cancel(
     database: &str,
 ) -> Vec<String> {
     let marker = scenario["marker"].as_str().unwrap();
-    let query = request_of(&expected["query"]["headers"], &scenario["query"], &server.id, database);
+    let query = request_of(
+        &expected["query"]["headers"],
+        &scenario["query"],
+        &server.id,
+        database,
+    );
     let running = {
         let app = Arc::clone(app);
         tokio::spawn(async move { app.respond(query).await })
@@ -303,7 +357,14 @@ async fn run_cancel(
     let mut got = serde_json::Map::new();
     got.insert(
         "cancel".to_string(),
-        send(app, &expected["cancel"], &scenario["cancel"], &server.id, database).await,
+        send(
+            app,
+            &expected["cancel"],
+            &scenario["cancel"],
+            &server.id,
+            database,
+        )
+        .await,
     );
     let reply = tokio::time::timeout(Duration::from_secs(60), running)
         .await
@@ -312,13 +373,23 @@ async fn run_cancel(
     got.insert("query".to_string(), answer(&reply, &scenario["query"]));
     got.insert(
         "again".to_string(),
-        send(app, &expected["again"], &scenario["again"], &server.id, database).await,
+        send(
+            app,
+            &expected["again"],
+            &scenario["again"],
+            &server.id,
+            database,
+        )
+        .await,
     );
     let mut wrong = Vec::new();
     for key in ["query", "cancel", "again"] {
         let want = expected_answer(&expected[key]);
         if got[key] != want {
-            wrong.push(format!("  {key}:\n    Python {want}\n    Rust   {}", got[key]));
+            wrong.push(format!(
+                "  {key}:\n    Python {want}\n    Rust   {}",
+                got[key]
+            ));
         }
     }
     wrong
@@ -336,11 +407,19 @@ async fn live_requests_answer_like_python() {
     let dev_user_id = document["dev_user_id"].as_str().unwrap();
     let mut wrong = Vec::new();
     let mut compared = 0;
-    for (case, source) in data["live"].as_array().unwrap().iter().zip(document["live"].as_array().unwrap()) {
+    for (case, source) in data["live"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .zip(document["live"].as_array().unwrap())
+    {
         let name = case["name"].as_str().unwrap();
         setup(&server, &source["setup"]).await;
         let dir = tempfile::tempdir().unwrap();
-        let editor = SqlEditor::new(vec![("live".to_string(), database_url())], Arc::new(PgBackend));
+        let editor = SqlEditor::new(
+            vec![("live".to_string(), database_url())],
+            Arc::new(PgBackend),
+        );
         let app = admin_app(secret, now, dev_user_id, dir.path(), editor);
         if let Some(scenario) = source.get("cancel_scenario") {
             for problem in run_cancel(&app, &case["cancel"], scenario, &server, &database).await {
@@ -350,12 +429,19 @@ async fn live_requests_answer_like_python() {
             continue;
         }
         let steps = case["steps"].as_array().unwrap();
-        for (index, (entry, step)) in steps.iter().zip(source["steps"].as_array().unwrap()).enumerate() {
+        for (index, (entry, step)) in steps
+            .iter()
+            .zip(source["steps"].as_array().unwrap())
+            .enumerate()
+        {
             let got = send(&app, entry, step, &server.id, &database).await;
             let want = expected_answer(entry);
             compared += 1;
             if got != want {
-                wrong.push(format!("「{name}」{index}（{}）:\n    Python {want}\n    Rust   {got}", step["json"]["sql"]));
+                wrong.push(format!(
+                    "「{name}」{index}（{}）:\n    Python {want}\n    Rust   {got}",
+                    step["json"]["sql"]
+                ));
             }
         }
         // 前の例の「実行中の印」が残らないこと（文を流し終えたら必ず消す）。
@@ -377,7 +463,10 @@ async fn servers_lists_the_live_postgres() {
     let document = read("cases.json");
     let server = live_server();
     let dir = tempfile::tempdir().unwrap();
-    let editor = SqlEditor::new(vec![("live".to_string(), database_url())], Arc::new(PgBackend));
+    let editor = SqlEditor::new(
+        vec![("live".to_string(), database_url())],
+        Arc::new(PgBackend),
+    );
     let dev_user_id = document["dev_user_id"].as_str().unwrap();
     let app = admin_app(
         data["secret"].as_str().unwrap(),
@@ -389,17 +478,41 @@ async fn servers_lists_the_live_postgres() {
     // 基準の見出し（Cookie つき）を借りる: live の最初の要求のもの。
     let headers = &data["live"][0]["steps"][0]["headers"];
     let step = json!({"method": "GET", "target": "/admin/api/sql/servers"});
-    let reply = app.respond(request_of(headers, &step, &server.id, &server.default_database)).await;
-    assert_eq!(reply.status, 200, "{}", String::from_utf8_lossy(&reply.body));
+    let reply = app
+        .respond(request_of(
+            headers,
+            &step,
+            &server.id,
+            &server.default_database,
+        ))
+        .await;
+    assert_eq!(
+        reply.status,
+        200,
+        "{}",
+        String::from_utf8_lossy(&reply.body)
+    );
     let body: Value = serde_json::from_slice(&reply.body).unwrap();
     let entry = &body["servers"][0];
     assert_eq!(entry["id"], json!(server.id));
     assert_eq!(entry["error"], Value::Null, "{entry}");
-    assert!(entry["version"].as_str().is_some_and(|version| !version.is_empty()), "{entry}");
+    assert!(
+        entry["version"]
+            .as_str()
+            .is_some_and(|version| !version.is_empty()),
+        "{entry}"
+    );
     let found = entry["databases"]
         .as_array()
         .unwrap()
         .iter()
-        .any(|database| database["name"] == json!(server.default_database) && database["bytes"].as_i64() > Some(0));
-    assert!(found, "データベースの一覧に {} が無い: {entry}", server.default_database);
+        .any(|database| {
+            database["name"] == json!(server.default_database)
+                && database["bytes"].as_i64() > Some(0)
+        });
+    assert!(
+        found,
+        "データベースの一覧に {} が無い: {entry}",
+        server.default_database
+    );
 }

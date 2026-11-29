@@ -276,12 +276,12 @@ impl<'a> Reader<'a> {
     }
 
     fn take(&mut self, n: usize) -> Result<&'a [u8], DecodeError> {
-        let end = self
-            .at
-            .checked_add(n)
-            .filter(|end| *end <= self.data.len());
+        let end = self.at.checked_add(n).filter(|end| *end <= self.data.len());
         let Some(end) = end else {
-            return Err(DecodeError::new("BufferError", "insufficient data in buffer"));
+            return Err(DecodeError::new(
+                "BufferError",
+                "insufficient data in buffer",
+            ));
         };
         let out = &self.data[self.at..end];
         self.at = end;
@@ -647,7 +647,8 @@ fn binary_array(reader: &mut Reader<'_>, element: Kind) -> Result<PyValue, Decod
         return Ok(PyValue::List(Vec::new()));
     }
     if !(1..=6).contains(&dims) {
-        let message = format!("number of array dimensions ({dims}) exceed the maximum expected (6)");
+        let message =
+            format!("number of array dimensions ({dims}) exceed the maximum expected (6)");
         return Err(DecodeError::new("ValueError", message));
     }
     let mut lengths = Vec::new();
@@ -732,7 +733,11 @@ pub fn decode_binary(kind: Kind, data: &[u8]) -> Result<PyValue, DecodeError> {
         Kind::Jsonb | Kind::Jsonpath => {
             let version = reader.u8()?;
             if version != 1 {
-                let name = if kind == Kind::Jsonb { "JSONB" } else { "jsonpath" };
+                let name = if kind == Kind::Jsonb {
+                    "JSONB"
+                } else {
+                    "jsonpath"
+                };
                 let message = format!("unexpected {name} format: {version}");
                 return Err(DecodeError::new("ValueError", message));
             }
@@ -824,7 +829,10 @@ mod tests {
         assert_eq!(numeric_text(&[1], 1, false, 0), "0.1e+5");
         // 0.0000001: 桁 [10]、weight -2、dscale 7。
         assert_eq!(numeric_text(&[10], -2, false, 7), "0.001e-4");
-        assert_eq!(cell::python_decimal_str("0.001e-4").as_deref(), Some("1E-7"));
+        assert_eq!(
+            cell::python_decimal_str("0.001e-4").as_deref(),
+            Some("1E-7")
+        );
     }
 
     /// テキストの配列の読み方（引用・エスケープ・NULL・入れ子・下限の飾り）。
@@ -853,9 +861,18 @@ mod tests {
             other => panic!("{other:?}"),
         };
         assert_eq!(text(timestamp(0, None).unwrap()), "2000-01-01T00:00:00");
-        assert_eq!(text(timestamp(-1, None).unwrap()), "1999-12-31T23:59:59.999999");
-        assert_eq!(text(timestamp(0, Some(0)).unwrap()), "2000-01-01T00:00:00+00:00");
-        assert_eq!(text(timestamp(i64::MAX, None).unwrap()), "9999-12-31T23:59:59.999999");
+        assert_eq!(
+            text(timestamp(-1, None).unwrap()),
+            "1999-12-31T23:59:59.999999"
+        );
+        assert_eq!(
+            text(timestamp(0, Some(0)).unwrap()),
+            "2000-01-01T00:00:00+00:00"
+        );
+        assert_eq!(
+            text(timestamp(i64::MAX, None).unwrap()),
+            "9999-12-31T23:59:59.999999"
+        );
         assert_eq!(text(date(0).unwrap()), "2000-01-01");
         assert!(date(3_000_000).is_err());
         assert!(time(DAY_MICROS, None).is_err());

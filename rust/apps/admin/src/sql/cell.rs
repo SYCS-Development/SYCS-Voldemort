@@ -95,7 +95,11 @@ pub fn cell(value: &PyValue) -> Value {
         PyValue::Text(text) => Value::String(text.clone()),
         PyValue::Bytes(raw) => {
             let head = &raw[..raw.len().min(MAX_CELL_CHARS / 2)];
-            let more = if raw.len() * 2 > MAX_CELL_CHARS { "…" } else { "" };
+            let more = if raw.len() * 2 > MAX_CELL_CHARS {
+                "…"
+            } else {
+                ""
+            };
             Value::String(format!("\\x{}{more}", hex(head)))
         }
         PyValue::List(items) => Value::Array(items.iter().map(cell).collect()),
@@ -282,15 +286,30 @@ mod tests {
         assert_eq!(cell(&PyValue::None), Value::Null);
         assert_eq!(cell(&PyValue::Int(42)), Value::from(42));
         assert_eq!(cell(&PyValue::Float(f64::NAN)), Value::from("NaN"));
-        assert_eq!(cell(&PyValue::Float(f64::INFINITY)), Value::from("Infinity"));
-        assert_eq!(cell(&PyValue::Float(f64::NEG_INFINITY)), Value::from("-Infinity"));
-        assert_eq!(cell(&PyValue::Bytes(vec![0, 1, 255])), Value::from("\\x0001ff"));
+        assert_eq!(
+            cell(&PyValue::Float(f64::INFINITY)),
+            Value::from("Infinity")
+        );
+        assert_eq!(
+            cell(&PyValue::Float(f64::NEG_INFINITY)),
+            Value::from("-Infinity")
+        );
+        assert_eq!(
+            cell(&PyValue::Bytes(vec![0, 1, 255])),
+            Value::from("\\x0001ff")
+        );
         let big = cell(&PyValue::Bytes(vec![0; MAX_CELL_CHARS]));
         assert!(big.as_str().unwrap().ends_with('…'));
         let long = cell(&PyValue::Str("x".repeat(MAX_CELL_CHARS + 1000)));
         assert_eq!(long.as_str().unwrap().chars().count(), MAX_CELL_CHARS + 1);
-        assert_eq!(cell(&PyValue::Str("short".to_string())), Value::from("short"));
-        assert_eq!(cell(&PyValue::Int(1 << 100)), Value::from((1_i128 << 100).to_string()));
+        assert_eq!(
+            cell(&PyValue::Str("short".to_string())),
+            Value::from("short")
+        );
+        assert_eq!(
+            cell(&PyValue::Int(1 << 100)),
+            Value::from((1_i128 << 100).to_string())
+        );
     }
 
     /// `str(Decimal(...))` が Python と同じ（指数の形になる境目）。
@@ -319,9 +338,15 @@ mod tests {
     #[test]
     fn timedeltas_and_offsets_follow_python() {
         let second = 1_000_000_i128;
-        assert_eq!(timedelta_text(86_400 * second + 5 * second).as_deref(), Some("1 day, 0:00:05"));
+        assert_eq!(
+            timedelta_text(86_400 * second + 5 * second).as_deref(),
+            Some("1 day, 0:00:05")
+        );
         assert_eq!(timedelta_text(-second).as_deref(), Some("-1 day, 23:59:59"));
-        assert_eq!(timedelta_text(2 * 86_400 * second + 1).as_deref(), Some("2 days, 0:00:00.000001"));
+        assert_eq!(
+            timedelta_text(2 * 86_400 * second + 1).as_deref(),
+            Some("2 days, 0:00:00.000001")
+        );
         assert_eq!(timedelta_text(0).as_deref(), Some("0:00:00"));
         assert_eq!(timedelta_text(1_000_000_000 * 86_400 * second), None);
         assert_eq!(utc_offset_text(9 * 3600), "+09:00");

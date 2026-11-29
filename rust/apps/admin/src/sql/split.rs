@@ -66,7 +66,10 @@ fn find(bytes: &[u8], needle: &[u8], from: usize) -> Option<usize> {
 /// `_DOLLAR_TAG.match(script, i)`（`\$([A-Za-z_][A-Za-z0-9_]*)?\$`）。当たればタグの終わり（`$` の次）。
 fn dollar_tag(bytes: &[u8], i: usize) -> Option<usize> {
     let mut j = i + 1;
-    if bytes.get(j).is_some_and(|b| b.is_ascii_alphabetic() || *b == b'_') {
+    if bytes
+        .get(j)
+        .is_some_and(|b| b.is_ascii_alphabetic() || *b == b'_')
+    {
         j += 1;
         while bytes
             .get(j)
@@ -311,11 +314,26 @@ mod tests {
     fn statements_are_split_like_python() {
         assert_eq!(split("SELECT 1; SELECT 2"), ["SELECT 1", "SELECT 2"]);
         assert_eq!(split("SELECT ';'; SELECT 2;"), ["SELECT ';'", "SELECT 2"]);
-        assert_eq!(split("SELECT 'it''s'; SELECT 2;"), ["SELECT 'it''s'", "SELECT 2"]);
-        assert_eq!(split("SELECT 'a\\'; SELECT 2;"), ["SELECT 'a\\'", "SELECT 2"]);
-        assert_eq!(split("SELECT \"a;b\"; SELECT 2"), ["SELECT \"a;b\"", "SELECT 2"]);
-        assert_eq!(split("SELECT $$a;b$$; SELECT 2"), ["SELECT $$a;b$$", "SELECT 2"]);
-        assert_eq!(split("SELECT $t$a;b$t$; SELECT 2"), ["SELECT $t$a;b$t$", "SELECT 2"]);
+        assert_eq!(
+            split("SELECT 'it''s'; SELECT 2;"),
+            ["SELECT 'it''s'", "SELECT 2"]
+        );
+        assert_eq!(
+            split("SELECT 'a\\'; SELECT 2;"),
+            ["SELECT 'a\\'", "SELECT 2"]
+        );
+        assert_eq!(
+            split("SELECT \"a;b\"; SELECT 2"),
+            ["SELECT \"a;b\"", "SELECT 2"]
+        );
+        assert_eq!(
+            split("SELECT $$a;b$$; SELECT 2"),
+            ["SELECT $$a;b$$", "SELECT 2"]
+        );
+        assert_eq!(
+            split("SELECT $t$a;b$t$; SELECT 2"),
+            ["SELECT $t$a;b$t$", "SELECT 2"]
+        );
         assert_eq!(split("-- a;b\nSELECT 1;"), ["-- a;b\nSELECT 1"]);
         assert_eq!(split("/* a;b */ SELECT 1;"), ["/* a;b */ SELECT 1"]);
         assert!(split("-- just a comment\n;").is_empty());

@@ -31,7 +31,9 @@ fn read(name: &str) -> Value {
 }
 
 fn rows<'a>(data: &'a Value, key: &str) -> &'a Vec<Value> {
-    data[key].as_array().unwrap_or_else(|| panic!("{key} が無い"))
+    data[key]
+        .as_array()
+        .unwrap_or_else(|| panic!("{key} が無い"))
 }
 
 fn finish(wrong: &[String]) {
@@ -84,7 +86,9 @@ fn statements_are_split_like_python() {
             .collect();
         let got = split::split_statements(script);
         if got != want {
-            wrong.push(format!("{script:?}\n    Python {want:?}\n    Rust   {got:?}"));
+            wrong.push(format!(
+                "{script:?}\n    Python {want:?}\n    Rust   {got:?}"
+            ));
         }
     }
     assert!(rows(&data, "statements").len() >= 30);
@@ -133,7 +137,9 @@ fn non_transactional_statements_are_recognised_like_python() {
         let want = entry[2].as_bool().unwrap();
         let got = split::is_non_transactional(&statements, write);
         if got != want {
-            wrong.push(format!("{statements:?} write={write}: Python {want} / Rust {got}"));
+            wrong.push(format!(
+                "{statements:?} write={write}: Python {want} / Rust {got}"
+            ));
         }
     }
     finish(&wrong);
@@ -148,7 +154,12 @@ fn regex_character_classes_match_python_for_every_char() {
             .as_array()
             .unwrap()
             .iter()
-            .map(|pair| (pair[0].as_u64().unwrap() as u32, pair[1].as_u64().unwrap() as u32))
+            .map(|pair| {
+                (
+                    pair[0].as_u64().unwrap() as u32,
+                    pair[1].as_u64().unwrap() as u32,
+                )
+            })
             .collect()
     };
     let inside = |ranges: &[(u32, u32)], code: u32| {
@@ -162,7 +173,12 @@ fn regex_character_classes_match_python_for_every_char() {
     let tables: Vec<(char, HashSet<u32>)> = ignorecase
         .iter()
         .map(|(letter, codes)| {
-            let codes = codes.as_array().unwrap().iter().map(|c| c.as_u64().unwrap() as u32).collect();
+            let codes = codes
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|c| c.as_u64().unwrap() as u32)
+                .collect();
             (letter.chars().next().unwrap(), codes)
         })
         .collect();
@@ -181,7 +197,10 @@ fn regex_character_classes_match_python_for_every_char() {
             wrong.push(format!("\\w U+{code:04X}: Python {}", inside(&word, code)));
         }
         for (letter, _) in &tables {
-            if c != *letter && c != letter.to_ascii_uppercase() && split::ignorecase_matches(*letter, c) {
+            if c != *letter
+                && c != letter.to_ascii_uppercase()
+                && split::ignorecase_matches(*letter, c)
+            {
                 found.entry(*letter).or_default().insert(code);
             }
         }
@@ -196,7 +215,9 @@ fn regex_character_classes_match_python_for_every_char() {
             let mut missing: Vec<_> = want.difference(&got).collect();
             extra.sort_unstable();
             missing.sort_unstable();
-            wrong.push(format!("ignorecase {letter}: Rust だけ {extra:?} / Python だけ {missing:?}"));
+            wrong.push(format!(
+                "ignorecase {letter}: Rust だけ {extra:?} / Python だけ {missing:?}"
+            ));
         }
     }
     finish(&wrong);
@@ -221,7 +242,9 @@ fn affected_rows_and_clamp_follow_python() {
             args[2].as_i64().unwrap(),
             args[3].as_i64().unwrap(),
         );
-        let want = entry[1].as_i64().unwrap_or_else(|| panic!("clamp に例外の例は無い: {entry}"));
+        let want = entry[1]
+            .as_i64()
+            .unwrap_or_else(|| panic!("clamp に例外の例は無い: {entry}"));
         let got = sql::clamp(Some(&args[0]), low, high, fallback);
         if got != want {
             wrong.push(format!("_clamp({}): Python {want} / Rust {got}", entry[0]));
@@ -259,7 +282,9 @@ fn cells_are_written_like_python() {
             let shown: String = entry[0].to_string().chars().take(80).collect();
             let want_short: String = want.chars().take(120).collect();
             let got_short: String = got.chars().take(120).collect();
-            wrong.push(format!("{shown}\n    Python {want_short}\n    Rust   {got_short}"));
+            wrong.push(format!(
+                "{shown}\n    Python {want_short}\n    Rust   {got_short}"
+            ));
         }
     }
     finish(&wrong);
@@ -291,7 +316,10 @@ fn decimals_and_timedeltas_are_written_like_python() {
                     wrong.push(format!("timedelta{parts:?}: 例外の型 {}", entry[1]));
                 }
             }
-            _ => wrong.push(format!("timedelta{parts:?}: Python {} / Rust {got:?}", entry[1])),
+            _ => wrong.push(format!(
+                "timedelta{parts:?}: Python {} / Rust {got:?}",
+                entry[1]
+            )),
         }
     }
     finish(&wrong);
@@ -327,11 +355,19 @@ fn servers_are_grouped_like_python() {
             .as_array()
             .unwrap()
             .iter()
-            .map(|pair| (pair[0].as_str().unwrap().to_string(), pair[1].as_str().unwrap().to_string()))
+            .map(|pair| {
+                (
+                    pair[0].as_str().unwrap().to_string(),
+                    pair[1].as_str().unwrap().to_string(),
+                )
+            })
             .collect();
         let got = servers_value(&sources);
         if got != entry[1] {
-            wrong.push(format!("{sources:?}\n    Python {}\n    Rust   {got}", entry[1]));
+            wrong.push(format!(
+                "{sources:?}\n    Python {}\n    Rust   {got}",
+                entry[1]
+            ));
         }
     }
     finish(&wrong);

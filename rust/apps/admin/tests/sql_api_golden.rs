@@ -30,8 +30,8 @@ use support::{compare_reply, incoming};
 use sycs_admin::app::{AdminApp, Incoming, Reply};
 use sycs_admin::errors::Crash;
 use sycs_admin::sql::{
-    Arg, Backend, BoxFuture, Column, ConnectError, Connection, DbError, PgError, Prepared, PyValue, Record,
-    Server, SqlEditor,
+    Arg, Backend, BoxFuture, Column, ConnectError, Connection, DbError, PgError, Prepared, PyValue,
+    Record, Server, SqlEditor,
 };
 
 const DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/sql_api");
@@ -53,7 +53,10 @@ struct Shared {
 
 impl Shared {
     fn log(&self, entry: Value) {
-        self.calls.lock().unwrap_or_else(PoisonError::into_inner).push(entry);
+        self.calls
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(entry);
     }
 
     fn take(&self) -> Vec<Value> {
@@ -182,7 +185,8 @@ impl Connection for FakeConnection {
     }
 
     fn transaction(&mut self, readonly: bool) {
-        self.shared.log(json!({"fn": "transaction", "readonly": readonly}));
+        self.shared
+            .log(json!({"fn": "transaction", "readonly": readonly}));
     }
 
     fn start(&mut self) -> BoxFuture<'_, Result<(), DbError>> {
@@ -206,7 +210,11 @@ impl Connection for FakeConnection {
         })
     }
 
-    fn prepare<'a>(&'a mut self, sql: &'a str, timeout: f64) -> BoxFuture<'a, Result<Prepared, DbError>> {
+    fn prepare<'a>(
+        &'a mut self,
+        sql: &'a str,
+        timeout: f64,
+    ) -> BoxFuture<'a, Result<Prepared, DbError>> {
         Box::pin(async move {
             let running = self.shared.running();
             self.shared
@@ -231,7 +239,10 @@ impl Connection for FakeConnection {
                         .collect()
                 })
                 .unwrap_or_default();
-            let status = item.get("status").and_then(Value::as_str).map(str::to_string);
+            let status = item
+                .get("status")
+                .and_then(Value::as_str)
+                .map(str::to_string);
             self.statements.push(item);
             Ok(Prepared {
                 id: self.statements.len() - 1,
@@ -241,7 +252,11 @@ impl Connection for FakeConnection {
         })
     }
 
-    fn cursor<'a>(&'a mut self, statement: &'a Prepared, timeout: f64) -> BoxFuture<'a, Result<(), DbError>> {
+    fn cursor<'a>(
+        &'a mut self,
+        statement: &'a Prepared,
+        timeout: f64,
+    ) -> BoxFuture<'a, Result<(), DbError>> {
         Box::pin(async move {
             self.shared.log(json!({"fn": "cursor", "timeout": timeout}));
             self.statement_fail(statement.id, "cursor_error")
@@ -255,7 +270,8 @@ impl Connection for FakeConnection {
         timeout: f64,
     ) -> BoxFuture<'a, Result<Vec<Vec<PyValue>>, DbError>> {
         Box::pin(async move {
-            self.shared.log(json!({"fn": "fetch_rows", "n": n, "timeout": timeout}));
+            self.shared
+                .log(json!({"fn": "fetch_rows", "n": n, "timeout": timeout}));
             self.statement_fail(statement.id, "fetch_error")?;
             let rows = self.statements[statement.id]
                 .get("rows")
@@ -277,7 +293,8 @@ impl Connection for FakeConnection {
         timeout: f64,
     ) -> BoxFuture<'a, Result<Option<String>, DbError>> {
         Box::pin(async move {
-            self.shared.log(json!({"fn": "statement_fetch", "timeout": timeout}));
+            self.shared
+                .log(json!({"fn": "statement_fetch", "timeout": timeout}));
             self.statement_fail(statement.id, "fetch_error")?;
             Ok(self.statements[statement.id]
                 .get("status")
@@ -286,7 +303,11 @@ impl Connection for FakeConnection {
         })
     }
 
-    fn execute<'a>(&'a mut self, sql: &'a str, timeout: f64) -> BoxFuture<'a, Result<String, DbError>> {
+    fn execute<'a>(
+        &'a mut self,
+        sql: &'a str,
+        timeout: f64,
+    ) -> BoxFuture<'a, Result<String, DbError>> {
         Box::pin(async move {
             let running = self.shared.running();
             self.shared
@@ -309,7 +330,8 @@ impl Connection for FakeConnection {
         timeout: f64,
     ) -> BoxFuture<'a, Result<Vec<Record>, DbError>> {
         Box::pin(async move {
-            let entry = json!({"fn": "fetch", "query": query, "args": args_json(args), "timeout": timeout});
+            let entry =
+                json!({"fn": "fetch", "query": query, "args": args_json(args), "timeout": timeout});
             self.shared.log(entry);
             let item = self
                 .fetch
@@ -318,7 +340,9 @@ impl Connection for FakeConnection {
             if let Some(error) = failure(&item) {
                 return Err(error);
             }
-            let rows = item.as_array().unwrap_or_else(|| panic!("fetch の答えが並びでない: {item}"));
+            let rows = item
+                .as_array()
+                .unwrap_or_else(|| panic!("fetch の答えが並びでない: {item}"));
             Ok(rows
                 .iter()
                 .map(|row| {
@@ -390,7 +414,8 @@ impl Backend for FakeBackend {
                     other => panic!("connect に書けない失敗: {other:?}"),
                 };
             }
-            let connection: Box<dyn Connection> = Box::new(FakeConnection::new(spec, Arc::clone(&self.shared)));
+            let connection: Box<dyn Connection> =
+                Box::new(FakeConnection::new(spec, Arc::clone(&self.shared)));
             Ok(connection)
         })
     }
@@ -401,12 +426,23 @@ fn pairs(value: &Value) -> Vec<(String, String)> {
         .as_array()
         .unwrap()
         .iter()
-        .map(|pair| (pair[0].as_str().unwrap().to_string(), pair[1].as_str().unwrap().to_string()))
+        .map(|pair| {
+            (
+                pair[0].as_str().unwrap().to_string(),
+                pair[1].as_str().unwrap().to_string(),
+            )
+        })
         .collect()
 }
 
 /// 1 つの例のための app（偽物の接続先・初めの「実行中の印」・監査の控え）。
-fn build_app(data: &Value, document: &Value, case: &Value, shared: &Arc<Shared>, dir: &Path) -> Arc<AdminApp> {
+fn build_app(
+    data: &Value,
+    document: &Value,
+    case: &Value,
+    shared: &Arc<Shared>,
+    dir: &Path,
+) -> Arc<AdminApp> {
     let sources = pairs(case.get("sources").unwrap_or(&document["sources"]));
     let dev_user_id = case
         .get("dev_user_id")
@@ -420,7 +456,12 @@ fn build_app(data: &Value, document: &Value, case: &Value, shared: &Arc<Shared>,
     };
     let editor = SqlEditor::new(sources, Arc::new(backend));
     editor.capture_audit();
-    for entry in case.get("running").and_then(Value::as_array).into_iter().flatten() {
+    for entry in case
+        .get("running")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
         let (token, server_id, database) = (
             entry[0].as_str().unwrap(),
             entry[1].as_str().unwrap(),
@@ -504,7 +545,9 @@ async fn the_sql_api_answers_like_python() {
             let mut reply = last.expect("要求が無い");
             compared += 1;
             if statuses != *want_statuses {
-                wrong.push(format!("「{name}」{index} の状態: Python {want_statuses:?} / Rust {statuses:?}"));
+                wrong.push(format!(
+                    "「{name}」{index} の状態: Python {want_statuses:?} / Rust {statuses:?}"
+                ));
             }
             zero_elapsed(&mut reply);
             for problem in compare_reply(&step["response"], &reply, false) {
@@ -513,17 +556,23 @@ async fn the_sql_api_answers_like_python() {
             let calls = Value::Array(shared.take());
             if calls != step["calls"] {
                 let want = &step["calls"];
-                wrong.push(format!("「{name}」{index} の操作:\n    Python {want}\n    Rust   {calls}"));
+                wrong.push(format!(
+                    "「{name}」{index} の操作:\n    Python {want}\n    Rust   {calls}"
+                ));
             }
             let running = running_json(&app);
             if running != step["running"] {
                 let want = &step["running"];
-                wrong.push(format!("「{name}」{index} の実行中の印:\n    Python {want}\n    Rust   {running}"));
+                wrong.push(format!(
+                    "「{name}」{index} の実行中の印:\n    Python {want}\n    Rust   {running}"
+                ));
             }
             let log = json!(app.sql().take_audit());
             if log != step["log"] {
                 let want = &step["log"];
-                wrong.push(format!("「{name}」{index} の監査の記録:\n    Python {want}\n    Rust   {log}"));
+                wrong.push(format!(
+                    "「{name}」{index} の監査の記録:\n    Python {want}\n    Rust   {log}"
+                ));
             }
         }
     }

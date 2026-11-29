@@ -31,12 +31,16 @@ pub fn hex_to_bytes(hex: &str) -> Vec<u8> {
 
 /// 配列の中の整数（印の引数）。
 fn int_at(args: &[Value], at: usize) -> i64 {
-    args[at].as_i64().unwrap_or_else(|| panic!("整数でない: {args:?}"))
+    args[at]
+        .as_i64()
+        .unwrap_or_else(|| panic!("整数でない: {args:?}"))
 }
 
 /// 時差の分（無ければ `None`）を秒に。
 fn offset_seconds(args: &[Value], at: usize) -> Option<i64> {
-    args.get(at).and_then(Value::as_i64).map(|minutes| minutes * 60)
+    args.get(at)
+        .and_then(Value::as_i64)
+        .map(|minutes| minutes * 60)
 }
 
 /// 辞書の鍵の `str()`（`_cell` は鍵を `str(k)` にする）。
@@ -91,12 +95,20 @@ pub fn py_value(value: &Value) -> PyValue {
 
 /// 印 1 つ分。
 fn mark(key: &str, arg: &Value) -> PyValue {
-    let text = || arg.as_str().unwrap_or_else(|| panic!("文字でない: {key} {arg}"));
-    let list = || arg.as_array().unwrap_or_else(|| panic!("並びでない: {key} {arg}"));
+    let text = || {
+        arg.as_str()
+            .unwrap_or_else(|| panic!("文字でない: {key} {arg}"))
+    };
+    let list = || {
+        arg.as_array()
+            .unwrap_or_else(|| panic!("並びでない: {key} {arg}"))
+    };
     match key {
         "$int" => PyValue::Int(text().parse::<i128>().unwrap()),
         "$float" => PyValue::Float(text().parse::<f64>().unwrap()),
-        "$decimal" => PyValue::Text(cell::python_decimal_str(text()).unwrap_or_else(|| panic!("Decimal: {arg}"))),
+        "$decimal" => PyValue::Text(
+            cell::python_decimal_str(text()).unwrap_or_else(|| panic!("Decimal: {arg}")),
+        ),
         "$dt" => {
             let args = list();
             let date = cell::date_text(
@@ -171,12 +183,17 @@ fn mark(key: &str, arg: &Value) -> PyValue {
 /// テンプレート（static は無い場所）と、どこにもつながない Discord で足りる。
 fn site() -> Arc<Site> {
     let config = PagesConfig {
-        templates_dir: PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../webapp_admin/templates"),
+        templates_dir: PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../webapp_admin/templates"),
         static_dir: PathBuf::from("/nonexistent-admin-fixture-static"),
         asset_version: "admin".to_string(),
     };
     let pages = Arc::new(Pages::load(&config).unwrap());
-    let discord = Discord::new(DiscordConfig::from_lookup(|_| None), "http://127.0.0.1:9/api/v10").unwrap();
+    let discord = Discord::new(
+        DiscordConfig::from_lookup(|_| None),
+        "http://127.0.0.1:9/api/v10",
+    )
+    .unwrap();
     Arc::new(Site::new(
         pages,
         Arc::new(discord),
@@ -186,7 +203,13 @@ fn site() -> Arc<Site> {
 }
 
 /// SQL エディタ（`editor`）を差し込んだ管理画面。時計は `now` で止める。`dev_user_id` は `DEV_USER_ID`。
-pub fn admin_app(secret: &str, now: f64, dev_user_id: &str, dir: &Path, editor: SqlEditor) -> Arc<AdminApp> {
+pub fn admin_app(
+    secret: &str,
+    now: f64,
+    dev_user_id: &str,
+    dir: &Path,
+    editor: SqlEditor,
+) -> Arc<AdminApp> {
     let config = Config {
         secure_cookies: false,
         trusted: TrustedHosts::parse(DEFAULT_TRUSTED_PROXIES),
@@ -199,6 +222,7 @@ pub fn admin_app(secret: &str, now: f64, dev_user_id: &str, dir: &Path, editor: 
         pages: Arc::new(PlainPages),
         reporter: Arc::new(Reporter::new("test", None)),
     };
-    let admin = AdminApp::new(config, secret, deps, routes::default_routes(&site())).with_sql(editor);
+    let admin =
+        AdminApp::new(config, secret, deps, routes::default_routes(&site())).with_sql(editor);
     Arc::new(admin)
 }

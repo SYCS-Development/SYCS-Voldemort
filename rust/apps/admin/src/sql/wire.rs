@@ -375,7 +375,10 @@ impl Scram {
     fn new(password: &str) -> Result<Self, ConnectError> {
         let mut raw = [0u8; 18];
         if let Err(e) = getrandom::fill(&mut raw) {
-            return Err(ConnectError::Other("OSError", format!("乱数を取れません: {e}")));
+            return Err(ConnectError::Other(
+                "OSError",
+                format!("乱数を取れません: {e}"),
+            ));
         }
         let nonce = python::b64encode(&raw, false, true);
         Ok(Self {
@@ -439,7 +442,10 @@ impl Scram {
     /// server-final-message を確かめる。
     fn verify(&self, server_final: &str) -> Result<(), ConnectError> {
         let expected = python::b64encode(&self.server_signature, false, true);
-        match server_final.split(',').find_map(|part| part.strip_prefix("v=")) {
+        match server_final
+            .split(',')
+            .find_map(|part| part.strip_prefix("v="))
+        {
             Some(value) if value == expected => Ok(()),
             _ => Err(ConnectError::Other(
                 "InterfaceError",
@@ -456,7 +462,10 @@ fn md5_password(user: &str, password: &str, salt: &[u8]) -> String {
     let inner = crate::secret::hex_lower(Md5::digest(&first).as_ref());
     let mut second = inner.into_bytes();
     second.extend_from_slice(salt);
-    format!("md5{}", crate::secret::hex_lower(Md5::digest(&second).as_ref()))
+    format!(
+        "md5{}",
+        crate::secret::hex_lower(Md5::digest(&second).as_ref())
+    )
 }
 
 /// 読み書きの失敗を文にする。
@@ -511,7 +520,12 @@ impl Connection {
     async fn read_message(&mut self) -> Result<(u8, Vec<u8>), WireError> {
         loop {
             if self.buffer.len() >= 5 {
-                let length = [self.buffer[1], self.buffer[2], self.buffer[3], self.buffer[4]];
+                let length = [
+                    self.buffer[1],
+                    self.buffer[2],
+                    self.buffer[3],
+                    self.buffer[4],
+                ];
                 let length = usize::try_from(u32::from_be_bytes(length)).unwrap_or(usize::MAX);
                 if length < 4 {
                     return Err(WireError::Protocol("長さの壊れたメッセージ".to_string()));
@@ -525,7 +539,11 @@ impl Connection {
                 }
             }
             let mut chunk = vec![0u8; 64 * 1024];
-            let read = self.stream.read(&mut chunk).await.map_err(|e| io_error(&e))?;
+            let read = self
+                .stream
+                .read(&mut chunk)
+                .await
+                .map_err(|e| io_error(&e))?;
             if read == 0 {
                 return Err(WireError::Io(
                     "server closed the connection unexpectedly".to_string(),
@@ -622,7 +640,10 @@ impl Connection {
             }
             11 => {
                 let Some(state) = scram.as_mut() else {
-                    return Err(ConnectError::Other("InterfaceError", "SASL の順が違います".to_string()));
+                    return Err(ConnectError::Other(
+                        "InterfaceError",
+                        "SASL の順が違います".to_string(),
+                    ));
                 };
                 let server_first = String::from_utf8_lossy(reader.rest()).into_owned();
                 let reply = state.respond(&server_first)?;
@@ -630,7 +651,10 @@ impl Connection {
             }
             12 => {
                 let Some(state) = scram.as_ref() else {
-                    return Err(ConnectError::Other("InterfaceError", "SASL の順が違います".to_string()));
+                    return Err(ConnectError::Other(
+                        "InterfaceError",
+                        "SASL の順が違います".to_string(),
+                    ));
                 };
                 state.verify(&String::from_utf8_lossy(reader.rest()))
             }
@@ -963,17 +987,18 @@ mod tests {
             password: b"pencil".to_vec(),
             server_signature: Vec::new(),
         };
-        let server_first =
-            "r=rOprNGfwEbeRWgbNEkqO%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096";
+        let server_first = "r=rOprNGfwEbeRWgbNEkqO%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096";
         let reply = String::from_utf8(scram.respond(server_first).unwrap()).unwrap();
         assert_eq!(
             reply,
             "c=biws,r=rOprNGfwEbeRWgbNEkqO%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0,\
              p=dHzbZapWIk4jUhN+Ute9ytag9zjfMHgsqmmiz7AndVQ="
         );
-        assert!(scram
-            .verify("v=6rriTRBi23WpRR/wtup+mMhUZUn/dB5nLTJRsjl95G4=")
-            .is_ok());
+        assert!(
+            scram
+                .verify("v=6rriTRBi23WpRR/wtup+mMhUZUn/dB5nLTJRsjl95G4=")
+                .is_ok()
+        );
         assert!(scram.verify("v=AAAA").is_err());
     }
 
@@ -1000,7 +1025,10 @@ mod tests {
     fn server_errors_read_like_asyncpg() {
         let error = ServerError {
             fields: vec![
-                (b'M', "duplicate key value violates unique constraint \"t_pkey\"".to_string()),
+                (
+                    b'M',
+                    "duplicate key value violates unique constraint \"t_pkey\"".to_string(),
+                ),
                 (b'D', "Key (id)=(1) already exists.".to_string()),
             ],
         };

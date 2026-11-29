@@ -291,7 +291,7 @@
   },
   {
    "POSTGRES_DSN": "postgresql+asyncpg://a:b@h1:5433/m",
-   "USER_STATE_POSTGRES_DSN": "postgresql://c:d@H2/u"
+   "USER_STATE_POSTGRES_DSN": "postgresql+asyncpg://c:d@H2/u"
   },
   {
    "POSTGRES_USER": "",

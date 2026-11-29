@@ -211,8 +211,11 @@ pub trait Connection: Send {
     /// `transaction.rollback()`。
     fn rollback(&mut self) -> BoxFuture<'_, Result<(), DbError>>;
     /// `conn.prepare(sql, timeout=…)`。
-    fn prepare<'a>(&'a mut self, sql: &'a str, timeout: f64)
-    -> BoxFuture<'a, Result<Prepared, DbError>>;
+    fn prepare<'a>(
+        &'a mut self,
+        sql: &'a str,
+        timeout: f64,
+    ) -> BoxFuture<'a, Result<Prepared, DbError>>;
     /// `statement.cursor(timeout=…)`。
     fn cursor<'a>(
         &'a mut self,
@@ -233,7 +236,11 @@ pub trait Connection: Send {
         timeout: f64,
     ) -> BoxFuture<'a, Result<Option<String>, DbError>>;
     /// `conn.execute(sql, timeout=…)`（トランザクションの外の 1 文。状態の文を返す）。
-    fn execute<'a>(&'a mut self, sql: &'a str, timeout: f64) -> BoxFuture<'a, Result<String, DbError>>;
+    fn execute<'a>(
+        &'a mut self,
+        sql: &'a str,
+        timeout: f64,
+    ) -> BoxFuture<'a, Result<String, DbError>>;
     /// `conn.fetch(query, *args, timeout=…)`。
     fn fetch<'a>(
         &'a mut self,
@@ -336,7 +343,10 @@ impl SqlEditor {
     /// 監査の記録（`logger.warning("SQL実行 …")`）を残す。テストが、記録が必ず残ることを確かめるために、控えも取る。
     pub fn audit(&self, message: &str) {
         warn!("{message}");
-        let mut log = self.audit_log.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut log = self
+            .audit_log
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         if let Some(entries) = log.as_mut() {
             entries.push(message.to_string());
         }
@@ -344,13 +354,19 @@ impl SqlEditor {
 
     /// 監査の記録の控えを取り始める（テスト用）。
     pub fn capture_audit(&self) {
-        let mut log = self.audit_log.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut log = self
+            .audit_log
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         *log = Some(Vec::new());
     }
 
     /// 控えた監査の記録を取り出す（控えは空にする。テスト用）。
     pub fn take_audit(&self) -> Vec<String> {
-        let mut log = self.audit_log.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut log = self
+            .audit_log
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         log.as_mut().map(std::mem::take).unwrap_or_default()
     }
 
@@ -459,7 +475,9 @@ fn plain_json(value: &PyValue) -> Result<Value, Crash> {
             let message = "Object of type bytes is not JSON serializable";
             return Err(Crash::new("TypeError", message));
         }
-        PyValue::List(items) => Value::Array(items.iter().map(plain_json).collect::<Result<_, _>>()?),
+        PyValue::List(items) => {
+            Value::Array(items.iter().map(plain_json).collect::<Result<_, _>>()?)
+        }
         PyValue::Dict(pairs) => {
             let mut map = Map::new();
             for (key, item) in pairs {
@@ -511,15 +529,13 @@ fn py_int(value: &PyValue) -> Result<i128, Crash> {
             "OverflowError",
             "cannot convert float infinity to integer",
         )),
-        PyValue::Str(text) | PyValue::Text(text) => {
-            python::int_text(&Value::String(text.clone()))
-                .and_then(|digits| digits.parse::<i128>().ok())
-                .ok_or_else(|| {
-                    let shown = python::repr(&Value::String(text.clone()));
-                    let message = format!("invalid literal for int() with base 10: {shown}");
-                    Crash::new("ValueError", message)
-                })
-        }
+        PyValue::Str(text) | PyValue::Text(text) => python::int_text(&Value::String(text.clone()))
+            .and_then(|digits| digits.parse::<i128>().ok())
+            .ok_or_else(|| {
+                let shown = python::repr(&Value::String(text.clone()));
+                let message = format!("invalid literal for int() with base 10: {shown}");
+                Crash::new("ValueError", message)
+            }),
         _ => Err(Crash::new(
             "TypeError",
             "int() argument must be a string, a bytes-like object or a real number",
@@ -553,7 +569,12 @@ async fn connect(
     database: Option<&str>,
     timeout_ms: Option<i64>,
 ) -> Result<Box<dyn Connection>, Failure> {
-    match app.sql().backend.connect(server, database, timeout_ms).await {
+    match app
+        .sql()
+        .backend
+        .connect(server, database, timeout_ms)
+        .await
+    {
         Ok(connection) => Ok(connection),
         Err(ConnectError::Unavailable(detail)) => Err(HttpError::with_detail(502, &detail).into()),
         Err(ConnectError::Crash(crash)) => Err(crash.into()),
@@ -566,7 +587,13 @@ fn required(errors: &mut Vec<Value>, query: &QueryParams, name: &'static str) ->
         return Some(value.to_string());
     }
     let msg = "Field required".to_string();
-    errors.push(params::error("missing", Field::query(name), msg, Value::Null, None));
+    errors.push(params::error(
+        "missing",
+        Field::query(name),
+        msg,
+        Value::Null,
+        None,
+    ));
     None
 }
 
@@ -643,7 +670,12 @@ async fn server_details(
 
 /// 木と定義文の問い合わせの引数（`list(SYSTEM_SCHEMAS)`）。
 fn system_schemas() -> Arg {
-    Arg::TextArray(SYSTEM_SCHEMAS.iter().map(|name| (*name).to_string()).collect())
+    Arg::TextArray(
+        SYSTEM_SCHEMAS
+            .iter()
+            .map(|name| (*name).to_string())
+            .collect(),
+    )
 }
 
 /// 問い合わせを 1 つ流す（Postgres のエラーは 400 `str(exc)`、ほかは 500）。
@@ -706,7 +738,10 @@ pub fn object_tree(database: &str, tables: &[Record], columns: &[Record]) -> Res
         item.insert("type".to_string(), plain_json(column(row, "type")?)?);
         item.insert("notNull".to_string(), plain_json(column(row, "not_null")?)?);
         item.insert("pk".to_string(), plain_json(column(row, "is_pk")?)?);
-        item.insert("default".to_string(), plain_json(column(row, "default_value")?)?);
+        item.insert(
+            "default".to_string(),
+            plain_json(column(row, "default_value")?)?,
+        );
         match by_table.iter_mut().find(|(existing, _)| *existing == key) {
             Some((_, items)) => items.push(Value::Object(item)),
             None => by_table.push((key, vec![Value::Object(item)])),
@@ -730,7 +765,10 @@ pub fn object_tree(database: &str, tables: &[Record], columns: &[Record]) -> Res
         item.insert("comment".to_string(), plain_json(column(row, "comment")?)?);
         item.insert("columns".to_string(), Value::Array(columns));
         let schema_key = key_of(&[schema]);
-        match schemas.iter_mut().find(|(existing, _, _)| *existing == schema_key) {
+        match schemas
+            .iter_mut()
+            .find(|(existing, _, _)| *existing == schema_key)
+        {
             Some((_, _, items)) => items.push(Value::Object(item)),
             None => schemas.push((schema_key, plain_json(schema)?, vec![Value::Object(item)])),
         }
@@ -751,7 +789,9 @@ pub fn object_tree(database: &str, tables: &[Record], columns: &[Record]) -> Res
 /// `_quote_ident`（`"` で囲み、中の `"` は `""`）。文字でなければ Python と同じく例外。
 pub fn quote_ident(value: &PyValue) -> Result<String, Crash> {
     match value {
-        PyValue::Str(text) | PyValue::Text(text) => Ok(format!("\"{}\"", text.replace('"', "\"\""))),
+        PyValue::Str(text) | PyValue::Text(text) => {
+            Ok(format!("\"{}\"", text.replace('"', "\"\"")))
+        }
         _ => Err(Crash::new(
             "AttributeError",
             "object has no attribute 'replace'",
@@ -916,7 +956,10 @@ pub fn clamp(value: Option<&Value>, low: i64, high: i64, fallback: i64) -> i64 {
         }
         Value::String(text) => {
             // Python の int() は 4300 桁を超える文字を読まない（ValueError → 既定）。
-            let digits = text.chars().filter(|c| python::decimal_value(*c).is_some()).count();
+            let digits = text
+                .chars()
+                .filter(|c| python::decimal_value(*c).is_some())
+                .count();
             match python::int_text(value) {
                 Some(_) if digits > 4300 => return fallback,
                 Some(int) => match int.parse::<i128>() {
@@ -933,14 +976,18 @@ pub fn clamp(value: Option<&Value>, low: i64, high: i64, fallback: i64) -> i64 {
 }
 
 /// `_parse_query_request`（文の並びと実行の設定。上限を超えたものは 400 で断り、つながない）。
-pub fn parse_query_request(body: &Map<String, Value>) -> Result<(Vec<String>, QuerySettings), Failure> {
+pub fn parse_query_request(
+    body: &Map<String, Value>,
+) -> Result<(Vec<String>, QuerySettings), Failure> {
     let bad = |detail: String| -> Failure { HttpError::with_detail(400, &detail).into() };
     let script = match body.get("sql") {
         Some(Value::String(text)) if !python::strip(text).is_empty() => text.clone(),
         _ => return Err(bad("SQL が空です。".to_string())),
     };
     if script.chars().count() > MAX_SQL_CHARS {
-        return Err(bad(format!("SQL が長すぎます（{MAX_SQL_CHARS} 文字まで）。")));
+        return Err(bad(format!(
+            "SQL が長すぎます（{MAX_SQL_CHARS} 文字まで）。"
+        )));
     }
     let statements = split::split_statements(&script);
     if statements.is_empty() {
@@ -956,7 +1003,12 @@ pub fn parse_query_request(body: &Map<String, Value>) -> Result<(Vec<String>, Qu
         database: text_field(body, "database"),
         write: body.get("write").is_some_and(python::truthy),
         limit: clamp(body.get("limit"), 1, MAX_ROWS, DEFAULT_ROWS),
-        timeout: clamp(body.get("timeout"), 1, MAX_TIMEOUT_SECONDS, DEFAULT_TIMEOUT_SECONDS),
+        timeout: clamp(
+            body.get("timeout"),
+            1,
+            MAX_TIMEOUT_SECONDS,
+            DEFAULT_TIMEOUT_SECONDS,
+        ),
         token,
     };
     Ok((statements, settings))
@@ -965,7 +1017,9 @@ pub fn parse_query_request(body: &Map<String, Value>) -> Result<(Vec<String>, Qu
 /// 監査の記録の文（`SQL実行 user=%s db=%s/%s mode=%s statements=%d sql=%.500s`）。
 pub fn audit_message(user: &Value, settings: &QuerySettings, statements: usize) -> String {
     let id = match user {
-        Value::Object(map) => map.get("id").map_or_else(|| "None".to_string(), python::str_of),
+        Value::Object(map) => map
+            .get("id")
+            .map_or_else(|| "None".to_string(), python::str_of),
         _ => "None".to_string(),
     };
     let mode = if settings.write { "write" } else { "read" };
@@ -1076,18 +1130,34 @@ pub async fn run_one(
             .clone()
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| "SELECT".to_string());
-        return Ok(result_entry(columns, rows, count, truncated, status, started, sql));
+        return Ok(result_entry(
+            columns, rows, count, truncated, status, started, sql,
+        ));
     }
     let status = conn.statement_fetch(&statement, timeout).await?;
     let count = affected(status.as_deref());
     let status = status
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "OK".to_string());
-    Ok(result_entry(Vec::new(), Vec::new(), count, false, status, started, sql))
+    Ok(result_entry(
+        Vec::new(),
+        Vec::new(),
+        count,
+        false,
+        status,
+        started,
+        sql,
+    ))
 }
 
 /// 実行の答えの辞書。
-fn run_reply(results: Vec<Value>, error: Value, committed: bool, outside: bool, started: Instant) -> Reply {
+fn run_reply(
+    results: Vec<Value>,
+    error: Value,
+    committed: bool,
+    outside: bool,
+    started: Instant,
+) -> Reply {
     let mut map = Map::new();
     map.insert("results".to_string(), Value::Array(results));
     map.insert("error".to_string(), error);
@@ -1114,8 +1184,20 @@ async fn run_outside_transaction(
     let error = match outcome {
         Ok(status) => {
             let count = affected(Some(&status));
-            let shown = if status.is_empty() { "OK".to_string() } else { status };
-            results.push(result_entry(Vec::new(), Vec::new(), count, false, shown, begun, statement));
+            let shown = if status.is_empty() {
+                "OK".to_string()
+            } else {
+                status
+            };
+            results.push(result_entry(
+                Vec::new(),
+                Vec::new(),
+                count,
+                false,
+                shown,
+                begun,
+                statement,
+            ));
             Value::Null
         }
         Err(DbError::Postgres(error)) => {
@@ -1153,7 +1235,13 @@ async fn transaction_body(
                 conn.rollback().await.map_err(DbError::into_crash)?;
                 let mut payload = error_payload(&error);
                 payload.insert("statementIndex".to_string(), Value::from(results.len()));
-                return Ok(run_reply(results, Value::Object(payload), false, false, started));
+                return Ok(run_reply(
+                    results,
+                    Value::Object(payload),
+                    false,
+                    false,
+                    started,
+                ));
             }
             Err(DbError::Timeout) => {
                 conn.rollback().await.map_err(DbError::into_crash)?;
@@ -1168,7 +1256,13 @@ async fn transaction_body(
     } else {
         conn.rollback().await.map_err(DbError::into_crash)?;
     }
-    Ok(run_reply(results, Value::Null, settings.write, false, started))
+    Ok(run_reply(
+        results,
+        Value::Null,
+        settings.write,
+        false,
+        started,
+    ))
 }
 
 /// `_run_in_transaction`（読み取り専用なら Postgres で READ ONLY を宣言し、成功しても必ず巻き戻す）。
@@ -1194,12 +1288,17 @@ pub async fn run_query(app: Arc<AdminApp>, req: Req) -> Result<Reply, Failure> {
     let body = json_body(&req.body)?;
     let (statements, settings) = parse_query_request(&body)?;
     let target = app.sql().server_or_404(&settings.server_id)?;
-    app.sql().audit(&audit_message(&user, &settings, statements.len()));
+    app.sql()
+        .audit(&audit_message(&user, &settings, statements.len()));
     let timeout_ms = settings.timeout * 1000;
     let conn = connect(&app, &target, Some(&settings.database), Some(timeout_ms)).await?;
     let pid = conn.server_pid();
-    app.sql()
-        .remember(&settings.token, &settings.server_id, &settings.database, pid);
+    app.sql().remember(
+        &settings.token,
+        &settings.server_id,
+        &settings.database,
+        pid,
+    );
     let started = Instant::now();
     if split::is_non_transactional(&statements, settings.write) {
         let first = &statements[0];
@@ -1218,7 +1317,10 @@ pub async fn cancel_query(app: Arc<AdminApp>, req: Req) -> Result<Reply, Failure
     let token: String = text_field(&body, "token").chars().take(64).collect();
     let Some((server_id, database, pid)) = app.sql().running(&token) else {
         let message = "実行中のクエリはありません。";
-        return Ok(jsonsafe::reply(200, json!({"cancelled": false, "message": message})));
+        return Ok(jsonsafe::reply(
+            200,
+            json!({"cancelled": false, "message": message}),
+        ));
     };
     let target = app.sql().server_or_404(&server_id)?;
     let mut conn = connect(&app, &target, Some(&database), None).await?;
@@ -1237,7 +1339,10 @@ pub async fn cancel_query(app: Arc<AdminApp>, req: Req) -> Result<Reply, Failure
     } else {
         "すでに終わっていました。"
     };
-    Ok(jsonsafe::reply(200, json!({"cancelled": cancelled, "message": message})))
+    Ok(jsonsafe::reply(
+        200,
+        json!({"cancelled": cancelled, "message": message}),
+    ))
 }
 
 #[cfg(test)]
@@ -1309,7 +1414,10 @@ mod tests {
         let tokens = editor.running_tokens();
         assert_eq!(tokens.len(), MAX_RUNNING);
         assert!(editor.running("tok0").is_none());
-        assert_eq!(editor.running("tok-new"), Some(("s".to_string(), "d".to_string(), 999)));
+        assert_eq!(
+            editor.running("tok-new"),
+            Some(("s".to_string(), "d".to_string(), 999))
+        );
         editor.forget("tok-new");
         assert!(editor.running("tok-new").is_none());
     }
@@ -1317,8 +1425,14 @@ mod tests {
     /// 識別子の囲み方（Python のテストの QuoteIdentTests）。
     #[test]
     fn identifiers_are_quoted_like_python() {
-        assert_eq!(quote_ident(&PyValue::Str("users".to_string())).unwrap(), "\"users\"");
-        assert_eq!(quote_ident(&PyValue::Str("a\"b".to_string())).unwrap(), "\"a\"\"b\"");
+        assert_eq!(
+            quote_ident(&PyValue::Str("users".to_string())).unwrap(),
+            "\"users\""
+        );
+        assert_eq!(
+            quote_ident(&PyValue::Str("a\"b".to_string())).unwrap(),
+            "\"a\"\"b\""
+        );
         assert!(quote_ident(&PyValue::None).is_err());
     }
 }

@@ -140,7 +140,11 @@ pub fn urlsplit(url: &str) -> Result<SplitUrl, Crash> {
             return Err(invalid_url("Invalid IPv6 URL"));
         }
     }
-    let path = rest.split(['#', '?']).next().unwrap_or_default().to_string();
+    let path = rest
+        .split(['#', '?'])
+        .next()
+        .unwrap_or_default()
+        .to_string();
     Ok(SplitUrl {
         scheme,
         netloc,
@@ -194,7 +198,12 @@ fn port(netloc: &str) -> Result<Option<i64>, Crash> {
 /// `parts.username`（`@` が無ければ `None`）。
 fn username(netloc: &str) -> Option<String> {
     let (userinfo, _) = netloc.rsplit_once('@')?;
-    Some(userinfo.split_once(':').map_or(userinfo, |(user, _)| user).to_string())
+    Some(
+        userinfo
+            .split_once(':')
+            .map_or(userinfo, |(user, _)| user)
+            .to_string(),
+    )
 }
 
 /// `_servers()`（ホスト・ポート・利用者が同じものは 1 つにまとめる。最初に見つけた順）。
@@ -203,14 +212,20 @@ pub fn servers(sources: &[(String, String)]) -> Result<Vec<Server>, Crash> {
     for (label, url) in sources {
         let parts = urlsplit(url)?;
         let host = hostname(&parts.netloc).unwrap_or_else(|| "localhost".to_string());
-        let port = port(&parts.netloc)?.filter(|port| *port != 0).unwrap_or(5432);
+        let port = port(&parts.netloc)?
+            .filter(|port| *port != 0)
+            .unwrap_or(5432);
         let user = username(&parts.netloc).unwrap_or_default();
         let id = format!("{host}:{port}/{user}");
         if let Some(existing) = servers.iter_mut().find(|server| server.id == id) {
             existing.used_by.push(label.clone());
             continue;
         }
-        let path = if parts.path.is_empty() { "/" } else { parts.path.as_str() };
+        let path = if parts.path.is_empty() {
+            "/"
+        } else {
+            parts.path.as_str()
+        };
         let default_database = path.trim_start_matches('/');
         let default_database = if default_database.is_empty() {
             "postgres"
@@ -244,7 +259,11 @@ pub fn connect_options(
 ) -> Result<wire::Options, Crash> {
     let parts = urlsplit(url)?;
     let scheme = parts.scheme.split('+').next().unwrap_or_default();
-    let scheme = if scheme.is_empty() { "postgresql" } else { scheme };
+    let scheme = if scheme.is_empty() {
+        "postgresql"
+    } else {
+        scheme
+    };
     if scheme != "postgresql" && scheme != "postgres" {
         let message = format!(
             "invalid DSN: scheme is expected to be either \"postgresql\" or \"postgres\", got '{scheme}'"
@@ -266,7 +285,10 @@ pub fn connect_options(
         5432
     } else {
         unquote(port).parse::<u16>().map_err(|_| {
-            Crash::new("ValueError", format!("invalid literal for int() with base 10: '{port}'"))
+            Crash::new(
+                "ValueError",
+                format!("invalid literal for int() with base 10: '{port}'"),
+            )
         })?
     };
     let user = unquote(user);
@@ -277,7 +299,11 @@ pub fn connect_options(
     Ok(wire::Options {
         host: unquote(host),
         port,
-        user: if user.is_empty() { "postgres".to_string() } else { user },
+        user: if user.is_empty() {
+            "postgres".to_string()
+        } else {
+            user
+        },
         password: Some(unquote(password)).filter(|p| !p.is_empty()),
         database: database.to_string(),
         settings,
@@ -299,10 +325,11 @@ impl super::Backend for PgBackend {
             let database = database
                 .filter(|name| !name.is_empty())
                 .unwrap_or(&server.default_database);
-            let options = connect_options(&server.url, database, timeout_ms)
-                .map_err(ConnectError::Crash)?;
+            let options =
+                connect_options(&server.url, database, timeout_ms).map_err(ConnectError::Crash)?;
             let limit = Duration::from_secs(CONNECT_TIMEOUT_SECONDS);
-            let unavailable = |text: String| ConnectError::Unavailable(format!("接続できませんでした（{text}）"));
+            let unavailable =
+                |text: String| ConnectError::Unavailable(format!("接続できませんでした（{text}）"));
             match tokio::time::timeout(limit, wire::connect(&options)).await {
                 Err(_) | Ok(Err(wire::ConnectError::Timeout)) => Err(unavailable(String::new())),
                 Ok(Err(wire::ConnectError::Server(error))) => Err(unavailable(error.python_str())),
@@ -355,7 +382,9 @@ fn db_error(error: wire::WireError) -> DbError {
     match error {
         wire::WireError::Server(error) => DbError::Postgres(PgError::from_server(&error)),
         wire::WireError::Timeout => DbError::Timeout,
-        wire::WireError::Io(text) => DbError::Crash(Crash::new("ConnectionDoesNotExistError", text)),
+        wire::WireError::Io(text) => {
+            DbError::Crash(Crash::new("ConnectionDoesNotExistError", text))
+        }
         wire::WireError::Protocol(text) => DbError::Crash(Crash::new("InternalClientError", text)),
     }
 }
@@ -364,8 +393,9 @@ fn db_error(error: wire::WireError) -> DbError {
 fn argument_mismatch(expected: usize, passed: usize) -> DbError {
     let plural = if expected == 1 { "" } else { "s" };
     let verb = if passed == 1 { "was" } else { "were" };
-    let message =
-        format!("the server expects {expected} argument{plural} for this query, {passed} {verb} passed");
+    let message = format!(
+        "the server expects {expected} argument{plural} for this query, {passed} {verb} passed"
+    );
     DbError::Crash(Crash::new("InterfaceError", message))
 }
 
@@ -457,7 +487,10 @@ impl PgConnection {
         let query = "SELECT typname::text FROM pg_catalog.pg_type WHERE oid = $1::text::oid";
         let args = [Arg::Text(oid.to_string())];
         let rows = self.query(query, &args, timeout).await?;
-        let name = rows.first().and_then(|row| row.first()).map(|(_, value)| value.clone());
+        let name = rows
+            .first()
+            .and_then(|row| row.first())
+            .map(|(_, value)| value.clone());
         Ok(match name {
             Some(PyValue::Str(name)) => name,
             _ => oid.to_string(),
@@ -465,10 +498,19 @@ impl PgConnection {
     }
 
     /// `conn.fetch(query, *args)`（準備して、名前の無い入口で全部の行）。
-    async fn query(&mut self, query: &str, args: &[Arg], timeout: f64) -> Result<Vec<Record>, DbError> {
+    async fn query(
+        &mut self,
+        query: &str,
+        args: &[Arg],
+        timeout: f64,
+    ) -> Result<Vec<Record>, DbError> {
         let name = self.next_name("stmt");
         let limit = seconds(timeout);
-        let described = self.wire.prepare(&name, query, limit).await.map_err(db_error)?;
+        let described = self
+            .wire
+            .prepare(&name, query, limit)
+            .await
+            .map_err(db_error)?;
         if described.params.len() != args.len() {
             return Err(argument_mismatch(described.params.len(), args.len()));
         }
@@ -517,7 +559,10 @@ impl PgConnection {
         for field in &described.fields {
             let (type_name, kind) = match types::lookup(field.type_oid) {
                 Some((name, kind)) => (name.to_string(), kind),
-                None => (self.type_name(field.type_oid, timeout).await?, Kind::Fallback),
+                None => (
+                    self.type_name(field.type_oid, timeout).await?,
+                    Kind::Fallback,
+                ),
             };
             columns.push(Column {
                 name: field.name.clone(),
@@ -543,7 +588,10 @@ impl PgConnection {
 
     fn statement(&self, prepared: &Prepared) -> Result<Statement, DbError> {
         self.statements.get(prepared.id).cloned().ok_or_else(|| {
-            DbError::Crash(Crash::new("InterfaceError", "the prepared statement is closed"))
+            DbError::Crash(Crash::new(
+                "InterfaceError",
+                "the prepared statement is closed",
+            ))
         })
     }
 
@@ -664,7 +712,11 @@ impl Connection for PgConnection {
         Box::pin(self.fetch_statement(statement, timeout))
     }
 
-    fn execute<'a>(&'a mut self, sql: &'a str, timeout: f64) -> BoxFuture<'a, Result<String, DbError>> {
+    fn execute<'a>(
+        &'a mut self,
+        sql: &'a str,
+        timeout: f64,
+    ) -> BoxFuture<'a, Result<String, DbError>> {
         Box::pin(self.simple(sql, seconds(timeout)))
     }
 
@@ -685,7 +737,10 @@ impl Connection for PgConnection {
     ) -> BoxFuture<'a, Result<PyValue, DbError>> {
         Box::pin(async move {
             let rows = self.query(query, args, timeout).await?;
-            let first = rows.into_iter().next().and_then(|row| row.into_iter().next());
+            let first = rows
+                .into_iter()
+                .next()
+                .and_then(|row| row.into_iter().next());
             Ok(first.map_or(PyValue::None, |(_, value)| value))
         })
     }
@@ -713,8 +768,14 @@ mod tests {
     #[test]
     fn servers_are_grouped_like_python() {
         let sources = vec![
-            ("貴金属価格".to_string(), "postgresql+asyncpg://u:p@host:5432/metal".to_string()),
-            ("ユーザー状態監査".to_string(), "postgresql+asyncpg://u:p@host:5432/userstate".to_string()),
+            (
+                "貴金属価格".to_string(),
+                "postgresql+asyncpg://u:p@host:5432/metal".to_string(),
+            ),
+            (
+                "ユーザー状態監査".to_string(),
+                "postgresql+asyncpg://u:p@host:5432/userstate".to_string(),
+            ),
         ];
         let grouped = servers(&sources).unwrap();
         assert_eq!(grouped.len(), 1);
@@ -722,8 +783,14 @@ mod tests {
         assert_eq!(grouped[0].id, "host:5432/u");
         assert_eq!(grouped[0].default_database, "metal");
         let sources = vec![
-            ("A".to_string(), "postgresql+asyncpg://alice:p@HOST:5432/a".to_string()),
-            ("B".to_string(), "postgresql+asyncpg://bob:p@host/".to_string()),
+            (
+                "A".to_string(),
+                "postgresql+asyncpg://alice:p@HOST:5432/a".to_string(),
+            ),
+            (
+                "B".to_string(),
+                "postgresql+asyncpg://bob:p@host/".to_string(),
+            ),
         ];
         let split = servers(&sources).unwrap();
         assert_eq!(split.len(), 2);
@@ -744,7 +811,10 @@ mod tests {
             ("USER_STATE_POSTGRES_DB", "user_state_audit"),
         ]);
         let built = sources(&env);
-        assert_eq!(built[0].1, "postgresql+asyncpg://metal+user:p%40ss%2Fword@postgres:5432/metal_prices");
+        assert_eq!(
+            built[0].1,
+            "postgresql+asyncpg://metal+user:p%40ss%2Fword@postgres:5432/metal_prices"
+        );
         assert_eq!(
             built[1].1,
             "postgresql+asyncpg://metal+user:p%40ss%2Fword@postgres:5432/user_state_audit"
@@ -756,9 +826,12 @@ mod tests {
     /// asyncpg の DSN の読み方（利用者とパスワードは戻す。データベースは `_connect` が決めたもの）。
     #[test]
     fn connect_options_follow_asyncpg() {
-        let options =
-            connect_options("postgresql+asyncpg://metal+user:p%40ss@[::1]:6543/x", "my db", Some(15_000))
-                .unwrap();
+        let options = connect_options(
+            "postgresql+asyncpg://metal+user:p%40ss@[::1]:6543/x",
+            "my db",
+            Some(15_000),
+        )
+        .unwrap();
         assert_eq!(options.host, "::1");
         assert_eq!(options.port, 6543);
         assert_eq!(options.user, "metal+user");
