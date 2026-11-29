@@ -83,6 +83,11 @@ GENERATORS = [
     # 管理画面の開発者パネルのうち中で済むもの（A8）: 概要・ログ・設定の書き出しと取り込み・DJAudio のキャッシュ・
     # Bot への依頼（偽物の Discord と、SQLite に向けた本物の dev_signals・settings_pg）。道具が自分の隣に書き出す。
     ("admin_dev_local", ".", ["rust/apps/admin/tests/fixtures/dev_local/generate.py"], None, False),
+    # 管理画面の SQL エディタ（A10）: 純粋な関数（sql_split）、5 本の経路を偽物の接続で（sql_api）、型ごとのセルと
+    # 読み取り専用・打ち切り・止めるを本物の Postgres で（sql_cells。空の Postgres が要る）。
+    ("admin_sql_split", ".", ["rust/apps/admin/tests/fixtures/sql_split/generate.py"], None, False),
+    ("admin_sql_api", ".", ["rust/apps/admin/tests/fixtures/sql_api/generate.py"], None, False),
+    ("admin_sql_cells", ".", ["rust/apps/admin/tests/fixtures/sql_cells/generate.py"], None, True),
 ]
 
 

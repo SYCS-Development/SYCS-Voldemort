@@ -45,6 +45,7 @@ use crate::ratelimit::{self, Limiter};
 use crate::routing::{self, Found, Route};
 use crate::security;
 use crate::session::{self, Cookies, Session, SessionHandle};
+use crate::sql::SqlEditor;
 use crate::users::{self, UserStates};
 
 /// 管理画面の CSP（`_apply_security_headers`。ここが唯一の定義と同じ文字）。
@@ -409,6 +410,7 @@ pub struct AdminApp {
     pages: Arc<dyn Pages>,
     users: Arc<dyn UserStates>,
     monitor: Arc<Monitor>,
+    sql: SqlEditor,
 }
 
 impl std::fmt::Debug for AdminApp {
@@ -440,6 +442,7 @@ impl AdminApp {
             pages: deps.pages,
             users: Arc::new(users::Unconfigured),
             monitor,
+            sql: SqlEditor::unconfigured(),
             config,
         }
     }
@@ -454,6 +457,18 @@ impl AdminApp {
     /// 監視が使うもの。
     pub fn monitor(&self) -> &Arc<Monitor> {
         &self.monitor
+    }
+
+    /// SQL エディタ（A10。`/admin/api/sql/*`）が使う接続先とつなぐものを差し込む（本番は [`SqlEditor::from_env`]）。差し込まなければ、
+    /// 接続先が無く、つなぐたびに 500（[`SqlEditor::unconfigured`]）。
+    pub fn with_sql(mut self, sql: SqlEditor) -> Self {
+        self.sql = sql;
+        self
+    }
+
+    /// SQL エディタが使うもの。
+    pub fn sql(&self) -> &SqlEditor {
+        &self.sql
     }
 
     /// 利用者の状態の読み出し口を差し込む（本番は Postgres の [`users::store::PgUserStates`]。A4）。差し込まなければ、
