@@ -28,7 +28,7 @@
 | compose の Bot のサービスに、上の環境変数 10 個を足した | 既定は Python と Rust で同じで、何も設定しなければ上の既定で動く | なし |
 | 管理画面の「セキュリティ設定」に「措置」の節を足し、「危険な投稿・スパム・VC の荒らしにタイムアウトを使う」の切り替えを 1 つ置いた（サーバーごと。2026-11-28 の追加の決定）。Python の Bot も Rust の Bot も同じ鍵（`security_timeout_enabled`）を読む | 既定は無効で、何もしなければ今までどおり（危険なものは全ロールを外し、スパムは消すだけ）。スラッシュコマンドは足していない | なし |
 | **nginx（管理画面・Web・配信の前に立つもの）と、Rust の配信（`/dlaudio/`）のイメージができた**。CI が `main` への push のたびに作って GHCR に置く（`ghcr.io/sukun-inu/sycs-voldemort-nginx`・`ghcr.io/sukun-inu/sycs-voldemort-cdn-rs`。テストが通った版だけ） | **既定では起動しない**（compose の profile `nginx`）。何もしなければいまのまま（Python の管理画面がホストの 5001、Web が 8001 で受け、配信 `/dlaudio/` も Python の管理画面が返す） | なし（切り替えるなら 6.） |
-| compose の管理画面と Web のホストの口を、アドレスも決められる形にした（`ADMIN_HOST_BIND`・`WEB_HOST_BIND`。空ならいまと同じく全部の口）。nginx を起こすときに、Python の管理画面と Web をホストの 5001・8001 から逃がすため | 既定はいまと同じ。**`ADMIN_HOST_PORT`・`WEB_HOST_PORT` には番号だけを書くこと**（`127.0.0.1:5001` のように IP つきで書いていると、上げたあと起動しない。IP は `*_HOST_BIND` に分ける） | Portainer の環境変数に `ADMIN_HOST_PORT`・`WEB_HOST_PORT` があれば、番号だけかを見る |
+| compose の管理画面と Web のホストの口（`ADMIN_HOST_PORT`・`WEB_HOST_PORT`）に、番号の前に IP も書けることを書き添えた（例 `127.0.0.1:15001`。nginx を起こすときに、Python の管理画面と Web をホストの 5001・8001 から逃がすため）。書き方は前と同じ短い書き方のまま | 既定はいまと同じ。**一度だけ入っていた長い書き方（`host_ip` が空の既定）は、Portainer の compose が `invalid ip address` で読めず、スタックを再デプロイできなかった**（2026-11-29）。短い書き方に戻した。回避のために `ADMIN_HOST_BIND`・`WEB_HOST_BIND` を足していたら、もう読まないので消してよい | なし |
 
 ## 2. 手順
 
@@ -144,9 +144,9 @@ nginx がすること:
 
 1. Portainer のスタックの環境変数に足す。ほかは変えない。
    - `COMPOSE_PROFILES=nginx`（nginx と配信のコンテナを起こす）
-   - `ADMIN_HOST_BIND=127.0.0.1`・`ADMIN_HOST_PORT=15001`（Python の管理画面をホストの 5001 から外す。サーバーの中から直に見たいとき用に、
+   - `ADMIN_HOST_PORT=127.0.0.1:15001`（Python の管理画面をホストの 5001 から外す。サーバーの中から直に見たいとき用に、
      127.0.0.1 の 15001 に残す）
-   - `WEB_HOST_BIND=127.0.0.1`・`WEB_HOST_PORT=18001`（Web も同じ）
+   - `WEB_HOST_PORT=127.0.0.1:18001`（Web も同じ）
 2. スタックを再デプロイする（イメージを取り直す設定で）。nginx がホストの 5001・8001 を受ける
 3. 下の表を確かめる
 
@@ -155,7 +155,7 @@ nginx がすること:
 
 | 確かめること | どう確かめるか | 何がまずいと失敗するか |
 |---|---|---|
-| 起きている | `docker ps` に `sycs-voldemort-nginx`（PORTS が 5001・8001）と `sycs-voldemort-cdn` があり、管理画面が `127.0.0.1:15001`、Web が `127.0.0.1:18001` | nginx が「address already in use」で起きないなら、手順 1. の `*_HOST_BIND`・`*_HOST_PORT` が効いていない |
+| 起きている | `docker ps` に `sycs-voldemort-nginx`（PORTS が 5001・8001）と `sycs-voldemort-cdn` があり、管理画面が `127.0.0.1:15001`、Web が `127.0.0.1:18001` | nginx が「address already in use」で起きないなら、手順 1. の `*_HOST_PORT` が効いていない |
 | 管理画面 | いつもの URL でログインし、設定パネルを 1 つ開いて保存する。`docker logs sycs-voldemort-nginx` にその行が出る | 502 なら nginx から管理画面へ届いていない（`NGINX_ADMIN_UPSTREAM`。既定は `sycs-voldemort-admin:5001`） |
 | 管理画面に記録される接続元が、いままでどおり自分の IP | 開発者パネルのログ（`admin` のカテゴリ）やインシデントの接続元が、自分の IP か Cloudflare の向こうの IP（`172.` で始まる nginx の IP ではない） | `172.` が並ぶなら、`TRUSTED_PROXY_CIDRS` に nginx の帯域が入っていない |
 | 管理画面の見た目 | 画面が崩れていない（CSS・JS・アイコンが読めている）。開発者ツールで `/static/css/base.css` の見出しが `Cache-Control: no-cache, max-age=0, must-revalidate` | 崩れたら `docker logs sycs-voldemort-nginx` の `/static/` の行の状態 |
@@ -176,7 +176,7 @@ nginx がすること:
 
 **戻し方。**
 
-- **全部戻す:** 手順 1. で足した環境変数（`COMPOSE_PROFILES`・`ADMIN_HOST_BIND`・`ADMIN_HOST_PORT`・`WEB_HOST_BIND`・`WEB_HOST_PORT`）を
+- **全部戻す:** 手順 1. で足した環境変数（`COMPOSE_PROFILES`・`ADMIN_HOST_PORT`・`WEB_HOST_PORT`）を
   消して再デプロイし、残った nginx と配信のコンテナを消す（`docker rm -f sycs-voldemort-nginx sycs-voldemort-cdn`）。Python の管理画面と
   Web がホストの 5001・8001 に戻る
 - **配信だけ Python に戻す**（nginx は使い続ける）: `NGINX_CDN_UPSTREAM=sycs-voldemort-admin:5001` を足して再デプロイする
