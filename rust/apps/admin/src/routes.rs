@@ -52,7 +52,8 @@ pub fn default_routes(site: &Arc<Site>) -> Vec<Route> {
     // api/apps（A5 の読む側。A6 の書く側は crate::apps::routes の後ろに足す）。
     routes.extend(crate::apps::routes(site));
     routes.extend(crate::users::routes()); // A4（api/users）
-    // A8・A9（api/dev）、A10（api/sql）がこの位置に足す。
+    routes.extend(crate::dev::routes(site)); // A8（api/dev の中で済むもの。A9 は dev::routes の中に足す）
+    // A10（api/sql）がこの位置に足す。
     routes.extend(legacy_redirects());
     // 公開ページ（A3。/・/guide・/privacy・/terms・旧 URL の 301 の 3 本）。
     routes.extend(views::public_routes(site));

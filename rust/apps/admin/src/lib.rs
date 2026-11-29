@@ -29,11 +29,14 @@
 //! - [`jsonsafe`] JavaScript が壊さずに読める JSON の答え（`SafeJSONResponse`）
 //! - [`db`] `user_state_audit` の Postgres への接続の束（`services/user_state_db.py` の engine）
 //! - [`users`] 利用者の状態の API と読み出し（A4。`api/users.py`・`services/user_state_service.py`）
+//! - [`dev`] 開発者パネルのうち管理画面の中で済むもの（A8。`api/dev.py` の概要・ログ・設定の書き出しと取り込み・DJAudio の
+//!   キャッシュ・Bot への依頼。依頼は `dev_signal` 表へ）
 
 pub mod app;
 pub mod apps;
 pub mod auth;
 pub mod db;
+pub mod dev;
 pub mod errors;
 pub mod jsonsafe;
 pub mod metrics;

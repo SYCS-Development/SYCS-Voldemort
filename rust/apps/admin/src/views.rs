@@ -32,6 +32,7 @@ use tracing::warn;
 use crate::app::{AdminApp, Handler, Reply, Req, handler};
 use crate::apps::Panels;
 use crate::auth::{self, Discord, GuildCount, StoredGuildCount};
+use crate::dev::DevPanel;
 use crate::errors::{Crash, Failure};
 use crate::python;
 use crate::routing::Route;
@@ -99,6 +100,7 @@ pub struct Site {
     guild_count: GuildCount,
     state_token: StateToken,
     panels: Arc<Panels>,
+    dev: Arc<DevPanel>,
 }
 
 impl std::fmt::Debug for Site {
@@ -125,6 +127,7 @@ impl Site {
             guild_count: GuildCount::new(stored),
             state_token,
             panels: Arc::new(Panels::unconfigured()),
+            dev: Arc::new(DevPanel::unconfigured()),
         }
     }
 
@@ -137,6 +140,17 @@ impl Site {
     /// 設定パネルが使うもの。
     pub fn panels(&self) -> &Arc<Panels> {
         &self.panels
+    }
+
+    /// 開発者パネル（A8）が使うもの（Bot への依頼の置き場・DJAudio のキャッシュ・ログの置き場・環境変数）を入れる。
+    pub fn with_dev(mut self, dev: Arc<DevPanel>) -> Self {
+        self.dev = dev;
+        self
+    }
+
+    /// 開発者パネルが使うもの。
+    pub fn dev(&self) -> &Arc<DevPanel> {
+        &self.dev
     }
 
     /// テンプレート。

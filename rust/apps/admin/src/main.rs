@@ -17,6 +17,9 @@
 //!   `SETTINGS_LOAD_TIMEOUT_SECONDS`・`SETTINGS_LOCK_TIMEOUT_SECONDS`）。起動では待たず、裏で読めるまで繰り返す
 //!   （`sycs_admin::apps::store`）。設定パネルの声は `TTS_BASE_URL`、DJAudio の既定は `DJAUDIO_*`
 //!
+//! - 開発者パネル（A8）: `DJAUDIO_CACHE_DIR`（キャッシュの一覧・削除・掃除。Bot と同じボリューム）・`<SETTINGS_DIR>/logs`
+//!   （ログの読み出し）・`DEV_USER_ID`。Bot への依頼は `user_state_audit` の `dev_signal` 表へ置く（`sycs_admin::dev`）
+//!
 //! - 監視（A7）: `/admin/api/metrics`・`/admin/api/incidents`・`/metrics`（`METRICS_PATH`・`METRICS_ALLOWED_CIDRS`・
 //!   `METRICS_STALE_AFTER_SECONDS`・`BACKUP_STATUS_FILE`。Valkey は `VALKEY_URL`・`VALKEY_TIMEOUT_SECONDS`・
 //!   `VALKEY_BREAKER_COOLDOWN_SECONDS`）と、監視の巡回（`ADMIN_MONITOR_INTERVAL_SECONDS`・`ADMIN_DOWNTIME_GRACE_SECONDS`・
@@ -44,6 +47,7 @@ use sycs_admin::apps::guild_data::PgUserStateEraser;
 use sycs_admin::apps::{self, Panels};
 use sycs_admin::auth::{DISCORD_API, Discord, DiscordConfig, StoredGuildCount};
 use sycs_admin::db;
+use sycs_admin::dev::DevPanel;
 use sycs_admin::monitor::{self, Monitor};
 use sycs_admin::routes;
 use sycs_admin::secret;
@@ -60,6 +64,7 @@ fn load_site(
     discord: DiscordConfig,
     stored: StoredGuildCount,
     panels: Arc<Panels>,
+    dev: DevPanel,
 ) -> Result<(Arc<Pages>, Arc<Site>), String> {
     let pages = Pages::load(&PagesConfig::from_env()).map_err(|e| e.to_string())?;
     let pages = Arc::new(pages);
@@ -71,7 +76,8 @@ fn load_site(
         stored,
         views::os_state_token(),
     )
-    .with_panels(panels);
+    .with_panels(panels)
+    .with_dev(Arc::new(dev));
     Ok((pages, Arc::new(site)))
 }
 
@@ -146,7 +152,8 @@ async fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let (pages, site) = match load_site(discord, stored, panels) {
+    let dev = DevPanel::from_env(&env, pool.clone());
+    let (pages, site) = match load_site(discord, stored, panels, dev) {
         Ok(loaded) => loaded,
         Err(e) => {
             error!("{e}");
@@ -206,6 +213,7 @@ async fn self_check() -> ExitCode {
         DiscordConfig::from_lookup(|_| None),
         views::stored_guilds_not_connected(),
         Arc::new(Panels::unconfigured()),
+        DevPanel::unconfigured(),
     );
     let (pages, site) = match loaded {
         Ok(loaded) => loaded,
