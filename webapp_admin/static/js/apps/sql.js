@@ -229,6 +229,13 @@ function buildLayout(win, state) {
      オンの間はエディタの上に注意の帯を出す。オンにするときだけ、毎回確かめのダイアログを挟む（toggleMode）。 */
   const modeToggle = el("input", {
     class: "toggle toggle-sm toggle-error", type: "checkbox", role: "switch", onclick: toggleMode,
+    // 作り直す前はボタンで、Enter でも切り替えられた。チェックボックスは Space でしか切り替わらないので、
+    // Enter も同じに受ける（押したことにして、確かめのダイアログを含む同じ道を通す）。
+    onkeydown: (event) => {
+      if (event.key !== "Enter") return;
+      event.preventDefault();
+      modeToggle.click();
+    },
   });
   const modeText = el("span", { class: "flex items-center gap-1.5" });
   const modeLabel = el(
