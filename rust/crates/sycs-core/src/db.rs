@@ -46,7 +46,9 @@ const USERINFO: &AsciiSet = &CONTROLS
 /// パスが指定されているのに読めないのは設定の誤りなので、理由を警告に残す。
 /// 黙って次の候補（最後は既定の "postgres"）へ倒れると、なぜつながらないのかが
 /// 分からなくなる。
-fn read_secret_file(path: Option<String>) -> Option<String> {
+///
+/// 公開サイトの接続先（`apps/web` の `db::database_url`。`POSTGRES_PASSWORD_FILE`）も同じ読み方をする。
+pub fn read_secret_file(path: Option<String>) -> Option<String> {
     let path = path?;
     match fs::read_to_string(&path) {
         Ok(text) => {
@@ -87,11 +89,16 @@ pub fn user_state_url(env: &Env) -> String {
     )
 }
 
+/// URL の userinfo（ユーザー名・パスワード）に入れる文字を逃がす（`@`・`:`・`/`・空白などを `%XX` に）。
+pub fn userinfo(text: &str) -> String {
+    utf8_percent_encode(text, USERINFO).to_string()
+}
+
 /// `postgresql+asyncpg://…` のような SQLAlchemy のドライバ指定を落とす。
 ///
 /// Python 側の DSN は SQLAlchemy の形で書かれていることがある。同じ値を Rust でも
 /// 使えるように、スキームの `+ドライバ` だけを外す。
-fn without_driver(dsn: &str) -> String {
+pub fn without_driver(dsn: &str) -> String {
     match dsn.split_once("://") {
         Some((scheme, rest)) => {
             let base = scheme.split('+').next().unwrap_or(scheme);

@@ -1,0 +1,477 @@
+{
+ "generated_by": "rust/apps/web/tests/fixtures/store_pg/generate.py",
+ "alembic_version": [
+  "0005"
+ ],
+ "columns": [
+  [
+   "id",
+   "integer",
+   null,
+   32,
+   0,
+   "NO"
+  ],
+  [
+   "metal_key",
+   "character varying",
+   32,
+   null,
+   null,
+   "NO"
+  ],
+  [
+   "metal_code",
+   "character varying",
+   16,
+   null,
+   null,
+   "NO"
+  ],
+  [
+   "snapshot_date",
+   "date",
+   null,
+   null,
+   null,
+   "NO"
+  ],
+  [
+   "price_per_gram",
+   "numeric",
+   null,
+   18,
+   4,
+   "NO"
+  ],
+  [
+   "delta_from_previous",
+   "numeric",
+   null,
+   18,
+   4,
+   "YES"
+  ],
+  [
+   "created_at",
+   "timestamp with time zone",
+   null,
+   null,
+   null,
+   "NO"
+  ]
+ ],
+ "steps": [
+  {
+   "name": "latest_on_empty",
+   "fn": "load_latest_rows",
+   "result": {}
+  },
+  {
+   "name": "history_on_empty",
+   "fn": "load_history",
+   "result": {
+    "gold": [],
+    "silver": [],
+    "platinum": []
+   }
+  },
+  {
+   "name": "earliest_on_empty",
+   "fn": "load_earliest_snapshot_date",
+   "result": null
+  },
+  {
+   "name": "insert_rows",
+   "insert": 15
+  },
+  {
+   "name": "latest_rows",
+   "fn": "load_latest_rows",
+   "result": {
+    "copper": {
+     "snapshot_date": "2026-11-26",
+     "price_per_gram": "0.0001",
+     "delta_from_previous": "-1.2344"
+    },
+    "gold": {
+     "snapshot_date": "2026-11-28",
+     "price_per_gram": "99999999999999.9999",
+     "delta_from_previous": "0.0000"
+    },
+    "platinum": {
+     "snapshot_date": "2026-11-26",
+     "price_per_gram": "7123.0000",
+     "delta_from_previous": "23.0000"
+    },
+    "silver": {
+     "snapshot_date": "2026-11-27",
+     "price_per_gram": "265.4321",
+     "delta_from_previous": "0.4321"
+    },
+    "zinc": {
+     "snapshot_date": "2026-11-24",
+     "price_per_gram": "0.5000",
+     "delta_from_previous": null
+    }
+   }
+  },
+  {
+   "name": "history_last_week",
+   "fn": "load_history",
+   "result": {
+    "gold": [
+     {
+      "date": "2026-11-22",
+      "price_per_gram": 21100.0,
+      "delta_from_previous": 99.8766
+     },
+     {
+      "date": "2026-11-25",
+      "price_per_gram": 21400.0,
+      "delta_from_previous": 300.0
+     },
+     {
+      "date": "2026-11-26",
+      "price_per_gram": 21469.1289,
+      "delta_from_previous": 69.1289
+     },
+     {
+      "date": "2026-11-27",
+      "price_per_gram": 21345.6789,
+      "delta_from_previous": -123.45
+     },
+     {
+      "date": "2026-11-28",
+      "price_per_gram": 100000000000000.0,
+      "delta_from_previous": 0.0
+     }
+    ],
+    "silver": [
+     {
+      "date": "2026-11-27",
+      "price_per_gram": 265.4321,
+      "delta_from_previous": 0.4321
+     }
+    ],
+    "platinum": [
+     {
+      "date": "2026-11-24",
+      "price_per_gram": 7100.0,
+      "delta_from_previous": null
+     },
+     {
+      "date": "2026-11-26",
+      "price_per_gram": 7123.0,
+      "delta_from_previous": 23.0
+     }
+    ],
+    "copper": [
+     {
+      "date": "2026-11-22",
+      "price_per_gram": 1.2345,
+      "delta_from_previous": null
+     },
+     {
+      "date": "2026-11-26",
+      "price_per_gram": 0.0001,
+      "delta_from_previous": -1.2344
+     }
+    ],
+    "zinc": [
+     {
+      "date": "2026-11-24",
+      "price_per_gram": 0.5,
+      "delta_from_previous": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "history_one_day",
+   "fn": "load_history",
+   "result": {
+    "gold": [
+     {
+      "date": "2026-11-27",
+      "price_per_gram": 21345.6789,
+      "delta_from_previous": -123.45
+     }
+    ],
+    "silver": [
+     {
+      "date": "2026-11-27",
+      "price_per_gram": 265.4321,
+      "delta_from_previous": 0.4321
+     }
+    ],
+    "platinum": []
+   }
+  },
+  {
+   "name": "history_ten_years",
+   "fn": "load_history",
+   "result": {
+    "gold": [
+     {
+      "date": "2016-12-01",
+      "price_per_gram": 20001.5,
+      "delta_from_previous": 1.5
+     },
+     {
+      "date": "2026-11-20",
+      "price_per_gram": 21000.1234,
+      "delta_from_previous": -0.0001
+     },
+     {
+      "date": "2026-11-22",
+      "price_per_gram": 21100.0,
+      "delta_from_previous": 99.8766
+     },
+     {
+      "date": "2026-11-25",
+      "price_per_gram": 21400.0,
+      "delta_from_previous": 300.0
+     },
+     {
+      "date": "2026-11-26",
+      "price_per_gram": 21469.1289,
+      "delta_from_previous": 69.1289
+     },
+     {
+      "date": "2026-11-27",
+      "price_per_gram": 21345.6789,
+      "delta_from_previous": -123.45
+     },
+     {
+      "date": "2026-11-28",
+      "price_per_gram": 100000000000000.0,
+      "delta_from_previous": 0.0
+     }
+    ],
+    "silver": [
+     {
+      "date": "2026-11-21",
+      "price_per_gram": 265.0,
+      "delta_from_previous": null
+     },
+     {
+      "date": "2026-11-27",
+      "price_per_gram": 265.4321,
+      "delta_from_previous": 0.4321
+     }
+    ],
+    "platinum": [
+     {
+      "date": "2026-11-24",
+      "price_per_gram": 7100.0,
+      "delta_from_previous": null
+     },
+     {
+      "date": "2026-11-26",
+      "price_per_gram": 7123.0,
+      "delta_from_previous": 23.0
+     }
+    ],
+    "copper": [
+     {
+      "date": "2026-11-22",
+      "price_per_gram": 1.2345,
+      "delta_from_previous": null
+     },
+     {
+      "date": "2026-11-26",
+      "price_per_gram": 0.0001,
+      "delta_from_previous": -1.2344
+     }
+    ],
+    "zinc": [
+     {
+      "date": "2026-11-24",
+      "price_per_gram": 0.5,
+      "delta_from_previous": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "history_in_the_past",
+   "fn": "load_history",
+   "result": {
+    "gold": [
+     {
+      "date": "2026-11-25",
+      "price_per_gram": 21400.0,
+      "delta_from_previous": 300.0
+     },
+     {
+      "date": "2026-11-26",
+      "price_per_gram": 21469.1289,
+      "delta_from_previous": 69.1289
+     }
+    ],
+    "silver": [],
+    "platinum": [
+     {
+      "date": "2026-11-24",
+      "price_per_gram": 7100.0,
+      "delta_from_previous": null
+     },
+     {
+      "date": "2026-11-26",
+      "price_per_gram": 7123.0,
+      "delta_from_previous": 23.0
+     }
+    ],
+    "zinc": [
+     {
+      "date": "2026-11-24",
+      "price_per_gram": 0.5,
+      "delta_from_previous": null
+     }
+    ],
+    "copper": [
+     {
+      "date": "2026-11-26",
+      "price_per_gram": 0.0001,
+      "delta_from_previous": -1.2344
+     }
+    ]
+   }
+  },
+  {
+   "name": "history_zero_days",
+   "fn": "load_history",
+   "result": {
+    "gold": [],
+    "silver": [],
+    "platinum": []
+   }
+  },
+  {
+   "name": "earliest",
+   "fn": "load_earliest_snapshot_date",
+   "result": "2016-11-30"
+  },
+  {
+   "name": "delete_latest_gold",
+   "sql": "DELETE FROM metal_price_daily WHERE metal_key = 'gold' AND snapshot_date >= '2026-11-27'"
+  },
+  {
+   "name": "latest_after_delete",
+   "fn": "load_latest_rows",
+   "result": {
+    "copper": {
+     "snapshot_date": "2026-11-26",
+     "price_per_gram": "0.0001",
+     "delta_from_previous": "-1.2344"
+    },
+    "gold": {
+     "snapshot_date": "2026-11-26",
+     "price_per_gram": "21469.1289",
+     "delta_from_previous": "69.1289"
+    },
+    "platinum": {
+     "snapshot_date": "2026-11-26",
+     "price_per_gram": "7123.0000",
+     "delta_from_previous": "23.0000"
+    },
+    "silver": {
+     "snapshot_date": "2026-11-27",
+     "price_per_gram": "265.4321",
+     "delta_from_previous": "0.4321"
+    },
+    "zinc": {
+     "snapshot_date": "2026-11-24",
+     "price_per_gram": "0.5000",
+     "delta_from_previous": null
+    }
+   }
+  },
+  {
+   "name": "delete_old_rows",
+   "sql": "DELETE FROM metal_price_daily WHERE snapshot_date < '2016-12-01'"
+  },
+  {
+   "name": "earliest_after_delete",
+   "fn": "load_earliest_snapshot_date",
+   "result": "2016-12-01"
+  },
+  {
+   "name": "history_ten_years_after_delete",
+   "fn": "load_history",
+   "result": {
+    "gold": [
+     {
+      "date": "2016-12-01",
+      "price_per_gram": 20001.5,
+      "delta_from_previous": 1.5
+     },
+     {
+      "date": "2026-11-20",
+      "price_per_gram": 21000.1234,
+      "delta_from_previous": -0.0001
+     },
+     {
+      "date": "2026-11-22",
+      "price_per_gram": 21100.0,
+      "delta_from_previous": 99.8766
+     },
+     {
+      "date": "2026-11-25",
+      "price_per_gram": 21400.0,
+      "delta_from_previous": 300.0
+     },
+     {
+      "date": "2026-11-26",
+      "price_per_gram": 21469.1289,
+      "delta_from_previous": 69.1289
+     }
+    ],
+    "silver": [
+     {
+      "date": "2026-11-21",
+      "price_per_gram": 265.0,
+      "delta_from_previous": null
+     },
+     {
+      "date": "2026-11-27",
+      "price_per_gram": 265.4321,
+      "delta_from_previous": 0.4321
+     }
+    ],
+    "platinum": [
+     {
+      "date": "2026-11-24",
+      "price_per_gram": 7100.0,
+      "delta_from_previous": null
+     },
+     {
+      "date": "2026-11-26",
+      "price_per_gram": 7123.0,
+      "delta_from_previous": 23.0
+     }
+    ],
+    "copper": [
+     {
+      "date": "2026-11-22",
+      "price_per_gram": 1.2345,
+      "delta_from_previous": null
+     },
+     {
+      "date": "2026-11-26",
+      "price_per_gram": 0.0001,
+      "delta_from_previous": -1.2344
+     }
+    ],
+    "zinc": [
+     {
+      "date": "2026-11-24",
+      "price_per_gram": 0.5,
+      "delta_from_previous": null
+     }
+    ]
+   }
+  }
+ ]
+}

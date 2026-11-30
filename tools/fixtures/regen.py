@@ -68,6 +68,11 @@ GENERATORS = [
     # 読むのは docker/nginx/web_golden.py（smoke.sh が、作ったばかりの nginx のイメージに当てる）。
     ("web_static_files", ".", ["rust/apps/web/tests/fixtures/static_files/generate.py"], None, False),
     ("web_shell", ".", ["rust/apps/web/tests/fixtures/web_shell/generate.py"], None, False),
+    # Web の値段の履歴（/api/prices/history。偽物の置き場。W3-3）と、値段の置き場の Postgres の読み方
+    # （空の Postgres に Alembic で表を作り、行を入れて snapshot_service の 3 つを呼ぶ。W3-3）。
+    # どちらも道具が自分の隣に書き出す。
+    ("web_prices_history", ".", ["rust/apps/web/tests/fixtures/prices_history/generate.py"], None, False),
+    ("web_store_pg", ".", ["rust/apps/web/tests/fixtures/store_pg/generate.py"], None, True),
     # 管理画面のテンプレート（minijinja が Jinja2・markupsafe と同じ HTML を書くか。A2）。道具が自分の隣に書き出す。
     ("admin_templates", ".", ["rust/apps/admin/tests/fixtures/templates/generate.py"], None, False),
     # 管理画面の利用者の状態の読み出し（A4）。空の Postgres に行を入れて作る。道具が自分の隣に書き出す。
