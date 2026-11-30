@@ -1,38 +1,41 @@
-name: 整形
+name: Format
 
-# rustfmt（rust/）と black（Python）で整形し直し、管理画面の文書（docs/ADMIN.ja.md）と Cargo.lock を作り直した差分を作る。整形がずれていたら、差分を成果物 format に置いて落ちる。
-# 取ってきて当てる:
+# rustfmt（rust/）と black（Python）で整形し直し、管理画面の文書（docs/ADMIN.ja.md）と Cargo.lock を作り直す。
+# 作り直して差分が出たら、その差分を成果物 format（format.patch）に置いて落ちる。
+#
+# CI（ci.yml）から呼ばれる。落ちたとき、このリポジトリのブランチなら、ci.yml の Autofix が差分をそのまま
+# ブランチに積んで CI を回し直す（手で取ってくる必要は無い）。手で当てるなら:
 #   gh run download <run の ID> -n format && git apply format.patch
 #
 # **手元の PC では整形の道具も動かさない**（本人の指示 2026-11-28。テスト・ビルドと同じく GitHub で回す）。
-# 「テスト」（tests.yml）の black と「Rust」（rust.yml）の cargo fmt は、ずれていると落ちるだけで直し方を
+# Python（tests.yml）の black と Rust（rust.yml）の cargo fmt は、ずれていると落ちるだけで直し方を
 # 返さない。こちらは直した形を返す。版は requirements-dev.txt（black）と rust/rust-toolchain.toml（rustfmt）。
 on:
-  pull_request:
-  workflow_dispatch:
+  workflow_call:
 
 jobs:
   format:
-    name: 整形の差分を作る（rustfmt・black）
+    name: check
     runs-on: ubuntu-latest
     steps:
-      - name: リポジトリを取得
+      - name: Check out
         uses: actions/checkout@v7
 
-      - name: Python 3.13 と black を入れる
+      - name: Set up Python 3.13
         uses: actions/setup-python@v7
         with:
           python-version: "3.13"
 
-      - name: black と、管理画面の文書を作るのに要る依存を入れる（requirements-dev.txt と同じ版）
+      - name: Install black and what the admin docs generator needs
+        # black は requirements-dev.txt と同じ版。管理画面の文書を作る道具は、本体の依存を読む。
         run: pip install -q -r requirements.txt "$(grep -E '^black==' requirements-dev.txt)"
 
-      - name: Rust（rustfmt）を入れる
+      - name: Install Rust (rustfmt)
         working-directory: rust
         run: rustup toolchain install
 
-      - name: 整形し直す（あわせて、設定の一覧から作る管理画面の文書も作り直す）
-        # docs/ADMIN.ja.md の設定の表は webapp_admin/schema/panels/ から作る（「テスト」の generate_admin_docs.py --check
+      - name: Reformat and regenerate
+        # docs/ADMIN.ja.md の設定の表は webapp_admin/schema/panels/ から作る（Python の generate_admin_docs.py --check
         # がずれを落とす）。設定を足したときの文書の直しも、ここで返す。
         run: |
           # 依存を足したときの Cargo.lock も、ここで作り直す（手元では cargo を動かさない）。cargo metadata は、
@@ -42,21 +45,22 @@ jobs:
           python -m black -q .
           python tools/generate_admin_docs.py
 
-      - name: 差分を見る
+      - name: Fail if anything changed
         id: diff
         run: |
           git diff --stat
           if ! git diff --quiet; then
             git diff > /tmp/format.patch
             echo "changed=true" >> "$GITHUB_OUTPUT"
-            echo "整形がずれている（上の一覧）。直した差分を成果物 format に置いた"
+            echo "::error::Formatting or generated files are out of date (see the list above). The fix is in the artifact 'format'."
             exit 1
           fi
-          echo "整形は揃っている"
+          echo "Formatting and generated files are up to date."
 
-      - name: 直した差分を置く（ずれていたとき）
+      - name: Upload the fix
         if: failure() && steps.diff.outputs.changed == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: format
           path: /tmp/format.patch
+          retention-days: 7

@@ -1,7 +1,12 @@
 """変異テスト: コードを 1 か所ずつわざと壊して、テストが落ちることを確かめる。
 
-CI の「変異テスト」（.github/workflows/mutate.yml。手で回す）が回す。**手元の PC では回さない**
+CI の「Mutation」（.github/workflows/mutate.yml）が回す。**手元の PC では回さない**
 （Rust のビルドとテストを変異の数だけ繰り返すので重い。本人の指示 2026-11-28）。
+
+プルリクエストが一覧（tools/mutate/lists/ の下）を足すか変えると、CI がその一覧を自動で回す。
+手で回すときは:
+
+    gh workflow run mutate.yml --ref <ブランチ> -f list=tools/mutate/lists/<名前>.py
 
 一覧は tools/mutate/lists/ の下の .py に書く:
 
@@ -13,12 +18,20 @@ CI の「変異テスト」（.github/workflows/mutate.yml。手で回す）が�
 
 パスはリポジトリの直下から。置き換える前の文は、そのファイルにちょうど 1 か所だけあること。
 **最初の 1 つは何も変えないもの**で、これが通らないと（テストが元から落ちる・道具が足りない）
-ほかの結果は全部「落ちた」に見えて何も確かめていないことになるので、そこで止める。
+ほかの結果は全部「落ちた」に見えて何も確かめていないことになるので、そこで止める
+（そのときだけ、テストの出力をログに出す）。
+
+変異は数が多いと時間がかかるので、CI は一覧をいくつかの分担（--shard）に割って並べて回す
+（割り方は tools/mutate/plan.py）。どの分担も、最初に「変えないもの」を回してから自分の分を回す。
 
 変異はチェックアウトしたファイルを書き換えて当て、テストのあとで元に戻す（CI の使い捨ての木なので）。
-1 つでも「通ってしまった」があれば、終了コード 1 で終わる（一覧は CI の Summary にも出す）。
+1 つでも捕まらなかった変異（SURVIVED）があれば、終了コード 1 で終わる（一覧は CI の Summary にも出す）。
+
+ログに出す文は英語にしてある（日本語は、Windows の端末で `gh run view` すると文字化けする）。
+変異の名前（一覧に書いた日本語）は、そのまま出す。
 """
 
+import argparse
 import importlib.util
 import os
 import subprocess
@@ -27,6 +40,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 TIMEOUT_SECONDS = 1800
+# 結果の言葉。KILLED で始まるものだけが「テストが捕まえた」。
+SURVIVED = "SURVIVED"
+KILLED = "killed"
 
 
 def load(list_path: str):
@@ -34,13 +50,27 @@ def load(list_path: str):
     path = (ROOT / list_path).resolve()
     spec = importlib.util.spec_from_file_location("mutation_list", path)
     if spec is None or spec.loader is None:
-        raise SystemExit(f"一覧を読めない: {list_path}")
+        raise SystemExit(f"cannot read the list: {list_path}")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     kind = getattr(module, "KIND", None)
     if kind not in ("rust", "python"):
-        raise SystemExit(f"KIND は rust か python（いまは {kind!r}）")
+        raise SystemExit(f"KIND must be rust or python (got {kind!r})")
     return kind, list(module.MUTS)
+
+
+def parse_shard(text: str) -> tuple[int, int]:
+    """`i/n`（n 個に割ったうちの i 番目。i は 0 から）を読む。"""
+    index, _, count = text.partition("/")
+    if not index.isdigit() or not count.isdigit() or not int(index) < int(count):
+        raise SystemExit(f"--shard must be i/n with 0 <= i < n (got {text!r})")
+    return int(index), int(count)
+
+
+def select(muts: list, shard: tuple[int, int]) -> list:
+    """その分担が回す変異。最初の「変えないもの」は、どの分担でも最初に回す。"""
+    index, count = shard
+    return [muts[0]] + [mut for position, mut in enumerate(muts[1:]) if position % count == index]
 
 
 def test_command(kind: str, path: str) -> tuple[list[str], Path]:
@@ -62,24 +92,26 @@ def test_command(kind: str, path: str) -> tuple[list[str], Path]:
     return ["cargo", "test", "--locked", "-q", *packages, "--", "--include-ignored"], ROOT / "rust"
 
 
-def run_one(kind: str, label: str, path: str, before: str, after: str) -> str:
-    """1 つの変異を当ててテストを回し、結果の言葉を返す（ファイルは元に戻す）。"""
+def run_one(kind: str, path: str, before: str, after: str, show_output: bool = False) -> str:
+    """1 つの変異を当ててテストを回し、結果の言葉を返す（ファイルは元に戻す）。
+
+    `show_output` が真なら、テストの出力をログに出す（「変えないもの」が通らないときに、理由が分かるように）。
+    """
     target = ROOT / path
     original = target.read_bytes()
     text = original.decode("utf-8")
     count = text.count(before)
     if count != 1:
-        return f"当てる場所が 1 か所に定まらない（{count} か所）"
+        return f"NOT APPLIED (the text to replace must appear exactly once; found {count})"
     target.write_bytes(text.replace(before, after).encode("utf-8"))
+    sink = None if show_output else subprocess.DEVNULL
     try:
         command, cwd = test_command(kind, path)
         try:
-            done = subprocess.run(
-                command, cwd=cwd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=TIMEOUT_SECONDS
-            )
+            done = subprocess.run(command, cwd=cwd, stdout=sink, stderr=sink, timeout=TIMEOUT_SECONDS)
         except subprocess.TimeoutExpired:
-            return "テストが落ちた（時間切れ）"
-        return "通ってしまった" if done.returncode == 0 else "テストが落ちた"
+            return f"{KILLED} (timeout)"
+        return SURVIVED if done.returncode == 0 else KILLED
     finally:
         target.write_bytes(original)
 
@@ -90,36 +122,41 @@ def summary(rows: list[tuple[str, str]]) -> None:
     if not out:
         return
     with open(out, "a", encoding="utf-8") as f:
-        f.write("| 変異 | 結果 |\n|---|---|\n")
+        f.write("| mutant | result |\n|---|---|\n")
         for label, result in rows:
             f.write(f"| {label} | {result} |\n")
 
 
-def main(list_path: str) -> int:
+def main(argv: list[str]) -> int:
     """一覧の変異を順に当てる。最初の「変えないもの」が通らなければ、そこで止める。"""
-    kind, muts = load(list_path)
+    parser = argparse.ArgumentParser(description="Apply each mutant of a list and check that the tests fail.")
+    parser.add_argument("list_path", help="tools/mutate/lists/<name>.py")
+    parser.add_argument("--shard", default="0/1", help="i/n: run the i-th of n slices of the list (default 0/1)")
+    args = parser.parse_args(argv)
+    kind, muts = load(args.list_path)
     if not muts or muts[0][2] != muts[0][3]:
-        print("一覧の最初は、何も変えないもの（置き換える前と後が同じ）にすること")
+        print("the first entry of the list must change nothing (same text before and after)")
         return 2
+    selected = select(muts, parse_shard(args.shard))
     rows: list[tuple[str, str]] = []
     survived = 0
-    for index, (label, path, before, after) in enumerate(muts):
-        result = run_one(kind, label, path, before, after)
+    for index, (label, path, before, after) in enumerate(selected):
+        result = run_one(kind, path, before, after, show_output=index == 0)
+        if index == 0:
+            result = "baseline passed" if result == SURVIVED else f"baseline FAILED ({result})"
         print(f"{result}: {label}", flush=True)
         rows.append((label, result))
-        if index == 0 and result != "通ってしまった":
-            print("変異なしの基準が通らない。テストか道具が足りないので、ほかの結果は当てにならない。ここで止める")
+        if index == 0 and result != "baseline passed":
+            print("the unmutated baseline does not pass (see the test output above), so no other result")
+            print("would mean anything. Stopping here.")
             summary(rows)
             return 1
-        if index > 0 and not result.startswith("テストが落ちた"):
+        if index > 0 and not result.startswith(KILLED):
             survived += 1
     summary(rows)
-    print(f"変異 {len(muts) - 1} 通りのうち、捕まらなかったもの {survived} 通り")
+    print(f"shard {args.shard}: {len(selected) - 1} mutants, {survived} survived")
     return 1 if survived else 0
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        print("使い方: python tools/mutate/run.py tools/mutate/lists/<名前>.py")
-        sys.exit(2)
-    sys.exit(main(sys.argv[1]))
+    sys.exit(main(sys.argv[1:]))

@@ -1,39 +1,69 @@
-name: 変異テスト
+name: Mutation
 
-# コードを 1 か所ずつわざと壊して、テストが落ちることを確かめる（テストが振る舞いを本当に見ているか）。
-# 一覧は tools/mutate/lists/ の下に書き、手で回す:
-#   gh workflow run mutate.yml --ref <ブランチ> -f list=tools/mutate/lists/<名前>.py
-# 結果は run の Summary に表で出る。1 つでも捕まらなければ落ちる。道具は tools/mutate/run.py。
+# 変異テスト。コードを 1 か所ずつわざと壊して、テストが落ちることを確かめる（テストが振る舞いを本当に見ているか）。
+# 一覧は tools/mutate/lists/ の下に書く。道具は tools/mutate/run.py（割り方は tools/mutate/plan.py）。
+#
+# ■ いつ回るか
+#
+# - プルリクエストが一覧を足すか変えたとき、CI（ci.yml）がその一覧を自動で回す（list: changed）。
+#   1 つでも捕まらない変異があれば落ち、Merge gate も落ちる。
+# - 手で回すこともできる（どの一覧でも）:
+#     gh workflow run mutate.yml --ref <ブランチ> -f list=tools/mutate/lists/<名前>.py
+#
+# ■ 並べてある（2026-11-30）
+#
+# 変異は 1 つにつき、ビルドし直してテストを回す。順に回すと 31 通りで 24 分かかっていた。一覧を分担に割って
+# runner を並べる（1 つの分担に 5 通りほど。公開リポジトリは runner の時間に上限が無い）。結果は、分担ごとに
+# run の Summary に表で出る。
 #
 # **手元の PC では回さない**（変異の数だけビルドとテストを繰り返すので重い。本人の指示 2026-11-28）。
 on:
   workflow_dispatch:
     inputs:
       list:
-        description: 変異の一覧（tools/mutate/lists/ の下の .py）
+        description: The mutation list to run (a .py under tools/mutate/lists/)
         required: true
+  workflow_call:
+    inputs:
+      list:
+        description: A mutation list, or "changed" for the lists this branch adds or changes
+        type: string
+        default: changed
 
 jobs:
-  kind:
-    name: 一覧の種類を読む
+  plan:
+    name: plan
     runs-on: ubuntu-latest
     outputs:
-      kind: ${{ steps.read.outputs.kind }}
+      rust: ${{ steps.plan.outputs.rust }}
+      python: ${{ steps.plan.outputs.python }}
     steps:
-      - uses: actions/checkout@v7
-      - id: read
+      - name: Check out (with history, to compare with main)
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Split the lists into shards
+        id: plan
         env:
           LIST: ${{ inputs.list }}
+        # $LIST を引用符で囲まないのは、一覧をいくつか並べて渡せるようにするため。
         run: |
-          kind=$(python3 -c 'import runpy, sys; print(runpy.run_path(sys.argv[1])["KIND"])' "$LIST")
-          echo "kind=$kind" >> "$GITHUB_OUTPUT"
+          python3 tools/mutate/plan.py $LIST > "$RUNNER_TEMP/plan.txt"
+          cat "$RUNNER_TEMP/plan.txt"
+          cat "$RUNNER_TEMP/plan.txt" >> "$GITHUB_OUTPUT"
 
   rust:
-    name: Rust の変異
-    needs: kind
-    if: needs.kind.outputs.kind == 'rust'
+    name: rust (${{ matrix.name }})
+    needs: plan
+    if: needs.plan.outputs.rust != '[]'
+    strategy:
+      # 1 つの分担が落ちても、ほかの分担は最後まで回す（捕まらなかった変異を 1 回で全部知るため）。
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.rust) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 340
+    timeout-minutes: 120
     # rust.yml と同じイメージ（版は rust/rust-toolchain.toml と揃える）。テストは本番の CPU のふりをしない
     # （QEMU は遅い。変異が捕まるかを見るだけなので、ふつうに動かせば足りる）。
     container: rust:1.100.0-slim-bookworm
@@ -47,33 +77,78 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+    env:
+      # rust.yml の test と同じ設定にして、同じキャッシュ（依存のビルド）を使えるようにする。
+      # CARGO_INCREMENTAL は消さない（変異を当てるたびに同じ crate をビルドし直すので、差分ビルドが効く）。
+      CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
-      - uses: actions/checkout@v7
-      - name: ビルドに要るものとフォントを入れる
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Install build dependencies, fonts, Python
         run: |
           apt-get update -qq
-          apt-get install -y -qq --no-install-recommends libopus-dev cmake pkg-config fonts-noto-cjk python3
-      - name: Rust を入れる
+          apt-get install -y -qq --no-install-recommends \
+            libopus-dev cmake pkg-config fonts-noto-cjk python3 zstd
+
+      - name: Install Rust
         working-directory: rust
         run: rustup toolchain install
-      - name: 変異を当てて回す
+
+      - name: Restore the cargo cache (dependencies built on main)
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            /usr/local/cargo/registry/index
+            /usr/local/cargo/registry/cache
+            /usr/local/cargo/git/db
+            rust/target
+          key: rust-test-${{ hashFiles('rust/Cargo.lock', 'rust/rust-toolchain.toml', 'rust/.cargo/config.toml') }}
+          restore-keys: rust-test-
+
+      - name: Apply each mutant and run the tests
         env:
-          LIST: ${{ inputs.list }}
+          LIST: ${{ matrix.list }}
+          SHARD: ${{ matrix.shard }}
           SYCS_TEST_DATABASE_URL: postgres://postgres:ci-only@postgres:5432/postgres
-        run: python3 tools/mutate/run.py "$LIST"
+          PYTHONUTF8: "1"
+        run: python3 tools/mutate/run.py "$LIST" --shard "$SHARD"
 
   python:
-    name: Python の変異
-    needs: kind
-    if: needs.kind.outputs.kind == 'python'
+    name: python (${{ matrix.name }})
+    needs: plan
+    if: needs.plan.outputs.python != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.python) }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     container: python:3.13-slim
     steps:
-      - uses: actions/checkout@v7
-      - name: 依存を入れる
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Install dependencies
         run: pip install -q -r requirements.txt -r requirements-dev.txt
-      - name: 変異を当てて回す
+
+      - name: Apply each mutant and run the tests
         env:
-          LIST: ${{ inputs.list }}
-        run: python tools/mutate/run.py "$LIST"
+          LIST: ${{ matrix.list }}
+          SHARD: ${{ matrix.shard }}
+        run: python tools/mutate/run.py "$LIST" --shard "$SHARD"
+
+  result:
+    name: result
+    # 分担が全部通ったか（回す一覧が無ければ、分担は飛ばされて、ここは通る）。ci.yml の Merge gate は、この
+    # workflow の結果を 1 つとして見る。
+    if: always()
+    needs: [plan, rust, python]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every shard must have passed (or been skipped)
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$NEEDS" | jq -e 'all(.[]; .result == "success" or .result == "skipped")' > /dev/null

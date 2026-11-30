@@ -1,29 +1,95 @@
 name: Rust
 
-# rust/ の検査。Python の「テスト」（tests.yml）とは別の workflow にしてある。
+# rust/ の検査。CI（ci.yml）から呼ばれる。Python（tests.yml）とは別のファイルにしてある。
 # 片方が落ちたときに、どちらが落ちたのかを一覧で見分けられるようにするため。
 #
-# paths で絞っていない。絞ると、rust/ を触らない commit には check run が付かず、
-# 「CI で通っていない commit が main の先頭に残る」状態を作りうる（tests.yml の
-# workflow_dispatch のコメントと同じ理由）。数分で終わるので毎回回す。
+#   lint         cargo fmt --check と clippy（警告も落とす）
+#   test         テストを、本番の CPU（Sandy Bridge）のふりで動かす
+#   image        Bot のイメージを作り、本番の CPU のふりで起動する
+#   web-images   配信（Rust）と nginx のイメージを作り、つないで確かめる
+#   publish      main への push のときだけ。上が全部通ってから、イメージを GHCR に置く
+#
+# ■ 並べてある（2026-11-30）
+#
+# 以前は 1 つのジョブで fmt → clippy → テストを順に回し、イメージはそのあとで作っていた（17 分）。
+# いまは lint・test・image・web-images を同時に始め、test は runner 3 台に分担させる。プルリクエストの
+# 待ち時間は、いちばん長いジョブで決まる。**テストが通ってから GHCR に置く**決まりは、置くところだけを
+# publish に分けて守っている（イメージは作った段のものを、成果物でそのまま渡す。作り直さない）。
 on:
-  push:
-    branches:
-      - main
-  pull_request:
-  # 手で回せるようにしてある（gh workflow run Rust --ref main）。理由は tests.yml と同じ。
-  workflow_dispatch:
+  workflow_call:
+
+env:
+  # テストのビルドにデバッグ情報を入れない。CI ではデバッガを使わず、落ちた場所（ファイルと行）は
+  # デバッグ情報が無くても出る。入れないと、ビルドとリンクが速くなり、キャッシュも小さくなる。
+  # 命令の選び方（本番の CPU で動くか）は変わらない。
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  # CI は毎回まっさらな木なので、差分ビルドの記録は使われない（書くぶん遅く、キャッシュが太る）。
+  CARGO_INCREMENTAL: "0"
 
 jobs:
-  rust:
-    name: fmt・clippy・テスト
+  lint:
+    name: lint (fmt, clippy)
+    runs-on: ubuntu-latest
+    # **本番と同じイメージの中で回す。** 版は rust/rust-toolchain.toml と揃えること。
+    container: rust:1.100.0-slim-bookworm
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Install Rust (the version in rust/rust-toolchain.toml)
+        # イメージに同じ版が入っているので、ここでは rustfmt と clippy が足される。
+        # rustup 1.28 から、toolchain ファイルを見ても自動では入れなくなった。
+        # 引数なしの install がファイルの版（と components）を入れる。
+        run: |
+          rustup toolchain install
+          rustc --version
+          cargo --version
+
+      - name: Install what the songbird build needs
+        # songbird が使う opus2 は libopus を pkg-config で探し、無ければ cmake で
+        # 自前ビルドする。どちらの経路でも通るように両方入れておく。
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends libopus-dev cmake pkg-config
+
+      - name: Check formatting (cargo fmt)
+        run: cargo fmt --all --check
+
+      - name: Lint (clippy, warnings are errors)
+        # --locked は Cargo.lock を書き換えさせない。Cargo.toml を = で固定していても、
+        # 間接の依存は Cargo.lock でしか固定されていない。
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Check shell script syntax
+        run: |
+          for f in tools/*/*.sh; do
+            echo "--- $f"
+            sh -n "$f"
+          done
+
+  test:
+    name: test (as the production CPU, ${{ matrix.name }})
+    # テストの組を 3 台に分担させる（割り方は tools/ci/rust_tests.py）。QEMU の上のテストは 1 台で 6〜7 分
+    # かかり、1 台の中で並べても速くならない（重い組は、中でもうコアを使い切っている。2026-11-30 に測った）。
+    # 台数を増やすと、その分だけビルド（依存のキャッシュが効けば 1 分ほど）が重なるので、3 台にしてある。
+    strategy:
+      # 1 台が落ちても、ほかの台は最後まで回す（落ちたテストを 1 回で全部知るため）。
+      fail-fast: false
+      matrix:
+        include:
+          - { shard: 0/3, name: 1/3 }
+          - { shard: 1/3, name: 2/3 }
+          - { shard: 2/3, name: 3/3 }
     runs-on: ubuntu-latest
     # **本番と同じイメージの中で回す。** runner（ubuntu-latest = Ubuntu 26.04）の glibc
     # 自体が x86-64-v3 を要求するので、runner の上ではテストを Sandy Bridge のふりで
     # 動かせない（"Fatal glibc error: CPU does not support x86-64-v3"）。このイメージの
     # 版は rust/rust-toolchain.toml と揃えること。
     container: rust:1.100.0-slim-bookworm
-    # 本物の Postgres（本番と同じ 16）。sycs-core の tests/postgres.rs が使う。
+    # 本物の Postgres（本番と同じ 16）。sycs-core の tests/postgres.rs などが使う。
     # SQLite での代用はしない。LISTEN/NOTIFY と FOR UPDATE SKIP LOCKED は Postgres に
     # しか無く、代用すると効いているかを確かめられない。
     services:
@@ -40,82 +106,100 @@ jobs:
       run:
         working-directory: rust
     steps:
-      - name: リポジトリを取得
+      - name: Check out
         uses: actions/checkout@v7
 
-      - name: Rust を入れる（rust/rust-toolchain.toml の版）
-        # イメージに同じ版が入っているので、ここでは rustfmt と clippy が足される。
-        # rustup 1.28 から、toolchain ファイルを見ても自動では入れなくなった。
-        # 引数なしの install がファイルの版（と components）を入れる。
+      - name: Install Rust (the version in rust/rust-toolchain.toml)
         run: |
           rustup toolchain install
           rustc --version
           cargo --version
 
-      - name: songbird のビルドに要るものと QEMU とフォントを入れる
-        # songbird が使う opus2 は libopus を pkg-config で探し、無ければ cmake で
-        # 自前ビルドする。どちらの経路でも通るように両方入れておく。
+      - name: Install build dependencies, QEMU, fonts, Python
+        # libopus-dev・cmake・pkg-config は songbird のビルド（lint と同じ）。
         # qemu-user はテストを本番の CPU（Sandy Bridge）のふりで動かすため。
         # fonts-noto-cjk は地震の画像の文字（crates/sycs-text）のテストが読む。Python の本番の
         # イメージ（python:3.13-slim の apt）と同じファイルであること（テストがハッシュで確かめる）。
+        # python3 はテストを並べて回す道具（tools/ci/rust_tests.py）、zstd はキャッシュの圧縮。
         run: |
           apt-get update -qq
-          apt-get install -y -qq --no-install-recommends libopus-dev cmake pkg-config qemu-user fonts-noto-cjk
+          apt-get install -y -qq --no-install-recommends \
+            libopus-dev cmake pkg-config qemu-user fonts-noto-cjk python3 zstd
 
-      - name: 整形の確認（cargo fmt）
-        run: cargo fmt --all --check
+      - name: Restore the cargo cache (dependencies built on main)
+        # 依存（serenity・songbird・sqlx など）のビルドは 2 分ほどかかり、Cargo.lock が同じなら毎回同じものが
+        # できる。main で作ったものを取っておき、プルリクエストでは取り出すだけにする（書き込むのは main だけ。
+        # プルリクエストが書いたキャッシュは、ほかのブランチから見えない）。取り出せなくても、ビルドし直すだけ。
+        id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            /usr/local/cargo/registry/index
+            /usr/local/cargo/registry/cache
+            /usr/local/cargo/git/db
+            rust/target
+          key: rust-test-${{ hashFiles('rust/Cargo.lock', 'rust/rust-toolchain.toml', 'rust/.cargo/config.toml') }}
+          restore-keys: rust-test-
 
-      - name: lint（clippy。警告も落とす）
-        # --locked は Cargo.lock を書き換えさせない。Cargo.toml を = で固定していても、
-        # 間接の依存は Cargo.lock でしか固定されていない。
-        run: cargo clippy --locked --all-targets -- -D warnings
-
-      - name: テスト（本番の CPU のふりで動かす）
+      - name: Build the tests and run this shard's suites under QEMU
         # ビルドは rust/.cargo/config.toml で target-cpu=sandybridge に絞ってある。
         # それでも依存の build.rs が C のコードを「ビルドした機械の CPU」向けに
         # 組むことがあるので、テストの実行そのものを QEMU の Sandy Bridge のふりで行う。
-        # この QEMU が AVX2 を本当に弾くことは、同じ runner で「テスト」の
+        # この QEMU が AVX2 を本当に弾くことは、同じ runner で Python（tests.yml）の
         # tools/check_cpu_baseline.py が対照実験で確かめている。
         #
         # Postgres が要るテストは、手元の cargo test では飛ばす（#[ignore]）。ここでは
         # --include-ignored で必ず回す。接続先が無ければテストが落ちる（素通りさせない）。
+        #
+        # cargo test をそのまま使わないのは、「どの組を動かすか」を runner ごとに分けられないから。
+        # tools/ci/rust_tests.py が、cargo の作った実行ファイルを cargo と同じ起動のしかたで、この台の分だけ動かす。
+        # 落ちた組があっても残りを全部回し、落ちたものを最後にまとめて出す。
         env:
           CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: qemu-x86_64 -cpu SandyBridge
           SYCS_TEST_DATABASE_URL: postgres://postgres:ci-only@postgres:5432/postgres
-        # --no-fail-fast: 落ちたテストの組があっても、残りの組も回して全部の結果を出す（手元では回さないので、
-        # 1 回の CI で落ちたものを全部知りたい）。
-        run: cargo test --locked --no-fail-fast -- --include-ignored
+          PYTHONUTF8: "1"
+          SHARD: ${{ matrix.shard }}
+        run: python3 ../tools/ci/rust_tests.py --shard "$SHARD"
 
-      - name: シェルスクリプトの構文検査
+      - name: Trim the cargo cache down to dependencies (main only)
+        # テストの実行ファイル（70 個）とワークスペースの成果物は、commit ごとに変わるので入れない。
+        # deps/ の下で拡張子の無いファイルは、ワークスペースの実行ファイルだけ（依存は .rlib・.rmeta・.so・.d）。
+        # 書くのは 1 台目だけ（3 台とも同じものをビルドしているので、1 つあれば足りる）。
+        if: github.ref == 'refs/heads/main' && matrix.shard == '0/3' && steps.cache.outputs.cache-hit != 'true'
         run: |
-          for f in tools/*/*.sh; do
-            echo "--- $f"
-            sh -n "$f"
-          done
+          find target/debug/deps -maxdepth 1 -type f ! -name '*.*' -delete
+          find target/debug -maxdepth 1 -type f -delete
+          rm -rf target/debug/incremental target/tmp
+          du -sh target /usr/local/cargo/registry
+
+      - name: Save the cargo cache (main only)
+        if: github.ref == 'refs/heads/main' && matrix.shard == '0/3' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            /usr/local/cargo/registry/index
+            /usr/local/cargo/registry/cache
+            /usr/local/cargo/git/db
+            rust/target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
 
   image:
-    name: Bot のイメージ（本番の CPU で起動できるか・main なら GHCR に置く）
-    # runner の上で docker build する（上の rust ジョブはコンテナの中なので docker が無い）。
+    name: "image: bot"
+    # runner の上で docker build する（上のジョブはコンテナの中なので docker が無い）。
     # cpu-check の段が、動かす段と同じ中身を QEMU の Sandy Bridge のふりで起動する。
     # 段の中身と理由は docker/bot-rs.Dockerfile。
     #
-    # main への push のときは、動かす段のイメージを GHCR（ghcr.io/<持ち主>/sycs-voldemort-bot-rs）に置く。
-    # 本番はこれを取ってくるだけで、本番のサーバーでは Rust をコンパイルしない（切り替えは docs/UPGRADE.ja.md の 5.）。
-    # **テスト（rust ジョブ）が通ってから置く**（needs）。落ちた版を本番が取ってこないように。
-    # 名札は :main（いちばん新しい main）と :sha-<コミット>（版を決め打ちにしたいとき・戻したいとき）。
-    needs: rust
+    # main への push のときは、動かす段のイメージを成果物にして publish へ渡す（GHCR に置くのは publish）。
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
     steps:
-      - name: リポジトリを取得
+      - name: Check out
         uses: actions/checkout@v7
 
-      - name: ビルドして、本番の CPU のふりで起動する
+      - name: Build, and start it as the production CPU
         run: docker build -f docker/bot-rs.Dockerfile --target cpu-check -t sycs-bot-rs:cpu-check .
 
-      - name: 動かす段のイメージを作る（上と同じ層を使うので、ほとんど作り直さない）
+      - name: Build the runtime image
+        # 上と同じ層を使うので、ほとんど作り直さない。
         # source のラベルで、GHCR のパッケージがこのリポジトリにつながる（書く権限をリポジトリから引き継ぐ）。
         run: >-
           docker build -f docker/bot-rs.Dockerfile
@@ -123,15 +207,16 @@ jobs:
           --label "org.opencontainers.image.revision=${{ github.sha }}"
           -t sycs-bot-rs:final .
 
-      - name: （記録）exec の無い /tmp では yt-dlp が起動しないこと（原因の見立ての確かめ。落ちても止めない）
+      - name: (record) yt-dlp does not start with a noexec /tmp
+        # 原因の見立ての確かめ。落ちても止めない。
         run: |
           if docker run --rm --read-only --tmpfs /tmp --entrypoint /usr/local/bin/yt-dlp sycs-bot-rs:final --version > /tmp/noexec.log 2>&1; then
-            echo "exec の無い /tmp でも起動した（見立てと違う）"; cat /tmp/noexec.log
+            echo "It started even with a noexec /tmp (not what we expected)"; cat /tmp/noexec.log
           else
-            cat /tmp/noexec.log; grep -q "failed to map segment" /tmp/noexec.log && echo "見立てどおり: noexec の /tmp では libz の読み込みで落ちる"
+            cat /tmp/noexec.log; grep -q "failed to map segment" /tmp/noexec.log && echo "As expected: with a noexec /tmp it fails to load libz"
           fi
 
-      - name: 本番と同じつなぎ方で yt-dlp が起動するか（読み取り専用のルート・exec つきの /tmp の tmpfs）
+      - name: yt-dlp starts the way production mounts it (read-only root, exec tmpfs /tmp)
         # docker-compose.yml の Bot のサービスと同じ（read_only・tmpfs /tmp:exec）。yt-dlp_linux は起動のたびに部品を
         # /tmp に書き出して読み込むので、/tmp が noexec だと libz.so.1 の読み込みで落ちる（2026-11-29 に本番で起きた。
         # イメージを作るときの確かめは普通の /tmp だったので見逃した）。
@@ -139,75 +224,104 @@ jobs:
           docker run --rm --read-only --tmpfs /tmp:exec --entrypoint /usr/local/bin/yt-dlp
           sycs-bot-rs:final --version
 
-      - name: GHCR に置く（main への push のときだけ）
+      - name: Save the image for publish (push to main only)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        env:
-          TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          ACTOR: ${{ github.actor }}
-          SHA: ${{ github.sha }}
-        run: |
-          # GHCR の名前は小文字でなければならない（持ち主の名前に大文字が入っていても通るように）。
-          owner=$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
-          image="ghcr.io/$owner/sycs-voldemort-bot-rs"
-          printf '%s' "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
-          for tag in main "sha-$SHA"; do
-            docker tag sycs-bot-rs:final "$image:$tag"
-            docker push "$image:$tag"
-          done
+        run: docker save sycs-bot-rs:final | zstd -T0 -3 -o "$RUNNER_TEMP/bot-rs.tar.zst"
+
+      - name: Upload the image for publish (push to main only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v7
+        with:
+          name: image-bot
+          path: ${{ runner.temp }}/bot-rs.tar.zst
+          retention-days: 1
+          compression-level: 0
 
   web-images:
-    name: 配信（Rust）と nginx のイメージ（本番の CPU で起動できるか・つないで確かめる・main なら GHCR に置く）
-    # image ジョブと同じ作り。配信（rust/apps/cdn）は docker/cdn-rs.Dockerfile、nginx は docker/nginx/Dockerfile。
+    name: "image: cdn + nginx"
+    # image と同じ作り。配信（rust/apps/cdn）は docker/cdn-rs.Dockerfile、nginx は docker/nginx/Dockerfile。
     # それぞれの cpu-check の段が、動かす段と同じ中身を QEMU の Sandy Bridge のふりで起動する（配信は自分に 1 回
     # 尋ねるところまで、nginx は設定を読ませるところまで）。そのあと、2 つを本当につないで、配信のリンク・内側の場所・
     # 静的ファイルの見出しを確かめる（docker/nginx/smoke.sh）。
-    #
-    # main への push のときは GHCR（ghcr.io/<持ち主>/sycs-voldemort-cdn-rs・sycs-voldemort-nginx）に置く。名札は
-    # :main と :sha-<コミット>。本番は compose の profile nginx で取ってくる（既定では起動しない。docs/UPGRADE.ja.md の 6.）。
-    # **テスト（rust ジョブ）が通ってから置く**（needs）。
-    needs: rust
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
     steps:
-      - name: リポジトリを取得
+      - name: Check out
         uses: actions/checkout@v7
 
-      - name: 配信をビルドして、本番の CPU のふりで起動する
+      - name: Build the CDN, and start it as the production CPU
         run: docker build -f docker/cdn-rs.Dockerfile --target cpu-check -t sycs-cdn-rs:cpu-check .
 
-      - name: 配信の動かす段のイメージを作る（上と同じ層を使うので、ほとんど作り直さない）
+      - name: Build the CDN runtime image
+        # 上と同じ層を使うので、ほとんど作り直さない。
         run: >-
           docker build -f docker/cdn-rs.Dockerfile
           --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}"
           --label "org.opencontainers.image.revision=${{ github.sha }}"
           -t sycs-cdn-rs:final .
 
-      - name: nginx をビルドして、本番の CPU のふりで設定を読ませる
+      - name: Build nginx, and load its config as the production CPU
         run: docker build -f docker/nginx/Dockerfile --target cpu-check -t sycs-nginx:cpu-check .
 
-      - name: nginx の動かす段のイメージを作る
+      - name: Build the nginx runtime image
         run: >-
           docker build -f docker/nginx/Dockerfile
           --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}"
           --label "org.opencontainers.image.revision=${{ github.sha }}"
           -t sycs-nginx:final .
 
-      - name: nginx と配信をつないで確かめる
+      - name: Connect nginx and the CDN and check them together
         run: sh docker/nginx/smoke.sh sycs-nginx:final sycs-cdn-rs:final
 
-      - name: GHCR に置く（main への push のときだけ）
+      - name: Save the images for publish (push to main only)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: docker save sycs-cdn-rs:final sycs-nginx:final | zstd -T0 -3 -o "$RUNNER_TEMP/web.tar.zst"
+
+      - name: Upload the images for publish (push to main only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v7
+        with:
+          name: image-web
+          path: ${{ runner.temp }}/web.tar.zst
+          retention-days: 1
+          compression-level: 0
+
+  publish:
+    name: publish to GHCR (push to main only)
+    # main への push のとき、image と web-images が作ったイメージを GHCR に置く。
+    #   ghcr.io/<持ち主>/sycs-voldemort-bot-rs・sycs-voldemort-cdn-rs・sycs-voldemort-nginx
+    # 本番はこれを取ってくるだけで、本番のサーバーでは Rust をコンパイルしない（切り替えは docs/UPGRADE.ja.md の 5. と 6.）。
+    # **lint とテストが通ってから置く**（needs）。落ちた版を本番が取ってこないように。
+    # 名札は :main（いちばん新しい main）と :sha-<コミット>（版を決め打ちにしたいとき・戻したいとき）。
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [lint, test, image, web-images]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Download the images
+        uses: actions/download-artifact@v8
+        with:
+          pattern: image-*
+          path: ${{ runner.temp }}/images
+          merge-multiple: true
+
+      - name: Load and push
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ACTOR: ${{ github.actor }}
           SHA: ${{ github.sha }}
         run: |
+          for archive in "$RUNNER_TEMP"/images/*.tar.zst; do
+            zstd -dc "$archive" | docker load
+          done
           # GHCR の名前は小文字でなければならない（持ち主の名前に大文字が入っていても通るように）。
           owner=$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
           printf '%s' "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
-          for pair in "sycs-cdn-rs:final sycs-voldemort-cdn-rs" "sycs-nginx:final sycs-voldemort-nginx"; do
+          for pair in \
+            "sycs-bot-rs:final sycs-voldemort-bot-rs" \
+            "sycs-cdn-rs:final sycs-voldemort-cdn-rs" \
+            "sycs-nginx:final sycs-voldemort-nginx"; do
             local_image=${pair% *}
             image="ghcr.io/$owner/${pair#* }"
             for tag in main "sha-$SHA"; do
