@@ -63,10 +63,11 @@ python tools/generate_admin_docs.py         # Regenerate the settings table in d
 
 All of them run against a temporary `SETTINGS_DIR`, so your real `settings.json` is left alone.
 
-On every push to `main` and every pull request, `.github/workflows/tests.yml` runs
-`unittest`, `check_admin_schema.py`, `check_requirements.py`, and
+On every push to `main` and every pull request, CI (`.github/workflows/ci.yml`, which calls
+`tests.yml`) runs `unittest`, `check_admin_schema.py`, `check_requirements.py`, and
 `generate_admin_docs.py --check` automatically (`check_admin_ui.py` needs a real
-browser, so it stays local-only).
+browser, so it stays local-only). The whole pipeline is described in
+[docs/CI.ja.md](docs/CI.ja.md) (Japanese).
 
 ### Measuring coverage
 

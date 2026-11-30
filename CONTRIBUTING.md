@@ -106,9 +106,12 @@ the procedure every time.
 ## Rust (`rust/`)
 
 The bot is moving from discord.py to serenity, so `rust/` holds a cargo workspace
-(since 2026-11-25). It has its own workflow, `.github/workflows/rust.yml`:
+(since 2026-11-25). It has its own workflow file, `.github/workflows/rust.yml`
+(called from `ci.yml`, like the Python checks in `tests.yml`):
 `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`,
-`cargo test --locked`, and `sh -n` on `rust/tools/*/*.sh`. Versions are pinned the
+every `cargo test --locked` test (run in parallel by `tools/ci/rust_tests.py`), and
+`sh -n` on `rust/tools/*/*.sh`. The whole pipeline is described in `docs/CI.ja.md`
+(Japanese). Versions are pinned the
 same way as Python: the toolchain in `rust/rust-toolchain.toml`, direct dependencies
 with `=` in `Cargo.toml`, the rest in `Cargo.lock`.
 

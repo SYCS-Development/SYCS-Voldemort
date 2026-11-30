@@ -1,0 +1,171 @@
+name: CI
+
+# 検査の入口。pull request と main への push で、種類ごとの workflow を並べて呼ぶ（手でも回せる）。
+#
+#   Format ───┐
+#   Fixtures ─┴─ Autofix   差分があれば、直しをブランチに積んで CI を回し直す
+#   Python                 unittest と、リポジトリ自作のチェッカー
+#   Rust                   lint・test・イメージを並べる。main なら、通ってから GHCR に置く
+#   Mutation               プルリクエストが足したか変えた変異の一覧だけ
+#   Merge gate             上が全部通ったか。main に入れてよいかは、これ 1 つを見る
+#
+# 全体の説明（何が自動で、落ちたら何をするか）は docs/CI.ja.md。
+#
+# ■ なぜ入口を 1 つにしたか
+#
+# 以前は「テスト」「Rust」「基準」「整形」が別々の workflow で、それぞれが pull request で起動していた。
+# 別々だと、(1) 全部通ったかを 1 つの検査で言えない（main の保護に 4 つの名前を並べることになり、
+# ジョブを割るたびに設定がずれる）、(2) 「整形と基準の差分をまとめて 1 回で積む」のように workflow を
+# またぐ段取りが組めない。入口を 1 つにして、中身は種類ごとのファイルのまま呼ぶ（workflow_call）。
+#
+# ■ paths で絞っていない
+#
+# 絞ると、触らなかった側の検査が付かない commit ができ、「CI で通っていない commit が main の先頭に残る」
+# 状態を作りうる。Rust のテストは Python のソースも読む（基準・include_str!）ので、どのファイルがどの検査に
+# 効くかを一覧で持つと、書き漏らしたときに黙って素通りする。全部回しても 7 分ほどなので、毎回回す。
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  # 手で回せるようにしてある（gh workflow run ci.yml --ref <ブランチ>）。
+  #
+  # **なぜ要るか。** (1) push が通ったのに CI が走らないことが実際に起きた。push が ref のロック確認と
+  # 競合し（`remote rejected ... is at <その commit> but expected <一つ前>`）、**ref の更新は通ったが
+  # GitHub が push イベントを発火しなかった。** main の先頭に check run が 0 件の commit が残り、
+  # `gh run rerun` は run の無い commit には使えないので、手で回す口が無いと未検証のまま残る。
+  # (2) 下の Autofix がブランチに直しを積んだあと、この口で CI を回し直す（GitHub は、workflow の
+  # トークンでの push では workflow を起動しない。workflow_dispatch はその例外）。
+  workflow_dispatch:
+
+# 同じブランチで新しい run が始まったら、古い run を止める（古い commit の結果は、もう誰も見ない）。
+# main は止めない（commit ごとのイメージを GHCR に置くので、途中で止めるとその commit の分が欠ける）。
+concurrency:
+  group: ci-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  format:
+    name: Format
+    uses: ./.github/workflows/format.yml
+
+  fixtures:
+    name: Fixtures
+    uses: ./.github/workflows/fixtures.yml
+
+  autofix:
+    name: Autofix (push format and fixture fixes to the branch)
+    # Format か Fixtures が「差分がある」と落ちたとき、直したものをブランチに 1 つの commit で積む。
+    #
+    # **なぜ要るか。** 手元の PC では整形の道具も基準を作る Python も動かさない（本人の指示 2026-11-28）ので、
+    # 整形のずれと基準の作り直しは、CI が作った差分を取ってきて commit するしかなかった。それを人（か
+    # エージェント）が手でやると、落ちる → 取ってくる → 積む → もう一度 17 分待つ、で 1 往復が増える。
+    # 差分は CI がもう作っているので、そのまま積む。
+    #
+    # 積むのは、このリポジトリのブランチのときだけ（fork と Dependabot のトークンは書き込めない）。
+    # main には積まない（main で差分が出たら、それは落ちるべきこと）。
+    needs: [format, fixtures]
+    if: >-
+      always()
+      && (needs.format.result == 'failure' || needs.fixtures.result == 'failure')
+      && github.ref != 'refs/heads/main'
+      && github.actor != 'dependabot[bot]'
+      && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    env:
+      BRANCH: ${{ github.event.pull_request.head.ref || github.ref_name }}
+      # この run が検査した commit（pull request では、ブランチの先頭）。
+      TESTED: ${{ github.event.pull_request.head.sha || github.sha }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Check out the branch tip
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
+
+      - name: Download the fixes made by Format and Fixtures
+        # 落ちた理由が差分でなければ（道具そのものが落ちた）、成果物は無い。無ければ何も積まない。
+        run: |
+          mkdir -p "$RUNNER_TEMP/autofix"
+          gh run download "$GITHUB_RUN_ID" -n format -D "$RUNNER_TEMP/autofix" || echo "no format artifact"
+          gh run download "$GITHUB_RUN_ID" -n fixtures -D "$RUNNER_TEMP/autofix" || echo "no fixtures artifact"
+          ls -la "$RUNNER_TEMP/autofix"
+
+      - name: Apply, commit, push, and start CI again
+        run: |
+          set -eu
+          if [ "$(git rev-parse HEAD)" != "$TESTED" ]; then
+            echo "The branch has moved on (this run tested $TESTED). Leaving it to the newer run."
+            exit 0
+          fi
+          # 直しを積んだ直後なのにまた差分が出るなら、整形か基準の作り直しが、回すたびに違う結果を出している。
+          # 積み続けると止まらないので、ここで落とす。
+          if git log -1 --format=%s | grep -q '^ci(autofix): '; then
+            echo "::error::The previous commit is already an autofix, but Format or Fixtures still produce a diff. The generators are not stable; fix them by hand."
+            exit 1
+          fi
+          dir="$RUNNER_TEMP/autofix"
+          what=""
+          if [ -f "$dir/format.patch" ]; then
+            git apply "$dir/format.patch"
+            what="整形"
+          fi
+          if [ -f "$dir/fixtures.tgz" ]; then
+            tar -xzf "$dir/fixtures.tgz"
+            what="${what:+$what・}基準"
+          fi
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Nothing to push (Format or Fixtures failed for another reason; see their logs)."
+            exit 0
+          fi
+          git diff --cached --stat
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -q \
+              -m "ci(autofix): ${what}を CI が作り直したものに揃える" \
+              -m "CI（run $GITHUB_RUN_ID）の Format と Fixtures が作った差分を、そのまま積んだもの。手元では整形の道具も、基準を作る Python も動かさない。"
+          git push origin "HEAD:refs/heads/$BRANCH"
+          # workflow のトークンでの push は workflow を起動しないので、手で回す口から回し直す。
+          # 同じブランチの古い run（この run）は、新しい run が始まると止まる（上の concurrency）。
+          gh workflow run ci.yml --ref "$BRANCH"
+
+  python:
+    name: Python
+    uses: ./.github/workflows/tests.yml
+
+  rust:
+    name: Rust
+    uses: ./.github/workflows/rust.yml
+    permissions:
+      contents: read
+      # main への push のとき、Rust の publish が GHCR にイメージを置く。
+      packages: write
+
+  mutation:
+    name: Mutation
+    uses: ./.github/workflows/mutate.yml
+    with:
+      list: changed
+
+  gate:
+    name: Merge gate
+    # 上の検査が全部通ったか。main に入れてよいかは、この検査 1 つを見る（main のルールセットが求めるのも
+    # これだけ）。ジョブを足したり割ったりしても、needs に書いてあれば、求める検査の名前は変わらない。
+    if: always()
+    needs: [format, fixtures, python, rust, mutation]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every check above must have passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$NEEDS" | jq -e 'all(.[]; .result == "success")' > /dev/null
