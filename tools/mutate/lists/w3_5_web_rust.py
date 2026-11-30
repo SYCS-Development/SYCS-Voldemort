@@ -10,7 +10,7 @@
 KIND = "rust"
 S = "rust/apps/web/src/scheduler.rs"
 J = "rust/apps/web/src/jobs.rs"
-I = "rust/apps/web/src/ingest.rs"
+G = "rust/apps/web/src/ingest.rs"
 R = "rust/apps/web/src/repair.rs"
 B = "rust/apps/web/src/background.rs"
 M = "rust/crates/sycs-core/src/metal.rs"
@@ -119,13 +119,13 @@ MUTS = [
     ),
     (
         "値段の丸めで、半分ちょうどを切り捨てる（Python は ROUND_HALF_UP）",
-        I,
+        G,
         "                    if remainder * 2 >= divisor {",
         "                    if remainder * 2 > divisor {",
     ),
     (
         "その日の行が 3 つあっても取り直す（4 つ以上のときだけ飛ばす）",
-        I,
+        G,
         "    if skip_if_exists && existing.len() >= TRACKED.len() {",
         "    if skip_if_exists && existing.len() > TRACKED.len() {",
     ),

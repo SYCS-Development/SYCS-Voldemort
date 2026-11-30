@@ -148,13 +148,16 @@ fn digits(text: &str) -> Option<i64> {
     text.parse().ok()
 }
 
+/// 式 1 つを読んだもの（始め・終わり・刻み。`*` は始めも終わりも無し）。
+type ExpressionBounds = (Option<i64>, Option<i64>, Option<i64>);
+
 /// 1 つの式を読む（`(始め, 終わり, 刻み)`。`*` は始めも終わりも無し）。誤りの文は APScheduler と同じ。
 fn compile_expression(
     name: &str,
     expr: &str,
     min: i64,
     max: i64,
-) -> Result<(Option<i64>, Option<i64>, Option<i64>), CronError> {
+) -> Result<ExpressionBounds, CronError> {
     let invalid =
         |reason: String| CronError(format!("Error validating expression '{expr}': {reason}"));
     let step_too_big = |step: i64, range: i64| {

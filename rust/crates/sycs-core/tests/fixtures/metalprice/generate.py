@@ -109,7 +109,8 @@ async def run_case(service: Any, api: FakeApi, base_url: str, case: dict[str, An
     """例を 1 つ回す（覚えた値段は空から始め、例の中では持ち越す）。"""
     api.canned = case.get("api", {})
     service._price_cache.clear()
-    service.METALPRICE_BASE_URL = closed_url() if case.get("closed") else base_url
+    closed = closed_url() if case.get("closed") else None
+    service.METALPRICE_BASE_URL = closed or base_url
     service.METALPRICE_API_KEY = None if case.get("no_key") else API_KEY
     service.METALPRICE_CACHE_TTL_SECONDS = int(case.get("ttl", DEFAULT_TTL_SECONDS))
     calls = []
@@ -120,6 +121,11 @@ async def run_case(service: Any, api: FakeApi, base_url: str, case: dict[str, An
             result: dict[str, Any] = {"prices": [[code, repr(price)] for code, price in prices.items()]}
         except Exception as error:
             result = {"error": encode_error(service, error)}
+            if closed is not None:
+                # 閉じた口の番号は、回すたびに変わる（OS が空いている口をくれる）。aiohttp の「つながらない」の文には
+                # 番号が入るので、そのまま書くと基準が作るたびに変わる（2 回目の作り直しで差分になって分かった）。
+                port = closed.split(":")[2].split("/")[0]
+                result["error"]["message"] = result["error"]["message"].replace(port, "<port>")
         calls.append({"codes": codes, "hits": api.hits[start:], "result": result})
     recorded: dict[str, Any] = {"name": case["name"]}
     if case.get("note"):

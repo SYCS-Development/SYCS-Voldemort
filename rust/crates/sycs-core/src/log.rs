@@ -73,7 +73,10 @@ pub const CATEGORY_RULES: &[(&str, &str)] = &[
     ("sycs_bot::guild_retention", "userstate"),
     // Python の commands（スラッシュコマンドの入口と、打たれた記録）と同じ棚。
     ("sycs_bot::commands", "command"),
-    // Python の services.metal_service・commands.metal_commands（metal）と同じ棚。
+    // Python の services.metal_service・commands.metal_commands（metal）と同じ棚。値段の取り口は W3-5 で
+    // sycs_core へ移した（Web も使う）ので、ログの名前は sycs_core::metal になる。Bot の中の名前（sycs_bot::metal）の
+    // 行も残す。移したときにこの行を足し忘れると、Bot の値段のログが [other] に出る（下のテストが捕まえた）。
+    ("sycs_core::metal", "metal"),
     ("sycs_bot::metal", "metal"),
     ("sycs_bot::commands::metal", "metal"),
     ("sycs_bot::moderation", "security"),
