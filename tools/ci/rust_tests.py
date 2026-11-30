@@ -74,26 +74,30 @@ DATABASE_MARK = "SYCS_TEST_DATABASE_URL"
 SUITE_TIMEOUT_SECONDS = 1200
 # 1 台の中で同時に動かす組の数（理由は冒頭の「なぜ要るか」）。
 DEFAULT_JOBS = 2
-# 重い組の重さ（QEMU の上で、1 つだけで動かしたときの秒。2026-11-29 の CI の実測）。分担を偏らせない
+# 重い組の重さ（QEMU の上で、2 つずつ動かしたときの秒。2026-11-30 の CI の実測）。分担を偏らせない
 # ための目安で、ここに無い組は LIGHT として数える。
+#
+# earthquake_map_with_text だけは、測った時間（145 秒）の 2 倍にしてある。この組は中のテストが 4 コアを
+# 使い切るので、隣で何かが動くとその分だけ伸びる（1 つだけなら 93 秒）。2 倍に数えると、ほかの分担が
+# これより重くなるまで、この組の分担には何も足されない（1 台をまるごと使わせる）。
 WEIGHTS = {
-    "sycs-bot tests/earthquake_map_with_text.rs": 93,
+    "sycs-bot tests/earthquake_map_with_text.rs": 290,
     "sycs-admin tests/sql_api_golden.rs": 57,
-    "sycs-bot tests/earthquake_map_golden.rs": 35,
-    "sycs-admin tests/views_golden.rs": 29,
-    "sycs-admin tests/apps_write_golden.rs": 29,
-    "sycs-bot tests/earthquake_map_fake.rs": 24,
-    "sycs-admin tests/apps_read_golden.rs": 23,
+    "sycs-bot tests/earthquake_map_golden.rs": 51,
+    "sycs-admin tests/apps_write_golden.rs": 35,
+    "sycs-bot tests/earthquake_map_fake.rs": 30,
+    "sycs-admin tests/views_golden.rs": 27,
+    "sycs-admin tests/prometheus_golden.rs": 27,
+    "sycs-admin tests/users_state_golden.rs": 25,
+    "sycs-admin tests/apps_read_golden.rs": 21,
     "sycs-admin tests/errors_golden.rs": 20,
-    "sycs-admin tests/users_state_golden.rs": 20,
     "sycs-admin tests/dev_local_golden.rs": 19,
-    "sycs-admin tests/prometheus_golden.rs": 17,
-    "sycs-text tests/golden.rs": 16,
+    "sycs-text tests/golden.rs": 19,
     "sycs-bot tests/djaudio_meta_golden.rs": 15,
     "sycs-admin tests/sql_cells_golden.rs": 14,
     "sycs-bot tests/groq_fake.rs": 13,
 }
-LIGHT = 2
+LIGHT = 3
 MOD_LINE = re.compile(r"^\s*(?:pub\s+)?mod\s+([A-Za-z0-9_]+)\s*;", re.MULTILINE)
 FAILED_LINE = re.compile(r"^test (\S+) \.\.\. FAILED", re.MULTILINE)
 RESULT_LINE = re.compile(r"^test result: .*$", re.MULTILINE)

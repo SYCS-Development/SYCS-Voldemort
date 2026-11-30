@@ -44,16 +44,23 @@ push / pull request
 | `Fixtures / regenerate and compare` | `fixtures.yml` | Rust のテストが読む基準を、本番と同じ Python で作り直して、差分が無いこと | 2 分 |
 | `Autofix (…)` | `ci.yml` | 上の 2 つに差分があったとき、直しをブランチに積む（3. を参照） | 30 秒 |
 | `Python / tests and checkers` | `tests.yml` | unittest・カバレッジ・ruff・black・mypy・依存の検査など（CONTRIBUTING の 8.） | 4 分 |
-| `Rust / lint (fmt, clippy)` | `rust.yml` | `cargo fmt --check` と clippy（警告も落とす） | 3 分 |
-| `Rust / test (as the production CPU)` | `rust.yml` | Rust のテスト全部を、本番の CPU（Sandy Bridge）のふりで | 6 分 |
+| `Rust / lint (fmt, clippy)` | `rust.yml` | `cargo fmt --check` と clippy（警告も落とす） | 2 分 |
+| `Rust / test (as the production CPU, i/3)` | `rust.yml` | Rust のテスト全部を、本番の CPU（Sandy Bridge）のふりで。runner 3 台に分担 | 1 台 4〜5 分 |
 | `Rust / image: bot` | `rust.yml` | Bot のイメージを作り、本番の CPU のふりで起動する | 5 分 |
 | `Rust / image: cdn + nginx` | `rust.yml` | 配信と nginx のイメージを作り、つないで確かめる | 2 分 |
 | `Rust / publish to GHCR (…)` | `rust.yml` | main への push のときだけ。Rust の検査が全部通ってから、イメージを GHCR に置く | 1 分 |
-| `Mutation / rust (<一覧> i/n)` | `mutate.yml` | 変異テスト（コードをわざと壊して、テストが落ちること） | 分担 1 つ 7 分 |
+| `Mutation / rust (<一覧> i/n)` | `mutate.yml` | 変異テスト（コードをわざと壊して、テストが落ちること）。一覧を分担に割る | 1 台 3〜4 分 |
 | `Merge gate` | `ci.yml` | 上が全部通ったか。**main に入れてよいかは、これ 1 つを見る** | 数秒 |
 
-同時に始めるので、プルリクエストの待ち時間は、いちばん長い検査（Rust のテストか、変異テスト）で決まります。
-以前は Rust の検査を順に回していて、17 分かかっていました。
+同時に始めるので、プルリクエストの待ち時間は、いちばん長い検査で決まります。
+
+**実測（2026-11-30）**: 検査全体で 5 分 38 秒（いちばん長いのは Rust のテストの 1 台目と Bot のイメージ）。
+以前は Rust の検査を順に回していて、17 分かかっていました。変異テストは、24 通りの一覧が 3 分半
+（以前は順に回して 18 分ほど）。
+
+Rust のテストは、1 台の中で組を並べても速くなりません（重い組は、中のテストがもう 4 コアを使い切っています。
+測って確かめました）。だから台数を増やして分担させています。割り方の重みは `tools/ci/rust_tests.py` の
+`WEIGHTS` にあります。分担の時間が偏ってきたら、run の Summary の「slowest suites」を見て直します。
 
 ## 3. 自動でやること
 
