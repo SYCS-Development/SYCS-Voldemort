@@ -106,7 +106,9 @@ mod tests {
         let methods: Vec<String> = routes.iter().map(|route| route.allow()).collect();
         assert_eq!(
             methods,
-            ["GET", "GET", "GET", "GET", "GET", "POST", "POST", "GET", "GET"]
+            [
+                "GET", "GET", "GET", "GET", "GET", "POST", "POST", "GET", "GET"
+            ]
         );
     }
 }

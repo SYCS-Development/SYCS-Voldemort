@@ -757,7 +757,10 @@ mod tests {
             );
         }
         assert_eq!(DEFAULT_CATEGORY, "other");
-        assert!(!SHELVES.contains(&DEFAULT_CATEGORY), "当たらなかったものの棚は、ほかと混ぜない");
+        assert!(
+            !SHELVES.contains(&DEFAULT_CATEGORY),
+            "当たらなかったものの棚は、ほかと混ぜない"
+        );
     }
 
     /// 日付が変わったら、前の日のファイルを <name>.<日付>.gz に畳み、新しいファイルへ書くこと。
