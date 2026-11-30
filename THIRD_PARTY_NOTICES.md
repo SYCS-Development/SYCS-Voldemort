@@ -76,5 +76,7 @@ and pywebpush); their documentation says which.
 The license obligations of these modules have not been reviewed. In
 particular, the previous version of this file noted that mutagen is a
 GPL-2.0-or-later dependency. The bot no longer installs mutagen, but
-`djaudio_meta/id3` follows its code. Confirm the applicable obligations before
-redistributing a built bot image or binary.
+`djaudio_meta/id3` follows its code. This repository is public, and the images
+built from it are published to GHCR, so the question is not only one for
+future redistribution: confirm the applicable obligations for the source in
+this repository and for the published bot image.
