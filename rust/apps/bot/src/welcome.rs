@@ -9,7 +9,7 @@ use serenity::all::{Cache, CreateMessage, GuildId, Http};
 
 use crate::log_channel;
 
-/// 既定の歓迎の文面。Python の `DEFAULT_WELCOME`（テストで Python のソースと突き合わせる）。
+/// 既定の歓迎の文面。Python の `DEFAULT_WELCOME` と同じ文（テストが文字のまま確かめている）。
 pub const DEFAULT_WELCOME: &str = "新たなる者よ、{user} がこの地に降り立った。**{server}** へようこそ… 余の治める場所へ。（現在 {count} 名）";
 /// 既定のお別れの文面。Python の `DEFAULT_GOODBYE`。
 pub const DEFAULT_GOODBYE: &str =

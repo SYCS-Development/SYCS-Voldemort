@@ -2,8 +2,8 @@
 //! `SYNC_PREFIX_LABELS`・`SYNC_SOURCE_LABELS`・`ABILITY_LABELS`）と、`status_label`・`status_tone`・`event_label`・
 //! `ability_label`・`format_jst`・`_roles`・`_enabled_abilities`・`_timed_out_now`。
 //!
-//! 表は Python と同じ中身・同じ並び（`event_label` は `SYNC_PREFIX_LABELS` を並びの順に見る）。表が Python のソースと
-//! 同じことは、このモジュールのテストが `users.py` を読んで確かめる。
+//! 表は Python のころと同じ中身・同じ並び（`event_label` は `SYNC_PREFIX_LABELS` を並びの順に見る）。表の鍵は、本番の DB に
+//! 入っている値（`status`・`event_type`・`abilities_json`）なので、このモジュールのテストが値を書いて固定している。
 
 use chrono::{DateTime, FixedOffset, Utc};
 use serde_json::{Map, Value};

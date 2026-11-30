@@ -769,7 +769,7 @@ fn confidence_score(
     clamp(confidence, 0.1, 0.95)
 }
 
-/// 根拠の見出しと決まった文（Python の文字のまま。`tests` の `texts_match_the_python_source` が Python のソースと突き合わせる）。
+/// 根拠の見出しと決まった文（Python の文字のまま。基準 `forecast_pure`・`forecast_e2e` の答えに出るので、そこで確かめている）。
 mod text {
     pub const CENTER_LABEL: &str = "現在価格(レンジの中心)";
     pub const CENTER_DETAIL: &str = "7日先の価格は現在価格を中心に置くのが実測で最も誤差が小さいため、中心は現在価格に固定し、幅で不確実性を示しています";

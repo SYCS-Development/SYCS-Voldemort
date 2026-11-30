@@ -5,7 +5,7 @@
 //! `Decimal(str(ratio))`（repr。`0.9167`）、一覧では JSON の小数（`1.0`）として出る。
 //!
 //! Bot（`apps/bot` の `commands::metal`）にも同じ表がある（Embed の色などを足したもの）。値段を取る道を共有の crate へ
-//! 移す塊（W3-5）で、表も 1 つにする候補。ここでは Python の config.py と食い違っていないことをテストで確かめる。
+//! 移す塊（W3-5）で、表も 1 つにする候補。表の中身は、基準 `purity_options`・`prices_calculate` の答えで確かめている。
 
 /// 金属 1 種の決まりごと（Python の `MetalSpec` の、Web が使うところ）。
 #[derive(Debug, PartialEq)]

@@ -55,8 +55,8 @@ pub const CHANNEL: &str = "bot_settings_changed";
 
 /// 書き込みを 1 人に絞る advisory lock の鍵。Python の `settings_pg.LOCK_KEY`。
 ///
-/// **Python と同じ値であること。** 違うと、Python と Rust が別々の鍵を取って同時に書き、
-/// 後から書いた方が先の変更を消す（テストで Python のソースと突き合わせている）。
+/// **変えないこと。** Bot と管理画面が同じ鍵を取るから、書き込みが 1 人ずつになる（版の違うプロセスが並ぶ再デプロイの
+/// 途中で、別々の鍵を取って同時に書くと、後から書いた方が先の変更を消す）。テストが値を固定している。
 pub const LOCK_KEY: i64 = 0x5E77_1165;
 
 /// 「最後に触られた時刻」の鍵。Python の `settings_store.TOUCHED_AT_KEY`。
