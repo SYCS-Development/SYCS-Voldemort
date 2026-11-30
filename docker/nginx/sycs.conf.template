@@ -58,7 +58,8 @@ map "${SYCS_SECURE_COOKIES}" $sycs_admin_hsts {
 #
 # nginx が自分で返す答えの決めごと（Python の外側のミドルウェアの写し）:
 #
-#   許すホスト  TrustedHostMiddleware。Host の : より前を、大文字小文字を区別して比べる。合わなければ 400
+#   許すホスト  TrustedHostMiddleware（starlette 1.10.0）。Host を host[:数字のポート] として読み、小文字にして比べる。
+#               形の違う Host と、合わない Host は 400
 #               「Invalid host header」（text/plain）。経路より先に見る（405・404 より先。sycs-web-guard.conf）
 #   見出し      SecurityHeadersMiddleware の 8 つ（sycs-web-security-headers.conf）。400・404・405 にも付ける
 #   Vary        GZipMiddleware。Python は BaseHTTPMiddleware が答えを流れの形にするので、本文が流れる答えには大きさに
@@ -75,7 +76,7 @@ include /tmp/nginx/sycs-web-hosts.map;
 map $sent_http_content_type $sycs_web_vary {
     volatile;
     default "Accept-Encoding";
-    "~*^(application/gzip|application/x-gzip|application/zip|font/woff|font/woff2|image/avif|image/gif|image/jpeg|image/png|image/webp|text/event-stream)(;|$)" "";
+    "~*^(application/grpc|application/gzip|application/x-gzip|application/zip|font/woff|font/woff2|image/avif|image/gif|image/jpeg|image/png|image/webp|text/event-stream)(;|$)" "";
     "~*^(audio|video)/" "";
 }
 

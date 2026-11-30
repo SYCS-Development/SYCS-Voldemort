@@ -172,14 +172,16 @@
   },
   {
    "name": "host_forms",
-   "note": "Host は最初の : より前を、大文字小文字を区別して比べる（基準の ALLOWED_HOSTS は testserver,localhost,127.0.0.1,::1。::1 は : を含むので、どの Host にも合わない）",
+   "note": "Host は host[:数字のポート] の形で読み、host を小文字にして比べる（starlette 1.10.0。基準の ALLOWED_HOSTS は testserver,localhost,127.0.0.1,::1。[::1] の host は囲みごとの [::1] なので、::1 の項目はどの Host にも合わない）。形の違う Host（数字でないポート）は 400",
    "requests": [
     {"method": "GET", "target": "/", "headers": {"host": "testserver:8000"}, "expect_status": 200},
     {"method": "GET", "target": "/", "headers": {"host": "localhost"}, "expect_status": 200},
     {"method": "GET", "target": "/", "headers": {"host": "127.0.0.1:18502"}, "expect_status": 200},
-    {"method": "GET", "target": "/", "headers": {"host": "TESTSERVER"}, "expect_status": 400},
+    {"method": "GET", "target": "/", "headers": {"host": "TESTSERVER"}, "expect_status": 200},
+    {"method": "GET", "target": "/", "headers": {"host": "TestServer:8000"}, "expect_status": 200},
     {"method": "GET", "target": "/", "headers": {"host": "evil.testserver"}, "expect_status": 400},
-    {"method": "GET", "target": "/", "headers": {"host": "[::1]:8000"}, "expect_status": 400}
+    {"method": "GET", "target": "/", "headers": {"host": "[::1]:8000"}, "expect_status": 400},
+    {"method": "GET", "target": "/", "headers": {"host": "testserver:abc"}, "expect_status": 400}
    ]
   }
  ]

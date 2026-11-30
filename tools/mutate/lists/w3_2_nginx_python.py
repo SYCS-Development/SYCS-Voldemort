@@ -70,20 +70,56 @@ MUTS = [
     (
         "許すホストの . を正規表現のまま書く",
         "docker/nginx/25-sycs-web-hosts.sh",
-        r"""    printf '%s' "$1" | sed 's/\./\\./g'""",
+        r"""    printf '%s' "$1" | sed 's/[.$()*+]/\\&/g'""",
         "    printf '%s' \"$1\"",
     ),
     (
-        "*.example.com を Host の : より前に限らない",
+        "許すホストの $ ( ) + を正規表現のまま書く（. だけ逃がす）",
         "docker/nginx/25-sycs-web-hosts.sh",
-        r'            lines="$lines    \"~^[^:]*$(escape "$name")(:|\$)\" 1;$nl"',
-        r'            lines="$lines    \"~$(escape "$name")(:|\$)\" 1;$nl"',
+        r"""    printf '%s' "$1" | sed 's/[.$()*+]/\\&/g'""",
+        r"""    printf '%s' "$1" | sed 's/\./\\./g'""",
+    ),
+    (
+        "*.example.com を Host の頭から比べない（x:a.example.com を許す）",
+        "docker/nginx/25-sycs-web-hosts.sh",
+        r'                lines="$lines    \"~*^$host_chars*$(escape "$name")$port_end\" 1;$nl"',
+        r'                lines="$lines    \"~*$(escape "$name")$port_end\" 1;$nl"',
+    ),
+    (
+        "*.example.com の前を、host に使える文字に限らない（空白や / を含む Host を許す）",
+        "docker/nginx/25-sycs-web-hosts.sh",
+        r'                lines="$lines    \"~*^$host_chars*$(escape "$name")$port_end\" 1;$nl"',
+        r'                lines="$lines    \"~*^[^:]*$(escape "$name")$port_end\" 1;$nl"',
     ),
     (
         "そのままの項目の後ろを閉じない（a.example.com.evil を許す）",
         "docker/nginx/25-sycs-web-hosts.sh",
-        r'            lines="$lines    \"~^$(escape "$name")(:|\$)\" 1;$nl"',
-        r'            lines="$lines    \"~^$(escape "$name")\" 1;$nl"',
+        r'                lines="$lines    \"~*^$(escape "$name")$port_end\" 1;$nl"',
+        r'                lines="$lines    \"~*^$(escape "$name")\" 1;$nl"',
+    ),
+    (
+        "許すホストを、大文字小文字を区別して比べる（starlette 1.6 までの比べ方）",
+        "docker/nginx/25-sycs-web-hosts.sh",
+        r'                lines="$lines    \"~*^$(escape "$name")$port_end\" 1;$nl"',
+        r'                lines="$lines    \"~^$(escape "$name")$port_end\" 1;$nl"',
+    ),
+    (
+        "数字でないポートの Host も許す（starlette 1.6 までの読み方）",
+        "docker/nginx/25-sycs-web-hosts.sh",
+        r'port_end="(:[0-9]+)?\$"',
+        r'port_end="(:.*)?\$"',
+    ),
+    (
+        "[::1] の形の項目を書かない",
+        "docker/nginx/25-sycs-web-hosts.sh",
+        "        *:*) return 0 ;;",
+        "        *:*) return 1 ;;",
+    ),
+    (
+        "[ ] の中の文字を確かめない（[g::1] を書く）",
+        "docker/nginx/25-sycs-web-hosts.sh",
+        "        *[!0-9A-Fa-f:.]*) return 1 ;;",
+        "        __never__) return 1 ;;",
     ),
     (
         "既定の許すホストから 127.0.0.1 を落とす",
@@ -100,8 +136,8 @@ MUTS = [
     (
         "使えない文字（: や引用符）を含む項目もそのまま書く",
         "docker/nginx/25-sycs-web-hosts.sh",
-        "            *[!A-Za-z0-9._-]*)",
-        "            __never__)",
+        r"""    if printf '%s' "$1" | grep -q "[^A-Za-z0-9._~%!\$&'()+;=-]"; then""",
+        "    if false; then",
     ),
     (
         "途中の * で止まらない",

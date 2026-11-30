@@ -267,10 +267,14 @@ HOST_CONFIGS = [
     "*",
     "*,example.com",
     "[::1],::1,localhost:8000",
+    "[2001:DB8::1],[::ffff:192.0.2.1],[1.2.3.4],[g::1],[]",
     "Example.COM",
     "exa_mple.com,ex-ample.com",
     "*.",
     "www.example.com",
+    # host に使える記号（starlette の _HOST_RE の 1 つ目の形）。正規表現で意味を持つ文字（. $ ( ) +）を含む。
+    "a~b.example,x$y.example,p+q.example,(paren).example,it's.example,semi;colon.example,100%.example",
+    "a=b.example,a&b.example,a!b.example,*.w$x.example",
 ]
 # 送る Host（None は Host の無い要求）。
 HOST_HEADERS = [
@@ -305,10 +309,58 @@ HOST_HEADERS = [
     "ex-ample.com",
     "www.example.com",
     "trailing.dot.",
+    # ポートは数字だけ（starlette 1.10.0 は、形の違う Host を見出しごと断る）。
+    "example.com:",
+    "example.com:abc",
+    "example.com:80:80",
+    "EXAMPLE.com:8080",
+    "a.example.com:x",
+    "localhost:65536",
+    # host に使えない文字。
+    "a b.example.com",
+    "a/b.example.com",
+    "user@example.com",
+    "a^b.example.com",
+    # [ ] で囲んだ IP の書き方。
+    "[::1",
+    "::1]",
+    "[::1]x",
+    "[::1]:x",
+    "[0:0:0:0:0:0:0:1]",
+    "[2001:db8::1]",
+    "[2001:DB8::1]:443",
+    "[2001:db8::2]",
+    "[::ffff:192.0.2.1]",
+    "[::ffff:192x0.2.1]",
+    "[1.2.3.4]",
+    "[g::1]",
+    "[v1.fe]",
+    "[]",
+    # host に使える記号。
+    "a~b.example",
+    "A~B.Example:8000",
+    "x$y.example",
+    "xy.example",
+    "x$y_example",
+    "p+q.example",
+    "ppq.example",
+    "pq.example",
+    "(paren).example",
+    "paren.example",
+    "it's.example",
+    "semi;colon.example",
+    "100%.example",
+    "a=b.example",
+    "a&b.example",
+    "a!b.example",
+    "sub.w$x.example",
+    "sub.wx.example",
+    "s~u.b.w$x.example:1",
 ]
 # Python（starlette）が起動時に止まる書き方。nginx も起動しない。
 INVALID_HOST_CONFIGS = ["a*b", "*example.com", "**", "localhost,*x"]
-# 英数字・.・-・_ のほかの文字を含む項目。map に書くと設定を壊しうるので、書かない。
+# Host の見出しの host になりえない文字（引用符・空白・{ } など）を含む項目。Python でもどの Host にも合わない。
+# map に書くと設定を壊しうるので、書かない。
 UNUSABLE_HOST_CONFIG = 'a"b,c d,e;f{g},localhost'
 
 
@@ -326,12 +378,16 @@ def _run_hosts(value: str | None) -> tuple[subprocess.CompletedProcess, str | No
 
 
 def _nginx_allows(map_text: str, host: str | None) -> bool:
-    """nginx がその map で、その Host を許すか（正規表現のどれかに合えば 1。無ければ default）。"""
-    regexes = re.findall(r'^    "~(.*)" 1;$', map_text, re.MULTILINE)
+    """nginx がその map で、その Host を許すか（正規表現のどれかに合えば 1。無ければ default）。
+
+    nginx の map は、`~` で始まる鍵を正規表現として、`~*` なら大文字小文字を問わずに当てる。
+    """
+    regexes = re.findall(r'^    "~(\*?)(.*)" 1;$', map_text, re.MULTILINE)
     default = re.search(r"^    default ([01]);$", map_text, re.MULTILINE)
     assert default is not None, map_text
-    if any(re.search(pattern, host or "") for pattern in regexes):
-        return True
+    for caseless, pattern in regexes:
+        if re.search(pattern, host or "", re.IGNORECASE if caseless else 0):
+            return True
     return default.group(1) == "1"
 
 
@@ -391,8 +447,13 @@ class AllowedHostsMapTests(unittest.TestCase):
         """同じ ALLOWED_HOSTS・同じ Host で、許すか断るかが Python と同じこと。
 
         違うと、nginx が返す index.html や /static だけが 400 になる（または Python が断る Host を通す）。
-        Host の : より前で比べる・大文字小文字を区別する・*. は終わりで比べる・: を含む項目はどれにも
-        合わない・. はそのままの . だけに合う、をまとめて確かめる（www への 307 は別のテスト）。
+        比べる相手は、入っている starlette（requirements.txt の 1.10.0）。Host を `host[:数字のポート]` として
+        読む・形の違う Host は断る・大文字小文字を問わない・*. は終わりで比べる・[ ] で囲んだ IP は囲みごと
+        比べる・. や $ はその文字だけに合う、をまとめて確かめる（www への 307 と、IPv6 として正しくない
+        項目は、別のテスト）。
+
+        最初は starlette 1.6 のソース（: で割るだけ・大文字小文字を区別）を読んで写していて、このテストが
+        8 か所で落ちて分かった（2026-11-30）。
         """
         for value in HOST_CONFIGS:
             done, text, _ = _run_hosts(value)
@@ -418,6 +479,34 @@ class AllowedHostsMapTests(unittest.TestCase):
         assert text is not None
         self.assertEqual(_python_answer(_python_hosts("www.example.com"), "example.com"), "redirect")
         self.assertFalse(_nginx_allows(text, "example.com"))
+
+    def test_a_bracketed_entry_is_not_checked_as_an_address(self):
+        """[1:2]（IPv6 として読めない）を許すホストに書いたとき、Python はどの Host も通さず、nginx はその書き方の
+        Host を通すこと。
+
+        script は [ ] の中の文字（16 進・:・.）しか確かめない（sh で IPv6 を読み切らない）。書き間違えた項目
+        そのままの Host が通るだけで、本番の ALLOWED_HOSTS に [ ] の項目は無い。写していないことをここに残す。
+        """
+        done, text, _ = _run_hosts("[1:2],localhost")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        assert text is not None
+        self.assertEqual(_python_answer(_python_hosts("[1:2],localhost"), "[1:2]"), "refuse")
+        self.assertTrue(_nginx_allows(text, "[1:2]"))
+        self.assertFalse(_nginx_allows(text, "[1:3]"))
+
+    def test_an_ipvfuture_entry_is_left_out(self):
+        """[v1.fe]（IP の将来の書き方）を許すホストに書いたとき、Python はその Host を通し、nginx は断ること。
+
+        starlette の Host の読み方は [v<16 進>.…] の形も受けるが、使われていない書き方なので script は書かない
+        （標準エラーに出す）。断る側に倒れるだけで、本番の ALLOWED_HOSTS には無い。写していないことをここに残す。
+        """
+        done, text, _ = _run_hosts("[v1.fe],localhost")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        assert text is not None
+        self.assertIn("書かない", done.stderr)
+        self.assertEqual(_python_answer(_python_hosts("[v1.fe],localhost"), "[v1.fe]"), "allow")
+        self.assertFalse(_nginx_allows(text, "[v1.fe]"))
+        self.assertTrue(_nginx_allows(text, "localhost"))
 
     def test_bad_wildcards_stop_both(self):
         """* の書き方の誤りで、Python は起動時に止まり（assert）、script も止まって map を書かないこと。"""
