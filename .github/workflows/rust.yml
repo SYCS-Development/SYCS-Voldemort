@@ -208,14 +208,43 @@ jobs:
       - name: Check out
         uses: actions/checkout@v7
 
+      - name: Decide which layers the build may reuse
+        # 前に GHCR に置いた Bot のイメージ（:main）の層を、このビルドで使い回す。使い回した層は印（digest）が
+        # 変わらないので、本番は再デプロイでその層を取り直さずに済む。**使い回さないと、中身が同じでも毎回 334 MiB
+        # （土台の 27 MiB を除く全部）が別物になり、本番は再デプロイのたびに全部取り直す**（2026-11-30 に測った。
+        # 同じ日に、本番が 240 MiB の層を取る途中で GHCR の返事が途切れて、再デプロイが止まった）。
+        #
+        # 使い回せるのは、手前の層と命令が同じで、持ち込むものの中身が同じ層:
+        #   apt の層（240 MiB）   土台（debian:bookworm-slim）と下の印（APT_REFRESH）が同じ間
+        #   yt-dlp・deno          それぞれの最新の中身が変わっていない間（ビルドのたびに中身を確かめる）
+        #   Bot の実行ファイル    中身が同じなら（ふつうは変わる。15 MiB）
+        # APT_REFRESH は ISO の週（例 2026-W49）。apt の更新を取り込むために、週に 1 回は apt の層を作り直させる。
+        # GHCR のイメージは公開なので、ログインせずに読める。読めなければ（初めての名前・GHCR の不調）、警告を出して
+        # 使い回さずに作る（ビルドは落ちない）。
+        run: |
+          owner=$(printf '%s' "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
+          {
+            echo "CACHE_IMAGE=ghcr.io/$owner/sycs-voldemort-bot-rs:main"
+            echo "APT_REFRESH=$(date -u +%G-W%V)"
+          } >> "$GITHUB_ENV"
+
       - name: Build, and start it as the production CPU
-        run: docker build -f docker/bot-rs.Dockerfile --target cpu-check -t sycs-bot-rs:cpu-check .
+        run: >-
+          docker build -f docker/bot-rs.Dockerfile --target cpu-check
+          --cache-from "type=registry,ref=$CACHE_IMAGE"
+          --build-arg "APT_REFRESH=$APT_REFRESH"
+          -t sycs-bot-rs:cpu-check .
 
       - name: Build the runtime image
         # 上と同じ層を使うので、ほとんど作り直さない。
+        # --cache-to type=inline で、どの命令からどの層ができたかの控えをイメージの中に書く（次のビルドが、
+        # GHCR に置いたこのイメージから層を使い回すのに読む。層の中身は変わらない）。
         # source のラベルで、GHCR のパッケージがこのリポジトリにつながる（書く権限をリポジトリから引き継ぐ）。
         run: >-
           docker build -f docker/bot-rs.Dockerfile
+          --cache-from "type=registry,ref=$CACHE_IMAGE"
+          --cache-to type=inline
+          --build-arg "APT_REFRESH=$APT_REFRESH"
           --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}"
           --label "org.opencontainers.image.revision=${{ github.sha }}"
           -t sycs-bot-rs:final .
@@ -427,6 +456,13 @@ jobs:
             image="ghcr.io/$owner/${pair#* }"
             for tag in main "sha-$SHA"; do
               docker tag "$local_image" "$image:$tag"
-              docker push "$image:$tag"
+              docker push "$image:$tag" | tee "$RUNNER_TEMP/push.log"
+              if [ "$tag" = main ]; then
+                # :main を置いたときに「もうある」と言われた層は、本番が次の再デプロイで取り直さずに済む層
+                # （数にはイメージの設定の 1 つも入る。記録だけで、合否には使わない）。
+                kept=$(grep -c ': Layer already exists$' "$RUNNER_TEMP/push.log" || true)
+                sent=$(grep -c ': Pushed$' "$RUNNER_TEMP/push.log" || true)
+                echo "- \`${pair#* }\`: $kept already in the registry (production will not pull them again), $sent pushed" >> "$GITHUB_STEP_SUMMARY"
+              fi
             done
           done
