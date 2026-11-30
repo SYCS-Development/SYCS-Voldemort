@@ -565,6 +565,7 @@ services:
   # 管理画面（ホストの 5001）・Web（ホストの 8001）・配信（/dlaudio/）の前に立つ nginx（docker/nginx/）。
   # ホストの同じ口で受けるので、Cloudflare のトンネルの設定は変えなくてよい。静的ファイル（/static/）は焼き込んだ
   # ものを Python と同じ見出しで返し、配信のファイルは Rust の配信が確かめたものを置き場から送り、ほかは上流へ回す。
+  # Web は index.html・sw.js・manifest・予約の 404 も nginx が返し、上流へ回すのは /api と /health だけ。
   #
   # **既定では起動しない**（profile nginx）。起こすときは、管理画面と Web のホストの口を先に逃がす（ADMIN_HOST_PORT=
   # 127.0.0.1:15001・WEB_HOST_PORT=127.0.0.1:18001 など。同じ口は 2 つのコンテナで取り合えない）。手順は docs/UPGRADE.ja.md の 6.。
@@ -593,11 +594,15 @@ services:
       - TZ=Asia/Tokyo
       # 上流。Rust の管理画面・Web ができたら、ここを切り替える。配信を Python の管理画面へ戻すなら
       # NGINX_CDN_UPSTREAM=sycs-voldemort-admin:5001（Python はファイルを自分で送る）。
+      # Web の上流が受けるのは /api と /health だけ（index.html・sw.js・/static などは nginx が自分で返す）。
       - SYCS_ADMIN_UPSTREAM=${NGINX_ADMIN_UPSTREAM:-sycs-voldemort-admin:5001}
       - SYCS_WEB_UPSTREAM=${NGINX_WEB_UPSTREAM:-sycs-voldemort-web:8000}
       - SYCS_CDN_UPSTREAM=${NGINX_CDN_UPSTREAM:-sycs-voldemort-cdn:5002}
       # 管理画面の /static/ に HSTS を付けるか（管理画面の FLASK_SECURE_COOKIES と同じ値）。
       - SYCS_SECURE_COOKIES=${FLASK_SECURE_COOKIES:-false}
+      # Web の許すホスト（nginx が自分で返すもので確かめる）。上の sycs-voldemort-web の ALLOWED_HOSTS と同じ式・
+      # 同じ既定にすること（片方だけ変えると、nginx が返すもの〔index.html・/static など〕だけが 400 になる）。
+      - SYCS_WEB_ALLOWED_HOSTS=${ALLOWED_HOSTS:-metals.kawasaki-n3t.f5.si,localhost,127.0.0.1,::1}
     volumes:
       # 配信のファイルを送るためだけ。読み取り専用で付ける。
       - app_data:/app/data:ro

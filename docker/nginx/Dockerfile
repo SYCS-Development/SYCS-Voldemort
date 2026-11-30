@@ -11,7 +11,12 @@
 #   webapp_admin/static → /srv/admin/static   Python のイメージと同じく、CSS と JS を最小化してから（scripts/minify_assets.py。
 #                                             版は requirements.txt の rcssmin・rjsmin。このビルドの段の写しにだけ当てる）
 #   webapp/static       → /srv/web/static     Python のイメージも最小化していないので、そのまま
+#   webapp/static の index.html・sw.js を書き換えたもの → /srv/web/shell
+#                                             版（?v= と CACHE_NAME）を中身のハッシュにしたもの（docker/nginx/web_assets.sh。
+#                                             Python の webapp/asset_version.py が返すたびに作るものと同じバイト）。
+#                                             /srv/web/static と同じ中身から作るので、版と中身がいつも同じイメージから来る
 #   static-types.conf   → /etc/nginx/          拡張子ごとの Content-Type を Python の mimetypes に聞いて作る（static_types.py）
+#   sycs-web-*.conf     → /etc/nginx/          Web の見出し・圧縮・ホストと 405 の確かめ（sycs.conf.template が include する）
 #
 # ■ 版
 #
@@ -23,22 +28,28 @@ COPY requirements.txt ./
 RUN pip install --no-cache-dir $(grep -E '^(rcssmin|rjsmin)==' requirements.txt)
 COPY scripts/minify_assets.py scripts/minify_assets.py
 COPY docker/nginx/static_types.py docker/nginx/static_types.py
+COPY docker/nginx/web_assets.sh docker/nginx/web_assets.sh
 COPY webapp_admin/static webapp_admin/static
 COPY webapp/static webapp/static
 RUN python scripts/minify_assets.py \
     && python docker/nginx/static_types.py webapp_admin/static webapp/static > static-types.conf \
-    && cat static-types.conf
+    && cat static-types.conf \
+    && sh docker/nginx/web_assets.sh webapp/static web-shell
 
 FROM nginx:1.28.0-alpine AS runtime
 # 公式イメージの既定の server（80 番の welcome ページ）は使わない。
 RUN rm -f /etc/nginx/conf.d/default.conf
 COPY docker/nginx/nginx.conf /etc/nginx/nginx.conf
 COPY docker/nginx/sycs.conf.template /etc/nginx/templates/sycs.conf.template
+COPY docker/nginx/sycs-web-security-headers.conf docker/nginx/sycs-web-gzip.conf docker/nginx/sycs-web-guard.conf docker/nginx/sycs-web-shell.conf /etc/nginx/
 COPY --chmod=0755 docker/nginx/05-sycs-tmp-dirs.sh /docker-entrypoint.d/05-sycs-tmp-dirs.sh
+COPY --chmod=0755 docker/nginx/25-sycs-web-hosts.sh /docker-entrypoint.d/25-sycs-web-hosts.sh
 COPY --from=assets /app/static-types.conf /etc/nginx/sycs-static-types.conf
 COPY --from=assets /app/webapp_admin/static /srv/admin/static
 COPY --from=assets /app/webapp/static /srv/web/static
+COPY --from=assets /app/web-shell /srv/web/shell
 # 設定のテンプレートの埋め方（公式イメージの入口が読む）と、上流などの既定。compose の環境変数で上書きする。
+# SYCS_WEB_ALLOWED_HOSTS は書かない（無ければ 25-sycs-web-hosts.sh が Python と同じ既定を使う）。
 ENV NGINX_ENVSUBST_OUTPUT_DIR=/tmp/nginx \
     NGINX_ENVSUBST_FILTER=^SYCS_ \
     SYCS_ADMIN_UPSTREAM=sycs-voldemort-admin:5001 \
@@ -56,6 +67,7 @@ FROM runtime AS cpu-check
 RUN apk add --no-cache qemu-x86_64
 RUN /docker-entrypoint.sh nginx -t \
     && cat /tmp/nginx/sycs.conf \
+    && cat /tmp/nginx/sycs-web-hosts.map \
     && qemu-x86_64 -cpu SandyBridge /usr/sbin/nginx -t
 
 # 何も指定せずにビルドしたとき（compose で作り直すとき）はこの段になる。中身は動かす段そのもの

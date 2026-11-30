@@ -1,0 +1,186 @@
+{
+ "now": "2026-11-30T10:00:00+09:00",
+ "library": {},
+ "cases": [
+  {
+   "name": "index_root",
+   "note": "/ は index.html の static/app.js?v=・static/styles.css?v= を、app.js と styles.css の中身のハッシュに書き換えたもの（render_index_html）。no-store",
+   "requests": [{"method": "GET", "target": "/", "expect_status": 200}]
+  },
+  {
+   "name": "index_html",
+   "requests": [{"method": "GET", "target": "/index.html", "expect_status": 200}]
+  },
+  {
+   "name": "index_with_query",
+   "requests": [{"method": "GET", "target": "/?utm_source=x", "expect_status": 200}]
+  },
+  {
+   "name": "index_gzip",
+   "requests": [{"method": "GET", "target": "/", "headers": {"accept-encoding": "gzip"}, "expect_status": 200}]
+  },
+  {
+   "name": "index_range_is_ignored",
+   "note": "HTMLResponse は Range を見ない（200 で全部）",
+   "requests": [{"method": "GET", "target": "/", "headers": {"range": "bytes=0-9"}, "expect_status": 200}]
+  },
+  {
+   "name": "index_head",
+   "note": "FastAPI の GET の経路は HEAD を受けない（405）",
+   "nginx": {"status": 200, "why": "nginx は HEAD に GET と同じ見出しで答える（計画 7. で、変わってよいと決めたこと）"},
+   "requests": [{"method": "HEAD", "target": "/"}]
+  },
+  {
+   "name": "index_post",
+   "note": "GET の経路に POST は 405（Allow: GET）",
+   "requests": [{"method": "POST", "target": "/", "expect_status": 405}]
+  },
+  {
+   "name": "spa_page",
+   "note": "SPA の受け皿（/{page_path:path}）。予約の先頭でなければ index.html",
+   "requests": [{"method": "GET", "target": "/settings", "expect_status": 200}]
+  },
+  {
+   "name": "spa_nested_page",
+   "requests": [{"method": "GET", "target": "/a/b/c", "expect_status": 200}]
+  },
+  {
+   "name": "spa_page_with_trailing_slash",
+   "requests": [{"method": "GET", "target": "/settings/", "expect_status": 200}]
+  },
+  {
+   "name": "spa_under_index_html",
+   "note": "先頭の段が index.html（予約ではない）",
+   "requests": [{"method": "GET", "target": "/index.html/x", "expect_status": 200}]
+  },
+  {
+   "name": "spa_prefix_is_not_reserved",
+   "note": "予約は先頭の段がちょうど同じときだけ（/apix・/staticx・/docs.json は受け皿）",
+   "requests": [
+    {"method": "GET", "target": "/apix", "expect_status": 200},
+    {"method": "GET", "target": "/staticx/y", "expect_status": 200},
+    {"method": "GET", "target": "/docs.json", "expect_status": 200}
+   ]
+  },
+  {
+   "name": "spa_reserved_is_case_sensitive",
+   "note": "予約の先頭は大文字小文字を区別する（/API/x・/Static/x は受け皿）",
+   "requests": [
+    {"method": "GET", "target": "/API/x", "expect_status": 200},
+    {"method": "GET", "target": "/Static/x", "expect_status": 200}
+   ]
+  },
+  {
+   "name": "spa_post",
+   "requests": [{"method": "POST", "target": "/settings", "expect_status": 405}]
+  },
+  {
+   "name": "service_worker",
+   "note": "sw.js の CACHE_NAME を metal-tracker-<app.js・styles.css・sw.js の中身のハッシュ> に書き換えたもの（render_service_worker）。no-store・Service-Worker-Allowed: /",
+   "requests": [{"method": "GET", "target": "/sw.js", "expect_status": 200}]
+  },
+  {
+   "name": "service_worker_gzip",
+   "requests": [{"method": "GET", "target": "/sw.js", "headers": {"accept-encoding": "gzip"}, "expect_status": 200}]
+  },
+  {
+   "name": "service_worker_percent_encoded",
+   "note": "経路は % を戻してから選ぶ（/%73w.js は /sw.js）",
+   "requests": [{"method": "GET", "target": "/%73w.js", "expect_status": 200}]
+  },
+  {
+   "name": "service_worker_head",
+   "nginx": {"status": 200, "why": "nginx は HEAD に GET と同じ見出しで答える（計画 7. で、変わってよいと決めたこと）"},
+   "requests": [{"method": "HEAD", "target": "/sw.js"}]
+  },
+  {
+   "name": "service_worker_post",
+   "requests": [{"method": "POST", "target": "/sw.js", "expect_status": 405}]
+  },
+  {
+   "name": "manifest",
+   "note": "ファイルのまま（FileResponse。application/manifest+json・1 時間）",
+   "requests": [{"method": "GET", "target": "/manifest.webmanifest", "expect_status": 200}]
+  },
+  {
+   "name": "manifest_gzip",
+   "requests": [{"method": "GET", "target": "/manifest.webmanifest", "headers": {"accept-encoding": "gzip"}, "expect_status": 200}]
+  },
+  {
+   "name": "manifest_range",
+   "note": "FileResponse は Range に 206 で答える（Cache-Control はそのまま付く。Vary は付かない）",
+   "nginx": {"ignore_headers": ["accept-ranges"], "why": "nginx の 206 には Accept-Ranges が付かない（Python の FileResponse は付けたまま）"},
+   "requests": [{"method": "GET", "target": "/manifest.webmanifest", "headers": {"range": "bytes=0-9"}, "expect_status": 206}]
+  },
+  {
+   "name": "manifest_head",
+   "nginx": {"status": 200, "why": "nginx は HEAD に GET と同じ見出しで答える（計画 7. で、変わってよいと決めたこと）"},
+   "requests": [{"method": "HEAD", "target": "/manifest.webmanifest"}]
+  },
+  {
+   "name": "manifest_post",
+   "requests": [{"method": "POST", "target": "/manifest.webmanifest", "expect_status": 405}]
+  },
+  {
+   "name": "reserved_without_a_route",
+   "note": "予約の先頭（api・static・health・docs・redoc・openapi.json・sw.js・manifest.webmanifest）で経路の無いものは 404 の JSON（受け皿にしない）",
+   "requests": [
+    {"method": "GET", "target": "/static", "expect_status": 404},
+    {"method": "GET", "target": "/health/x", "expect_status": 404},
+    {"method": "GET", "target": "/docs/x", "expect_status": 404},
+    {"method": "GET", "target": "/redoc/x", "expect_status": 404},
+    {"method": "GET", "target": "/openapi.json/x", "expect_status": 404},
+    {"method": "GET", "target": "/sw.js/x", "expect_status": 404},
+    {"method": "GET", "target": "/manifest.webmanifest/x", "expect_status": 404}
+   ]
+  },
+  {
+   "name": "reserved_gzip",
+   "requests": [{"method": "GET", "target": "/docs/x", "headers": {"accept-encoding": "gzip"}, "expect_status": 404}]
+  },
+  {
+   "name": "reserved_post",
+   "note": "受け皿は GET だけなので、予約の先頭でも POST は 405（Allow: GET）",
+   "requests": [{"method": "POST", "target": "/docs/x", "expect_status": 405}]
+  },
+  {
+   "name": "reserved_head",
+   "nginx": {"status": 404, "why": "nginx は HEAD を GET と同じに扱う（計画 7. で、変わってよいと決めたこと）"},
+   "requests": [{"method": "HEAD", "target": "/docs/x"}]
+  },
+  {
+   "name": "api_documents_are_not_served",
+   "note": "FastAPI が自動で出す文書（Swagger UI・ReDoc・OpenAPI の JSON）。Python は 200",
+   "nginx": {"status": 404, "why": "Rust の Web は /docs・/redoc・/openapi.json を出さないと決めた（計画 11. の 1）。nginx も 404 の JSON"},
+   "requests": [
+    {"method": "GET", "target": "/docs", "expect_status": 200},
+    {"method": "GET", "target": "/docs/oauth2-redirect"},
+    {"method": "GET", "target": "/redoc", "expect_status": 200},
+    {"method": "GET", "target": "/openapi.json"}
+   ]
+  },
+  {
+   "name": "bad_host",
+   "note": "許さない Host は 400「Invalid host header」（text/plain）。経路より先",
+   "requests": [
+    {"method": "GET", "target": "/", "headers": {"host": "evil.example"}, "expect_status": 400},
+    {"method": "GET", "target": "/sw.js", "headers": {"host": "evil.example"}, "expect_status": 400},
+    {"method": "GET", "target": "/manifest.webmanifest", "headers": {"host": "evil.example"}, "expect_status": 400},
+    {"method": "GET", "target": "/docs/x", "headers": {"host": "evil.example"}, "expect_status": 400},
+    {"method": "POST", "target": "/settings", "headers": {"host": "evil.example"}, "expect_status": 400}
+   ]
+  },
+  {
+   "name": "host_forms",
+   "note": "Host は最初の : より前を、大文字小文字を区別して比べる（基準の ALLOWED_HOSTS は testserver,localhost,127.0.0.1,::1。::1 は : を含むので、どの Host にも合わない）",
+   "requests": [
+    {"method": "GET", "target": "/", "headers": {"host": "testserver:8000"}, "expect_status": 200},
+    {"method": "GET", "target": "/", "headers": {"host": "localhost"}, "expect_status": 200},
+    {"method": "GET", "target": "/", "headers": {"host": "127.0.0.1:18502"}, "expect_status": 200},
+    {"method": "GET", "target": "/", "headers": {"host": "TESTSERVER"}, "expect_status": 400},
+    {"method": "GET", "target": "/", "headers": {"host": "evil.testserver"}, "expect_status": 400},
+    {"method": "GET", "target": "/", "headers": {"host": "[::1]:8000"}, "expect_status": 400}
+   ]
+  }
+ ]
+}

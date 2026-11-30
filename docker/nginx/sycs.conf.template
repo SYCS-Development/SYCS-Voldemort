@@ -2,12 +2,18 @@
 # /tmp/nginx/sycs.conf に書く（NGINX_ENVSUBST_FILTER=^SYCS_。nginx 自身の $変数 は埋めない）。
 #
 #   SYCS_ADMIN_UPSTREAM     管理画面のアプリ（既定 sycs-voldemort-admin:5001。Python。Rust の管理画面ができたら切り替える）
-#   SYCS_WEB_UPSTREAM       Web のアプリ（既定 sycs-voldemort-web:8000。Python）
+#   SYCS_WEB_UPSTREAM       Web のアプリ（既定 sycs-voldemort-web:8000。Python）。回すのは /api・/api/…・/health だけ
+#                           （ほかは nginx が自分で返す。下の「■ Web」）。Rust の Web に切り替えるときはここを替える
 #   SYCS_CDN_UPSTREAM       配信（既定 sycs-voldemort-cdn:5002。Rust の apps/cdn。Python の管理画面へ戻すなら
 #                           sycs-voldemort-admin:5001 にする。Python はファイルを自分で送る）
 #   SYCS_DJAUDIO_CACHE_DIR  配信のファイルの置き場（既定 /app/data/djaudio_cache。Bot と同じボリュームを読み取り専用で）
 #   SYCS_RESOLVER           上流の名前を引く DNS（既定 127.0.0.11。Docker の中の DNS）
 #   SYCS_SECURE_COOKIES     管理画面の FLASK_SECURE_COOKIES と同じ値（真なら、nginx が返す管理画面の /static/ にも HSTS）
+#
+# テンプレートには書かず、入口の 25-sycs-web-hosts.sh が読むもの:
+#
+#   SYCS_WEB_ALLOWED_HOSTS  Web の許すホスト。Python の Web の ALLOWED_HOSTS と同じ値にすること（compose は同じ値を渡す）。
+#                           空なら Python と同じ既定（localhost,127.0.0.1,::1）。下の $sycs_web_host_ok になる
 #
 # ■ 上流は名前を、リクエストのたびに引く
 #
@@ -34,16 +40,71 @@ map "${SYCS_SECURE_COOKIES}" $sycs_admin_hsts {
     "~*^(1|true|yes|on)$" "max-age=31536000; includeSubDomains";
 }
 
-# Web の /static/ の Cache-Control（webapp/app.py の VersionedStaticFiles）。問い合わせに「v=」で始まる 3 文字以上の
-# 部分があれば内容ハッシュつきの URL なので 1 年、無ければ 5 分。200 のときだけ付ける（304・206 などには付けない）。
+# ■ Web（8000）
+#
+# Python の Web（webapp/app.py）のうち、中身がイメージを作るときに決まるものは、nginx が自分で返す（計画 7.・11. の 2）。
+# どれも Python と同じ答えにしてある。CI が、作ったばかりのイメージに、Python から作った基準
+# （rust/apps/web/tests/fixtures/static_files・web_shell）を docker/nginx/web_golden.py で突き合わせる（smoke.sh）。
+# わざと違えたところは、基準の例の "nginx" に理由つきで書いてある。
+#
+#   /static/…               焼き込んだ webapp/static（VersionedStaticFiles の型・Cache-Control・404・405）
+#   /・/index.html・受け皿    イメージを作るときに書き換えた index.html（docker/nginx/web_assets.sh。render_index_html）
+#   /sw.js                  同じく書き換えた sw.js（render_service_worker）。Service-Worker-Allowed は / だけ（計画 11. の 9）
+#   /manifest.webmanifest   webapp/static のまま
+#   予約の先頭で経路の無いもの  404 {"detail":"Not Found"}。/docs・/redoc・/openapi.json も（計画 11. の 1。Python は 200）
+#
+# 上流（SYCS_WEB_UPSTREAM）へ回すのは /api・/api/…・/health だけ。その答えの見出し・許すホストの確かめ・レート制限は
+# 上流が持つ（Python も Rust も自分で付けるので、nginx は足さない）。圧縮だけは nginx がする（sycs-web-gzip.conf）。
+#
+# nginx が自分で返す答えの決めごと（Python の外側のミドルウェアの写し）:
+#
+#   許すホスト  TrustedHostMiddleware。Host の : より前を、大文字小文字を区別して比べる。合わなければ 400
+#               「Invalid host header」（text/plain）。経路より先に見る（405・404 より先。sycs-web-guard.conf）
+#   見出し      SecurityHeadersMiddleware の 8 つ（sycs-web-security-headers.conf）。400・404・405 にも付ける
+#   Vary        GZipMiddleware。Python は BaseHTTPMiddleware が答えを流れの形にするので、本文が流れる答えには大きさに
+#               関わらず Vary: Accept-Encoding を付ける。圧縮しない型（画像・フォントなど）と、206・本文の流れない答え
+#               （ファイルの HEAD と 304）には付けない（下の map）
+#   405         FastAPI の経路（GET だけ）は {"detail":"Method Not Allowed"} と Allow: GET。/static は StaticFiles が
+#               Allow を付けずに返す
+
+# 許すホスト（$sycs_web_host_ok。1 なら許す）。入口の 25-sycs-web-hosts.sh が起動のたびに作る（無ければ nginx は起動しない）。
+include /tmp/nginx/sycs-web-hosts.map;
+
+# 答えの型で決まる Vary。除く型は starlette の DEFAULT_EXCLUDED_CONTENT_TYPES と同じ（tests/test_nginx_web.py が突き合わせる）。
+# add_header が読むときの型（charset を足す前）で決まる。答えごとに読み直す（volatile）。
+map $sent_http_content_type $sycs_web_vary {
+    volatile;
+    default "Accept-Encoding";
+    "~*^(application/gzip|application/x-gzip|application/zip|font/woff|font/woff2|image/avif|image/gif|image/jpeg|image/png|image/webp|text/event-stream)(;|$)" "";
+    "~*^(audio|video)/" "";
+}
+
+# Range を付けた要求か。Python の FileResponse は 206 を返すが、nginx の add_header が読む時点ではまだ 200 なので、要求で見分ける。
+map $http_range $sycs_web_ranged {
+    default 1;
+    "" 0;
+}
+
+# ファイルの答え（/static/…・/manifest.webmanifest）の Vary。Range の無い GET の 200 だけ（HEAD・206・304 は、Python では
+# 本文が流れないので付かない）。
+map "$request_method:$sycs_web_ranged:$status" $sycs_web_file_vary {
+    volatile;
+    default "";
+    "GET:0:200" $sycs_web_vary;
+}
+
+# Web の /static/ の Cache-Control（webapp/app.py の VersionedStaticFiles）。問い合わせを & で割った中に「v=」で始まる
+# 3 文字以上の部分があれば内容ハッシュつきの URL なので 1 年、無ければ 5 分（% は戻さずに見る。大文字の V= は版ではない）。
+# 200 のときだけ付ける（304・206 などには付けない。206 は add_header が読む時点ではまだ 200 なので、Range の有無も見る）。
 map $args $sycs_web_static_versioned {
     default 0;
     "~(^|&)v=[^&]" 1;
 }
-map "$status:$sycs_web_static_versioned" $sycs_web_static_cache_control {
+map "$status:$sycs_web_static_versioned:$sycs_web_ranged" $sycs_web_static_cache_control {
+    volatile;
     default "";
-    "200:1" "public, max-age=31536000, immutable";
-    "200:0" "public, max-age=300, must-revalidate";
+    "200:1:0" "public, max-age=31536000, immutable";
+    "200:0:0" "public, max-age=300, must-revalidate";
 }
 
 proxy_http_version 1.1;
@@ -125,39 +186,133 @@ server {
 server {
     listen 8000;
     server_name _;
+    # Python（uvicorn と starlette）は // を 1 つに畳まずに経路を選ぶ（//static/x は /static の下ではなく受け皿）。nginx も畳まない。
+    merge_slashes off;
 
     set $sycs_web_upstream "http://${SYCS_WEB_UPSTREAM}";
 
-    location / {
+    # ── 上流へ回すもの（/api・/api/… と /health。/apix は受け皿）。見出しは上流が付ける。圧縮だけ nginx がする。
+    location ~ ^/api(/|$) {
+        include /etc/nginx/sycs-web-gzip.conf;
         proxy_pass $sycs_web_upstream;
     }
 
-    # Web の静的ファイル（イメージに焼き込んだもの。Python のイメージも最小化していない）。見出しは webapp/security.py の
-    # SecurityHeadersMiddleware と同じ、Cache-Control は VersionedStaticFiles と同じ、圧縮は GZipMiddleware
-    # （500 バイト以上・型を問わない）と同じ。無いファイル・GET と HEAD 以外は Web のアプリへ回す。
-    location /static/ {
+    location = /health {
+        include /etc/nginx/sycs-web-gzip.conf;
+        proxy_pass $sycs_web_upstream;
+    }
+
+    # ── 静的ファイル（焼き込んだ webapp/static。Python のイメージも最小化していない）。^~ で、下の予約の 404 より先に取る。
+    # StaticFiles と同じ順に見る: 許すホスト → GET と HEAD だけ（無いファイルでも 405 が先）→ 置き場のディレクトリ
+    # （/static/・/static/icons/）は 404 → ファイル。.. は nginx が畳んでから場所を選ぶ（置き場の外は読まない）。
+    location ^~ /static/ {
         root /srv/web;
         include /etc/nginx/sycs-static-types.conf;
-        try_files $uri @sycs_web;
-        error_page 405 = @sycs_web;
-        gzip on;
-        gzip_comp_level 9;
-        gzip_min_length 500;
-        gzip_proxied any;
-        gzip_types *;
-        gzip_vary on;
+        include /etc/nginx/sycs-web-gzip.conf;
+        include /etc/nginx/sycs-web-security-headers.conf;
         add_header Cache-Control $sycs_web_static_cache_control always;
-        add_header X-Frame-Options "DENY" always;
-        add_header X-Content-Type-Options "nosniff" always;
-        add_header Referrer-Policy "no-referrer" always;
-        add_header Permissions-Policy "geolocation=(), microphone=(), camera=()" always;
-        add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
-        add_header Cross-Origin-Opener-Policy "same-origin" always;
-        add_header Cross-Origin-Resource-Policy "same-origin" always;
-        add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" always;
+        add_header Vary $sycs_web_file_vary always;
+        error_page 418 = @sycs_web_bad_host;
+        error_page 405 = @sycs_web_static_not_allowed;
+        error_page 404 = @sycs_web_not_found;
+        if ($sycs_web_host_ok = 0) {
+            return 418;
+        }
+        if ($request_method !~ "^(GET|HEAD)$") {
+            return 405;
+        }
+        if ($uri ~ "/$") {
+            return 404;
+        }
+        try_files $uri =404;
     }
 
-    location @sycs_web {
-        proxy_pass $sycs_web_upstream;
+    # ── 書き換えた sw.js（PlainTextResponse。application/javascript・no-store）。
+    location = /sw.js {
+        root /srv/web/shell;
+        include /etc/nginx/sycs-web-shell.conf;
+        default_type application/javascript;
+        add_header Cache-Control "no-store, no-cache, must-revalidate, max-age=0" always;
+        add_header Service-Worker-Allowed "/" always;
+        add_header Vary $sycs_web_vary always;
+    }
+
+    # ── PWA のマニフェスト（FileResponse。ファイルのまま・1 時間）。Python の FileResponse は ETag を付けるが、条件つきの
+    # 要求に 304 を返さない。nginx も返さない（ETag は付けない）。Range には 206 で答える（Python と同じ）。
+    # Cache-Control の秒数は PURITY_OPTIONS_CACHE_SECONDS の既定（3600）。Python で変えたら、ここも変えること。
+    location = /manifest.webmanifest {
+        root /srv/web/static;
+        types { }
+        default_type application/manifest+json;
+        charset off;
+        etag off;
+        if_modified_since off;
+        include /etc/nginx/sycs-web-gzip.conf;
+        include /etc/nginx/sycs-web-security-headers.conf;
+        include /etc/nginx/sycs-web-guard.conf;
+        add_header Cache-Control "public, max-age=3600, s-maxage=3600, stale-while-revalidate=3600" always;
+        add_header Vary $sycs_web_file_vary always;
+    }
+
+    # ── 予約の先頭（webapp/app.py の RESERVED_TOP_LEVEL_PATHS）で、上の場所に当たらなかったもの。受け皿にせず 404。
+    # /docs・/redoc・/openapi.json（FastAPI が自動で出していた文書）もここ（出さないと決めた。計画 11. の 1）。
+    # 正規表現は書いた順に見るので、/api の場所より後ろに置く。
+    location ~ ^/(api|static|health|docs|redoc|openapi\.json|sw\.js|manifest\.webmanifest)(/|$) {
+        include /etc/nginx/sycs-web-shell.conf;
+        default_type application/json;
+        add_header Vary $sycs_web_vary always;
+        return 404 '{"detail":"Not Found"}';
+    }
+
+    # ── 受け皿（/・/index.html・SPA の経路）。書き換えた index.html（HTMLResponse。text/html・no-store）。
+    location / {
+        root /srv/web/shell;
+        include /etc/nginx/sycs-web-shell.conf;
+        default_type "text/html; charset=utf-8";
+        add_header Cache-Control "no-store, no-cache, must-revalidate, max-age=0" always;
+        add_header Vary $sycs_web_vary always;
+        try_files /index.html =404;
+    }
+
+    # ── 名前つきの場所（error_page から移る。外からは開けない）。型は default_type だけで決める（元の URI の拡張子で引かない）。
+    location @sycs_web_bad_host {
+        types { }
+        default_type "text/plain; charset=utf-8";
+        charset off;
+        include /etc/nginx/sycs-web-gzip.conf;
+        include /etc/nginx/sycs-web-security-headers.conf;
+        add_header Vary $sycs_web_vary always;
+        return 400 "Invalid host header";
+    }
+
+    location @sycs_web_not_found {
+        types { }
+        default_type application/json;
+        charset off;
+        include /etc/nginx/sycs-web-gzip.conf;
+        include /etc/nginx/sycs-web-security-headers.conf;
+        add_header Vary $sycs_web_vary always;
+        return 404 '{"detail":"Not Found"}';
+    }
+
+    location @sycs_web_get_only {
+        types { }
+        default_type application/json;
+        charset off;
+        include /etc/nginx/sycs-web-gzip.conf;
+        include /etc/nginx/sycs-web-security-headers.conf;
+        add_header Vary $sycs_web_vary always;
+        add_header Allow "GET" always;
+        return 405 '{"detail":"Method Not Allowed"}';
+    }
+
+    location @sycs_web_static_not_allowed {
+        types { }
+        default_type application/json;
+        charset off;
+        include /etc/nginx/sycs-web-gzip.conf;
+        include /etc/nginx/sycs-web-security-headers.conf;
+        add_header Vary $sycs_web_vary always;
+        return 405 '{"detail":"Method Not Allowed"}';
     }
 }

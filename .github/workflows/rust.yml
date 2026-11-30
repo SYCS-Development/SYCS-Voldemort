@@ -256,6 +256,8 @@ jobs:
     # それぞれの cpu-check の段が、動かす段と同じ中身を QEMU の Sandy Bridge のふりで起動する（配信は自分に 1 回
     # 尋ねるところまで、nginx は設定を読ませるところまで）。そのあと、2 つを本当につないで、配信のリンク・内側の場所・
     # 静的ファイルの見出しを確かめる（docker/nginx/smoke.sh）。
+    # 最後に、nginx が自分で返す Web の答えを、Python から作った基準（rust/apps/web/tests/fixtures/static_files・
+    # web_shell）と突き合わせる（docker/nginx/web_golden.py。runner の python3。基準は CI の「基準」が作る）。
     runs-on: ubuntu-latest
     steps:
       - name: Check out

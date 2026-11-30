@@ -116,7 +116,9 @@ nginx がすること:
 - 管理画面（5001）: `/static/` は焼き込んだファイルを Python と同じ見出しで返す（CSS と JS は Python のイメージと同じく最小化済み）。
   `/dlaudio/` は Rust の配信へ。それ以外は Python の管理画面へ（`/metrics` も。Netdata の設定は変えない）
 - Web（8001）: `/static/` は焼き込んだファイルを Python と同じ見出し・同じキャッシュの扱い（`?v=` つきは 1 年、無しは 5 分）・
-  同じ圧縮で返す。それ以外は Python の Web へ
+  同じ圧縮で返す。`/`・`/index.html`・SPA の経路・`/sw.js`・`/manifest.webmanifest` と、予約の先頭（`/docs` など）の 404 も
+  nginx が返す（index.html と sw.js は、イメージを作るときに Python と同じ形に書き換えてある）。Python の Web へ回すのは
+  `/api` と `/health` だけ。許すホスト（`ALLOWED_HOSTS`）は nginx も同じ値で確かめる
 - 配信のファイル: Rust の配信がリンクを確かめて `X-Accel-Redirect` を返し、ファイルそのものは nginx が置き場から送る
   （Range・大きいファイルは nginx）。答え（期限切れ・別のサーバー・壊れた情報・ファイル名の書き方・案内のページと JSON）は
   Python と同じ（基準で確かめてある）
@@ -129,6 +131,8 @@ nginx がすること:
   （**初めて置かれたパッケージは非公開のことがある**。通らなければ GitHub のパッケージの設定で公開にする。Bot のイメージと同じ）
 - `TRUSTED_PROXY_CIDRS` を既定から変えているなら、nginx のコンテナ（compose のネットワーク。Docker のブリッジの 172.16.0.0/12 の中）が
   入っていること。入っていないと、管理画面・Web・配信が全員を nginx の IP として数える（レート制限とログ）
+- `ALLOWED_HOSTS` を既定から変えているなら、Portainer のスタックの環境変数に書いてあること（compose が Web と nginx に同じ値を
+  渡す。nginx が返す index.html・`/static` なども、この値で Host を確かめる）
 
 **手順。**
 
@@ -149,20 +153,26 @@ nginx がすること:
 | 管理画面 | いつもの URL でログインし、設定パネルを 1 つ開いて保存する。`docker logs sycs-voldemort-nginx` にその行が出る | 502 なら nginx から管理画面へ届いていない（`NGINX_ADMIN_UPSTREAM`。既定は `sycs-voldemort-admin:5001`） |
 | 管理画面に記録される接続元が、いままでどおり自分の IP | 開発者パネルのログ（`admin` のカテゴリ）やインシデントの接続元が、自分の IP か Cloudflare の向こうの IP（`172.` で始まる nginx の IP ではない） | `172.` が並ぶなら、`TRUSTED_PROXY_CIDRS` に nginx の帯域が入っていない |
 | 管理画面の見た目 | 画面が崩れていない（CSS・JS・アイコンが読めている）。開発者ツールで `/static/css/base.css` の見出しが `Cache-Control: no-cache, max-age=0, must-revalidate` | 崩れたら `docker logs sycs-voldemort-nginx` の `/static/` の行の状態 |
-| Web | 公開サイトを開き、相場とグラフが出る。開発者ツールで `/static/styles.css?v=…` の見出しが `Cache-Control: public, max-age=31536000, immutable` | |
+| Web | 公開サイトを開き、相場とグラフが出る（計算・予測・通知の登録も動く。`/api` は Python へ回る）。開発者ツールで `/static/styles.css?v=…` の見出しが `Cache-Control: public, max-age=31536000, immutable`、`/` が `Cache-Control: no-store, no-cache, must-revalidate, max-age=0` | 「Invalid host header」が出るなら、nginx に渡る許すホストが Web と違う（`docker logs sycs-voldemort-nginx` の先頭の `25-sycs-web-hosts.sh` の行に件数が出る）。相場が出ないなら `/api` が 502（Web へ届いていない） |
 | 配信 | 監視チャンネルに YouTube の URL を貼り、返ったリンクを開いて MP3 を落とせる（題のファイル名で保存される）。`/app/data/logs/cdn.log` に `配信: guild=… token=… → …` が出る | 落とせないなら `cdn.log` と nginx のログ。nginx の素の 404 ページなら、置き場の場所（`SYCS_DJAUDIO_CACHE_DIR`）が Bot と違う |
 | 期限切れのリンク | 10 分（`DJAUDIO_CACHE_TTL_SECONDS`）より前のリンクを開くと「410 リンクの有効期限切れ」の案内のページ | |
 | `/metrics` | `sycs_up{app="cdn"}` が 1。Netdata のグラフ（管理画面の `sycs_up` など）が途切れていない | `sycs_up{app="cdn"}` が無い・0 なら、配信のコンテナの `VALKEY_URL` |
 
-**切り替えると変わること**（Python のときとの違い。どれも答えそのものは変わらない）:
+**切り替えると変わること**（Python のときとの違い。Web の `/docs` など〔下〕のほかは、答えそのものは変わらない）:
 
 - 配信の数（`sycs_requests_total`・`sycs_http_responses_total`）が `app="admin"` から `app="cdn"` に移る。管理画面の TPS
   （`sycs_admin_request_tps`）とインシデント一覧には、配信のリクエストが入らなくなる（5xx は数と `cdn.log` に残る）
 - 配信のログが `admin.log` から `cdn.log`・`cdn.jsonl`（カテゴリはいままでと同じ `cdn`。置き場を読むところは `djaudio`）
 - 配信のファイルの `ETag` の値が nginx の形になる（中身・`Last-Modified`・Range は同じに働く）
 - 1 分 300 回の制限（配信の経路ごと・接続元ごと）は、Valkey ではなく配信のプロセスの中で数える（配信を再起動すると 0 に戻る）
-- nginx が返す静的ファイル（`/static/`）は、管理画面のセッションの期限を延ばさない（Python は静的ファイルを返すたびにも
-  Cookie を書き直していた）。Web の `/static/` は `ALLOWED_HOSTS` の確かめを通らない（Cloudflare から来るものは同じ）
+- nginx が返す管理画面の静的ファイル（`/static/`）は、管理画面のセッションの期限を延ばさない（Python は静的ファイルを返す
+  たびにも Cookie を書き直していた）
+- Web の `/docs`・`/redoc`・`/openapi.json`（FastAPI が自動で出していた API の文書）が 404 になる（出さないと決めた。
+  `rust/apps/web/PLAN.ja.md` の 11. の 1.）
+- Web の `HEAD` の要求に、`/`・`/sw.js` などが 200 で答える（Python は 405）。`/static/…` の `ETag` の値が nginx の形になり、
+  `/manifest.webmanifest` には `ETag` が付かなくなる（どれも再検証が 1 回起きるだけ）
+- Web の index.html と sw.js の中身は変わらない（`?v=` と Service Worker のキャッシュ名は Python と同じ値なので、ブラウザの
+  キャッシュは作り直されない）
 
 **戻し方。**
 

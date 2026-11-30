@@ -64,6 +64,10 @@ GENERATORS = [
     ("web_prices_calculate", ".", ["rust/apps/web/tests/fixtures/prices_calculate/generate.py"], None, False),
     # Web の純度の一覧と /health、それを通して見る層（経路・許すホスト・レート制限の数える相手。W3-1）。
     ("web_purity_options", ".", ["rust/apps/web/tests/fixtures/purity_options/generate.py"], None, False),
+    # Web の nginx が自分で返すもの（W3-2。/static/…・書き換えた index.html と sw.js・受け皿など）。
+    # 読むのは docker/nginx/web_golden.py（smoke.sh が、作ったばかりの nginx のイメージに当てる）。
+    ("web_static_files", ".", ["rust/apps/web/tests/fixtures/static_files/generate.py"], None, False),
+    ("web_shell", ".", ["rust/apps/web/tests/fixtures/web_shell/generate.py"], None, False),
     # 管理画面のテンプレート（minijinja が Jinja2・markupsafe と同じ HTML を書くか。A2）。道具が自分の隣に書き出す。
     ("admin_templates", ".", ["rust/apps/admin/tests/fixtures/templates/generate.py"], None, False),
     # 管理画面の利用者の状態の読み出し（A4）。空の Postgres に行を入れて作る。道具が自分の隣に書き出す。
