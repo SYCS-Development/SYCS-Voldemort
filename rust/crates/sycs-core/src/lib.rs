@@ -9,6 +9,8 @@
 //! - [`db`]   `user_state_audit` への接続先（Python の `services/user_state_db.py`）
 //! - [`groq`] Groq（チャットの補完）の呼び出し（Python の `services/groq_client.py`。もとは Bot の中にあった。W3-6 で
 //!   JSON で答えさせる呼び方を足した）
+//! - [`host`] ホストの CPU・メモリの読み方（psutil 7.2.2 の Linux の写し。もとは管理画面の中にあった。B12 で Bot の
+//!   ステータス欄も使う）
 //! - [`log`]  テキストと JSONL のログ（Python の `services/log_setup.py`）
 //! - [`metal`] 貴金属の値段（MetalpriceAPI。Python の `services/metal_service.py`。もとは Bot の中にあった）
 //! - [`metrics`] Valkey への心拍と数値（Python の `services/metrics_registry.py`）
@@ -18,14 +20,19 @@
 //! - [`python_repr`] Python の `str()`・`repr()`（小数の `repr` も。もとは Bot の中にあった）
 //! - [`python_chars`] Python の `re` の文字の種類と `str.lower()`（もとは Bot の中にあった）
 //! - [`python_json`] Python の `json.dumps` の書き方（starlette の `JSONResponse`・共有キャッシュと同じ文字）
+//! - [`pyfloat`] Python の小数の丸め・書き方・`float()`・`sum()`（もとは管理画面の中にあった。[`host`] が使う）
+//! - [`python_error`] Python の例外（型の名前と文。もとは管理画面の中にあった。[`host`] と [`pyfloat`] が返す）
 
 pub mod db;
 pub mod env;
 pub mod groq;
+pub mod host;
 pub mod log;
 pub mod metal;
 pub mod metrics;
+pub mod pyfloat;
 pub mod python_chars;
+pub mod python_error;
 pub mod python_json;
 pub mod python_repr;
 pub mod settings;

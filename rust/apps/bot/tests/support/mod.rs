@@ -2,19 +2,24 @@
 //!
 //! 「元に戻せない処理」や「Discord への応答の形」は本物の Discord では試せない（人を巻き込む・本番の
 //! Bot の設定を書き換える）。serenity の送り先を偽物に向けて（`HttpBuilder::proxy`）、HTTP の形を確かめる。
+//! ゲートウェイ（WebSocket）へ送るもの（ステータスの書き換えの op 3 など）は、偽物のゲートウェイ
+//! （[`start_fake_gateway`]）に本物の serenity の Client をつないで確かめる。
 //!
 //! 使わない道具があるテストもあるので、未使用の警告は止めてある。
 #![allow(dead_code)]
 
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
+use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use serenity::all::{Cache, GuildCreateEvent, Http, HttpBuilder};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::{AssertSqlSafe, PgPool};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
+use tokio_tungstenite::tungstenite::Message;
 
 static COUNTER: AtomicU32 = AtomicU32::new(0);
 
@@ -212,4 +217,119 @@ pub async fn start_fake_discord(respond: Responder) -> (String, Arc<Mutex<Vec<Se
         }
     });
     (base, seen)
+}
+
+/// 偽物の Discord のゲートウェイ（[`start_fake_gateway`]）。
+pub struct FakeGateway {
+    /// HTTP の場所（[`http_to`] に渡す。どの要求にも `{"url": ゲートウェイの場所}` を返す）。
+    pub http_base: String,
+    /// ゲートウェイが受けたテキストの枠（受けた順。IDENTIFY・ステータスの書き換えなど）。
+    pub frames: Arc<Mutex<Vec<String>>>,
+}
+
+impl FakeGateway {
+    /// `op` がその番号の枠を、受けたまま（文字のまま）返す。1 つも来ていなければ `wait` まで待つ（来なければ空）。
+    pub async fn frames_with_op(&self, op: u64, wait: Duration) -> Vec<String> {
+        let deadline = tokio::time::Instant::now() + wait;
+        loop {
+            let found: Vec<String> = self
+                .frames
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|text| serde_json::from_str::<Value>(text).is_ok_and(|v| v["op"] == op))
+                .cloned()
+                .collect();
+            if !found.is_empty() || tokio::time::Instant::now() >= deadline {
+                return found;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+}
+
+/// 偽物の Discord のゲートウェイ（WebSocket）と、その場所を答える HTTP を立てる。受けたテキストの枠は、そのままの
+/// 文字で順に記録する（[`FakeGateway::frames`]）。
+///
+/// つないできたら HELLO（heartbeat の間隔は 45 秒。テストの間は heartbeat が来ない）を送り、IDENTIFY（op 2）が
+/// 来たら READY（サーバーは無し。Bot のユーザーは `bot_id`）を返す。serenity の Client を
+/// `ClientBuilder::new_with_http(http_to(&gateway.http_base), …)` で作ると、本物のシャードの係がここへつながって
+/// READY まで進む（本物の Discord には出ない）。
+pub async fn start_fake_gateway(bot_id: &str) -> FakeGateway {
+    let ws_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let ws_url = format!("ws://{}", ws_listener.local_addr().unwrap());
+    let http_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let http_base = format!("http://{}", http_listener.local_addr().unwrap());
+    // serenity は Client を作るときに GET /gateway でつなぐ場所を聞く。
+    let body = json!({ "url": ws_url }).to_string();
+    tokio::spawn(async move {
+        loop {
+            let Ok((mut sock, _)) = http_listener.accept().await else {
+                return;
+            };
+            let body = body.clone();
+            tokio::spawn(async move {
+                let mut head = Vec::new();
+                let mut tmp = [0u8; 4096];
+                while !head.windows(4).any(|w| w == b"\r\n\r\n") {
+                    let n = sock.read(&mut tmp).await.unwrap_or(0);
+                    if n == 0 {
+                        return;
+                    }
+                    head.extend_from_slice(&tmp[..n]);
+                }
+                let response = format!(
+                    "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = sock.write_all(response.as_bytes()).await;
+            });
+        }
+    });
+    let ready = json!({
+        "op": 0,
+        "s": 1,
+        "t": "READY",
+        "d": {
+            "v": 10,
+            "user": user(bot_id, true),
+            "guilds": [],
+            "session_id": "fake-session",
+            "resume_gateway_url": ws_url,
+            "application": {"id": bot_id, "flags": 0},
+        },
+    })
+    .to_string();
+    let frames: Arc<Mutex<Vec<String>>> = Arc::default();
+    let shared = Arc::clone(&frames);
+    tokio::spawn(async move {
+        loop {
+            let Ok((sock, _)) = ws_listener.accept().await else {
+                return;
+            };
+            let (frames, ready) = (Arc::clone(&shared), ready.clone());
+            tokio::spawn(async move {
+                let Ok(mut ws) = tokio_tungstenite::accept_async(sock).await else {
+                    return;
+                };
+                let hello = json!({"op": 10, "d": {"heartbeat_interval": 45_000}}).to_string();
+                if ws.send(Message::text(hello)).await.is_err() {
+                    return;
+                }
+                while let Some(Ok(message)) = ws.next().await {
+                    let Message::Text(text) = message else {
+                        continue;
+                    };
+                    let text = text.as_str().to_string();
+                    let identify =
+                        serde_json::from_str::<Value>(&text).is_ok_and(|v| v["op"] == 2);
+                    frames.lock().unwrap().push(text);
+                    if identify && ws.send(Message::text(ready.clone())).await.is_err() {
+                        return;
+                    }
+                }
+            });
+        }
+    });
+    FakeGateway { http_base, frames }
 }

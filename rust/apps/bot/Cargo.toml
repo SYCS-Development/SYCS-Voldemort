@@ -36,6 +36,8 @@ serenity = { workspace = true, features = [
     "rustls_backend",
     "voice",
 ] }
+# ステータス欄の書き換え（op 3）を discord.py と同じ文字のまま積む型（serenity が使っている版。B12）。
+serenity-tungstenite = { workspace = true }
 # 読み上げの音声（VC への接続と再生）。版は tools/voice-check で DAVE 必須の VC に音が届くことを確かめたもの。
 songbird = { workspace = true }
 sqlx = { workspace = true, features = ["runtime-tokio", "postgres"] }

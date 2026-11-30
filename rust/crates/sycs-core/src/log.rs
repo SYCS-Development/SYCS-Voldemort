@@ -56,8 +56,13 @@ pub const CATEGORY_RULES: &[(&str, &str)] = &[
     ("sycs_core::ttl_cache", "system"),
     // 利用者の状態の表の形（Python の services.user_state と同じ棚）。
     ("sycs_core::user_state", "userstate"),
-    // Python の値と文字の写し（python_repr・python_chars・python_json）。ログは書かないが、棚は system にしておく。
+    // Python の値と文字の写し（python_repr・python_chars・python_json・python_error）。ログは書かないが、棚は system に
+    // しておく。小数の写し（pyfloat。B12 で管理画面から移した）も同じ棚。
     ("sycs_core::python_", "system"),
+    ("sycs_core::pyfloat", "system"),
+    // ホストの CPU・メモリの読み方（psutil の写し。B12 で管理画面から移した）。Python で psutil を読んでいた
+    // webapp_admin.metrics と同じ棚。
+    ("sycs_core::host", "metrics"),
     ("sycs_bot", "bot"),
     // Bot の部品は、Python の対応するモジュールと同じ棚（services.welcome_service → welcome など）。
     ("sycs_bot::welcome", "welcome"),
@@ -683,6 +688,12 @@ mod tests {
             ("sycs_webapp::shared", "web"),
             ("sycs_web::routing", "http"),
             ("sycs_core::python_json", "system"),
+            // B12 で管理画面から移したもの（ホストの読み方・小数の写し・Python の例外）。
+            ("sycs_core::host", "metrics"),
+            ("sycs_core::pyfloat", "system"),
+            ("sycs_core::python_error", "system"),
+            // Bot のステータス欄（Python の events.background_tasks と同じ bot の棚）。
+            ("sycs_bot::status", "bot"),
             // 管理画面（Rust の apps/admin）は admin、数とインシデントは metrics。
             ("sycs_admin::app", "admin"),
             ("sycs_admin::session", "admin"),

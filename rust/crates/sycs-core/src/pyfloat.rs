@@ -1,6 +1,6 @@
-//! Python の小数の扱いのうち、監視（`webapp_admin/metrics.py`）と `/metrics`（`services/metrics_registry.py`）が
-//! 使うものの写し。どれも基準（`tests/fixtures/monitor/` の functions と `tests/fixtures/prometheus/` の functions）で
-//! Python の答えと突き合わせる。
+//! Python の小数の扱いのうち、管理画面の監視（`webapp_admin/metrics.py`）と `/metrics`（`services/metrics_registry.py`）、
+//! psutil の読み方（[`crate::host`]）が使うものの写し。どれも管理画面の基準（`rust/apps/admin/tests/fixtures/monitor/`
+//! の functions と `rust/apps/admin/tests/fixtures/prometheus/` の functions）で Python の答えと突き合わせる。
 //!
 //! - `format(x, ".Nf")`（[`fixed`]）と `round(x, N)`（[`round`]）: Python は 2 進の値を**正確に** 10 進へ直してから、
 //!   ちょうど半分なら偶数の側へ丸める（`0.125` は `0.12`、`2.675` は 2 進では少し小さいので `2.67`）。Rust の
@@ -10,9 +10,15 @@
 //! - `sum(小数の並び)`（[`pysum`]。Python 3.12 からの Neumaier の足し方。psutil の CPU の割合が使う）
 //! - `max(a, b)`・`min(a, b)`（[`py_max`]・[`py_min`]。NaN と -0.0 の扱いが Rust の `f64::max` と違う）
 //! - Prometheus の値の書き方（[`format_value`]。`metrics_registry._format_value`。NaN・無限大は Python と同じく例外）
+//!
+//! もとは管理画面の中にあった（`sycs_admin::monitor::pyfloat`。管理画面は同じ名前のまま使う）。ホストの読み方
+//! （[`crate::host`]）が使うので、それと一緒に共有の土台へ移した（B12。Bot のステータス欄が CPU とメモリを測る）。
+//! 移すときに変えたのは、文字の扱いの借り先だけ（前後の空白はこの中の `strip`、Unicode の数字は
+//! [`crate::python_chars::decimal_value`]、小数の `repr` は [`crate::python_repr::repr_float`]。どれも管理画面の中の
+//! 写しと同じ規則）。
 
-use crate::errors::Crash;
-use crate::python;
+use crate::python_error::Crash;
+use crate::{python_chars, python_repr};
 
 /// 10 進の 1 桁の基数（多倍長の 1 つの桁に 9 桁ずつ入れる）。
 const LIMB: u64 = 1_000_000_000;
@@ -236,19 +242,25 @@ pub fn general(x: f64) -> String {
     format!("{sign}{body}")
 }
 
+/// 前後の空白を落とす。空白は Python の `str.isspace()`（Rust の空白に、区切りの制御文字 U+001C〜U+001F を足したもの。
+/// 管理画面が使っていた `sycs_web::proxy::python_strip` と同じ規則）。
+fn strip(text: &str) -> &str {
+    text.trim_matches(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c))
+}
+
 /// `float(text)`（読めなければ `None`。Python の `ValueError`）。
 ///
 /// Python と同じ順に読む: 前後の空白（`str.isspace()`）を落とし、Unicode の 10 進の数字を ASCII の数字にし（ほかの
 /// ASCII でない文字があれば読めない）、`_` は数の間に 1 つずつだけ許して消し、残りを小数の書き方
 /// （符号・数字・`.`・指数、`inf`・`infinity`・`nan`〔大文字小文字は問わない〕）として読む。
 pub fn py_float(text: &str) -> Option<f64> {
-    let text = python::strip(text);
+    let text = strip(text);
     let mut plain = String::with_capacity(text.len());
     for c in text.chars() {
         if c.is_ascii() {
             plain.push(c);
         } else {
-            let digit = python::decimal_value(c)?;
+            let digit = python_chars::decimal_value(c)?;
             plain.push(char::from_digit(digit, 10)?);
         }
     }
@@ -330,7 +342,7 @@ pub fn format_value(value: f64) -> Result<String, Crash> {
     if value == value.trunc() && value.abs() < 1e15 {
         return Ok(format!("{}", value as i64));
     }
-    Ok(python::float_repr(value))
+    Ok(python_repr::repr_float(value))
 }
 
 /// Python の `int(x)`（0 の方へ切り捨て。i64 に収まらなければ端に寄せる）。`_format_duration` が使う。
@@ -370,19 +382,34 @@ mod tests {
         assert_eq!(general(999999.5), "1e+06");
     }
 
-    /// `float()` の読み方（空白・`_`・指数・読めないもの）。
+    /// `float()` の読み方（空白・`_`・指数・Unicode の数字・読めないもの）。
     #[test]
     fn py_float_reads_like_python() {
         assert_eq!(py_float(" 7 "), Some(7.0));
+        assert_eq!(py_float("\u{1c}7\u{3000}"), Some(7.0));
         assert_eq!(py_float("1_000"), Some(1000.0));
         assert_eq!(py_float("1e3"), Some(1000.0));
+        // アラビア・インドの数字（U+0661 U+0662）と全角の数字（U+FF13）。
+        assert_eq!(py_float("\u{661}\u{662}.\u{ff13}"), Some(12.3));
         assert_eq!(py_float("1__0"), None);
         assert_eq!(py_float("_1"), None);
         assert_eq!(py_float("1_"), None);
         assert_eq!(py_float("abc"), None);
         assert_eq!(py_float(""), None);
         assert_eq!(py_float("1 2"), None);
+        // 丸数字（No）は 10 進の数字ではない。
+        assert_eq!(py_float("\u{2460}"), None);
         assert!(py_float("nan").is_some_and(f64::is_nan));
+    }
+
+    /// Python 3.12 からの `sum()` と同じく、最後に補正を足すこと（素直に足すと 0.0 になる並び）。
+    ///
+    /// 共有の土台へ移したので、変異の検査はこの crate と Bot のテストだけを回す（管理画面の基準の sum は回らない）。
+    #[test]
+    fn pysum_adds_the_compensation_like_python() {
+        assert_eq!(pysum(&[1e16, 1.0, -1e16]), 1.0);
+        assert_eq!(pysum(&[0.1, 0.2, 0.3]), 0.6);
+        assert_eq!(pysum(&[]), 0.0);
     }
 
     /// 整数は小数点なし、大きいものと小数は repr、NaN と無限大は Python と同じ例外。

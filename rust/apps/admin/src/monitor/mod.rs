@@ -9,16 +9,20 @@
 //!
 //! - 監視の巡回（心拍・停止・しきい値）は [`watch`]。インシデントの書き手は A1 の [`crate::metrics::Incidents`]
 //!   （`incidents.jsonl`。Python と同じファイル・同じ形）
-//! - ホストの読み方は [`host`]（psutil の写し）、Python の小数の書き方は [`pyfloat`]
+//! - ホストの読み方は [`host`]（psutil の写し）、Python の小数の書き方は [`pyfloat`]（どちらも共有の土台 `sycs_core` に
+//!   ある。Bot のステータス欄も同じ読み方で CPU とメモリを測るので、B12 で移した）
 //! - メトリクスの報告（`hb:admin` と要求の数）は A1 が `main.rs` で始めている（`sycs_web::metrics::spawn_reporter`。
 //!   Python の `report_forever("admin")` と同じく、ゲージは無い）
 //!
 //! 設定（環境変数）は起動のときに 1 回だけ読む（Python は要求のたびに読むが、プロセスの中で変わらない）。
 
 pub mod dashboard;
-pub mod host;
+// ホストの読み方（psutil の写し）と Python の小数の扱い。Bot のステータス欄も同じ読み方で CPU とメモリを測るので、
+// 共有の土台へ移した（B12）。管理画面の中からは、いままでと同じ `crate::monitor::host`・`crate::monitor::pyfloat` の
+// 名前で使う（振る舞いは移す前と同じ。基準 monitor・prometheus がそのまま通る）。
+pub use sycs_core::host;
 pub mod prometheus;
-pub mod pyfloat;
+pub use sycs_core::pyfloat;
 pub mod valkey;
 pub mod watch;
 

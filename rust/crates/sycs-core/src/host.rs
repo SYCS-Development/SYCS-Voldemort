@@ -15,8 +15,13 @@
 //! 1 秒あたりの刻み（`SC_CLK_TCK`）は 100、ページの大きさは 4096 に決め打ちにしている（x86_64 と arm64 の Linux の
 //! 値。CPU の割合は比なので、刻みの数は丸めの手前の浮動小数の誤差にしか響かない）。
 //!
-//! 読み方の突き合わせは基準 `tests/fixtures/monitor/` の procfs（偽物の `/proc` を psutil の `PROCFS_PATH` に向けて
-//! 読ませた答え）。
+//! もとは管理画面の中にあった（`sycs_admin::monitor::host`。管理画面は同じ名前のまま使う）。Bot のステータス欄も
+//! CPU とメモリの使用率を psutil の同じ読み方（引数なしの `cpu_percent()` と `virtual_memory().percent`）で出すので、
+//! 共有の土台へ移した（B12）。Bot は [`ProcFs::cpu_times`] と [`cpu_percent`] で「前に測ってからの差」を出す。
+//!
+//! 読み方の突き合わせは、管理画面の基準 `rust/apps/admin/tests/fixtures/monitor/` の procfs（偽物の `/proc` を psutil
+//! の `PROCFS_PATH` に向けて読ませた答え）と、Bot の基準 `rust/apps/bot/tests/fixtures/status_text/` の cpu_sequences
+//! （同じく偽物の `/proc` で、引数なしの `cpu_percent()` を続けて呼んだ答え）。
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -24,8 +29,8 @@ use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::time::Duration;
 
-use crate::errors::Crash;
-use crate::monitor::pyfloat;
+use crate::pyfloat;
+use crate::python_error::Crash;
 
 /// `/proc/stat` の時間の単位（1 秒あたりの刻み）。psutil の `CLOCK_TICKS`（`os.sysconf("SC_CLK_TCK")`）。
 pub const CLOCK_TICKS: f64 = 100.0;
@@ -435,6 +440,18 @@ mod tests {
         );
     }
 
+    /// 使える量が合計より多い（コンテナで数が崩れている）ときは、使える量を MemFree にすること（psutil と同じ）。
+    ///
+    /// 共有の土台へ移したので、変異の検査はこの crate と Bot のテストだけを回す（管理画面の基準は回らない）。管理画面の
+    /// 基準 procfs の available_over_total と同じ例を、ここでも確かめる。
+    #[test]
+    fn available_over_total_falls_back_to_free() {
+        let meminfo = "MemTotal: 1000 kB\nMemFree: 250 kB\nMemAvailable: 1001 kB\n";
+        let memory = virtual_memory(meminfo, None).unwrap();
+        assert_eq!(memory.used, 750 * 1024);
+        assert_eq!(memory.percent, 75.0);
+    }
+
     /// 起動の時刻と、CPU の一覧の数え方。
     #[test]
     fn boot_time_and_cpu_list() {
@@ -446,5 +463,21 @@ mod tests {
         assert_eq!(parse_cpu_list("0-7\n"), Some(8));
         assert_eq!(parse_cpu_list("0,2-5"), Some(5));
         assert_eq!(parse_cpu_list(""), None);
+    }
+
+    /// 偽物の `/proc` を読めること（読めなければ Python の `open()` と同じ例外の名前）。
+    #[test]
+    fn proc_files_are_read_from_the_given_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        let proc = ProcFs::new(dir.path(), dir.path().join("cpu-online"));
+        assert_eq!(proc.cpu_times().unwrap_err().kind, "FileNotFoundError");
+        std::fs::write(dir.path().join("stat"), "cpu  1 2 3 4 5 6 7 8 9 10\n").unwrap();
+        std::fs::write(
+            dir.path().join("meminfo"),
+            "MemTotal: 1000 kB\nMemFree: 100 kB\nMemAvailable: 629 kB\n",
+        )
+        .unwrap();
+        assert_eq!(proc.cpu_times().unwrap().len(), 10);
+        assert_eq!(proc.virtual_memory().unwrap().percent, 37.1);
     }
 }
