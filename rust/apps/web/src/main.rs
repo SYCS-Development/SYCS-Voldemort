@@ -8,8 +8,9 @@
 //! - 信頼するプロキシ: `TRUSTED_PROXY_CIDRS`（Python と同じ 2 通りの読み方。[`sycs_webapp::config`]）
 //!
 //! 値段の置き場は Postgres の `metal_prices`（`POSTGRES_DSN` か `POSTGRES_*`。[`sycs_webapp::db`]）。つなぐのは最初に
-//! 読むとき。起動のときに表の版（Alembic の `0005`）を確かめてログに残す（違えば定期の仕事を動かさない。定期の仕事は
-//! W3-5 が足す）。本番に出すのは W3-9。
+//! 読むとき。背景の処理（[`sycs_webapp::background`]。W3-5）は、待ち受けられてから裏で始める: 表の版（Alembic の
+//! `0005`）を確かめ、advisory lock を取れたら起動時の仕事を走らせてから定期の仕事を動かす。止めるときは、見張り →
+//! スケジューラ → ロックの順に止める。本番に出すのは W3-9。
 //!
 //! `--self-check` を付けると、127.0.0.1 の空いた口で待ち受けて、自分の `/health` に 1 回尋ね、答えを読めたら 0 で終わる
 //! （イメージの `cpu-check` の段が、本番の CPU のふりでこれを通す。W3-9）。
@@ -18,14 +19,17 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use sycs_core::env::Env;
+use sycs_core::metal::{MetalConfig, MetalPrices};
 use sycs_core::metrics::Reporter;
 use sycs_web::serve::{self, Listen};
 use tracing::{error, info};
 
 use sycs_webapp::app::{self, WebApp};
+use sycs_webapp::background::Background;
 use sycs_webapp::clock;
 use sycs_webapp::config::Config;
 use sycs_webapp::db;
+use sycs_webapp::jobs::{Jobs, JobsConfig};
 use sycs_webapp::shared::SharedCache;
 use sycs_webapp::store_pg::PgPriceStore;
 use sycs_webapp::{APP_NAME, metrics_name};
@@ -51,6 +55,13 @@ async fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    let jobs_config = match JobsConfig::from_process() {
+        Ok(config) => config,
+        Err(e) => {
+            error!("Web を起動できません: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
     let listen = Listen::from_env(&env, "WEB_HOST", "WEB_PORT", DEFAULT_PORT);
     info!(
         "Web を起動します: {}:{} 信頼するプロキシ: {}（X-Forwarded-For をここからだけ受け取る） 許すホスト: {}",
@@ -70,11 +81,6 @@ async fn main() -> ExitCode {
     let app = WebApp::new(config, clock::system(), shared)
         .with_prices(Arc::new(PgPriceStore::new(pool.clone())));
     let app = Arc::new(app);
-    // 表の版の確かめ（Python の lifespan の init_db の代わり。Rust は移行をしない。計画 11. の 3）。要求は待たずに受ける。
-    // 定期の仕事（W3-5）は、この答えが真のときだけ始める。
-    tokio::spawn(async move {
-        db::startup_schema_check(&pool).await;
-    });
     let reporter = Arc::new(Reporter::from_env(&metrics_name(), &env));
     let interval = sycs_web::metrics::report_interval(&env);
     let gauges = Arc::clone(&app);
@@ -90,7 +96,16 @@ async fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    match serve::serve(listener, app::router(app), serve::shutdown_signal()).await {
+    // 背景の処理（W3-5）。待ち受けられてから始める（待ち受けられずに終わるときに、起動時の仕事を走らせかけない）。
+    // 表の版の確かめは Python の lifespan の init_db の代わり（Rust は移行をしない。計画 11. の 3）。要求は待たずに
+    // 受ける（計画 11. の 6）。
+    let metal = Arc::new(MetalPrices::new(MetalConfig::from_env(&env)));
+    let jobs = Jobs::new(Arc::clone(&app), pool.clone(), metal, jobs_config.clone());
+    let background = Background::start(pool, Arc::new(jobs), jobs_config, clock::system());
+    let served = serve::serve(listener, app::router(app), serve::shutdown_signal()).await;
+    // 止める順は Python の lifespan の後始末と同じ（見張り → スケジューラ → ロック）。
+    background.shutdown().await;
+    match served {
         Ok(()) => {
             info!("Web を止めました");
             ExitCode::SUCCESS

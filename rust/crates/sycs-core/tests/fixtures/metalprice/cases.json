@@ -1,0 +1,83 @@
+{
+ "note": "services/metal_service.py の fetch_metal_prices_per_gram（まとめ取りと 1 つずつへの逃げ道・覚えた値段）。api の鍵は、要求の currencies の値（戻したもの）。無い要求には default_rates から成功の答えを作る。loose_error は、文が Python の json・aiohttp の文なので Rust と揃えられない例（種類だけ比べる）",
+ "default_rates": {"XAU": 622070.0, "XAG": 7465.0, "XPT": 186621.0},
+ "cases": [
+  {"name": "batch_takes_all_three_in_one_request", "calls": [["XAU", "XAG", "XPT"]]},
+  {"name": "codes_are_deduplicated_and_blanks_dropped", "calls": [["XAG", "", "XAU", "XAG"]]},
+  {"name": "no_codes_ask_nothing", "calls": [[], [""]]},
+  {
+   "name": "a_code_missing_from_the_batch_is_asked_alone",
+   "api": {"XAU,XAG,XPT": {"json": {"success": true, "rates": {"JPYXAU": 622070.0, "JPYXAG": 7465.0}}}},
+   "calls": [["XAU", "XAG", "XPT"]]
+  },
+  {
+   "name": "a_code_refused_alone_too_is_left_out",
+   "api": {
+    "XAU,XAG,XPT": {"json": {"success": true, "rates": {"JPYXAU": 622070.0}}},
+    "XAG": {"json": {"success": false, "error": {"statusCode": 202, "message": "Invalid currency"}}}
+   },
+   "calls": [["XAU", "XAG", "XPT"]]
+  },
+  {
+   "name": "a_refused_batch_falls_back_to_one_by_one",
+   "api": {"XAU,XAG,XPT": {"status": 401, "json": {"success": false, "error": {"statusCode": 101, "message": "Invalid API Key"}}}},
+   "calls": [["XAU", "XAG", "XPT"]]
+  },
+  {
+   "name": "everything_refused",
+   "api": {
+    "XAU,XAG": {"status": 401, "json": {"success": false, "error": {"statusCode": 101, "message": "Invalid API Key"}}},
+    "XAU": {"status": 401, "json": {"success": false, "error": {"statusCode": 101, "message": "Invalid API Key"}}},
+    "XAG": {"status": 429, "json": {"success": false, "error": {"statusCode": 104, "message": "Monthly limit reached"}}}
+   },
+   "calls": [["XAU", "XAG"]]
+  },
+  {
+   "name": "a_single_refused_code_is_not_asked_again",
+   "api": {"XAU": {"status": 401, "json": {"success": false, "error": {"statusCode": 101, "message": "Invalid API Key"}}}},
+   "calls": [["XAU"]]
+  },
+  {
+   "name": "remembered_codes_are_not_asked_again",
+   "note": "2 回目は覚えていない XAG と XPT だけを頼む。3 回目は全部覚えているので頼まない（答えは頼んだ順）",
+   "calls": [["XAU"], ["XAU", "XAG", "XPT"], ["XPT", "XAU"]]
+  },
+  {"name": "nothing_is_remembered_with_ttl_zero", "ttl": 0, "calls": [["XAU", "XAG"], ["XAU", "XAG"]]},
+  {"name": "without_a_key_nothing_is_asked", "no_key": true, "calls": [["XAU", "XAG"], ["XAU"]]},
+  {
+   "name": "a_page_that_is_not_json_falls_back",
+   "api": {"XAU,XAG": {"status": 502, "type": "text/html", "body": "<html>bad gateway</html>"}},
+   "calls": [["XAU", "XAG"]]
+  },
+  {
+   "name": "a_body_without_a_content_type_falls_back",
+   "api": {"XAU,XAG": {"status": 200, "type": "", "body": "{\"success\": true}"}},
+   "calls": [["XAU", "XAG"]]
+  },
+  {
+   "name": "broken_json_is_not_asked_again",
+   "api": {"XAU,XAG": {"status": 200, "body": "{oops"}},
+   "loose_error": true,
+   "calls": [["XAU", "XAG"]]
+  },
+  {"name": "an_empty_body_is_a_refusal", "api": {"XAU,XAG": {"status": 200, "body": "   "}}, "calls": [["XAU", "XAG"]]},
+  {"name": "a_200_without_success_falls_back", "api": {"XAU,XAG": {"json": {"success": false}}}, "calls": [["XAU", "XAG"]]},
+  {
+   "name": "zero_and_null_rates_are_asked_alone",
+   "api": {
+    "XAU,XAG,XPT": {"json": {"rates": {"JPYXAU": 0, "JPYXAG": null, "JPYXPT": 186621}}},
+    "XAU": {"json": {"rates": {"JPYXAU": 0}}}
+   },
+   "calls": [["XAU", "XAG", "XPT"]]
+  },
+  {"name": "a_text_rate_is_a_type_error", "api": {"XAU,XAG": {"json": {"rates": {"JPYXAU": "1.5"}}}}, "calls": [["XAU", "XAG"]]},
+  {"name": "rates_that_are_not_a_dict", "api": {"XAU,XAG": {"json": {"rates": [1]}}}, "calls": [["XAU", "XAG"]]},
+  {"name": "an_error_that_is_text", "api": {"XAU,XAG": {"status": 400, "json": {"error": "bad"}}}, "calls": [["XAU", "XAG"]]},
+  {
+   "name": "odd_numbers",
+   "api": {"XAU,XAG,XPT": {"json": {"rates": {"JPYXAU": true, "JPYXAG": 1e-05, "JPYXPT": 186621}}}},
+   "calls": [["XAU", "XAG", "XPT"]]
+  },
+  {"name": "a_closed_port_is_not_asked_again", "closed": true, "loose_error": true, "calls": [["XAU", "XAG"]]}
+ ]
+}

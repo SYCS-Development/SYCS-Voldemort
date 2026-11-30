@@ -25,7 +25,9 @@ pub mod members;
 pub mod message_cache;
 pub mod message_logs;
 pub mod message_security;
-pub mod metal;
+// 貴金属の値段の取り口。Web の日次の記録も使うので共有の土台へ移した（W3-5。まとめ取りを足した）。
+// Bot の中からは、いままでと同じ `crate::metal` の名前で使う（Bot の道の振る舞いは移す前と同じ）。
+pub use sycs_core::metal;
 pub mod moderation;
 pub mod news;
 // Python の文字の種類・`str.lower()` と `str()`・`repr()` の写し。Web も使うので共有の土台へ移した（W3-1）。
