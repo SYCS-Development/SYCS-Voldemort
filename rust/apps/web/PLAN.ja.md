@@ -1,5 +1,11 @@
 # Web（貴金属の公開サイト。rust-05）を Rust へ移す計画（W3）
 
+> **この計画は終わった（2026-11-30）。** 塊 W3-0〜W3-9 は 2026-11-28〜30 に `main` へ入り（最後は W3-9 の #77）、
+> `main` の compose は R3（#84）から Rust の Web と nginx のイメージを取ってくる。相場の DB の表を作る役も、R2（#87）で
+> Rust へ移した（11. の 3 の「Alembic は Python に残す」を取り消したもの）。Python の Web は、そのあと
+> リポジトリから消した（最後の版は git のタグ `prod-9d8e163`）。この文書は計画を立てたときの記録で、中身は直していない。
+> いまの作りは [docs/DESIGN.ja.md](../../../docs/DESIGN.ja.md) の 12.。
+
 読んだ元: `snapshot-main6`（main 57ea39c）の `web_main.py`・`webapp/`（app.py・asset_version.py・cache.py・db.py・
 security.py・snapshot_service.py・repair_service.py・forecast_*.py・push_service.py・vapid_service.py・models.py・
 static/）・`services/`（shared_cache・metal_service・groq_client・url_safety・log_setup・metrics_reporter）・

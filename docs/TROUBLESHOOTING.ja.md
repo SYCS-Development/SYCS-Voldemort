@@ -24,7 +24,8 @@
 - `/tts vc` または管理 UI で VC チャンネルが設定されているか
 - `/tts add_watch` または管理 UI で読み上げチャンネルが設定されているか
 - Bot に VC への接続権限があるか
-- `ffmpeg` が Bot の実行環境でアクセス可能か（音声再生に使用）
+- Bot のログ（開発者パネルのログ。Bot の `tts` と `voice` のカテゴリ）に、合成や VC への接続の失敗が出ていないか
+  （読み上げは、TTS API が返した wav をそのまま鳴らす。ffmpeg は使わない。ffmpeg を使うのは DJAudio だけ）
 
 ### 管理 UI にログインできない
 - `DISCORD_CLIENT_ID/SECRET/REDIRECT_URI` が一致しているか
@@ -45,18 +46,27 @@
 
 ## 10. ディレクトリ概要
 
+アプリは全部 Rust です（`rust/` の下。中身の地図は [rust/README.ja.md](../rust/README.ja.md)、設計は
+[DESIGN.ja.md](DESIGN.ja.md)）。
+
 ```text
-commands/      # スラッシュコマンド定義
-services/      # Bot/Web 共通サービスロジック
-webapp_admin/  # FastAPI 管理 UI
-  schema/      #   設定の宣言（何が設定できるかの単一の情報源）
-  api/         #   JSON API（設定・ユーザー状態監査・開発者パネル）
-  views/       #   HTML を返すのはシェルとギルド選択だけ
-  static/js/   #   デスクトップUI（ウィンドウ管理 / フォーム生成）
-webapp/        # FastAPI Web トラッカー
-migrations/    # DB マイグレーション
-tests/         # 管理UIの API テスト
-tools/         # 検証・生成コマンド（check_admin_*.py / generate_admin_docs.py）
+rust/               # アプリの本体（cargo のワークスペース）
+  apps/bot/         #   Discord Bot（serenity）。スラッシュコマンドの定義は src/commands/definitions.json
+  apps/admin/       #   管理 UI。設定の宣言（何が設定できるかの単一の情報源）は tests/fixtures/schema/schema.json
+  apps/web/         #   Web トラッカーの API（/api・/health）と定期の仕事。相場の DB の表も作る
+  apps/cdn/         #   DJAudio の配信（/dlaudio/）
+  crates/           #   共有の土台（sycs-core・sycs-web・sycs-text・sycs-imaging）
+  tools/voice-check/ #  VC で音が届くかを人の耳で確かめる道具
+webapp_admin/       # 管理 UI のブラウザ側（イメージに焼き込む）
+  static/js/        #   デスクトップUI（ウィンドウ管理 / フォーム生成）。nginx が返す
+  templates/        #   HTML のひな形（管理 UI が起動のときに読む）
+webapp/static/      # Web トラッカーの画面と静的ファイル（nginx が返す）
+docker/             # イメージの作り方（*.Dockerfile）・nginx の設定（nginx/）・バックアップ・Netdata の設定・CI の確かめ（*-smoke.sh）
+assets/             # 地震の地図の県の形（rust/apps/bot/assets/ に同じものを置いて焼き込む）
+scripts/            # イメージを作るときに CSS・JS を最小化する道具
+tools/              # 変異テスト（mutate/）・CI の分担（ci/）・アイコンと県の形を作り直す道具
+tests/              # compose・nginx・CI の噛み合わせのテスト（Python）
+docs/               # 文書
 ```
 
 ---

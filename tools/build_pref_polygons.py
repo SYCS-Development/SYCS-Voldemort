@@ -32,7 +32,7 @@ _TOLERANCE = 0.004
 # 0.0009 ≒ 3km 四方。塗っても 1px に満たない岩礁まで抱えても意味がない。
 _MIN_BOX = 0.0009
 
-# JIS の都道府県コード順。services/earthquake_service.py の _PREF_CENTERS と同じ並び。
+# JIS の都道府県コード順。rust/apps/bot/src/earthquake_map/geo.rs の PREF_CENTERS と同じ並び。
 _PREFS = [
     "北海道",
     "青森県",

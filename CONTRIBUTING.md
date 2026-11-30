@@ -19,10 +19,13 @@ apps and their dependencies (`requirements.txt` and friends) were removed on 202
 
 ## Workflow
 
-Branch, commit, then `git merge --no-ff` into `main` and push. Commit messages are
-written in Japanese and follow one order: **what was happening → why it happened →
-how it was fixed → how that was verified.** Do not skip the "why" — it is the part
-that stops the same mistake from coming back.
+Branch, commit, push, and open a pull request. CI runs on GitHub (nothing is run locally), and
+`main` only accepts pull requests whose `Merge gate` check has passed (the owner can bypass this
+in an emergency). Merge with a merge commit, never a squash
+(`gh pr merge <n> --auto --merge --delete-branch`), so that history keeps the commits a piece of
+work was made of. Commit messages are written in Japanese and follow one order: **what was
+happening → why it happened → how it was fixed → how that was verified.** Do not skip the
+"why" — it is the part that stops the same mistake from coming back.
 
 ## Tests
 
@@ -105,15 +108,16 @@ the procedure every time.
 
 ## Rust (`rust/`)
 
-The bot is moving from discord.py to serenity, so `rust/` holds a cargo workspace
-(since 2026-11-25). It has its own workflow file, `.github/workflows/rust.yml`
-(called from `ci.yml`, like the Python checks in `tests.yml`):
+All four applications (the bot, the admin UI, the web API and the DJAudio CDN) live in the
+cargo workspace under `rust/` (the move from discord.py to serenity started on 2026-11-25, and
+the Python apps were removed on 2026-11-30). It has its own workflow file,
+`.github/workflows/rust.yml` (called from `ci.yml`, like the checks of the remaining Python
+tools in `tests.yml`):
 `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`,
 every `cargo test --locked` test (run in parallel by `tools/ci/rust_tests.py`), and
 `sh -n` on `rust/tools/*/*.sh`. The whole pipeline is described in `docs/CI.ja.md`
-(Japanese). Versions are pinned the
-same way as Python: the toolchain in `rust/rust-toolchain.toml`, direct dependencies
-with `=` in `Cargo.toml`, the rest in `Cargo.lock`.
+(Japanese). Every version is pinned: the toolchain in `rust/rust-toolchain.toml`, direct
+dependencies with `=` in `Cargo.toml`, the rest in `Cargo.lock`.
 
 When upgrading serenity, songbird or davey, run `rust/tools/voice-check` and listen
 in a real voice channel before shipping. Tests cannot tell whether audio reached the
