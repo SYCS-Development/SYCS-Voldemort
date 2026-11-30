@@ -68,9 +68,7 @@ pub fn parse(header: Option<&str>) -> Option<ParsedHost> {
     }
     Some(ParsedHost {
         host: captures.name("host")?.as_str().to_string(),
-        port: captures
-            .name("port")
-            .map(|port| port.as_str().to_string()),
+        port: captures.name("port").map(|port| port.as_str().to_string()),
     })
 }
 
@@ -90,12 +88,18 @@ mod tests {
     #[test]
     fn hosts_are_parsed_like_starlette() {
         assert_eq!(parsed("example.com"), pair("example.com", None));
-        assert_eq!(parsed("Example.COM:8000"), pair("Example.COM", Some("8000")));
+        assert_eq!(
+            parsed("Example.COM:8000"),
+            pair("Example.COM", Some("8000"))
+        );
         assert_eq!(parsed("127.0.0.1"), pair("127.0.0.1", None));
         assert_eq!(parsed("[::1]:8000"), pair("[::1]", Some("8000")));
         assert_eq!(parsed("[::FFFF:1.2.3.4]"), pair("[::FFFF:1.2.3.4]", None));
         assert_eq!(parsed("[v1.a:b]"), pair("[v1.a:b]", None));
-        assert_eq!(parsed("a_b~c%20!$&'()*+,;="), pair("a_b~c%20!$&'()*+,;=", None));
+        assert_eq!(
+            parsed("a_b~c%20!$&'()*+,;="),
+            pair("a_b~c%20!$&'()*+,;=", None)
+        );
         assert_eq!(parse(None), None);
     }
 
@@ -133,7 +137,15 @@ mod tests {
     #[test]
     fn ports_are_checked_like_starlette() {
         let port_is_valid = |header: &str| parse(Some(header)).unwrap().is_valid_port();
-        for good in ["h", "h:0", "h:80", "h:65535", "h:000080", "h:0000065535", "h:00000"] {
+        for good in [
+            "h",
+            "h:0",
+            "h:80",
+            "h:65535",
+            "h:000080",
+            "h:0000065535",
+            "h:00000",
+        ] {
             assert!(port_is_valid(good), "{good}");
         }
         for bad in ["h:65536", "h:99999", "h:100000", "h:0000065536"] {
