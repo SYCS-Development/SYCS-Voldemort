@@ -12,8 +12,8 @@ CI の「Mutation」（.github/workflows/mutate.yml）が回す。**手元の PC
 
     KIND = "rust"   # か "python"
     MUTS = [
-        ("変異なし（通るはず）", "services/x.py", "a = 1", "a = 1"),   # 最初は必ず変えないもの
-        ("境を含める", "services/x.py", "if n < 3:", "if n <= 3:"),
+        ("変異なし（通るはず）", "tools/x.py", "a = 1", "a = 1"),   # 最初は必ず変えないもの
+        ("境を含める", "tools/x.py", "if n < 3:", "if n <= 3:"),
     ]
 
 パスはリポジトリの直下から。置き換える前の文は、そのファイルにちょうど 1 か所だけあること。
@@ -48,8 +48,9 @@ KILLED = "killed"
 # 変異の検査は、テストを本番の CPU（Sandy Bridge）のふり（QEMU）ではなく、runner の CPU でそのまま回す（QEMU は遅い）。
 # runner の CPU には FMA があり、glibc は起動のときに FMA を使う版を選ぶ。その版は、本番の CPU で選ばれる版と、答えの
 # 最後のビットが違うことがある。Web の予測の計算（rust/apps/web/src/forecast/）は Python とビットまで比べているので、
-# そのまま回すと「変えないもの」が落ちた（2026-11-30。2063 個のうち 1 個）。基準を作る道具
-# （rust/apps/web/tests/fixtures/forecast_pure/generate.py）と同じ指定で、本番の CPU と同じ版を選ばせる。
+# そのまま回すと「変えないもの」が落ちた（2026-11-30。2063 個のうち 1 個）。基準を作った道具
+# （rust/apps/web/tests/fixtures/forecast_pure/generate.py。Python のアプリと一緒に消した）と同じ指定で、本番の CPU と
+# 同じ版を選ばせる。
 GLIBC_TUNABLE = "glibc.cpu.hwcaps=-AVX2,-FMA"
 
 

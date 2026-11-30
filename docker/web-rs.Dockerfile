@@ -16,7 +16,7 @@
 #
 # このイメージが答えるのは `/api/…` と `/health` だけ。`/`・`/index.html`・SPA の経路・`/sw.js`・
 # `/manifest.webmanifest`・`/static/…` は 404 を返す（返すのは nginx。docker/nginx/。index.html と sw.js は、nginx の
-# イメージを作るときに Python と同じ形に書き換えてある）。compose では、nginx がいつも前に立つ。
+# イメージを作るときに、以前の Python が返していたのと同じ形に書き換えてある）。compose では、nginx がいつも前に立つ。
 #
 # ■ 焼き込むもの
 #
@@ -50,7 +50,7 @@ COPY rust/ ./
 RUN cargo build --release --locked -p sycs-webapp
 
 FROM debian:bookworm-slim AS runtime
-# tzdata が無いと TZ=Asia/Tokyo が効かず、ログの時刻が UTC になる（Python のログと並べて読むとずれる）。
+# tzdata が無いと TZ=Asia/Tokyo が効かず、ログの時刻が UTC になる（ほかのコンテナのログと並べて読むとずれる）。
 # ca-certificates は MetalpriceAPI・為替・ニュース・Groq・Web Push の送り先へ HTTPS でつなぐため。
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates tzdata \
@@ -59,7 +59,7 @@ WORKDIR /app
 COPY --from=build /src/target/release/sycs-webapp /usr/local/bin/sycs-webapp
 ENV TZ=Asia/Tokyo
 EXPOSE 8000
-# いまは root で動かす。Bot（root）と同じ app_data ボリュームにログを書き、Python の Web（root）が作った VAPID の
+# いまは root で動かす。Bot（root）と同じ app_data ボリュームにログを書き、以前の Python の Web（root）が作った VAPID の
 # 鍵のファイル（0600）を読むので、別の利用者にすると読み書きできない（Bot・配信・管理画面の Rust のイメージと同じ）。
 ENTRYPOINT ["/usr/local/bin/sycs-webapp"]
 

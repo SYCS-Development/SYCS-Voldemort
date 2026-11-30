@@ -15,8 +15,6 @@ __pycache__/
 *.pyd
 *.so
 .pytest_cache/
-.coverage
-htmlcov/
 
 # 仮想環境
 .venv/

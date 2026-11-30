@@ -1,5 +1,6 @@
 #!/bin/sh
-# Web の index.html と sw.js を、nginx のイメージを作るときに書き換える（webapp/asset_version.py の写し）。
+# Web の index.html と sw.js を、nginx のイメージを作るときに書き換える（webapp/asset_version.py の写し。Python の
+# Web と一緒に 2026-11-30 に消した。書き換え方は tests/test_nginx_web.py に写してある）。
 #
 #   sh docker/nginx/web_assets.sh <静的ファイルの置き場> <書き出す先>
 #
@@ -7,7 +8,7 @@
 # 作る。書き出す先には index.html と sw.js だけを置く（置き場のファイルは書き換えない。置き場と同じところを書き出す先に
 # 渡されたら止まる）。nginx は /・/index.html・受け皿にこの index.html を、/sw.js にこの sw.js を返す（計画 7.・11. の 2）。
 #
-# ■ Python と同じにしてあること（バイトまで。tests/test_nginx_web.py が render_index_html・render_service_worker と比べる）
+# ■ Python と同じにしてあること（バイトまで。tests/test_nginx_web.py が render_index_html・render_service_worker の写しと比べる）
 #
 #   版       _content_hash。ファイルの中身を、それぞれのあとに \0 を挟んでつないだものの sha256 の頭 12 桁
 #              index.html の版 = app.js・styles.css

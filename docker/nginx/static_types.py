@@ -7,7 +7,7 @@ nginx は自分の mime.types を持っていて、.js などの答えが違う�
 text/javascript）。そこで nginx のイメージを作るときに、焼き込むファイルの拡張子ごとに Python の答えを聞き、nginx の
 types の設定に書き出す。
 
-docker/nginx/Dockerfile の assets の段で、本番の Python のイメージと同じ python:3.13-slim の上で動かす:
+docker/nginx/Dockerfile の assets の段で、基準を作った Python のイメージと同じ python:3.13-slim の上で動かす:
 
     python docker/nginx/static_types.py webapp_admin/static webapp/static > static-types.conf
 """
@@ -46,7 +46,7 @@ def render(roots):
     for mime, exts in sorted(by_type.items()):
         lines.append(f"    {mime} {' '.join(exts)};")
     lines.append("}")
-    # 分からない拡張子は、starlette（FileResponse）と同じ型。入っている starlette の答えと、
+    # 分からない拡張子は、starlette（FileResponse）と同じ型。固定した基準（static_files の woff2 の答え）と、
     # tests/test_nginx_web.py が比べる。
     lines.append(f"default_type {UNKNOWN_TYPE};")
     text_types = sorted({mime for mime in by_type if mime.startswith("text/")} | {"text/plain"})

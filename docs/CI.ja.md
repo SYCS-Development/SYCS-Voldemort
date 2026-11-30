@@ -1,6 +1,6 @@
 # CI（GitHub Actions）のしくみ
 
-このリポジトリは、テスト・ビルド・整形・基準の作り直し・変異テストを **全部 GitHub の上で回します**
+このリポジトリは、テスト・ビルド・整形・変異テストを **全部 GitHub の上で回します**
 （手元の PC では回しません）。このページは、何がいつ回り、落ちたら何をするかの説明です。
 設定そのものと「なぜそうしたか」は、各 workflow のコメントにあります。
 
@@ -18,10 +18,9 @@ push / pull request
         ▼
   ┌───────────────────────────── CI ─────────────────────────────┐
   │                                                               │
-  │  Format ────┐                                                 │
-  │  Fixtures ──┴─▶ Autofix   差分があれば直しを積んで、CI を回し直す │
+  │  Format ──▶ Autofix   差分があれば直しを積んで、CI を回し直す     │
   │                                                               │
-  │  Python     unittest・lint・型・依存の検査                       │
+  │  Python (tools)  残った Python（CI の道具）の lint・unittest      │
   │                                                               │
   │  Rust       lint ┐                                            │
   │             test ┼─▶ publish（main のときだけ GHCR に置く）      │
@@ -40,64 +39,65 @@ push / pull request
 
 | 画面に出る名前 | ファイル | 何を見るか | 時間の目安 |
 |---|---|---|---|
-| `Format / check` | `format.yml` | rustfmt・black・`Cargo.lock`・`constraints.txt`（Python の間接の依存の版）・管理画面の文書を作り直して、差分が無いこと | 1 分強 |
-| `Fixtures / regenerate and compare` | `fixtures.yml` | Rust のテストが読む基準を、本番と同じ Python で作り直して、差分が無いこと | 2 分 |
-| `Autofix (…)` | `ci.yml` | 上の 2 つに差分があったとき、直しをブランチに積む（3. を参照） | 30 秒 |
-| `Python / tests and checkers` | `tests.yml` | unittest・カバレッジ・ruff・black・mypy・依存の検査など（CONTRIBUTING の 8.） | 4 分 |
-| `Python / image (build as production does)` | `tests.yml` | 本番の管理画面・Web の `Dockerfile` を本番と同じ形でビルドし、入った版が固定（`requirements.txt`・`constraints.txt`）どおりか | 1 分半 |
+| `Format / check` | `format.yml` | rustfmt・black・`Cargo.lock` を作り直して、差分が無いこと | 1 分 |
+| `Autofix (…)` | `ci.yml` | 上に差分があったとき、直しをブランチに積む（3. を参照） | 30 秒 |
+| `Python (tools) / tests and checkers` | `tests.yml` | 残った Python（CI の道具・イメージを作る途中の小道具・`tests/`）の ruff・black・全ファイルのコンパイル・シェルの構文・unittest | 測っていない |
 | `Rust / lint (fmt, clippy)` | `rust.yml` | `cargo fmt --check` と clippy（警告も落とす） | 2 分 |
-| `Rust / test (as the production CPU, i/3)` | `rust.yml` | Rust のテスト全部を、本番の CPU（Sandy Bridge）のふりで。runner 3 台に分担 | 1 台 4〜5 分 |
+| `Rust / test (as the production CPU, i/3)` | `rust.yml` | Rust のテスト全部を、本番の CPU（Sandy Bridge）のふりで。runner 3 台に分担。テストの前に、同じ QEMU が AVX2 を本当に止めることを確かめる（対照実験） | 1 台 4〜5 分 |
 | `Rust / image: bot` | `rust.yml` | Bot のイメージを作り、本番の CPU のふりで起動する | 5 分 |
-| `Rust / image: cdn + nginx` | `rust.yml` | 配信と nginx のイメージを作り、つないで確かめる。nginx が自分で返す Web の答えは、Python から作った基準（`static_files`・`web_shell`）と突き合わせる | 2 分 |
-| `Rust / image: admin` | `rust.yml` | 管理画面（Rust）のイメージを作り、本番の CPU のふりで起動し、本番の compose と同じ付け方（読み取り専用・`command` は Python のもののまま）で起こして、ログイン画面が返ることを確かめる | 2 分半 |
-| `Rust / image: web` | `rust.yml` | Web（Rust）のイメージを作り、本番の CPU のふりで起動し、本番の compose と同じ付け方（読み取り専用・`command` は Python のもののまま）で起こして、`/health` と API が答え、VAPID の鍵を作れることを確かめる | 2 分 |
+| `Rust / image: cdn + nginx` | `rust.yml` | 配信と nginx のイメージを作り、つないで確かめる。nginx が自分で返す Web の答えは、Python から作って固定した基準（`static_files`・`web_shell`）と突き合わせる | 2 分 |
+| `Rust / image: admin` | `rust.yml` | 管理画面（Rust）のイメージを作り、本番の CPU のふりで起動し、本番の compose と同じ付け方（読み取り専用・`command` は付けない）で起こして、ログイン画面が返ることを確かめる | 2 分半 |
+| `Rust / image: web` | `rust.yml` | Web（Rust）のイメージを作り、本番の CPU のふりで起動し、本番の compose と同じ付け方（読み取り専用・`command` は付けない）で起こして、`/health` と API が答え、VAPID の鍵を作れることを確かめる | 2 分 |
 | `Rust / publish to GHCR (…)` | `rust.yml` | main への push のときだけ。Rust の検査が全部通ってから、イメージを GHCR に置く | 1 分 |
-| `Mutation / rust (<一覧> i/n)`・`Mutation / python (<一覧> i/n)` | `mutate.yml` | 変異テスト（コードをわざと壊して、テストが落ちること）。一覧を分担に割る | Rust は 1 台 3〜4 分、Python は 1 台 6〜9 分 |
+| `Mutation / rust (<一覧> i/n)`・`Mutation / python (<一覧> i/n)` | `mutate.yml` | 変異テスト（コードをわざと壊して、テストが落ちること）。一覧を分担に割る | Rust は 1 台 3〜4 分。Python は測っていない |
 | `Merge gate` | `ci.yml` | 上が全部通ったか。**main に入れてよいかは、これ 1 つを見る** | 数秒 |
 
 同時に始めるので、プルリクエストの待ち時間は、いちばん長い検査で決まります。
 
 **実測（2026-11-30）**: 検査全体で 5 分 38 秒（いちばん長いのは Rust のテストの 1 台目と Bot のイメージ）。
 以前は Rust の検査を順に回していて、17 分かかっていました。変異テストは、24 通りの一覧が 3 分半
-（以前は順に回して 18 分ほど）。
+（以前は順に回して 18 分ほど）。どれも Python のアプリを消す前の数字です。
 
-Python の変異テストは遅くなります。1 通りごとに unittest を全部回す（1 回 80〜90 秒）ので、28 通りの一覧を
-8 台に分けて、検査全体が 9 分半でした（いちばん長い分担が 552 秒。2026-11-30 の #69）。Python の一覧を足した
-プルリクエストは、待ち時間がこれで決まります。一覧は 20 通り前後に収めること。
+Python の変異テストは、1 通りごとに unittest を全部回します。Python のアプリのテストがあったころは 1 回 80〜90 秒で、
+28 通りの一覧を 8 台に分けて、検査全体が 9 分半でした（2026-11-30 の #69）。アプリのテストを消したあと（残りは
+標準ライブラリだけの小さなテスト）は、まだ測っていません。
 
 Rust のテストは、1 台の中で組を並べても速くなりません（重い組は、中のテストがもう 4 コアを使い切っています。
 測って確かめました）。だから台数を増やして分担させています。割り方の重みは `tools/ci/rust_tests.py` の
 `WEIGHTS` にあります。分担の時間が偏ってきたら、run の Summary の「slowest suites」を見て直します。
 
+**QEMU の対照実験。** Rust のテストは、QEMU の Sandy Bridge のふりで動かして、本番の CPU で使えない命令を捕まえて
+います。古い QEMU は CPU の種類を真似ても命令までは止めないことがあるので、`Rust / test` は、テストの直前に同じ
+コンテナ（`rust:…-slim-bookworm`）の同じ `qemu-user` で、AVX2 の命令を 1 つ使うプログラムが Haswell のふりでは
+動き、Sandy Bridge のふりでは止まることを確かめ、止まらなければ落ちます。2026-11-30 までは、Python の依存の確かめ
+（`python:3.13-slim` の `qemu-user`。版が違い、Rust のテストの対照になっていなかった）の一部でした。
+
 ## 3. 自動でやること
 
-**整形と基準の直しを積む（Autofix）。** `Format` か `Fixtures` が「差分がある」と落ちたら、CI が作った差分を
-そのままブランチに 1 つの commit（`ci(autofix): …`、作者は `github-actions[bot]`）で積み、CI を回し直します。
+**整形の直しを積む（Autofix）。** `Format` が「差分がある」と落ちたら、CI が作った差分をそのままブランチに
+1 つの commit（`ci(autofix): …`、作者は `github-actions[bot]`）で積み、CI を回し直します。
 古い run は止まります。人がやることは、**次に push する前に `git pull` すること**だけです。
 
 - 積むのは、このリポジトリのブランチのときだけ（main・fork・Dependabot には積まない）
-- 積んだ直後にまた差分が出たら（作り直しが回すたびに違う結果を出している）、積まずに落ちる
-- `Fixtures` の差分は「Python の答えが変わった」という意味なので、積まれた commit の中身は必ず読むこと
-  （Rust のテストは、その新しい基準と突き合わせて回り直す）
+- 積んだ直後にまた差分が出たら（整形が回すたびに違う結果を出している）、積まずに落ちる
 - 回し直した run は、プルリクエストの画面の検査の一覧には出ません（GitHub は、CI 自身が積んだ commit では
   プルリクエストの検査を動かさず、「承認待ち」の空の run を 1 つ作るだけ。CI は手で回す口から回し直していて、
   その run の検査はプルリクエストに数えられない）。代わりに、回し直した run の合否が `Merge gate` という
   **commit の印**（commit status）として付き、プルリクエストはそれを見ます。中身は `gh run list --branch <ブランチ>` の
   `workflow_dispatch` の run にあります
 
-**Python の間接の依存の版を固定する。** `requirements.txt` に書いたものが連れてくるパッケージ（pydantic・anyio
-など）の版は、`constraints.txt` にあります（`requirements.txt` の中の `-c constraints.txt` で、pip が守る）。
-`Format` が、本番と同じイメージの中の pip に解かせて作り直し、差分があれば上の Autofix が積みます
-（解くのは 15 秒ほど。何も入れない）。
+**基準は固定してある（作り直さない）。** Rust のテストは「本物の Python に答えさせた基準」
+（`rust/**/tests/fixtures/**/expected.json` と、`cases.json`・`*.tsv`・`schema.json`・`definitions.json` など）と
+突き合わせています。2026-11-30 に Python のアプリを消したので、基準はそのときリポジトリにあったもので固定しました。
+それまでは CI の `Fixtures` が毎回 Python で作り直して、差分を Autofix が積んでいましたが、作り直す道具
+（`tools/fixtures/regen.py` と、`rust/` の下の `generate*.py`）も Python のアプリと一緒に消しました。
 
-- いまの固定はそのまま残り、足りない行だけが足されます。直接の依存を上げて、いまの固定と合わなくなったときは、
-  合わない行だけが解き直されます（上げ方は `constraints.txt` の先頭）
-- 積まれた差分は読むこと（版が上がると、Python の答え＝基準が変わることがある）
-- Dependabot のプルリクエストには積めません（Dependabot が起こした run は、ブランチに書き込めない）。Dependabot が
-  上げた版が固定と合わずに検査が落ちたら、`gh workflow run ci.yml --ref <そのブランチ>` で回し直します
-  （人が起こした run なら積める）
-- Dependabot は `constraints.txt` の行も見張ります（入れた直後の回のログで確かめた）。週次のプルリクエストには、
-  間接の依存の上げも混ざります
+- 基準を変えたいとき（たとえば Web の静的ファイルや管理画面のテンプレートを直して、答えが変わるとき）は、
+  基準のファイルを手で直します。直した中身が正しいかを確かめる相手（Python）はもう無いので、何を変えたかを
+  コミットに書くこと
+- とくに `webapp/static` の中身は、nginx の答えの基準（`static_files`・`web_shell` の本文の sha256 と長さ）に
+  入っています。ファイルを直すと `Rust / image: cdn + nginx` が落ちます。ファイルを足したり消したりすると、
+  `tests/test_nginx_web.py` が落ちます
 
 **変異テストを回す。** プルリクエストが `tools/mutate/lists/` の一覧を足すか変えると、その一覧を自動で回します。
 捕まらない変異（`SURVIVED`）が 1 つでもあれば落ちます。結果は run の Summary に表で出ます。
@@ -107,7 +107,7 @@ Rust のテストは、1 台の中で組を並べても速くなりません（�
 **依存のビルドを使い回す。** Rust の依存（serenity など）のビルドは main で作ったものを取っておき、
 プルリクエストとその変異テストでは取り出すだけにします。
 
-**イメージを GHCR に置く。** main に入ると、Bot・配信・nginx・管理画面・Web（Rust）のイメージが
+**イメージを GHCR に置く。** main に入ると、Bot・配信・nginx・管理画面・Web（Rust）とバックアップのイメージが
 `ghcr.io/<持ち主>/sycs-voldemort-*` に `:main` と `:sha-<コミット>` の名札で置かれます
 （Rust の lint とテストが通ってから）。本番はこれを取ってくるだけです（`docs/UPGRADE.ja.md`）。
 
@@ -168,19 +168,35 @@ gh workflow run mutate.yml --ref <ブランチ> \
 | 呼び出せる workflow（`workflow_call`） | 入口を `ci.yml` 1 つにして、種類ごとのファイルを呼ぶ |
 | ジョブの並列・matrix | Rust の lint・test・image を同時に。変異テストは一覧を分担に割って並べる |
 | `concurrency` | 同じブランチの古い run を止める |
-| キャッシュ（`actions/cache`） | Rust の依存のビルド（main で書き、ほかは読むだけ）。pip のキャッシュ |
-| 成果物（artifacts） | 整形と基準の直し・main のイメージの受け渡し |
+| キャッシュ（`actions/cache`） | Rust の依存のビルド（main で書き、ほかは読むだけ）。pip のキャッシュ（ruff・black） |
+| 成果物（artifacts） | 整形の直し・main のイメージの受け渡し |
 | `workflow_dispatch` | 手で回す口。Autofix が CI を回し直すのにも使う |
-| Summary・注釈 | カバレッジ・変異の結果・遅いテスト・落ちたテストの名前 |
-| サービスコンテナ | 本物の Postgres 16（テスト・基準・変異） |
+| Summary・注釈 | 変異の結果・遅いテスト・落ちたテストの名前 |
+| サービスコンテナ | 本物の Postgres 16（テスト・変異） |
 | GHCR | 本番が取ってくるイメージ |
 | ルールセット・自動マージ | `Merge gate` を必須にして、通ったら自動で入れる |
-| Dependabot | pip と GitHub Actions の更新（`.github/dependabot.yml`） |
+| Dependabot | pip（`tools/requirements.txt`・`docker/assets-requirements.txt`）と GitHub Actions の更新（`.github/dependabot.yml`） |
 | シークレットスキャン・push 保護 | 有効（リポジトリの設定） |
 
 使っていないもの:
 
 - **マージキュー**: 個人のリポジトリでは使えない（組織のリポジトリの機能）
 - **大きい runner**: 有料。公開リポジトリの標準の runner（4 コア）は時間に上限が無いので、台数を並べるほうを選んだ
-- **paths での絞り込み**: Rust のテストは Python のソースも読むので、どのファイルがどの検査に効くかを一覧で持つと、
+- **paths での絞り込み**: テストは、ほかの検査の受け持ちのファイルも読む（Rust のテストは管理画面のテンプレート、
+  Python のテストは compose・workflow・Dockerfile）ので、どのファイルがどの検査に効くかを一覧で持つと、
   書き漏らしたときに黙って素通りする。全部回しても数分なので、毎回全部回す
+
+## 8. Python のアプリを消したときに外した検査（2026-11-30）
+
+Python のアプリ（Bot・管理画面・Web・配信）と、その依存・テスト・基準を作る道具を消したので、次の検査を外しました。
+
+| 外した検査 | 見ていたもの | いま見ているもの |
+|---|---|---|
+| `Fixtures / regenerate and compare` | 基準が、リポジトリの Python から作ったものと同じか | 無い（基準は固定。3. を参照） |
+| `Python / image (build as production does)` | Python のイメージがビルドでき、入った版が固定どおりか | 無い（Python のイメージは消した） |
+| mypy | Python のアプリの型 | 無い（残った Python は道具だけ。ruff・black・unittest が見る） |
+| `tools/check_requirements.py`・`lock_requirements.py`・pip-audit | Python の依存の固定・解決・脆弱性 | 無い（残った依存は ruff・black と rcssmin・rjsmin だけ。Dependabot が上げどきを知らせる） |
+| `tools/check_cpu_baseline.py` | Python の依存が本番の CPU で動くか（と、QEMU の対照実験） | 対照実験だけを `Rust / test` の 1 段に移した（Rust のテストと同じ QEMU で確かめる） |
+| `tools/check_admin_schema.py`・`generate_admin_docs.py --check` | 管理画面の設定の宣言（Python）と `docs/ADMIN.ja.md` の表 | 無い（宣言は `rust/apps/admin/tests/fixtures/schema/schema.json` に固定。文書の表は手で直す） |
+| `tools/check_docstrings.py`・カバレッジの下限 | Python のアプリの docstring の数とテストの実行率 | 無い |
+| `Format` の constraints.txt と管理画面の文書の作り直し | 間接の依存の固定・設定の表 | 無い |

@@ -73,7 +73,8 @@ map "${SYCS_SECURE_COOKIES}" $sycs_admin_hsts {
 # 許すホスト（$sycs_web_host_ok。1 なら許す）。入口の 25-sycs-web-hosts.sh が起動のたびに作る（無ければ nginx は起動しない）。
 include /tmp/nginx/sycs-web-hosts.map;
 
-# 答えの型で決まる Vary。除く型は starlette の DEFAULT_EXCLUDED_CONTENT_TYPES と同じ（tests/test_nginx_web.py が突き合わせる）。
+# 答えの型で決まる Vary。除く型は starlette 1.10.0 の DEFAULT_EXCLUDED_CONTENT_TYPES の写し（tests/test_nginx_web.py が、
+# 圧縮する型〔sycs-web-gzip.conf〕と食い違わないことを確かめる）。
 # add_header が読むときの型（charset を足す前）で決まる。答えごとに読み直す（volatile）。
 map $sent_http_content_type $sycs_web_vary {
     volatile;

@@ -2,9 +2,8 @@ name: CI
 
 # 検査の入口。pull request と main への push で、種類ごとの workflow を並べて呼ぶ（手でも回せる）。
 #
-#   Format ───┐
-#   Fixtures ─┴─ Autofix   差分があれば、直しをブランチに積んで CI を回し直す
-#   Python                 unittest と、リポジトリ自作のチェッカー
+#   Format ─── Autofix     整形の差分があれば、直しをブランチに積んで CI を回し直す
+#   Python (tools)         残った Python（CI の道具とそのテスト）の lint・整形・unittest
 #   Rust                   lint・test・イメージを並べる。main なら、通ってから GHCR に置く
 #   Mutation               プルリクエストが足したか変えた変異の一覧だけ
 #   Merge gate             上が全部通ったか。main に入れてよいかは、これ 1 つを見る
@@ -15,14 +14,15 @@ name: CI
 #
 # 以前は「テスト」「Rust」「基準」「整形」が別々の workflow で、それぞれが pull request で起動していた。
 # 別々だと、(1) 全部通ったかを 1 つの検査で言えない（main の保護に 4 つの名前を並べることになり、
-# ジョブを割るたびに設定がずれる）、(2) 「整形と基準の差分をまとめて 1 回で積む」のように workflow を
+# ジョブを割るたびに設定がずれる）、(2) 「整形の差分を積んで CI を回し直す」のように workflow を
 # またぐ段取りが組めない。入口を 1 つにして、中身は種類ごとのファイルのまま呼ぶ（workflow_call）。
 #
 # ■ paths で絞っていない
 #
 # 絞ると、触らなかった側の検査が付かない commit ができ、「CI で通っていない commit が main の先頭に残る」
-# 状態を作りうる。Rust のテストは Python のソースも読む（基準・include_str!）ので、どのファイルがどの検査に
-# 効くかを一覧で持つと、書き漏らしたときに黙って素通りする。全部回しても 7 分ほどなので、毎回回す。
+# 状態を作りうる。テストは、ほかの検査の受け持ちのファイルも読む（Rust のテストは管理画面のテンプレート、Python の
+# テストは compose・workflow・Dockerfile）ので、どのファイルがどの検査に効くかを一覧で持つと、書き漏らしたときに
+# 黙って素通りする。全部回しても数分なので、毎回回す。
 on:
   push:
     branches:
@@ -52,25 +52,24 @@ jobs:
     name: Format
     uses: ./.github/workflows/format.yml
 
-  fixtures:
-    name: Fixtures
-    uses: ./.github/workflows/fixtures.yml
-
   autofix:
-    name: Autofix (push format and fixture fixes to the branch)
-    # Format か Fixtures が「差分がある」と落ちたとき、直したものをブランチに 1 つの commit で積む。
+    name: Autofix (push format fixes to the branch)
+    # Format が「差分がある」と落ちたとき、直したものをブランチに 1 つの commit で積む。
     #
-    # **なぜ要るか。** 手元の PC では整形の道具も基準を作る Python も動かさない（本人の指示 2026-11-28）ので、
-    # 整形のずれと基準の作り直しは、CI が作った差分を取ってきて commit するしかなかった。それを人（か
-    # エージェント）が手でやると、落ちる → 取ってくる → 積む → もう一度 17 分待つ、で 1 往復が増える。
+    # **なぜ要るか。** 手元の PC では整形の道具を動かさない（本人の指示 2026-11-28）ので、整形のずれと
+    # Cargo.lock の作り直しは、CI が作った差分を取ってきて commit するしかなかった。それを人（か
+    # エージェント）が手でやると、落ちる → 取ってくる → 積む → もう一度 CI を待つ、で 1 往復が増える。
     # 差分は CI がもう作っているので、そのまま積む。
     #
     # 積むのは、このリポジトリのブランチのときだけ（fork と Dependabot のトークンは書き込めない）。
     # main には積まない（main で差分が出たら、それは落ちるべきこと）。
-    needs: [format, fixtures]
+    #
+    # （2026-11-30 まで、Rust のテストが読む基準を Python で作り直す Fixtures も、ここで一緒に積んでいた。
+    # Python のアプリを消したので、基準はリポジトリにあるもので固定した。docs/CI.ja.md の 3.）
+    needs: [format]
     if: >-
       always()
-      && (needs.format.result == 'failure' || needs.fixtures.result == 'failure')
+      && needs.format.result == 'failure'
       && github.ref != 'refs/heads/main'
       && github.actor != 'dependabot[bot]'
       && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
@@ -90,12 +89,11 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
 
-      - name: Download the fixes made by Format and Fixtures
+      - name: Download the fix made by Format
         # 落ちた理由が差分でなければ（道具そのものが落ちた）、成果物は無い。無ければ何も積まない。
         run: |
           mkdir -p "$RUNNER_TEMP/autofix"
           gh run download "$GITHUB_RUN_ID" -n format -D "$RUNNER_TEMP/autofix" || echo "no format artifact"
-          gh run download "$GITHUB_RUN_ID" -n fixtures -D "$RUNNER_TEMP/autofix" || echo "no fixtures artifact"
           ls -la "$RUNNER_TEMP/autofix"
 
       - name: Apply, commit, push, and start CI again
@@ -105,33 +103,27 @@ jobs:
             echo "The branch has moved on (this run tested $TESTED). Leaving it to the newer run."
             exit 0
           fi
-          # 直しを積んだ直後なのにまた差分が出るなら、整形か基準の作り直しが、回すたびに違う結果を出している。
+          # 直しを積んだ直後なのにまた差分が出るなら、整形が、回すたびに違う結果を出している。
           # 積み続けると止まらないので、ここで落とす。
           if git log -1 --format=%s | grep -q '^ci(autofix): '; then
-            echo "::error::The previous commit is already an autofix, but Format or Fixtures still produce a diff. The generators are not stable; fix them by hand."
+            echo "::error::The previous commit is already an autofix, but Format still produces a diff. The formatters are not stable; fix them by hand."
             exit 1
           fi
           dir="$RUNNER_TEMP/autofix"
-          what=""
           if [ -f "$dir/format.patch" ]; then
             git apply "$dir/format.patch"
-            what="整形"
-          fi
-          if [ -f "$dir/fixtures.tgz" ]; then
-            tar -xzf "$dir/fixtures.tgz"
-            what="${what:+$what・}基準"
           fi
           git add -A
           if git diff --cached --quiet; then
-            echo "Nothing to push (Format or Fixtures failed for another reason; see their logs)."
+            echo "Nothing to push (Format failed for another reason; see its log)."
             exit 0
           fi
           git diff --cached --stat
           git -c user.name="github-actions[bot]" \
               -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
               commit -q \
-              -m "ci(autofix): ${what}を CI が作り直したものに揃える" \
-              -m "CI（run $GITHUB_RUN_ID）の Format と Fixtures が作った差分を、そのまま積んだもの。手元では整形の道具も、基準を作る Python も動かさない。"
+              -m "ci(autofix): 整形を CI が作り直したものに揃える" \
+              -m "CI（run $GITHUB_RUN_ID）の Format が作った差分を、そのまま積んだもの。手元では整形の道具を動かさない。"
           git push origin "HEAD:refs/heads/$BRANCH"
           # workflow のトークンでの push では、pull request の検査は動かない（GitHub は「承認待ち」の空の run を
           # 作るだけ）。手で回す口から回し直す。同じブランチの古い run（この run）は、新しい run が始まると
@@ -139,7 +131,7 @@ jobs:
           gh workflow run ci.yml --ref "$BRANCH"
 
   python:
-    name: Python
+    name: Python (tools)
     uses: ./.github/workflows/tests.yml
 
   rust:
@@ -161,7 +153,7 @@ jobs:
     # 上の検査が全部通ったか。main に入れてよいかは、この検査 1 つを見る（main のルールセットが求めるのも
     # これだけ）。ジョブを足したり割ったりしても、needs に書いてあれば、求める検査の名前は変わらない。
     if: always()
-    needs: [format, fixtures, python, rust, mutation]
+    needs: [format, python, rust, mutation]
     runs-on: ubuntu-latest
     permissions:
       contents: read

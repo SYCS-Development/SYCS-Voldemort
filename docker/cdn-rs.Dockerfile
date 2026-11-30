@@ -19,7 +19,7 @@ COPY rust/ ./
 RUN cargo build --release --locked -p sycs-cdn
 
 FROM debian:bookworm-slim AS runtime
-# tzdata が無いと TZ=Asia/Tokyo が効かず、ログの時刻が UTC になる（Python のログと並べて読むとずれる）。
+# tzdata が無いと TZ=Asia/Tokyo が効かず、ログの時刻が UTC になる（ほかのコンテナのログと並べて読むとずれる）。
 # ca-certificates は Valkey への TLS を使うときのため（いまは使っていない）。
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates tzdata \

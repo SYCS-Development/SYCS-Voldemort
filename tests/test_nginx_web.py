@@ -1,24 +1,26 @@
-"""nginx が自分で返す Web の答えを、Python の Web と同じにするための道具と設定のテスト（W3-2）。
+"""nginx が自分で返す Web の答えを作る道具と設定のテスト（W3-2）。
 
 nginx の前の Web では、Python が返していたもののうち、中身がイメージを作るときに決まるもの
 （/static/…・書き換えた index.html と sw.js・manifest・予約の 404）を nginx が自分で返す（docker/nginx/）。
-ここでは nginx を立てずに確かめられることを確かめる（nginx を立てて比べるのは docker/nginx/smoke.sh）:
+Python の Web は 2026-11-30 に消した。nginx の答えが Python の答えと同じことは、消す前に Python から作って固定した
+基準（rust/apps/web/tests/fixtures/static_files・web_shell の expected.json）が持っていて、CI が作ったばかりの
+nginx のイメージに突き合わせる（docker/nginx/smoke.sh と web_golden.py）。ここでは nginx を立てずに確かめられる
+ことを確かめる:
 
-- 書き換えの script（docker/nginx/web_assets.sh）の出力が、webapp/asset_version.py の
-  render_index_html・render_service_worker とバイトまで同じこと（本物の webapp/static と、作った例で）。
-  sed では同じにできない形（CR・行をまたぐ値）では、黙って違うものを出さずに止まること
-- 許すホストの map を作る script（docker/nginx/25-sycs-web-hosts.sh）の答えが、starlette の
-  TrustedHostMiddleware と同じこと（同じ ALLOWED_HOSTS・同じ Host で、許すか断るか）
-- nginx の設定に書き写した値（見出し・予約の先頭・Cache-Control・Vary と圧縮の型）が、Python と同じこと
+- 書き換えの script（docker/nginx/web_assets.sh）の出力が、Python の書き換え（消した webapp/asset_version.py の
+  render_index_html・render_service_worker。ここに写してある）とバイトまで同じこと（本物の webapp/static と、
+  作った例で）。sed では同じにできない形（CR・行をまたぐ値）では、黙って違うものを出さずに止まること
+- 許すホストの map を作る script（docker/nginx/25-sycs-web-hosts.sh）が、表の Host を表のとおりに許し、断ること
+  （表の答えは、消す前の Python〔starlette 1.10.0 の TrustedHostMiddleware〕と、この script の両方が出していたもの）
+- nginx の設定に書き写した値（見出し・予約の先頭・Cache-Control・405 の Allow・型）が、固定した基準の答えと
+  同じこと。圧縮する型と Vary を付けない型が食い違わないこと。設定が読むファイルがイメージに入ること
 - 突き合わせの道具（docker/nginx/web_golden.py）が、食い違いを見落とさないこと
-- 基準の例の文書（rust/apps/web/tests/fixtures/static_files・web_shell）の形
+- 基準の例の文書と基準（static_files・web_shell）の形
 
 script は sh で回す（CI の ubuntu の runner と、変異テストの python:3.13-slim。どちらも dash と GNU sed で、
 nginx のイメージを作る段〔python:3.13-slim〕と同じ）。手元の PC では回さない。
 """
 
-import ast
-import asyncio
 import gzip
 import hashlib
 import importlib.util
@@ -27,18 +29,12 @@ import mimetypes
 import os
 import re
 import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 from types import ModuleType
-from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-
-from webapp import asset_version  # noqa: E402
-
 NGINX = ROOT / "docker" / "nginx"
 WEB_ASSETS = NGINX / "web_assets.sh"
 HOSTS_SCRIPT = NGINX / "25-sycs-web-hosts.sh"
@@ -47,13 +43,12 @@ DOCKERFILE = NGINX / "Dockerfile"
 SECURITY_HEADERS = NGINX / "sycs-web-security-headers.conf"
 GZIP_CONF = NGINX / "sycs-web-gzip.conf"
 STATIC = ROOT / "webapp" / "static"
-APP_PY = ROOT / "webapp" / "app.py"
 FIXTURES = ROOT / "rust" / "apps" / "web" / "tests" / "fixtures"
 HOSTS_MAP = "sycs-web-hosts.map"
 
 
 def _load(path: Path, name: str) -> ModuleType:
-    """ファイルを、パスから module として読み込む（docker/ と fixtures/ はパッケージではないので）。"""
+    """ファイルを、パスから module として読み込む（docker/ はパッケージではないので）。"""
     spec = importlib.util.spec_from_file_location(name, path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
@@ -120,15 +115,37 @@ REFUSALS = {
     "no_styles_reference": ({"index.html": f"{APP}\n".encode()}, "static/styles.css"),
 }
 
+# 消した Python の Web（webapp/asset_version.py）の書き換えの写し。正規表現は、そこの _ASSET_QUERY_PATTERNS
+# （app.js を済ませてから styles.css）と _CACHE_NAME_PATTERN をそのまま写した。基準 web_shell の / と /sw.js の
+# 本文も、この書き換えで作られている。
+_ASSET_QUERY_PATTERNS = (
+    re.compile(r"(static/app\.js)(\?v=[^\"']*)?"),
+    re.compile(r"(static/styles\.css)(\?v=[^\"']*)?"),
+)
+_CACHE_NAME_PATTERN = re.compile(r'(const\s+CACHE_NAME\s*=\s*")[^"]*(")')
+
+
+def _content_hash(paths: list[Path]) -> str:
+    """版（_content_hash の写し）。ファイルの中身のあとに \\0 を 1 つずつ挟んでつないだものの sha256 の頭 12 桁。"""
+    digest = hashlib.sha256()
+    for path in paths:
+        digest.update(path.read_bytes())
+        digest.update(b"\0")
+    return digest.hexdigest()[:12]
+
 
 def _python_render(src: Path) -> tuple[bytes, bytes]:
-    """Python の Web が返す index.html と sw.js の本文（HTMLResponse・PlainTextResponse は UTF-8 で書く）。"""
-    asset_version._render_cache.clear()
-    try:
-        index = asset_version.render_index_html(src / "index.html", src / "app.js", src / "styles.css")
-        worker = asset_version.render_service_worker(src / "sw.js", src / "app.js", src / "styles.css")
-    finally:
-        asset_version._render_cache.clear()
+    """Python の Web が返していた index.html と sw.js の本文（render_index_html・render_service_worker の写し）。
+
+    Python は index.html と sw.js を read_text（UTF-8。CRLF と CR は LF になる）で読み、答えを UTF-8 で書いていた。
+    """
+    index = (src / "index.html").read_text(encoding="utf-8")
+    index_version = _content_hash([src / "app.js", src / "styles.css"])
+    for pattern in _ASSET_QUERY_PATTERNS:
+        index = pattern.sub(rf"\1?v={index_version}", index)
+    worker = (src / "sw.js").read_text(encoding="utf-8")
+    sw_version = _content_hash([src / "app.js", src / "styles.css", src / "sw.js"])
+    worker = _CACHE_NAME_PATTERN.sub(rf"\g<1>metal-tracker-{sw_version}\g<2>", worker)
     return index.encode("utf-8"), worker.encode("utf-8")
 
 
@@ -153,7 +170,7 @@ def _synthetic_cases() -> dict[str, dict[str, bytes]]:
 
 
 class WebAssetsScriptTests(unittest.TestCase):
-    """書き換えの script が、Python の書き換えとバイトまで同じものを出すこと。"""
+    """書き換えの script が、Python の書き換え（写し）とバイトまで同じものを出すこと。"""
 
     def setUp(self) -> None:
         """使い捨ての置き場を作る。"""
@@ -167,7 +184,7 @@ class WebAssetsScriptTests(unittest.TestCase):
         return _sh(WEB_ASSETS, str(src), str(out)), out
 
     def _assert_same_as_python(self, src: Path) -> None:
-        """script の出力が、Python の書き換えとバイトまで同じこと。"""
+        """script の出力が、Python の書き換え（写し）とバイトまで同じこと。"""
         done, out = self._render(src)
         self.assertEqual(done.returncode, 0, done.stderr)
         index, worker = _python_render(src)
@@ -175,18 +192,18 @@ class WebAssetsScriptTests(unittest.TestCase):
         self.assertEqual((out / "sw.js").read_bytes(), worker)
 
     def test_the_real_static_files_match_python(self):
-        """本物の webapp/static で、nginx のイメージに焼くものが Python の答えとバイトまで同じこと。
+        """本物の webapp/static で、nginx のイメージに焼くものが Python の書き換えとバイトまで同じこと。
 
         違えば、nginx の index.html が指す ?v= と、ブラウザが 1 年持ち続ける static の中身が食い違う
-        （Python の Web と nginx を行き来したとき、Service Worker のキャッシュ名も揺れる）。
+        （Service Worker のキャッシュ名も揺れる）。
         """
         self._assert_same_as_python(STATIC)
 
     def test_the_versions_are_content_hashes(self):
         """版が、中身のハッシュ（index は app.js・styles.css、sw.js は 3 つ）であること。
 
-        Python と比べるテストは版の作り方の誤りも捕まえるが、ここでは何が入っているかを直に確かめる
-        （asset_version と script が同じ誤りをしても、通らないように）。
+        Python の書き換えと比べるテストは版の作り方の誤りも捕まえるが、ここでは何が入っているかを直に確かめる
+        （写しと script が同じ誤りをしても、通らないように）。
         """
         src = _write(self.base / "versions", BASE_FILES)
         done, out = self._render(src)
@@ -200,7 +217,7 @@ class WebAssetsScriptTests(unittest.TestCase):
         self.assertIn(f'CACHE_NAME = "metal-tracker-{sw_version}";'.encode(), (out / "sw.js").read_bytes())
 
     def test_made_up_inputs_match_python(self):
-        """作った例でも Python と同じこと。
+        """作った例でも Python の書き換えと同じこと。
 
         ?v= の無い参照・引用符の種類・& を含む値・同じ行に 2 つ・.map・BOM・日本語・CACHE_NAME の
         空白の書き方・空のファイル・CR や NUL を含む app.js。
@@ -223,7 +240,7 @@ class WebAssetsScriptTests(unittest.TestCase):
     def test_a_missing_file_is_refused(self):
         """書き換えに要るファイル（styles.css）が無ければ止まること。
 
-        Python は無いファイルを <missing> として数えるが、イメージに焼くときに欠けていれば誤り。
+        Python は無いファイルを <missing> として数えていたが、イメージに焼くときに欠けていれば誤り。
         """
         files = dict(BASE_FILES)
         del files["styles.css"]
@@ -253,113 +270,96 @@ class WebAssetsScriptTests(unittest.TestCase):
 # ======================================================================
 # docker/nginx/25-sycs-web-hosts.sh（許すホストの map）
 # ======================================================================
-# ALLOWED_HOSTS の書き方（None は無いとき）。compose の既定と、基準の FIXTURE_ENV も入れる。
-HOST_CONFIGS = [
-    None,
-    "",
-    "   ",
-    " , ,",
-    "testserver,localhost,127.0.0.1,::1",
-    "metals.kawasaki-n3t.f5.si,localhost,127.0.0.1,::1",
-    " a.example.com , *.example.org ",
-    "example.com",
-    "*.example.com",
-    "*",
-    "*,example.com",
-    "[::1],::1,localhost:8000",
-    "[2001:DB8::1],[::ffff:192.0.2.1],[1.2.3.4],[g::1],[]",
-    "Example.COM",
-    "exa_mple.com,ex-ample.com",
-    "*.",
-    "www.example.com",
-    # host に使える記号（starlette の _HOST_RE の 1 つ目の形）。正規表現で意味を持つ文字（. $ ( ) +）を含む。
-    "a~b.example,x$y.example,p+q.example,(paren).example,it's.example,semi;colon.example,100%.example",
-    "a=b.example,a&b.example,a!b.example,*.w$x.example",
+# 長い ALLOWED_HOSTS（host に使える記号と、[ ] で囲んだ IP の書き方。. $ ( ) + は正規表現で意味を持つ文字）。
+SYMBOL_HOSTS = "a~b.example,x$y.example,p+q.example,(paren).example,it's.example,semi;colon.example,100%.example"
+MORE_SYMBOL_HOSTS = "a=b.example,a&b.example,a!b.example,*.w$x.example"
+BRACKETED_HOSTS = "[2001:DB8::1],[::ffff:192.0.2.1],[1.2.3.4],[g::1],[]"
+PRODUCTION_HOSTS = "metals.kawasaki-n3t.f5.si,localhost,127.0.0.1,::1"
+# 許すホストの決め方の表（ALLOWED_HOSTS〔None は無いとき〕, Host〔None は Host の無い要求〕, 許すか）。
+#
+# どの組も、Python の Web を消す前に、この script の map と Python（starlette 1.10.0 の TrustedHostMiddleware）の
+# 両方に渡して、答えが同じことを CI で確かめていた組（このテストの前の形が、ALLOWED_HOSTS 19 通りと Host 80 通りを
+# 全部突き合わせていた。2026-11-30 まで）から選んだ。script の決め方のどこを誤っても、どれかの行が落ちるように
+# 選んである（tools/mutate/lists/w3_2_nginx_python.py）。Python と変えた組（www への 307 など）は、下の別のテスト。
+HOST_DECISIONS = [
+    # 無い・空のときは、Python と同じ既定（localhost,127.0.0.1,::1。::1 は Host の host になりえないので書かない）。
+    (None, "localhost", True),
+    (None, "127.0.0.1", True),
+    (None, "127.0.0.1:18502", True),
+    (None, "::1", False),
+    (None, "evil.example", False),
+    (None, None, False),
+    ("", "localhost", True),
+    ("", "evil.example", False),
+    # そのままの項目。大文字小文字を問わない・ポートは数字だけ・. はその文字だけに合う・後ろは閉じる。
+    ("example.com", "example.com", True),
+    ("example.com", "example.com:443", True),
+    ("example.com", "EXAMPLE.com:8080", True),
+    ("example.com", "Example.COM", True),
+    ("example.com", "examplexcom", False),
+    ("example.com", "a.example.com", False),
+    ("example.com", "example.com:", False),
+    ("example.com", "example.com:abc", False),
+    ("example.com", "example.com:80:80", False),
+    ("Example.COM", "example.com", True),
+    ("Example.COM", "example.COM", True),
+    (" a.example.com , *.example.org ", "a.example.com", True),
+    (" a.example.com , *.example.org ", "a.example.com.evil", False),
+    (" a.example.com , *.example.org ", "a.example.org", True),
+    (" a.example.com , *.example.org ", "example.org", False),
+    (PRODUCTION_HOSTS, "metals.kawasaki-n3t.f5.si", True),
+    (PRODUCTION_HOSTS, "localhost", True),
+    (PRODUCTION_HOSTS, "evil.example", False),
+    # *.example.com は「.example.com で終わる」。前は host に使える文字だけ。
+    ("*.example.com", "a.example.com", True),
+    ("*.example.com", "b.a.example.com", True),
+    ("*.example.com", "a.example.com:8443", True),
+    ("*.example.com", "example.com", False),
+    ("*.example.com", "x:a.example.com", False),
+    ("*.example.com", "a b.example.com", False),
+    ("*.example.com", "a/b.example.com", False),
+    ("*.example.com", "a.example.com.evil", False),
+    ("*.example.com", "a.example.com:x", False),
+    # * は全部許す（Host の形も確かめない）。
+    ("*", "evil.example", True),
+    ("*", None, True),
+    # [ ] で囲んだ IP の書き方は、囲みごと比べる。書くのは、IPv6 の書き方に使う文字だけで : が 1 つはあるものだけ。
+    ("[::1],::1,localhost:8000", "[::1]", True),
+    ("[::1],::1,localhost:8000", "[::1]:8000", True),
+    ("[::1],::1,localhost:8000", "::1", False),
+    ("[::1],::1,localhost:8000", "localhost", False),
+    ("[::1],::1,localhost:8000", "localhost:8000", False),
+    (BRACKETED_HOSTS, "[2001:db8::1]", True),
+    (BRACKETED_HOSTS, "[2001:DB8::1]:443", True),
+    (BRACKETED_HOSTS, "[::ffff:192.0.2.1]", True),
+    (BRACKETED_HOSTS, "[2001:db8::2]", False),
+    (BRACKETED_HOSTS, "[1.2.3.4]", False),
+    (BRACKETED_HOSTS, "[g::1]", False),
+    (BRACKETED_HOSTS, "[]", False),
+    # host に使える記号。正規表現で意味を持つ文字も、その文字だけに合う。
+    (SYMBOL_HOSTS, "a~b.example", True),
+    (SYMBOL_HOSTS, "A~B.Example:8000", True),
+    (SYMBOL_HOSTS, "x$y.example", True),
+    (SYMBOL_HOSTS, "xy.example", False),
+    (SYMBOL_HOSTS, "x$y_example", False),
+    (SYMBOL_HOSTS, "p+q.example", True),
+    (SYMBOL_HOSTS, "pq.example", False),
+    (SYMBOL_HOSTS, "ppq.example", False),
+    (SYMBOL_HOSTS, "(paren).example", True),
+    (SYMBOL_HOSTS, "paren.example", False),
+    (SYMBOL_HOSTS, "it's.example", True),
+    (SYMBOL_HOSTS, "semi;colon.example", True),
+    (SYMBOL_HOSTS, "100%.example", True),
+    (MORE_SYMBOL_HOSTS, "a=b.example", True),
+    (MORE_SYMBOL_HOSTS, "a&b.example", True),
+    (MORE_SYMBOL_HOSTS, "a!b.example", True),
+    (MORE_SYMBOL_HOSTS, "sub.w$x.example", True),
+    (MORE_SYMBOL_HOSTS, "sub.wx.example", False),
+    (MORE_SYMBOL_HOSTS, "s~u.b.w$x.example:1", True),
 ]
-# 送る Host（None は Host の無い要求）。
-HOST_HEADERS = [
-    None,
-    "",
-    "testserver",
-    "testserver:8000",
-    "TESTSERVER",
-    "localhost",
-    "localhost:8000",
-    "127.0.0.1",
-    "127.0.0.1:18502",
-    "::1",
-    "[::1]",
-    "[::1]:8000",
-    "evil.example",
-    "example.com",
-    "example.com:443",
-    "examplexcom",
-    "a.example.com",
-    "a.example.com:8443",
-    "b.a.example.com",
-    ".example.com",
-    "a.example.com.evil",
-    "x:a.example.com",
-    "a.example.org",
-    "example.org",
-    "Example.COM",
-    "example.COM",
-    "metals.kawasaki-n3t.f5.si",
-    "exa_mple.com",
-    "ex-ample.com",
-    "www.example.com",
-    "trailing.dot.",
-    # ポートは数字だけ（starlette 1.10.0 は、形の違う Host を見出しごと断る）。
-    "example.com:",
-    "example.com:abc",
-    "example.com:80:80",
-    "EXAMPLE.com:8080",
-    "a.example.com:x",
-    "localhost:65536",
-    # host に使えない文字。
-    "a b.example.com",
-    "a/b.example.com",
-    "user@example.com",
-    "a^b.example.com",
-    # [ ] で囲んだ IP の書き方。
-    "[::1",
-    "::1]",
-    "[::1]x",
-    "[::1]:x",
-    "[0:0:0:0:0:0:0:1]",
-    "[2001:db8::1]",
-    "[2001:DB8::1]:443",
-    "[2001:db8::2]",
-    "[::ffff:192.0.2.1]",
-    "[::ffff:192x0.2.1]",
-    "[1.2.3.4]",
-    "[g::1]",
-    "[v1.fe]",
-    "[]",
-    # host に使える記号。
-    "a~b.example",
-    "A~B.Example:8000",
-    "x$y.example",
-    "xy.example",
-    "x$y_example",
-    "p+q.example",
-    "ppq.example",
-    "pq.example",
-    "(paren).example",
-    "paren.example",
-    "it's.example",
-    "semi;colon.example",
-    "100%.example",
-    "a=b.example",
-    "a&b.example",
-    "a!b.example",
-    "sub.w$x.example",
-    "sub.wx.example",
-    "s~u.b.w$x.example:1",
-]
-# Python（starlette）が起動時に止まる書き方。nginx も起動しない。
+# Python（starlette）が起動時に止まっていた書き方。nginx も起動しない。
 INVALID_HOST_CONFIGS = ["a*b", "*example.com", "**", "localhost,*x"]
-# Host の見出しの host になりえない文字（引用符・空白・{ } など）を含む項目。Python でもどの Host にも合わない。
+# Host の見出しの host になりえない文字（引用符・空白・{ } など）を含む項目。Python でもどの Host にも合わなかった。
 # map に書くと設定を壊しうるので、書かない。
 UNUSABLE_HOST_CONFIG = 'a"b,c d,e;f{g},localhost'
 
@@ -391,131 +391,76 @@ def _nginx_allows(map_text: str, host: str | None) -> bool:
     return default.group(1) == "1"
 
 
-def _python_hosts(value: str | None) -> list[str]:
-    """Python の Web が ALLOWED_HOSTS から作る並び（webapp/security.py の load_allowed_hosts）。"""
-    from webapp.security import load_allowed_hosts
-
-    with patch.dict(os.environ):
-        os.environ.pop("ALLOWED_HOSTS", None)
-        if value is not None:
-            os.environ["ALLOWED_HOSTS"] = value
-        return load_allowed_hosts()
-
-
-def _python_answer(hosts: list[str], host: str | None) -> str:
-    """starlette の TrustedHostMiddleware が、その Host を通すか（allow・refuse・redirect）。"""
-    from starlette.middleware.trustedhost import TrustedHostMiddleware
-
-    reached: list[bool] = []
-    sent: list[dict] = []
-
-    async def app(scope, receive, send):
-        """通ったら印を付ける（答えは返さない）。"""
-        reached.append(True)
-
-    async def receive():
-        """本文の無い要求。"""
-        return {"type": "http.request", "body": b"", "more_body": False}
-
-    async def send(message):
-        """断ったときの答えを控える。"""
-        sent.append(message)
-
-    headers = [] if host is None else [(b"host", host.encode("latin-1"))]
-    scope = {
-        "type": "http",
-        "http_version": "1.1",
-        "method": "GET",
-        "scheme": "http",
-        "path": "/",
-        "raw_path": b"/",
-        "root_path": "",
-        "query_string": b"",
-        "headers": headers,
-        "server": ("testserver", 80),
-    }
-    asyncio.run(TrustedHostMiddleware(app, allowed_hosts=hosts)(scope, receive, send))
-    if reached:
-        return "allow"
-    return "redirect" if sent and sent[0]["status"] in (301, 302, 307, 308) else "refuse"
-
-
 class AllowedHostsMapTests(unittest.TestCase):
-    """許すホストの map が、Python の TrustedHostMiddleware と同じ Host を許し、同じ Host を断ること。"""
+    """許すホストの map が、表の Host を表のとおりに許し、断ること。"""
 
-    def test_the_map_decides_like_trusted_host_middleware(self):
-        """同じ ALLOWED_HOSTS・同じ Host で、許すか断るかが Python と同じこと。
+    def test_the_map_decides_as_recorded(self):
+        """表の ALLOWED_HOSTS と Host で、許すか断るかが表のとおりであること。
 
-        違うと、nginx が返す index.html や /static だけが 400 になる（または Python が断る Host を通す）。
-        比べる相手は、入っている starlette（requirements.txt の 1.10.0）。Host を `host[:数字のポート]` として
-        読む・形の違う Host は断る・大文字小文字を問わない・*. は終わりで比べる・[ ] で囲んだ IP は囲みごと
-        比べる・. や $ はその文字だけに合う、をまとめて確かめる（www への 307 と、IPv6 として正しくない
-        項目は、別のテスト）。
+        違うと、nginx が返す index.html や /static だけが 400 になる（または断るはずの Host を通す）。Host を
+        `host[:数字のポート]` として読む・形の違う Host は断る・大文字小文字を問わない・*. は終わりで比べる・
+        [ ] で囲んだ IP は囲みごと比べる・. や $ はその文字だけに合う、をまとめて確かめる（www への 307 と、
+        IPv6 として正しくない項目は、別のテスト）。
 
-        最初は starlette 1.6 のソース（: で割るだけ・大文字小文字を区別）を読んで写していて、このテストが
-        8 か所で落ちて分かった（2026-11-30）。
+        最初は starlette 1.6 のソース（: で割るだけ・大文字小文字を区別）を読んで写していて、このテストの前の形
+        （Python と突き合わせていた）が 8 か所で落ちて分かった（2026-11-30）。
         """
-        for value in HOST_CONFIGS:
-            done, text, _ = _run_hosts(value)
-            self.assertEqual(done.returncode, 0, f"{value!r}: {done.stderr}")
-            assert text is not None
-            hosts = _python_hosts(value)
-            for host in HOST_HEADERS:
-                with self.subTest(allowed=value, host=host):
-                    python = _python_answer(hosts, host)
-                    if python == "redirect":
-                        self.assertFalse(_nginx_allows(text, host))
-                    else:
-                        self.assertEqual(_nginx_allows(text, host), python == "allow")
+        maps: dict[str | None, str] = {}
+        for value, host, allowed in HOST_DECISIONS:
+            if value not in maps:
+                done, text, _ = _run_hosts(value)
+                self.assertEqual(done.returncode, 0, f"{value!r}: {done.stderr}")
+                assert text is not None
+                maps[value] = text
+            with self.subTest(allowed_hosts=value, host=host):
+                self.assertEqual(_nginx_allows(maps[value], host), allowed)
 
     def test_www_redirect_is_answered_with_400(self):
-        """www.example.com だけを許すとき、Host: example.com を、Python は www へ回し、nginx は 400 にすること。
+        """www.example.com だけを許すとき、Host: example.com を nginx は 400 にすること。
 
-        本番の ALLOWED_HOSTS に www. の項目は無いので起きない。写していないことをここに残す
-        （script の説明の「Python と変えたところ」と同じ）。
+        Python は www へ 307 で回していた。本番の ALLOWED_HOSTS に www. の項目は無いので起きない。写していない
+        ことをここに残す（script の説明の「Python と変えたところ」と同じ）。
         """
         done, text, _ = _run_hosts("www.example.com")
         self.assertEqual(done.returncode, 0, done.stderr)
         assert text is not None
-        self.assertEqual(_python_answer(_python_hosts("www.example.com"), "example.com"), "redirect")
+        self.assertTrue(_nginx_allows(text, "www.example.com"))
         self.assertFalse(_nginx_allows(text, "example.com"))
 
     def test_a_bracketed_entry_is_not_checked_as_an_address(self):
-        """[1:2]（IPv6 として読めない）を許すホストに書いたとき、Python はどの Host も通さず、nginx はその書き方の
-        Host を通すこと。
+        """[1:2]（IPv6 として読めない）を許すホストに書いたとき、nginx はその書き方の Host を通すこと。
 
-        script は [ ] の中の文字（16 進・:・.）しか確かめない（sh で IPv6 を読み切らない）。書き間違えた項目
-        そのままの Host が通るだけで、本番の ALLOWED_HOSTS に [ ] の項目は無い。写していないことをここに残す。
+        Python はどの Host も通さなかった。script は [ ] の中の文字（16 進・:・.）しか確かめない（sh で IPv6 を
+        読み切らない）。書き間違えた項目そのままの Host が通るだけで、本番の ALLOWED_HOSTS に [ ] の項目は無い。
+        写していないことをここに残す。
         """
         done, text, _ = _run_hosts("[1:2],localhost")
         self.assertEqual(done.returncode, 0, done.stderr)
         assert text is not None
-        self.assertEqual(_python_answer(_python_hosts("[1:2],localhost"), "[1:2]"), "refuse")
         self.assertTrue(_nginx_allows(text, "[1:2]"))
         self.assertFalse(_nginx_allows(text, "[1:3]"))
 
     def test_an_ipvfuture_entry_is_left_out(self):
-        """[v1.fe]（IP の将来の書き方）を許すホストに書いたとき、Python はその Host を通し、nginx は断ること。
+        """[v1.fe]（IP の将来の書き方）を許すホストに書いたとき、nginx はその Host を断ること。
 
-        starlette の Host の読み方は [v<16 進>.…] の形も受けるが、使われていない書き方なので script は書かない
-        （標準エラーに出す）。断る側に倒れるだけで、本番の ALLOWED_HOSTS には無い。写していないことをここに残す。
+        starlette の Host の読み方は [v<16 進>.…] の形も受け、Python はその Host を通していた。使われていない
+        書き方なので script は書かない（標準エラーに出す）。断る側に倒れるだけで、本番の ALLOWED_HOSTS には無い。
+        写していないことをここに残す。
         """
         done, text, _ = _run_hosts("[v1.fe],localhost")
         self.assertEqual(done.returncode, 0, done.stderr)
         assert text is not None
         self.assertIn("書かない", done.stderr)
-        self.assertEqual(_python_answer(_python_hosts("[v1.fe],localhost"), "[v1.fe]"), "allow")
         self.assertFalse(_nginx_allows(text, "[v1.fe]"))
         self.assertTrue(_nginx_allows(text, "localhost"))
 
-    def test_bad_wildcards_stop_both(self):
-        """* の書き方の誤りで、Python は起動時に止まり（assert）、script も止まって map を書かないこと。"""
-        from starlette.middleware.trustedhost import TrustedHostMiddleware
+    def test_bad_wildcards_stop_the_script(self):
+        """* の書き方の誤りで、script が止まって map を書かないこと（nginx が起動しない）。
 
+        Python も起動時に止まっていた（TrustedHostMiddleware の assert）。
+        """
         for value in INVALID_HOST_CONFIGS:
             with self.subTest(value):
-                with self.assertRaises(AssertionError):
-                    TrustedHostMiddleware(None, allowed_hosts=_python_hosts(value))
                 done, text, left = _run_hosts(value)
                 self.assertNotEqual(done.returncode, 0)
                 self.assertIn("*", done.stderr)
@@ -543,167 +488,149 @@ class AllowedHostsMapTests(unittest.TestCase):
 
 
 # ======================================================================
-# nginx の設定に書いた値と、Python の値
+# nginx の設定に書いた値と、固定した基準
 # ======================================================================
-def _app_assignments() -> dict[str, ast.expr]:
-    """webapp/app.py の、名前 1 つへの代入（import すると環境変数を読むので、文字のまま読む）。"""
-    tree = ast.parse(APP_PY.read_text(encoding="utf-8"))
-    found: dict[str, ast.expr] = {}
-    for node in tree.body:
-        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
-            found[node.targets[0].id] = node.value
-    return found
+# 基準の / の答えの見出しのうち、場所ごとに付けるもの（sycs-web-security-headers.conf の 8 つではないもの）。
+SHELL_OWN_HEADERS = {"cache-control", "content-length", "content-type", "vary"}
 
 
-def _app_constant(name: str) -> object:
-    """webapp/app.py の、文字や集合の定数。"""
-    return ast.literal_eval(_app_assignments()[name])
+def _golden(name: str) -> dict:
+    """固定した基準（rust/apps/web/tests/fixtures/<name>/expected.json）。"""
+    return json.loads((FIXTURES / name / "expected.json").read_text(encoding="utf-8"))
 
 
-def _manifest_cache_control() -> str:
-    """manifest の Cache-Control（_cache_headers に、PURITY_OPTIONS_CACHE_SECONDS の既定を渡したもの）。"""
-    tree = ast.parse(APP_PY.read_text(encoding="utf-8"))
-    function = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_cache_headers")
-    namespace: dict = {}
-    exec(compile(ast.Module(body=[function], type_ignores=[]), str(APP_PY), "exec"), namespace)
-    call = _app_assignments()["PURITY_OPTIONS_CACHE_SECONDS"]
-    assert isinstance(call, ast.Call)
-    return namespace["_cache_headers"](ast.literal_eval(call.args[1]))["Cache-Control"]
+def _golden_response(document: dict, case_name: str, step: int = 0) -> tuple[int, dict[str, str]]:
+    """基準の例 1 つの、step 番目の答え（状態, 見出し〔名前は小文字〕）。"""
+    case = next(case for case in document["cases"] if case["name"] == case_name)
+    response = case["steps"][step]["response"]
+    return response["status"], dict(response["headers"])
 
 
-def _python_security_headers() -> dict[str, str]:
-    """SecurityHeadersMiddleware が答えに付ける見出し（名前は小文字）。"""
-    from starlette.responses import Response
-
-    from webapp.security import SecurityHeadersMiddleware
-
-    async def call_next(_request):
-        """中身の無い答え。"""
-        return Response("")
-
-    response = asyncio.run(SecurityHeadersMiddleware(None).dispatch(None, call_next))
-    return {name: value for name, value in response.headers.items() if name != "content-length"}
+def _reserved_names(template: str) -> set[str]:
+    """予約の 404 の正規表現（location ~ ^/(api|static|…)(/|$)）の名前。"""
+    found = re.search(r"location ~ \^/\(([^)]*)\)\(/\|\$\) \{", template)
+    assert found is not None
+    return {part.replace("\\", "") for part in found.group(1).split("|")}
 
 
-def _excluded_types() -> tuple[set[str], set[str]]:
-    """starlette の GZipMiddleware が圧縮しない型（そのままの型, 「x/*」の x）。"""
-    from starlette.middleware.gzip import DEFAULT_EXCLUDED_CONTENT_TYPES
+def _excluded_types(template: str) -> tuple[set[str], set[str]]:
+    """Vary を付けない型（そのままの型, 「x/*」の x）。sycs.conf.template の map から読む。
 
-    exact = {kind for kind in DEFAULT_EXCLUDED_CONTENT_TYPES if not kind.endswith("/*")}
-    prefixes = {kind[:-2] for kind in DEFAULT_EXCLUDED_CONTENT_TYPES if kind.endswith("/*")}
-    return exact, prefixes
+    starlette 1.10.0 の GZipMiddleware が圧縮しない型（DEFAULT_EXCLUDED_CONTENT_TYPES）の写し。このテストの前の形が、
+    入っていた starlette と同じことを確かめていた。
+    """
+    listed = re.search(r'"~\*\^\(([^)]*)\)\(;\|\$\)" "";', template)
+    wild = re.search(r'"~\*\^\(([^)]*)\)/" "";', template)
+    assert listed is not None and wild is not None
+    return {part.replace("\\", "") for part in listed.group(1).split("|")}, set(wild.group(1).split("|"))
 
 
-class NginxConfigMatchesPythonTests(unittest.TestCase):
-    """nginx の設定に書き写した値が、Python の Web の値と同じこと（写し間違いと、片方だけの変更を捕まえる）。"""
+class NginxConfigTests(unittest.TestCase):
+    """nginx の設定に書き写した値が、固定した基準の答えと同じこと（写し間違いと、片方だけの変更を捕まえる）。"""
 
     @classmethod
     def setUpClass(cls) -> None:
-        """テンプレートを読む。"""
+        """テンプレートと基準を読む。"""
         cls.template = TEMPLATE.read_text(encoding="utf-8")
+        cls.shell = _golden("web_shell")
+        cls.static = _golden("static_files")
 
-    def test_security_headers_match_the_middleware(self):
-        """nginx が付ける 8 つの見出しが、SecurityHeadersMiddleware と同じ名前・同じ値であること。"""
+    def test_security_headers_match_the_golden(self):
+        """nginx が付ける 8 つの見出しが、基準の答え（/ の 200）のものと同じ名前・同じ値であること。"""
         pattern = re.compile(r'^add_header (\S+) "([^"]*)" always;$')
         nginx = {}
         for line in SECURITY_HEADERS.read_text(encoding="utf-8").splitlines():
             found = pattern.match(line)
             if found:
                 nginx[found.group(1).lower()] = found.group(2)
-        self.assertEqual(nginx, _python_security_headers())
+        _, golden = _golden_response(self.shell, "index_root")
+        expected = {name: value for name, value in golden.items() if name not in SHELL_OWN_HEADERS}
+        self.assertEqual(len(expected), 8, sorted(expected))
+        self.assertEqual(nginx, expected)
 
-    def test_reserved_prefixes_match_the_app(self):
-        """予約の 404 の正規表現の名前が、webapp/app.py の RESERVED_TOP_LEVEL_PATHS と同じこと。
+    def test_reserved_prefixes_match_the_golden(self):
+        """予約の 404 の名前が、基準で 404 を返している予約の先頭と、上流へ回す api と同じこと。
 
         足りないと、その名前の下が受け皿（index.html）になる。多いと、受け皿のはずの経路が 404 になる。
+        基準の reserved_without_a_route は、Python の RESERVED_TOP_LEVEL_PATHS のうち api のほかを全部尋ねている。
         """
-        found = re.search(r"location ~ \^/\(([^)]*)\)\(/\|\$\) \{", self.template)
-        assert found is not None
-        names = {part.replace("\\", "") for part in found.group(1).split("|")}
-        self.assertEqual(names, _app_constant("RESERVED_TOP_LEVEL_PATHS"))
+        case = next(case for case in self.shell["cases"] if case["name"] == "reserved_without_a_route")
+        asked = set()
+        for step in case["steps"]:
+            self.assertEqual(step["response"]["status"], 404, step["request"]["target"])
+            asked.add(step["request"]["target"].split("/")[1])
+        self.assertEqual(_reserved_names(self.template), asked | {"api"})
 
-    def test_static_cache_control_matches_the_app(self):
-        """/static の Cache-Control（版つきは 1 年・版なしは 5 分）が、VersionedStaticFiles と同じ文であること。
+    def test_static_cache_control_matches_the_golden(self):
+        """/static の Cache-Control（版つきは 1 年・版なしは 5 分）が、基準の答えと同じ文であること。
 
         Range に答える 206 にも同じ文を付ける（Python は、206 にする前の答えに付けるので、206 にも付いている。
         最初は付けない設定にしていて、基準との突き合わせで分かった）。
         """
-        for status in ("200", "206"):
-            with self.subTest(status=status):
-                immutable = re.search(rf'"{status}:1" "([^"]*)";', self.template)
-                default = re.search(rf'"{status}:0" "([^"]*)";', self.template)
-                assert immutable is not None and default is not None
-                self.assertEqual(immutable.group(1), _app_constant("STATIC_IMMUTABLE_CACHE_CONTROL"))
-                self.assertEqual(default.group(1), _app_constant("STATIC_DEFAULT_CACHE_CONTROL"))
+        for status, versioned, case_name in (
+            (200, 1, "versioned"),
+            (200, 0, "unversioned"),
+            (206, 1, "range_versioned"),
+            (206, 0, "range"),
+        ):
+            with self.subTest(case=case_name):
+                golden_status, golden = _golden_response(self.static, case_name)
+                self.assertEqual(golden_status, status)
+                found = re.search(rf'"{status}:{versioned}" "([^"]*)";', self.template)
+                assert found is not None
+                self.assertEqual(found.group(1), golden["cache-control"])
 
-    def test_static_405_allow_matches_starlette(self):
-        """/static の 405 に付ける Allow が、入っている starlette の StaticFiles と同じこと。
+    def test_static_405_allow_matches_the_golden(self):
+        """/static の 405 に付ける Allow が、基準の答え（starlette 1.10.0 の StaticFiles）と同じこと。
 
-        starlette 1.6 までは付けず、1.10.0 は「GET, HEAD」を付ける。版が変わったら、ここで分かる。
+        starlette 1.6 までは付けず、1.10.0 は「GET, HEAD」を付けていた。
         """
-        from starlette.exceptions import HTTPException
-        from starlette.staticfiles import StaticFiles
-
-        scope = {"type": "http", "method": "POST", "path": "/styles.css", "root_path": "", "headers": []}
-        with self.assertRaises(HTTPException) as caught:
-            asyncio.run(StaticFiles(directory=str(STATIC))(scope, None, None))
-        self.assertEqual(caught.exception.status_code, 405)
+        status, golden = _golden_response(self.static, "post")
+        self.assertEqual(status, 405)
         block = re.search(r"location @sycs_web_static_not_allowed \{(.*?)\n    \}", self.template, re.DOTALL)
         assert block is not None
-        self.assertEqual(
-            re.findall(r'add_header Allow "([^"]*)" always;', block.group(1)),
-            [(caught.exception.headers or {}).get("Allow")],
-        )
+        self.assertEqual(re.findall(r'add_header Allow "([^"]*)" always;', block.group(1)), [golden["allow"]])
 
-    def test_unknown_extensions_get_the_type_starlette_gives(self):
-        """型の分からない拡張子に付ける型が、入っている starlette の FileResponse と同じこと。
+    def test_unknown_extensions_get_the_golden_type(self):
+        """型の分からない拡張子に付ける型が、基準の答え（woff2 のフォント）と同じこと。
 
         starlette 1.6 までは text/plain、1.10.0 は application/octet-stream。Python 3.13 の mimetypes は
         .woff・.woff2 を知らないので、Web のフォントがこの型で出る（基準との突き合わせで分かった）。
         """
-        from starlette.responses import FileResponse
-
         static_types = _load(NGINX / "static_types.py", "nginx_static_types")
+        _, golden = _golden_response(self.static, "file:vendor/bootstrap-icons/font/fonts/bootstrap-icons.woff2")
+        self.assertEqual(static_types.UNKNOWN_TYPE, golden["content-type"])
         with tempfile.TemporaryDirectory(prefix="unknown-type-test-") as tmp:
-            path = Path(tmp) / "file.sycs-unknown-extension"
-            path.write_bytes(b"x")
-            python = FileResponse(path).media_type
+            (Path(tmp) / "file.sycs-unknown-extension").write_bytes(b"x")
             rendered = static_types.render([tmp])
-        self.assertEqual(static_types.UNKNOWN_TYPE, python)
-        self.assertIn(f"default_type {python};", rendered)
+        self.assertIn(f"default_type {golden['content-type']};", rendered)
 
-    def test_shell_cache_control_matches_the_app(self):
-        """index.html・sw.js の no-store と、manifest の 1 時間が、webapp/app.py と同じ文であること。"""
+    def test_shell_cache_control_matches_the_golden(self):
+        """index.html・sw.js の no-store と、manifest の 1 時間が、基準の答えと同じ文であること。"""
         values = re.findall(r'add_header Cache-Control "([^"$]*)" always;', self.template)
         no_store = [value for value in values if "no-store" in value]
-        self.assertEqual(no_store, [_app_constant("NO_STORE_CACHE_CONTROL")] * 2)
-        self.assertIn(_manifest_cache_control(), values)
+        _, index = _golden_response(self.shell, "index_root")
+        _, worker = _golden_response(self.shell, "service_worker")
+        _, manifest = _golden_response(self.shell, "manifest")
+        self.assertEqual(sorted(no_store), sorted([index["cache-control"], worker["cache-control"]]))
+        self.assertIn(manifest["cache-control"], values)
 
-    def test_vary_exclusions_match_starlette(self):
-        """Vary を付けない型が、starlette の DEFAULT_EXCLUDED_CONTENT_TYPES と同じこと。
+    def test_gzip_types_and_vary_exclusions_agree(self):
+        """圧縮する型に、焼き込むファイルの型と JSON・text が全部入り、Vary を付けない型が入っていないこと。
 
-        starlette の版が変わって型が増えると、Python は Vary を付けなくなるのに nginx は付け続ける。
-        """
-        exact, prefixes = _excluded_types()
-        listed = re.search(r'"~\*\^\(([^)]*)\)\(;\|\$\)" "";', self.template)
-        wild = re.search(r'"~\*\^\(([^)]*)\)/" "";', self.template)
-        assert listed is not None and wild is not None
-        self.assertEqual({part.replace("\\", "") for part in listed.group(1).split("|")}, exact)
-        self.assertEqual(set(wild.group(1).split("|")), prefixes)
-
-    def test_gzip_types_follow_starlette(self):
-        """圧縮する型に、焼き込むファイルの型と JSON・text が全部入り、starlette が圧縮しない型が無いこと。
-
+        どちらも starlette の GZipMiddleware の決まり（圧縮しない型には Vary も付けない）の写しで、Vary を付けない
+        型は sycs.conf.template の map に、圧縮する型は sycs-web-gzip.conf に、別々に書いてある。片方だけを変えると、
+        圧縮しないのに Vary を付ける（か、圧縮するのに Vary が無い）答えになる。
         型の名前は static_types.py と同じく Python の mimetypes に聞く（nginx の型の表と同じ）。
         text/html は nginx がいつも圧縮するので、書かない（書くと nginx が警告を出す）。
         """
         found = re.search(r"^gzip_types (.*);$", GZIP_CONF.read_text(encoding="utf-8"), re.MULTILINE)
         assert found is not None
         listed = set(found.group(1).split())
-        exact, prefixes = _excluded_types()
+        exact, prefixes = _excluded_types(self.template)
 
         def excluded(kind: str) -> bool:
-            """starlette が圧縮しない型か。"""
+            """Vary を付けない（圧縮しない）型か。"""
             return kind in exact or kind.split("/", 1)[0] in prefixes
 
         static_types = _load(NGINX / "static_types.py", "nginx_static_types")
@@ -762,7 +689,7 @@ NGINX_PAIRS = [
 class WebGoldenCompareTests(unittest.TestCase):
     """突き合わせの道具が、食い違いを見落とさず、決めた違い（ETag など）だけを見逃すこと。
 
-    道具が甘いと、smoke.sh は nginx の答えが Python と違っても通り、「基準と同じ」と言えなくなる。
+    道具が甘いと、smoke.sh は nginx の答えが基準と違っても通り、「基準と同じ」と言えなくなる。
     """
 
     @classmethod
@@ -844,26 +771,26 @@ class WebGoldenCompareTests(unittest.TestCase):
         self.assertEqual(notes, ["t one: 例"])
 
     def test_main_needs_arguments_and_the_documents(self):
-        """引数が足りなければ 2 で終わり、基準のファイルが無ければ止まること（CI が作る前に回したとき）。"""
+        """引数が足りなければ 2 で終わり、基準のファイルが無ければ止まること（黙って 0 件で通らない）。"""
         self.assertEqual(self.golden.main(["http://127.0.0.1:9"]), 2)
         with self.assertRaises(SystemExit):
             self.golden.main(["http://127.0.0.1:9", "x", str(FIXTURES / "no-such" / "expected.json")])
 
 
 # ======================================================================
-# 基準の例の文書（static_files・web_shell）
+# 基準の例の文書と基準（static_files・web_shell）
 # ======================================================================
 class NginxFixtureCasesTests(unittest.TestCase):
-    """基準の例の文書の形。道具は回さない（回すのは CI の「基準」）。"""
+    """基準の例の文書（cases.json）と基準（expected.json）の形。どちらも固定したもの（作り直す道具は消した）。"""
 
     @classmethod
     def setUpClass(cls) -> None:
-        """例の文書と、道具の共通部分を読む。"""
+        """例の文書と基準を読む。"""
         cls.documents = {
             name: json.loads((FIXTURES / name / "cases.json").read_text(encoding="utf-8"))
             for name in ("static_files", "web_shell")
         }
-        cls.served = _load(FIXTURES / "nginx_served.py", "nginx_served_fixture")
+        cls.goldens = {name: _golden(name) for name in ("static_files", "web_shell")}
 
     def test_requests_are_complete(self):
         """要求ごとに method と target（/ から始まる）があり、expect_status は整数、見出しは文字であること。"""
@@ -880,64 +807,47 @@ class NginxFixtureCasesTests(unittest.TestCase):
                             self.assertIsInstance(value, str)
 
     def test_names_are_unique_and_leave_room_for_generated_cases(self):
-        """例の名前が重ならず、道具が足す例の頭（file:・gzip:）を使っていないこと。"""
+        """例の名前が重ならず、基準を作った道具が足した例の頭（file:・gzip:）を使っていないこと。"""
         for name, document in self.documents.items():
             names = [case["name"] for case in document["cases"]]
             self.assertEqual(len(names), len(set(names)), name)
             self.assertEqual([n for n in names if n.startswith(("file:", "gzip:"))], [], name)
 
     def test_overrides_say_why(self):
-        """nginx をわざと Python と違えた例には、理由と、比べ方（status か ignore_headers）があること。"""
-        for name, document in self.documents.items():
-            for case in document["cases"]:
-                if "nginx" in case:
-                    with self.subTest(document=name, case=case["name"]):
-                        self.served.check_override(case)
-                        self.assertTrue({"status", "ignore_headers"} & set(case["nginx"]))
+        """nginx をわざと Python と違えた例には、理由と、比べ方（status か ignore_headers）があること。
 
-    def test_every_static_file_gets_a_case(self):
-        """道具が webapp/static の全部のファイルと、全部の拡張子の gzip の例を足すこと。"""
-        generator = _load(FIXTURES / "static_files" / "generate.py", "nginx_static_files_fixture")
-        cases = generator.file_cases()
-        files = [path for path in STATIC.rglob("*") if path.is_file()]
-        suffixes = {path.suffix.lower() for path in files}
-        self.assertEqual(len([c for c in cases if c["name"].startswith("file:")]), len(files))
-        self.assertEqual({c["name"][len("gzip:") :] for c in cases if c["name"].startswith("gzip:")}, suffixes)
-
-    def test_bodies_become_hashes_and_mtime_headers_are_masked(self):
-        """道具が、本文を sha256 と長さにし（大きい本文は残さない）、ETag と Last-Modified の値を印に替えること。
-
-        値を残すと、checkout のたびに mtime が変わり、CI の「基準」が作るたびに差分を出す。
+        web_golden.py は、基準の例の "nginx" を読む。書き間違えたままだと、黙って全部比べる（か、比べなさすぎる）。
+        鍵は why・status・ignore_headers だけ、status は整数、ignore_headers は小文字の見出しの名前の並び。
         """
-        headers = [["etag", '"1"'], ["last-modified", "x"], ["vary", "a"]]
-        big = {"status": 200, "headers": headers, "body": "a" * 2000}
-        small = {"status": 404, "headers": [], "body": '{"detail":"Not Found"}'}
-        binary = {"status": 200, "headers": [], "body_base64": "AAEC"}
-        for response in (big, small, binary):
-            self.served.summarize(response)
-        self.assertNotIn("body", big)
-        self.assertEqual(big["body_length"], 2000)
-        self.assertEqual(big["body_sha256"], hashlib.sha256(b"a" * 2000).hexdigest())
-        self.assertEqual(big["headers"], [["etag", "<mtime>"], ["last-modified", "<mtime>"], ["vary", "a"]])
-        self.assertEqual(small["body"], '{"detail":"Not Found"}')
-        self.assertEqual((binary["body_length"], "body_base64" in binary), (3, False))
+        for name, document in self.goldens.items():
+            overrides = [case for case in document["cases"] if "nginx" in case]
+            self.assertTrue(overrides, name)
+            for case in overrides:
+                override = case["nginx"]
+                with self.subTest(document=name, case=case["name"]):
+                    self.assertTrue(str(override.get("why", "")).strip())
+                    self.assertEqual(sorted(set(override) - {"why", "status", "ignore_headers"}), [])
+                    self.assertTrue({"status", "ignore_headers"} & set(override))
+                    self.assertIsInstance(override.get("status", 0), int)
+                    for header in override.get("ignore_headers", []):
+                        self.assertEqual(header, header.lower())
 
-    def test_unreadable_overrides_stop_the_generator(self):
-        """理由の無い・知らない鍵の・形の違う "nginx" で、道具が止まること。"""
-        for override in (
-            {"status": 404},
-            {"status": 404, "why": "x", "skip": True},
-            {"status": "404", "why": "x"},
-            {"ignore_headers": ["Accept-Ranges"], "why": "x"},
-        ):
-            with self.subTest(override):
-                with self.assertRaises(SystemExit):
-                    self.served.check_override({"name": "bad", "nginx": override})
+    def test_every_static_file_has_a_golden_case(self):
+        """基準（static_files）が、webapp/static の全部のファイルと、全部の拡張子の gzip の例を持つこと。
+
+        基準を作った道具（消した）が、置き場のファイルから足していた例。基準は固定したので、webapp/static の
+        ファイルを足したり消したりしたら、基準の例も手で揃える（揃えないと、足したファイルを nginx が正しく
+        返すかを、誰も確かめなくなる）。
+        """
+        names = [case["name"] for case in self.goldens["static_files"]["cases"]]
+        files = sorted(path.relative_to(STATIC).as_posix() for path in STATIC.rglob("*") if path.is_file())
+        self.assertEqual(sorted(name[len("file:") :] for name in names if name.startswith("file:")), files)
+        suffixes = {Path(name).suffix.lower() for name in files}
+        self.assertEqual({name[len("gzip:") :] for name in names if name.startswith("gzip:")}, suffixes)
 
     def test_every_reserved_prefix_is_asked(self):
-        """web_shell が、予約の先頭を全部尋ねること（api は上流へ回すので除く）。"""
-        reserved = _app_constant("RESERVED_TOP_LEVEL_PATHS")
-        assert isinstance(reserved, set)
+        """web_shell が、予約の先頭を全部尋ねること（api は上流へ回すので除く）。予約の先頭は nginx の設定から読む。"""
+        reserved = _reserved_names(TEMPLATE.read_text(encoding="utf-8"))
         asked = set()
         for case in self.documents["web_shell"]["cases"]:
             for request in case["requests"]:

@@ -20,8 +20,8 @@
 #
 # ■ 焼き込むもの
 #
-#   webapp_admin/templates → /app/webapp_admin/templates   画面のテンプレート（Python と同じファイル。minijinja が
-#                                                           Jinja2 と同じ HTML を書く。基準で確かめてある）
+#   webapp_admin/templates → /app/webapp_admin/templates   画面のテンプレート（Python の管理画面が使っていたファイル。
+#                                                           minijinja が Jinja2 と同じ HTML を書く。基準で確かめてある）
 #   webapp_admin/static    → /app/webapp_admin/static      `admin_asset_url` が、ファイルの時刻と大きさから版（?v=）を
 #                                                           作るのに見るだけ。nginx のイメージと同じく、CSS と JS を
 #                                                           最小化してから入れる（scripts/minify_assets.py。この
@@ -42,17 +42,18 @@ WORKDIR /src
 COPY rust/ ./
 RUN cargo build --release --locked -p sycs-admin
 
-# 静的ファイル（版を作るのに見るだけ）。nginx のイメージの assets の段と同じ道具・同じ版で最小化する。
+# 静的ファイル（版を作るのに見るだけ）。nginx のイメージの assets の段と同じ道具・同じ版で最小化する
+# （版は docker/assets-requirements.txt）。
 FROM python:3.13-slim AS assets
 WORKDIR /app
-COPY requirements.txt ./
-RUN pip install --no-cache-dir $(grep -E '^(rcssmin|rjsmin)==' requirements.txt)
+COPY docker/assets-requirements.txt ./
+RUN pip install --no-cache-dir -r assets-requirements.txt
 COPY scripts/minify_assets.py scripts/minify_assets.py
 COPY webapp_admin/static webapp_admin/static
 RUN python scripts/minify_assets.py
 
 FROM debian:bookworm-slim AS runtime
-# tzdata が無いと TZ=Asia/Tokyo が効かず、ログの時刻が UTC になる（Python のログと並べて読むとずれる）。
+# tzdata が無いと TZ=Asia/Tokyo が効かず、ログの時刻が UTC になる（ほかのコンテナのログと並べて読むとずれる）。
 # ca-certificates は Discord・Groq・P2P地震情報・Google News へ HTTPS でつなぐため（無いと全部つながらない）。
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates tzdata \

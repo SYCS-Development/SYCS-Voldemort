@@ -118,13 +118,50 @@ jobs:
       - name: Install build dependencies, QEMU, fonts, Python
         # libopus-dev・cmake・pkg-config は songbird のビルド（lint と同じ）。
         # qemu-user はテストを本番の CPU（Sandy Bridge）のふりで動かすため。
-        # fonts-noto-cjk は地震の画像の文字（crates/sycs-text）のテストが読む。Python の本番の
+        # fonts-noto-cjk は地震の画像の文字（crates/sycs-text）のテストが読む。基準の画像を描いた Python の
         # イメージ（python:3.13-slim の apt）と同じファイルであること（テストがハッシュで確かめる）。
         # python3 はテストを並べて回す道具（tools/ci/rust_tests.py）、zstd はキャッシュの圧縮。
         run: |
           apt-get update -qq
           apt-get install -y -qq --no-install-recommends \
             libopus-dev cmake pkg-config qemu-user fonts-noto-cjk python3 zstd
+
+      - name: Check that this QEMU refuses AVX2 as Sandy Bridge (control)
+        # 対照実験。AVX2 の命令を 1 つ使う小さなプログラムをこのコンテナの gcc で作り、下のテストと同じ qemu-user で、
+        # Haswell のふりでは動き（終了コード 0）、Sandy Bridge のふりでは Illegal instruction で止まる（シェルでは
+        # 128 + 4 = 132）ことを確かめる。**止まらなければ落とす。**
+        #
+        # **なぜ要るか。** 古い QEMU は CPU の種類を真似ても命令までは止めないことがあり、その QEMU でテストを回すと、
+        # 本番で使えない命令が入っていても、何も確かめずに緑になる。確かめる QEMU は、テストを回す QEMU そのもので
+        # なければ対照にならない（同じコンテナ・同じ qemu-user・テストの直前）。
+        #
+        # 2026-11-30 まで、同じことを Python の依存の確かめ（tools/check_cpu_baseline.py。python:3.13-slim の qemu-user）
+        # の最初の段でしていた。そちらは、ここの qemu-user と版が違い、ここの対照になっていなかった。Python のアプリと
+        # 一緒にその道具を消したので、ここへ移した。
+        #
+        # working-directory は rust なので、作るものは /tmp に置く。
+        run: |
+          cat > /tmp/avx2.c <<'EOF'
+          #include <immintrin.h>
+          #include <stdio.h>
+          int main(void) {
+              __m256i a = _mm256_set1_epi32(1);
+              __m256i b = _mm256_add_epi32(a, a);
+              printf("%d\n", _mm256_extract_epi32(b, 0));
+              return 0;
+          }
+          EOF
+          gcc -O0 -mavx2 /tmp/avx2.c -o /tmp/avx2
+          qemu-x86_64 --version
+          haswell=0
+          qemu-x86_64 -cpu Haswell /tmp/avx2 || haswell=$?
+          sandy=0
+          qemu-x86_64 -cpu SandyBridge /tmp/avx2 || sandy=$?
+          echo "Haswell: exit $haswell / Sandy Bridge: exit $sandy (132 = Illegal instruction)"
+          if [ "$haswell" -ne 0 ] || [ "$sandy" -ne 132 ]; then
+            echo "::error::This QEMU does not refuse AVX2 as Sandy Bridge (or does not run it as Haswell). The tests below would not check the production CPU."
+            exit 1
+          fi
 
       - name: Restore the cargo cache (dependencies built on main)
         # 依存（serenity・songbird・sqlx など）のビルドは 2 分ほどかかり、Cargo.lock が同じなら毎回同じものが
@@ -145,8 +182,7 @@ jobs:
         # ビルドは rust/.cargo/config.toml で target-cpu=sandybridge に絞ってある。
         # それでも依存の build.rs が C のコードを「ビルドした機械の CPU」向けに
         # 組むことがあるので、テストの実行そのものを QEMU の Sandy Bridge のふりで行う。
-        # この QEMU が AVX2 を本当に弾くことは、同じ runner で Python（tests.yml）の
-        # tools/check_cpu_baseline.py が対照実験で確かめている。
+        # この QEMU が AVX2 を本当に弾くことは、上の対照実験の段が、同じコンテナの同じ qemu-user で確かめている。
         #
         # Postgres が要るテストは、手元の cargo test では飛ばす（#[ignore]）。ここでは
         # --include-ignored で必ず回す。接続先が無ければテストが落ちる（素通りさせない）。
@@ -285,8 +321,8 @@ jobs:
     # それぞれの cpu-check の段が、動かす段と同じ中身を QEMU の Sandy Bridge のふりで起動する（配信は自分に 1 回
     # 尋ねるところまで、nginx は設定を読ませるところまで）。そのあと、2 つを本当につないで、配信のリンク・内側の場所・
     # 静的ファイルの見出しを確かめる（docker/nginx/smoke.sh）。
-    # 最後に、nginx が自分で返す Web の答えを、Python から作った基準（rust/apps/web/tests/fixtures/static_files・
-    # web_shell）と突き合わせる（docker/nginx/web_golden.py。runner の python3。基準は CI の「基準」が作る）。
+    # 最後に、nginx が自分で返す Web の答えを、Python から作って固定した基準（rust/apps/web/tests/fixtures/static_files・
+    # web_shell）と突き合わせる（docker/nginx/web_golden.py。runner の python3。基準は Python のアプリを消す前に作ったもの）。
     runs-on: ubuntu-latest
     steps:
       - name: Check out
@@ -331,7 +367,7 @@ jobs:
     name: "image: admin"
     # 管理画面の Rust 版のイメージ（docker/admin-rs.Dockerfile）。cpu-check の段が、動かす段と同じ中身を QEMU の
     # Sandy Bridge のふりで起動して、自分に 1 回尋ねる。そのあと、本番の compose と同じ付け方（読み取り専用の
-    # ルート・command は Python のもののまま）で起こして、ログイン画面が返ることを確かめる（docker/admin-rs-smoke.sh）。
+    # ルート・command は付けない）で起こして、ログイン画面が返ることを確かめる（docker/admin-rs-smoke.sh）。
     # 答えの中身が Python と同じかは、上の test（基準との突き合わせ）が見ている。ここで見るのはイメージの作り。
     #
     # イメージを成果物にして、stack（全部を一緒に起こす確かめ）と publish（main への push のときだけ GHCR に置く）へ渡す。
@@ -369,7 +405,7 @@ jobs:
     name: "image: web"
     # Web（貴金属の公開サイトの API）の Rust 版のイメージ（docker/web-rs.Dockerfile）。admin-image と同じ作り。
     # cpu-check の段が、動かす段と同じ中身を QEMU の Sandy Bridge のふりで起動して、自分に 1 回尋ねる。そのあと、
-    # 本番の compose と同じ付け方（読み取り専用のルート・command は Python のもののまま）で起こして、/health と
+    # 本番の compose と同じ付け方（読み取り専用のルート・command は付けない）で起こして、/health と
     # API が答え、VAPID の鍵を作れることを確かめる（docker/web-rs-smoke.sh）。
     # 答えの中身が Python と同じかは、上の test（基準との突き合わせ）が見ている。ここで見るのはイメージの作り。
     # （ジョブの名前が web-app-image なのは、web-images が先に配信と nginx のイメージに使われているから。）

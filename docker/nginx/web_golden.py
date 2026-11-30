@@ -5,8 +5,8 @@ docker/nginx/smoke.sh が、作ったばかりの nginx のイメージを立て
     python3 docker/nginx/web_golden.py <nginx の Web の URL> <nginx に渡した許すホスト> <expected.json>...
 
 基準は rust/apps/web/tests/fixtures/ の static_files と web_shell の expected.json。本物の Python の Web に
-同じ要求を送った答え（CI の「基準」が作る）。要求ごとに、記録された要求（method・target・見出し）を
-そのまま nginx に送り、次を比べる:
+同じ要求を送った答え（Python の Web を 2026-11-30 に消す前に作って、固定したもの。作り直す道具は無い）。
+要求ごとに、記録された要求（method・target・見出し）をそのまま nginx に送り、次を比べる:
 
 - 状態
 - 見出し: Python の答えにある見出しが、同じ値で全部あること（同じ名前が 2 つ以上なら値の組で）。
@@ -154,7 +154,7 @@ def main(argv: list[str]) -> int:
     for path in paths:
         source = Path(path)
         if not source.is_file():
-            raise SystemExit(f"{path} が無い（CI の「基準」が作る。作り直しの commit を取り込んでから回す）")
+            raise SystemExit(f"{path} が無い（基準はリポジトリにあるもので固定してある。場所を確かめる）")
         document = json.loads(source.read_text(encoding="utf-8"))
         checked, found, noted = check_document(base_url, allowed_hosts, document, source.parent.name)
         total += checked

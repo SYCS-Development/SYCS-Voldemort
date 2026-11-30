@@ -22,66 +22,35 @@ admin panel**. Which features are reachable from which is tabulated in
 - Music download and playback (DJAudio-DL)
 - Text-to-speech, with per-user voice settings and a pronunciation dictionary
 - Detection of suspicious activity
-- An admin panel (FastAPI) and a web tracker for metal prices
+- An admin panel and a web tracker for metal prices
 
 ## Processes
 
-| Process | Entry point | Role |
+Everything is written in Rust (`rust/`). CI builds the images and pushes them to GHCR; production's
+`docker-compose.yml` only pulls them (nothing is built on the server). The former Python apps
+(`main.py`, `admin_main.py`, `web_main.py`) were removed on 2026-11-30.
+
+| Process | Where | Role |
 |---|---|---|
-| Discord Bot | `main.py` | Discord events and slash commands |
-| Admin UI | `admin_main.py` | Management panel (FastAPI) |
-| Web App | `web_main.py` | Metal price tracker (FastAPI) |
+| Discord Bot | `rust/apps/bot` | Discord events and slash commands |
+| Admin panel | `rust/apps/admin` | Management panel |
+| Web | `rust/apps/web` | Metal price tracker API |
+| Delivery | `rust/apps/cdn` | DJAudio-DL downloads (`/dlaudio/`) |
+| nginx | `docker/nginx` | The only way in. Serves the static files and the web app shell (`index.html`, `sw.js`) |
 
-Settings are persisted to `settings.json` by `services/settings_store.py`.
+The Rust code is described in [rust/README.ja.md](rust/README.ja.md) (Japanese).
 
-## Running it locally
+## Running it
 
-```bash
-pip install -r requirements.txt
-```
-
-```bash
-python main.py         # Discord bot
-python admin_main.py   # admin panel
-python web_main.py     # web tracker
-```
-
-`ffmpeg`, needed by DJAudio, is fetched automatically if not found
-(via `imageio-ffmpeg`); set `DJAUDIO_FFMPEG_PATH` to point at your own.
-
-Docker Compose and the full environment-variable reference are in
-[docs/SETUP.ja.md](docs/SETUP.ja.md).
+Production runs on Docker Compose (`docker-compose.yml`). The environment-variable reference is in
+[docs/SETUP.ja.md](docs/SETUP.ja.md); upgrading, checking and rolling back are in
+[docs/UPGRADE.ja.md](docs/UPGRADE.ja.md).
 
 ## Checks during development
 
-```bash
-python -m unittest discover -s tests -t .   # Admin API tests (no DB needed)
-python tools/check_admin_schema.py          # Settings schema vs. services wiring
-python tools/check_admin_ui.py              # Drive the admin desktop in a real browser
-python tools/generate_admin_docs.py         # Regenerate the settings table in docs/ADMIN.ja.md
-```
-
-All of them run against a temporary `SETTINGS_DIR`, so your real `settings.json` is left alone.
-
-On every push to `main` and every pull request, CI (`.github/workflows/ci.yml`, which calls
-`tests.yml`) runs `unittest`, `check_admin_schema.py`, `check_requirements.py`, and
-`generate_admin_docs.py --check` automatically (`check_admin_ui.py` needs a real
-browser, so it stays local-only). The whole pipeline is described in
+Tests, builds, formatting and mutation tests all run on GitHub Actions (every push to `main` and every
+pull request; the entry point is `.github/workflows/ci.yml`). The whole pipeline is described in
 [docs/CI.ja.md](docs/CI.ja.md) (Japanese).
-
-### Measuring coverage
-
-```bash
-pip install -r requirements-dev.txt          # adds coverage
-python -m coverage run -m unittest discover -s tests -t .
-python -m coverage report -m                  # per-file execution rate
-python -m coverage html && open htmlcov/index.html   # line-by-line view
-```
-
-Only the application code is measured (top-level `.py` files, `services/`,
-`commands/`, `webapp/`, `webapp_admin/`, …); `tests/`, `tools/`, `migrations/`,
-and `scripts/` are excluded via `.coveragerc`. It uses `source = .` so that
-modules nothing ever imports still count as 0%, keeping the number honest.
 
 ---
 

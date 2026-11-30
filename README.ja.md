@@ -24,76 +24,37 @@ English: [README.md](README.md)
 - 音楽のダウンロード再生（DJAudio-DL）
 - テキスト読み上げ（声設定・辞書つき）
 - 不審な動きの検知
-- 管理画面（FastAPI）と、貴金属価格の Web トラッカー
+- 管理画面と、貴金属価格の Web トラッカー
 
 ## 2. 全体構成
 
-| プロセス | エントリーポイント | 役割 |
-|---|---|---|
-| Discord Bot | `main.py` | Discord イベント処理とスラッシュコマンド |
-| Admin UI | `admin_main.py` | 管理画面（FastAPI） |
-| Web App | `web_main.py` | 金属価格トラッカー（FastAPI） |
+どれも Rust（`rust/`）で書いてあり、CI が作って GHCR に置いたイメージを、本番の `docker-compose.yml` が取ってきて
+動かします（本番のサーバーでは何も作りません）。以前の Python のアプリ（`main.py`・`admin_main.py`・`web_main.py`）は
+2026-11-30 に消しました。
 
-設定は `services/settings_store.py` が `settings.json` に永続化します。
+| プロセス | 場所 | 役割 |
+|---|---|---|
+| Discord Bot | `rust/apps/bot` | Discord イベント処理とスラッシュコマンド |
+| 管理画面 | `rust/apps/admin` | 管理画面 |
+| Web | `rust/apps/web` | 金属価格トラッカーの API |
+| 配信 | `rust/apps/cdn` | DJAudio-DL の配信（`/dlaudio/`） |
+| nginx | `docker/nginx` | 外からの入口。管理画面と Web の静的ファイルと、Web の画面（`index.html`・`sw.js`）を返す |
+
+Rust のコードの説明は [rust/README.ja.md](rust/README.ja.md) にあります。
 
 ---
 
-## 3. クイックスタート（ローカル）
+## 3. 動かし方
 
-### 3.1 依存インストール
-
-```bash
-pip install -r requirements.txt
-```
-
-DJAudio で必要な `ffmpeg` は、未検出時に自動取得されます（`imageio-ffmpeg`）。
-手動指定したい場合は `DJAUDIO_FFMPEG_PATH` を設定してください。
-
-### 3.2 起動
-
-```bash
-# 1) Discord Bot
-python main.py
-
-# 2) 管理 UI
-python admin_main.py
-
-# 3) Web トラッカー
-python web_main.py
-```
+本番は Docker Compose で動かします（`docker-compose.yml`）。環境変数は [docs/SETUP.ja.md](docs/SETUP.ja.md)、
+上げ方・確かめ方・戻し方は [docs/UPGRADE.ja.md](docs/UPGRADE.ja.md) にあります。
 
 ---
 
 ## 4. 開発時の確認
 
-```bash
-python -m unittest discover -s tests -t .   # 管理UIの API テスト（DB 不要）
-python tools/check_admin_schema.py          # 設定スキーマと services の噛み合わせ
-python tools/check_admin_ui.py              # 管理画面を実ブラウザで操作して確認
-python tools/generate_admin_docs.py         # docs/ADMIN.ja.md の設定表を再生成
-```
-
-いずれも一時ディレクトリを `SETTINGS_DIR` にして動くため、本物の `settings.json` は変更しません。
-
-`main` への push と pull request では、CI（`.github/workflows/ci.yml` が呼ぶ `tests.yml`）がこのうち
-`python -m unittest`・`check_admin_schema.py`・`check_requirements.py`・
-`generate_admin_docs.py --check` を自動で実行します（`check_admin_ui.py` は
-実ブラウザが要るため CI には含めていません）。CI の全体は [docs/CI.ja.md](docs/CI.ja.md) にあります。
-
-### カバレッジを測る
-
-```bash
-pip install -r requirements-dev.txt          # coverage を追加インストール
-python -m coverage run -m unittest discover -s tests -t .
-python -m coverage report -m                  # ファイルごとの実行率を表示
-python -m coverage html && start htmlcov/index.html   # 行単位で見たいとき
-```
-
-対象は本体コード（ルート直下の `.py`、`services/`、`commands/`、`webapp/`、
-`webapp_admin/` など）のみで、`tests/`・`tools/`・`migrations/`・`scripts/`
-は `.coveragerc` の `omit` で除外しています。一度も import されないモジュールも
-0% として数えるように `source = .` を使っているため、テストが薄い場所ほど
-数字が正直に低く出ます。
+テスト・ビルド・整形・変異テストは、全部 GitHub Actions で回します（`main` への push と pull request。入口は
+`.github/workflows/ci.yml`）。何が回り、落ちたら何を見るかは [docs/CI.ja.md](docs/CI.ja.md) にあります。
 
 ---
 

@@ -8,11 +8,14 @@ This page is a summary. Where the two disagree, the Japanese one is authoritativ
 ## Setup, once
 
 ```bash
-pip install -r requirements.txt -r requirements-dev.txt
-
 # keep formatting-only commits out of git blame
 git config blame.ignoreRevsFile .git-blame-ignore-revs
 ```
+
+Tests, builds, formatting and mutation tests run on GitHub Actions (`docs/CI.ja.md`, Japanese). The
+Python that is left (CI tools and their tests) needs only the standard library; the linter and the
+formatter are pinned in `tools/requirements.txt` (`pip install -r tools/requirements.txt`). The Python
+apps and their dependencies (`requirements.txt` and friends) were removed on 2026-11-30.
 
 ## Workflow
 
@@ -51,19 +54,19 @@ AST and diffing proved nothing else had moved; **splitting a function has no suc
 tool**, so you build one before you start. Three earlier splits, done without one,
 left the over-100-line count at 26 → 26: the length only moved.
 
-Tests must not reach the network or a real database. Everything passes without
-Postgres. Note that `patch()` on a module attribute does **not** affect FastAPI
-`Depends()` — those are bound at import time; use `app.dependency_overrides`.
+Tests must not reach the network or a real database. Everything in `tests/` passes without
+Postgres. Rust tests that need Postgres are marked `#[ignore]`, and CI always runs them against a
+real Postgres 16 (never SQLite as a stand-in).
 
 ## Lint, format, types
 
 ```bash
 python -m ruff check .
 python -m black .
-python -m mypy -p webapp -p events -p services -p webapp_admin -p commands
 ```
 
-CI runs all three and fails on any of them.
+CI runs both and fails on either. mypy and pip-audit were dropped with the Python apps on 2026-11-30;
+the rules below come from accidents of that time.
 
 **Never remove a runtime guard to satisfy the type checker.** This has actually
 happened here: `int(result.rowcount or 0)` lost its `or 0` while keeping the
@@ -81,13 +84,10 @@ are unified at 3.13 now, but mypy's own releases still shift codes). A local `Su
 
 ## Thresholds are ceilings, not targets
 
-`fail_under` in `.coveragerc`, `max-complexity` in `pyproject.toml`, the package list
-passed to mypy, and `FLOOR_PERCENT` in `tools/check_docstrings.py` all exist to stop
-things getting worse. Tighten them whenever you improve the thing they measure.
-
-The docstring floor is at 100, but it counts only whether a docstring is present —
-never whether it says anything. A docstring that paraphrases the signature passes.
-Green there is not evidence that the "comment the why" rule was followed.
+`max-complexity` in `pyproject.toml` exists to stop things getting worse. Tighten it whenever
+you split a function. (It is 10 now — ruff's default, and the maximum of the Python that is left;
+it was 23 while the Python apps existed. The coverage floor, the mypy package list and the
+docstring floor went away with the apps.)
 
 ## Handing work to an agent
 
@@ -122,19 +122,21 @@ other side (see its README.ja.md).
 ## Production CPU (Sandy Bridge)
 
 The production VM's CPU is fixed to Sandy Bridge: AVX, but no AVX2, FMA or BMI. CI
-runners and local machines are newer, so a dependency built for a newer CPU passes every
-test and still dies with "Illegal instruction" in production. `tools/check_cpu_baseline.py`
-runs in CI: it first proves that QEMU really rejects AVX2 when pretending to be Sandy
-Bridge (and fails if it does not), then imports and exercises every native extension and
-draws the earthquake images under that emulation. Rust builds use
-`target-cpu=sandybridge` (`rust/.cargo/config.toml`) and run their tests under the same
-emulation. Never use `target-cpu=native`. Both checks run inside the production images,
-not on the runner: the runner (Ubuntu 26.04) ships a glibc that itself requires
-x86-64-v3 and cannot even start under Sandy Bridge emulation. For the same reason, never
+runners and local machines are newer, so code built for a newer CPU passes every
+test and still dies with "Illegal instruction" in production. Rust builds use
+`target-cpu=sandybridge` (`rust/.cargo/config.toml`) and run their tests under QEMU
+pretending to be Sandy Bridge. Never use `target-cpu=native`. Right before the tests, the same
+CI job runs a control experiment with the same `qemu-user` in the same container (`rust.yml`,
+"Check that this QEMU refuses AVX2"): it proves that QEMU really rejects AVX2 in that mode, and
+fails if it does not. (It used to be the first half of `tools/check_cpu_baseline.py`, which ran
+under a different QEMU and also exercised the Python dependencies; that went away with the Python
+apps.) These run inside
+Debian-based containers, not on the runner: the runner (Ubuntu 26.04) ships a glibc that itself
+requires x86-64-v3 and cannot even start under Sandy Bridge emulation. For the same reason, never
 base a production image on Ubuntu 26.04.
 
 ## CI must never pass vacuously
 
-A check that is present but silently skips is worse than no check at all. That is why
-`tools/check_admin_ui.py` is not in CI: without playwright installed it fails to
-import, skips, and exits 0 — proving nothing while looking green.
+A check that is present but silently skips is worse than no check at all. That is why the
+browser-driven admin check (playwright) was never put in CI: without playwright installed it
+failed to import, skipped, and exited 0 — proving nothing while looking green.

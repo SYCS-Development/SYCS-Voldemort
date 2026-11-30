@@ -2,44 +2,35 @@
 #
 # ■ なぜ要るか
 #
-# requirements.txt は再現性のために全部 == で固定してある。固定は「コードを1行も
-# 触っていないのに docker build が壊れる」を防ぐが、代わりに**上げどきを知る手段が
-# 無くなる。** 誰も気づかないまま古くなり、放置されている期間だけ危険が積む。
-# 固定する方針と、上げどきを教える仕組みは対で置く必要がある。
+# 依存の版は全部 == で固定してある。固定は「コードを1行も触っていないのに docker build が壊れる」を
+# 防ぐが、代わりに**上げどきを知る手段が無くなる。** 誰も気づかないまま古くなり、放置されている期間だけ
+# 危険が積む。固定する方針と、上げどきを教える仕組みは対で置く必要がある。
 #
-# 脆弱性そのものは CI の pip-audit が落とす。こちらは「落ちる前に上げる」ための口。
+# ■ 見張るもの
+#
+# Python のアプリ（Bot・管理画面・Web）と、その依存（requirements.txt・constraints.txt）は 2026-11-30 に消した。
+# 残っている pip の依存は 2 か所だけ:
+#
+#   tools/requirements.txt           CI の lint と整形（ruff・black）。上げて整形が変わったら、CI の Format が直した形を
+#                                    返し、Autofix がブランチに積む（Dependabot の PR には積めないので、
+#                                    gh workflow run ci.yml --ref <その PR のブランチ> で回し直す）
+#   docker/assets-requirements.txt   nginx と管理画面のイメージを作る途中で CSS と JS を最小化する道具（rcssmin・rjsmin）。
+#                                    上げると最小化の結果が変わりうるので、管理画面の見た目を確かめてから入れる
+#
+# Rust の依存（Cargo.toml を = で固定、Cargo.lock）は、ここでは見張っていない（上げるときは手で）。
 #
 # ■ まとめて1つの PR にしている理由
 #
-# 29 個の依存を個別に PR にすると、そのたびに CI が8条件ぶん回り、履歴も
-# 「chore(deps): bump X」で埋まる。このリポジトリでいちばん価値があるのは原因まで
-# 書いてある履歴なので、そこを薄めたくない。まとめて受け取って、上げるときは
-# requirements.txt のコメントに理由を書いた1コミットにする（CONTRIBUTING 3.）。
-#
-# ■ 上げた版が、間接の依存の固定（constraints.txt）と合わないとき
-#
-# requirements.txt が連れてくるパッケージの版は、constraints.txt に固定してある（2026-11-30〜）。
-# Dependabot は 1 行の版を上げるだけで、その版が連れてくるパッケージまでは解き直さない。上げた版が
-# constraints.txt の版と合わないと、pip install が「conflicting dependencies」で止まり、その PR の検査は
-# ほぼ全部落ちる。
-#
-# 合わない行だけを解き直すのは CI の Format だが、**Dependabot が起こした run はブランチに書き込めない**ので、
-# 直しは自動では積まれない。人が回し直す:
-#
-#     gh workflow run ci.yml --ref <その PR のブランチ>
-#
-# 人が起こした run なら、Autofix が直した constraints.txt をブランチに積み、検査を回し直す。
-# （この手順は、まだ実際の Dependabot の PR では使っていない。最初に使ったときに、この注を事実に合わせること。）
-#
-# **constraints.txt の行も、Dependabot は依存として見張る**（constraints.txt を入れた直後の回のログで確かめた。
-# requirements.txt に無い aiofiles・anyio などを 1 つずつ「needs updating」と確かめていた。2026-11-30）。
-# だから週次の PR には、間接の依存の上げも混ざる。組で上げないと解けないもの（pydantic と pydantic-core など）を
-# 片方だけ上げた PR は、上の「合わないとき」と同じ形で落ちる。直し方も同じ（回し直せば、合わない行が解き直される）。
+# 依存を個別に PR にすると、そのたびに CI が回り、履歴も「chore(deps): bump X」で埋まる。このリポジトリで
+# いちばん価値があるのは原因まで書いてある履歴なので、そこを薄めたくない。まとめて受け取って、上げるときは
+# 理由を書いた1コミットにする（CONTRIBUTING 3.）。
 version: 2
 
 updates:
   - package-ecosystem: pip
-    directory: /
+    directories:
+      - /tools
+      - /docker
     schedule:
       interval: weekly
       day: monday
@@ -47,58 +38,11 @@ updates:
       timezone: Asia/Tokyo
     open-pull-requests-limit: 3
     groups:
-      # 本番の依存。上げると Bot と Web の挙動が変わりうるので、まとめて1つ。
-      production:
+      python-tools:
         patterns: ["*"]
-        exclude-patterns: ["ruff", "black", "mypy", "coverage", "pip-audit"]
-      # 開発用。落ちても本番には出ないので、まとめて受け取ってよい。
-      development:
-        patterns: ["ruff", "black", "mypy", "coverage", "pip-audit"]
     commit-message:
       prefix: "chore"
       include: scope
-    ignore:
-      # ここに足すときは、**必ず理由と外せる条件を書くこと。** 書かずに足すと、
-      # 次に見る人には「上げてはいけない」と「まだ上げられない」の区別が付かない。
-      #
-      # なお、ここに書き忘れても CI は落ちる（tools/check_requirements.py が
-      # Python の対応版と依存の衝突を検出する）。**この ignore は「解決不能な PR を
-      # 開かせない」ためのもので、守りの本体ではない。** 守りは CI 側にある。
-
-      # discord.py[voice] が PyNaCl<1.6 を要求するため、1.6 系へは上げられない。
-      #
-      # 外せる条件: discord.py が PyNaCl 1.6 系を許す版を出したとき。詳細は
-      # requirements.txt の PyNaCl のコメントと、tests.yml の pip-audit の
-      # --ignore-vuln の説明にある。
-      - dependency-name: PyNaCl
-        versions: [">=1.6"]
-
-      # numpy の除外は外した。3.11 のあいだは 2.5 系（Requires-Python >=3.12）が
-      # 入らず、Dependabot が提案するたびに CI が落ちていたが、本番を 3.13 へ
-      # 上げたので条件が消えた。**「外せる条件」を書いておいたから外せた**ので、
-      # 以降ここへ足すときも必ず書くこと。
-
-      # redis 8 系は limits の redis ストレージ（`redis<8.0.0`）と衝突する。
-      # 上げると管理画面のレート制限を Valkey へ載せられなくなる。
-      #
-      # **これも実際に最初の PR に入っていた。** しかも当時は pip install も
-      # テストも check_requirements も通ってしまい、本番でレート制限が Valkey を
-      # 触った瞬間にだけ壊れる形だった。requirements.txt へ limits[redis] を
-      # 明示したので、今は CI が検出する。
-      #
-      # 外せる条件: limits が redis 8 系を許す版を出したとき。
-      #
-      # `">=8"` と書いたら効かなかった（recreate させても redis==8.1.0 のままの PR が
-      # 出てきた）。パッチまで書いた `">=8.0.0"` にすること。numpy 側の `">=2.5"` は
-      # 効いていたので、桁数の揺れに耐えない書き方らしい。**効いているかどうかは、
-      # 出てくる PR を見るまで分からない。**
-      - dependency-name: redis
-        versions: [">=8.0.0"]
-      # discord.py 本体を上げると音声接続の検証が必須になる（DAVE の鍵交換が
-      # 版に依存する）。手動で上げる前提にして、自動 PR は
-      # メジャー・マイナーだけ抑える。パッチは受け取る。
-      - dependency-name: discord.py
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
 
   - package-ecosystem: github-actions
     directory: /
