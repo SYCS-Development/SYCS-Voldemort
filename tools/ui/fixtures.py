@@ -439,6 +439,19 @@ def web_scenes(root: Path) -> list[dict]:
         {"name": "web-index-html", "url": f"{WEB_ORIGIN}/index.html", "full_page": False},
         {"name": "web-faq-open", "url": f"{WEB_ORIGIN}/", "full_page": True, "actions": ["open_first_faq"]},
         {"name": "web-calculator", "url": f"{WEB_ORIGIN}/", "full_page": True, "actions": ["calculate_gold"]},
+        # 開いたときにしか見えないもの（メニュー・全画面のグラフ・切り替えたあと・開いた節）。
+        {"name": "web-range-menu", "url": f"{WEB_ORIGIN}/", "full_page": False, "actions": ["open_range_menu"]},
+        {"name": "web-notify-menu", "url": f"{WEB_ORIGIN}/", "full_page": False, "actions": ["open_notify_menu"]},
+        {"name": "web-chart-maximize", "url": f"{WEB_ORIGIN}/", "full_page": False, "actions": ["maximize_gold_chart"]},
+        {"name": "web-summary-view", "url": f"{WEB_ORIGIN}/", "full_page": True, "actions": ["show_summary_view"]},
+        # 配色の切り替えボタンを押したあと（OS の配色の逆になる。グラフの色も付け直る）。
+        {"name": "web-theme-toggle", "url": f"{WEB_ORIGIN}/", "full_page": False, "actions": ["toggle_theme"]},
+        {
+            "name": "web-forecast-details",
+            "url": f"{WEB_ORIGIN}/",
+            "full_page": True,
+            "actions": ["open_forecast_details"],
+        },
     ]
     if (root / "webapp" / "static" / "browser-check.js").is_file():
         listing.append({"name": "web-unsupported", "url": f"{WEB_ORIGIN}/", "full_page": False, "init": OLD_BROWSER})

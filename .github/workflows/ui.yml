@@ -63,8 +63,9 @@ jobs:
         run: python3 tools/tailwind/build.py --root .
 
       - name: Take the screenshots of this tree and of main (side by side, with the same tool)
-        # 2 つの木を同時に撮る（runner は 4 コア。順に撮ると、倍の時間がかかる）。どちらかで撮れなかった場面があれば、
-        # 両方が終わってから落とす（撮れた分の絵と記録は、下の段が成果物に出す）。
+        # 2 つの木を同時に撮る（runner は 4 コア。順に撮ると、倍の時間がかかる）。この木で撮れなかった場面があれば、
+        # 両方が終わってから落とす（撮れた分の絵と記録は、下の段が成果物に出す）。main の側で撮れなかった場面では
+        # 落とさない（場面や操作を足した変更では、main にまだ無い画面やボタンは撮れない。まとめに並ぶ）。
         run: |
           mkdir -p ui-out
           python3 tools/ui/screens.py --root . --out ui-out/head > ui-out/head.log 2>&1 &
@@ -73,7 +74,7 @@ jobs:
           base=$!
           status=0
           wait "$head" || status=1
-          wait "$base" || status=1
+          wait "$base" || echo "some scenes could not be captured on main (listed in the summary)"
           echo "::group::this tree"
           cat ui-out/head.log
           echo "::endgroup::"

@@ -16,7 +16,8 @@ base は main の画面、head はこの木の画面（どちらも tools/ui/scr
 ■ 終わりの値
 
 違いがあっても 0（見た目を変える変更では、違いが出るのが正しい。人が絵を見て決める）。--max-ratio を渡すと、
-それを超える絵が 1 枚でもあれば 1。撮れなかった場面（report.json の error）があれば、いつも 1。
+それを超える絵が 1 枚でもあれば 1。この木（head）で撮れなかった場面（report.json の error）があれば、いつも 1。
+main（base）で撮れなかった場面は、まとめに並べるだけ（場面や操作を足した変更では、main に無いものは撮れない）。
 """
 
 from __future__ import annotations
@@ -187,8 +188,14 @@ def main(argv: list[str]) -> int:
     args.out.mkdir(parents=True, exist_ok=True)
     both, only_base, only_head = pair_names(args.base, args.head)
     rows = [compare_one(name, args.base, args.head, args.out) for name in both]
-    failed = failed_shots(args.base) + failed_shots(args.head)
+    # 落とすのは、この木で撮れなかった場面だけ。main の側は、場面や操作を足した変更では撮れないことがある
+    # （まだ無い画面・まだ無いボタン）。それは変更の誤りではないので、まとめに並べるだけにする。
+    failed = failed_shots(args.head)
     text = summary(rows, only_base, only_head, failed, console_lines(args.head))
+    missing_on_main = failed_shots(args.base)
+    if missing_on_main:
+        text += "\n".join(["", "### Not captured on main (new scenes, or controls main does not have)", ""])
+        text += "\n" + "\n".join(f"- `{name}`" for name in missing_on_main) + "\n"
     (args.out / "summary.md").write_text(text + "\n", encoding="utf-8")
     (args.out / "summary.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(text)

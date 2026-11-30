@@ -76,7 +76,7 @@
 | 入力のまとまり | `fieldset`（見出しは `fieldset-legend`、補足は `label`） |
 | タブ | `tabs tabs-border` の中に `tab`。選んでいる側に `tab-active` |
 | メニュー・一覧から選ぶ | `menu`。選んでいる行は `menu-active` |
-| 開くメニュー | `dropdown`（`<details class="dropdown">` か、`popover` 属性） |
+| 開くメニュー | `<details class="dropdown">`（`<summary>` がボタン、中身が `dropdown-content`）。`popover` 属性は使わない（8.） |
 | ダイアログ | `<dialog class="modal">` の中に `modal-box`、操作は `modal-action` |
 | 開閉する節 | `<details class="collapse collapse-arrow">`（`collapse-title`・`collapse-content`） |
 | 表 | `table`（縞は `table-zebra`、詰めるなら `table-sm`）。横にあふれるなら `overflow-x-auto` で包む |
@@ -101,7 +101,7 @@
 - **選んでいる・開いている**は、daisyUI の状態の class（`tab-active`・`menu-active`・`btn-active`・`modal-open`）か、
   `aria-selected`・`aria-expanded`・`data-…` 属性と、それを読む Tailwind の書き方（`aria-selected:bg-primary/10`・
   `data-[open]:block`・`group-data-[busy]:opacity-50`）。
-- **開閉・ダイアログ・メニュー**は、ブラウザの部品（`<details>`・`<dialog>`・`popover`）を使う。フォーカスの扱いや
+- **開閉・ダイアログ・メニュー**は、ブラウザの部品（`<details>`・`<dialog>`）を使う。フォーカスの扱いや
   Esc で閉じる動きを、自前で書き直さない。
 - **動き**は `transition-*`・`duration-*`・`animate-*`。動きを抑える設定の人には `motion-reduce:` で止める。
 - **dark:** は、色のほか（絵を替える・影を消す）にだけ使う。色は役割の名前で書けば足りる。
@@ -132,3 +132,20 @@ python tools/ui/screens.py --root . --out <置き場> --channel msedge --only <�
   順番を変えたりすると落ちる。
 - JS が組み立てる画面（`static/js/`）は、要素の作りを変えてよい（`id`・`aria-*` と動きは保つ）。
 - デスクトップ（スタート・ウィンドウ・タスクバー）の操作は変えない。
+
+## 8. 対応するブラウザ
+
+Tailwind CSS v4 と daisyUI 5 は、新しい CSS の機能（`color-mix()`・`@property`・`:has()`）を前提にしている。
+**対応するのは、Chrome と Edge は 111 以降、Safari は 16.4 以降、Firefox は 128 以降。** それより古いブラウザには、
+崩れた画面の代わりに「このブラウザでは使用できません」の案内だけを出す（どのページも `<head>` で読み込む
+`browser-check.js`。貴金属サイトと管理画面に、同じ中身のファイルが 1 つずつある）。
+
+画面を書くときは、**この下限のブラウザで動く書き方だけを使う**（下限を上げると、iOS 16 までしか上がらない端末が
+丸ごと使えなくなる）。
+
+| 使ってよい | 使わない（下限のブラウザに無い） |
+|---|---|
+| `<dialog>` と `showModal()`・`<details>`・`:has()`・コンテナークエリ（`@container`・`@md:`）・`dvh`・`color-mix()`・`aspect-ratio` | `popover` 属性・CSS の anchor（`anchor-name`・`position-anchor`）・`subgrid`・`light-dark()`・`field-sizing`・`:user-valid` |
+
+無くても困らないもの（`<details name="…">` で 1 つだけ開く・`@starting-style` の出方・`text-wrap: balance`）は、
+使ってよい（古いブラウザでは、効かないだけで使える）。

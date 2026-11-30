@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <script>
     // 表示が切り替わって見えてしまう(FOUC)のを防ぐため、CSSより前に同期で適用する。
+    // 配色は daisyUI のテーマの名前（sycs-light・sycs-dark。tools/tailwind/theme.css）で <html data-theme> に付ける。
+    // 保存する値は以前と同じ "light"・"dark"（鍵も metalDailyTheme のまま。利用者が選んだ配色を引き継ぐ）。
     (function () {
       try {
         var stored = localStorage.getItem("metalDailyTheme");
@@ -13,9 +15,9 @@
             : window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches
               ? "dark"
               : "light";
-        document.documentElement.setAttribute("data-bs-theme", theme);
+        document.documentElement.setAttribute("data-theme", theme === "dark" ? "sycs-dark" : "sycs-light");
       } catch (_) {
-        document.documentElement.setAttribute("data-bs-theme", "light");
+        document.documentElement.setAttribute("data-theme", "sycs-light");
       }
     })();
   </script>
@@ -23,7 +25,7 @@
   <meta name="description" content="METAL DAILYは金・銀・プラチナのJST基準リアルタイム価格・1週間予測・純度計算を提供するダッシュボードです。更新データは金融市場APIとGoogle Newsを参照し、プッシュ通知で昼に最新情報を届けます。最新の価格推移も直感的なグラフで確認可能。" />
   <meta name="robots" content="index,follow" />
   <base href="./" />
-  <meta name="theme-color" content="#2a3f54" />
+  <meta name="theme-color" content="#ffffff" />
   <link rel="canonical" href="https://metals.kawasaki-n3t.f5.si/" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="Metal Daily | 金属価格ダッシュボード" />
@@ -35,13 +37,13 @@
   <meta name="twitter:description" content="金属価格の今を可視化するMETAL DAILY。通知とツールで毎朝の判断をサポート。" />
   <meta name="twitter:image" content="https://metals.kawasaki-n3t.f5.si/static/icons/metal-logo-512.png" />
   <title>Metal Daily | 金属価格ダッシュボード</title>
-  <link rel="manifest" href="manifest.webmanifest?v=20260310-3" />
+  <link rel="manifest" href="manifest.webmanifest?v=20261201-1" />
   <link rel="icon" type="image/png" sizes="192x192" href="static/icons/metal-logo-192.png?v=20260310-2" />
   <link rel="icon" type="image/svg+xml" href="static/icons/metal-logo.svg?v=20260310-1" />
   <link rel="apple-touch-icon" sizes="180x180" href="static/icons/apple-touch-icon.png?v=20260310-2" />
-  <link rel="stylesheet" href="static/vendor/bootstrap/css/bootstrap.min.css?v=5.3.3" />
   <link rel="stylesheet" href="static/vendor/bootstrap-icons/font/bootstrap-icons.min.css?v=1.11.3" />
-  <link rel="stylesheet" href="static/styles.css?v=20260820-17" />
+  <link rel="stylesheet" href="static/styles.css?v=20261201-1" />
+  <script src="static/browser-check.js"></script>
   <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -80,120 +82,124 @@
     }
   </script>
 </head>
-<body>
-  <div class="app-main">
-    <header class="topbar">
-      <div class="topbar-row d-flex align-items-center justify-content-between flex-wrap gap-2">
-        <a href="#dashboardTop" class="brand-link d-flex align-items-center gap-2 text-decoration-none">
-          <img src="static/icons/metal-logo.svg" width="28" height="28" alt="" class="brand-logo" />
-          <span class="brand-text">METAL DAILY</span>
+<body class="bg-base-200 text-base-content">
+  <div class="flex min-h-dvh min-w-0 flex-col">
+    <header class="sticky top-0 z-30 border-b border-base-300 bg-base-100">
+      <div class="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 pt-2 pb-1 sm:px-6">
+        <a href="#dashboardTop" class="flex items-center gap-2 rounded-field py-1.5 pe-2 text-base-content focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+          <img src="static/icons/metal-logo.svg" width="28" height="28" alt="" class="size-7 rounded-md" />
+          <span class="text-lg font-bold tracking-wide">METAL DAILY</span>
         </a>
-        <div class="topbar-actions d-flex align-items-center gap-3 flex-wrap">
-          <div class="dropdown range-dropdown">
+        <div class="flex w-full items-center gap-2 md:w-auto">
+          <!-- 開くメニューは popover 属性（ブラウザの部品）。外を押す・Esc で閉じ、中を押しても閉じない。
+               メニューはボタンの下に、CSS の anchor で付ける（anchor-name と position-anchor を同じ名前にする）。 -->
+          <div class="min-w-0 flex-1 md:flex-none">
             <button
               type="button"
               id="rangeDropdownButton"
-              class="btn btn-outline-secondary btn-sm topbar-range-btn"
-              data-bs-toggle="dropdown"
-              data-bs-auto-close="outside"
+              class="btn w-full justify-between font-medium [anchor-name:--range-menu] md:w-auto"
+              popovertarget="rangeDropdownMenu"
               aria-expanded="false"
               aria-label="表示期間を選択"
             >
               <i class="bi bi-calendar3" aria-hidden="true"></i>
-              <span id="rangeDropdownLabel">全期間</span>
-              <i class="bi bi-chevron-down range-caret" aria-hidden="true"></i>
+              <span id="rangeDropdownLabel" class="flex-1 truncate text-start">全期間</span>
+              <i class="bi bi-chevron-down text-xs text-base-content/60" aria-hidden="true"></i>
             </button>
-            <div class="dropdown-menu range-dropdown-menu p-3">
-              <div class="range-preset-group" role="group" aria-label="表示期間プリセット">
-                <button type="button" class="range-preset-btn" data-range-days="30">30日</button>
-                <button type="button" class="range-preset-btn" data-range-days="90">90日</button>
-                <button type="button" class="range-preset-btn" data-range-days="180">180日</button>
-                <button type="button" class="range-preset-btn" data-range-days="365">365日</button>
-                <button type="button" class="range-preset-btn is-active" data-range-days="all">全期間</button>
+            <div id="rangeDropdownMenu" popover class="dropdown m-0 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-box border border-base-300 bg-base-100 p-4 text-base-content shadow-lg [position-anchor:--range-menu]">
+              <div class="flex flex-wrap gap-2" role="group" aria-label="表示期間プリセット">
+                <button type="button" class="btn btn-sm rounded-full aria-pressed:btn-secondary" data-range-days="30" aria-pressed="false">30日</button>
+                <button type="button" class="btn btn-sm rounded-full aria-pressed:btn-secondary" data-range-days="90" aria-pressed="false">90日</button>
+                <button type="button" class="btn btn-sm rounded-full aria-pressed:btn-secondary" data-range-days="180" aria-pressed="false">180日</button>
+                <button type="button" class="btn btn-sm rounded-full aria-pressed:btn-secondary" data-range-days="365" aria-pressed="false">365日</button>
+                <button type="button" class="btn btn-sm rounded-full aria-pressed:btn-secondary" data-range-days="all" aria-pressed="true">全期間</button>
               </div>
-              <hr class="range-divider" />
-              <p class="text-muted small mb-2">期間を指定</p>
-              <div class="range-custom-form">
-                <div class="range-custom-field">
-                  <label for="rangeStartInput" class="form-label small mb-1">開始日</label>
-                  <input type="date" id="rangeStartInput" class="form-control form-control-sm" />
+              <hr class="my-4 border-base-300" />
+              <p class="mb-2 text-sm text-base-content/70">期間を指定</p>
+              <div class="grid gap-3">
+                <div class="grid gap-1">
+                  <label for="rangeStartInput" class="text-xs font-medium text-base-content/70">開始日</label>
+                  <input type="date" id="rangeStartInput" class="input w-full" />
                 </div>
-                <div class="range-custom-field">
-                  <label for="rangeEndInput" class="form-label small mb-1">終了日</label>
-                  <input type="date" id="rangeEndInput" class="form-control form-control-sm" />
+                <div class="grid gap-1">
+                  <label for="rangeEndInput" class="text-xs font-medium text-base-content/70">終了日</label>
+                  <input type="date" id="rangeEndInput" class="input w-full" />
                 </div>
-                <button type="button" id="rangeApplyButton" class="btn btn-primary btn-sm w-100">この期間を表示</button>
-                <p id="rangeCustomError" class="text-danger small mb-0" hidden></p>
+                <button type="button" id="rangeApplyButton" class="btn btn-primary btn-block">この期間を表示</button>
+                <p id="rangeCustomError" class="text-sm text-error" hidden></p>
               </div>
             </div>
           </div>
-          <div class="topbar-tool-group d-flex align-items-center gap-2">
-            <button id="reloadButton" type="button" class="btn btn-outline-secondary btn-sm topbar-icon-btn" aria-label="更新" title="更新">
-              <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+          <div class="flex shrink-0 items-center gap-1 border-s border-base-300 ps-2">
+            <button id="reloadButton" type="button" class="btn btn-ghost btn-circle" aria-label="更新" title="更新">
+              <i class="bi bi-arrow-clockwise text-lg" aria-hidden="true"></i>
             </button>
-            <div class="dropdown notify-dropdown">
+            <div>
               <button
                 type="button"
-                class="btn btn-outline-secondary btn-sm topbar-icon-btn position-relative"
-                data-bs-toggle="dropdown"
-                data-bs-auto-close="outside"
+                class="btn btn-ghost btn-circle relative [anchor-name:--notify-menu]"
+                popovertarget="notifyDropdownMenu"
                 aria-expanded="false"
                 aria-label="Push通知"
                 title="Push通知"
               >
-                <i class="bi bi-bell" aria-hidden="true"></i>
-                <span id="notifyDot" class="notify-dot d-none" aria-hidden="true"></span>
+                <i class="bi bi-bell text-lg" aria-hidden="true"></i>
+                <span id="notifyDot" class="status status-success absolute top-2 right-2 ring-2 ring-base-100" aria-hidden="true" hidden></span>
               </button>
-              <div class="dropdown-menu dropdown-menu-end notify-dropdown-menu p-3">
-                <div class="d-flex align-items-center justify-content-between mb-1">
-                  <h3 class="notify-dropdown-title mb-0">Push通知</h3>
-                  <span id="notifyTimeChip" class="text-muted small">通知: JST 11:00</span>
+              <div id="notifyDropdownMenu" popover class="dropdown dropdown-end m-0 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-box border border-base-300 bg-base-100 p-4 text-base-content shadow-lg [position-anchor:--notify-menu]">
+                <div class="mb-2 flex items-center justify-between gap-2">
+                  <h3 class="text-base font-semibold">Push通知</h3>
+                  <span id="notifyTimeChip" class="badge badge-ghost badge-sm">通知: JST 11:00</span>
                 </div>
-                <p id="pushStatus" class="text-muted small">
-                  <span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Push初期化中...
+                <p id="pushStatus" class="mb-3 text-sm text-base-content/70">
+                  <span class="loading loading-spinner loading-xs align-middle motion-reduce:hidden" aria-hidden="true"></span> Push初期化中...
                 </p>
-                <button id="pushButton" type="button" class="btn btn-primary btn-sm w-100">Push通知を有効化</button>
+                <button id="pushButton" type="button" class="btn btn-primary btn-block">Push通知を有効化</button>
               </div>
             </div>
-            <button id="themeToggle" type="button" class="btn btn-outline-secondary btn-sm topbar-icon-btn" aria-label="ダークモード切り替え" aria-pressed="false" title="ダークモード切り替え">
-              <i class="bi bi-moon-stars" aria-hidden="true"></i>
+            <button id="themeToggle" type="button" class="btn btn-ghost btn-circle" aria-label="ダークモード切り替え" aria-pressed="false" title="ダークモード切り替え">
+              <i class="bi bi-moon-stars text-lg" aria-hidden="true"></i>
             </button>
           </div>
         </div>
       </div>
-      <nav class="topbar-nav" aria-label="メインナビゲーション">
-        <a class="topbar-nav-link active" href="#dashboardTop"><i class="bi bi-speedometer2"></i><span>ダッシュボード</span></a>
-        <a class="topbar-nav-link" href="#market-section"><i class="bi bi-graph-up-arrow"></i><span>マーケット</span></a>
-        <a class="topbar-nav-link" href="#calculator-section"><i class="bi bi-calculator"></i><span>純度計算</span></a>
-        <a class="topbar-nav-link" href="#faq-section"><i class="bi bi-question-circle"></i><span>FAQ</span></a>
+      <nav class="tabs tabs-border mx-auto w-full max-w-7xl flex-nowrap overflow-x-auto px-2 sm:px-4" aria-label="メインナビゲーション">
+        <a class="tab tab-active shrink-0 gap-2 whitespace-nowrap font-medium text-primary" href="#dashboardTop"><i class="bi bi-speedometer2"></i><span>ダッシュボード</span></a>
+        <a class="tab shrink-0 gap-2 whitespace-nowrap font-medium" href="#market-section"><i class="bi bi-graph-up-arrow"></i><span>マーケット</span></a>
+        <a class="tab shrink-0 gap-2 whitespace-nowrap font-medium" href="#calculator-section"><i class="bi bi-calculator"></i><span>純度計算</span></a>
+        <a class="tab shrink-0 gap-2 whitespace-nowrap font-medium" href="#faq-section"><i class="bi bi-question-circle"></i><span>FAQ</span></a>
       </nav>
     </header>
 
-    <main class="page-content" id="dashboardTop">
+    <!-- 上の帯は sticky なので、ページ内のリンクで飛んだ先が帯の下に隠れないように、scroll-mt で帯の高さぶん空ける
+         （スマホは帯が 3 段になる）。 -->
+    <main class="mx-auto w-full max-w-7xl flex-1 scroll-mt-40 px-4 py-5 sm:px-6 md:scroll-mt-32" id="dashboardTop">
       <!-- 読み込みや更新の失敗を出す場所。以前はここだけ alert() を使って
            いたため、通信が一瞬詰まっただけで画面全体が止まっていた。
            他の失敗（予測の取得・純度の計算）は画面の中に出している。 -->
-      <div id="appAlert" class="app-alert" role="alert" hidden>
+      <div id="appAlert" class="alert alert-error alert-soft alert-horizontal mb-4" role="alert" hidden>
         <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
-        <span id="appAlertText" class="app-alert-text"></span>
-        <button type="button" id="appAlertClose" class="app-alert-close" aria-label="閉じる">
+        <span id="appAlertText" class="min-w-0"></span>
+        <button type="button" id="appAlertClose" class="btn btn-ghost btn-circle btn-sm" aria-label="閉じる">
           <i class="bi bi-x-lg" aria-hidden="true"></i>
         </button>
       </div>
-      <div id="priceTicker" class="price-ticker" aria-label="価格ティッカー">
-        <div id="priceTickerTrack" class="price-ticker-track"></div>
+      <!-- 中身は 2 回並べてあり（app.js の buildTicker）、半分だけ横に送り続ける（animate-marquee）。
+           指を載せている間は止め、動きを抑える設定の人には動かさずに横へ送れるようにする。 -->
+      <div id="priceTicker" class="group/ticker mb-5 overflow-hidden rounded-full border border-base-300 bg-base-100" aria-label="価格ティッカー">
+        <div id="priceTickerTrack" class="flex w-max animate-marquee group-hover/ticker:[animation-play-state:paused] motion-reduce:max-w-full motion-reduce:animate-none motion-reduce:overflow-x-auto"></div>
       </div>
 
-      <div class="row g-3">
-        <div class="col-lg-8">
-          <section id="market-section" class="content-section">
-            <div class="section-title d-flex align-items-center flex-wrap gap-2 mb-3">
-              <h2 class="visually-hidden">マーケット</h2>
-              <p id="forecastMeta" class="text-muted small market-section-meta mb-0">予測データを読み込み中...</p>
-              <div class="btn-group market-toggle ms-auto" role="tablist" aria-label="表示切り替え">
+      <div class="grid gap-5 lg:grid-cols-3">
+        <div class="min-w-0 lg:col-span-2">
+          <section id="market-section" class="scroll-mt-40 md:scroll-mt-32">
+            <div class="mb-3 flex flex-wrap items-center gap-2">
+              <h2 class="sr-only">マーケット</h2>
+              <p id="forecastMeta" class="flex flex-wrap items-center gap-2 text-sm text-base-content/70">予測データを読み込み中...</p>
+              <div class="tabs tabs-box ms-auto flex-nowrap border border-base-300 bg-base-100" role="tablist" aria-label="表示切り替え">
                 <button
                   id="marketViewSummary"
-                  class="btn btn-outline-primary market-toggle-button"
+                  class="tab rounded-field px-4 font-medium aria-selected:bg-secondary aria-selected:text-secondary-content"
                   type="button"
                   role="tab"
                   aria-selected="false"
@@ -203,7 +209,7 @@
                 </button>
                 <button
                   id="marketViewForecast"
-                  class="btn btn-outline-primary market-toggle-button is-active"
+                  class="tab rounded-field px-4 font-medium aria-selected:bg-secondary aria-selected:text-secondary-content"
                   type="button"
                   role="tab"
                   aria-selected="true"
@@ -214,180 +220,183 @@
               </div>
             </div>
 
-            <div class="market-widget-stack">
-              <article class="card shadow-sm market-widget" data-metal="gold">
-                <div class="card-body">
-                  <div class="market-widget-head d-flex align-items-start justify-content-between flex-wrap gap-2">
-                    <div class="market-widget-title">
-                      <i class="bi bi-coin" aria-hidden="true"></i>
+            <!-- 金属ごとのカード。チャートの道具のボタンは data-chart（どの金属か）と data-chart-action（何をするか）で
+                 app.js が探す。拡大表示のときは data-chart-block の塊ごとダイアログへ移し、data-maximized を付ける
+                 （付いている間だけ、グラフが縦いっぱいに伸びる）。 -->
+            <div class="grid gap-4">
+              <article class="group/metal card bg-base-100 shadow-sm" data-metal="gold">
+                <div class="card-body gap-3 p-4 sm:p-5">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-3 text-base font-semibold">
+                      <span class="grid size-9 place-items-center rounded-full bg-gold/15 text-gold"><i class="bi bi-coin" aria-hidden="true"></i></span>
                       <span>金 (Gold)</span>
                     </div>
-                    <div class="market-widget-tools d-flex align-items-center gap-1">
-                      <button type="button" class="btn btn-sm btn-outline-secondary chart-delta-toggle active" data-chart="gold" title="前日差バーの表示切り替え" aria-pressed="true">Δ</button>
-                      <button type="button" class="btn btn-sm btn-outline-secondary chart-ma-toggle active" data-chart="gold" aria-pressed="true">MA7</button>
-                      <button type="button" class="btn btn-sm btn-outline-secondary chart-zoom-reset" data-chart="gold" title="ズームをリセット" aria-label="ズームをリセット">
+                    <div class="flex items-center gap-1">
+                      <button type="button" class="btn btn-ghost px-3 sm:btn-sm aria-pressed:btn-secondary" data-chart="gold" data-chart-action="delta" title="前日差バーの表示切り替え" aria-pressed="true">Δ</button>
+                      <button type="button" class="btn btn-ghost px-3 sm:btn-sm aria-pressed:btn-secondary" data-chart="gold" data-chart-action="ma" aria-pressed="true">MA7</button>
+                      <button type="button" class="btn btn-ghost btn-square sm:btn-sm" data-chart="gold" data-chart-action="zoom-reset" title="ズームをリセット" aria-label="ズームをリセット">
                         <i class="bi bi-arrow-counterclockwise"></i>
                       </button>
-                      <button type="button" class="btn btn-sm btn-outline-secondary chart-maximize-btn" data-chart="gold" title="拡大表示" aria-label="拡大表示">
+                      <button type="button" class="btn btn-ghost btn-square sm:btn-sm" data-chart="gold" data-chart-action="maximize" title="拡大表示" aria-label="拡大表示">
                         <i class="bi bi-arrows-fullscreen"></i>
                       </button>
                     </div>
                   </div>
-                  <div class="market-widget-price-row">
-                    <div id="goldWidgetPrice" class="market-widget-price">-</div>
-                    <span id="goldWidgetDelta" class="market-widget-delta-pill">-</span>
-                    <span id="goldWidgetMeta" class="market-widget-meta text-muted small">-</span>
+                  <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                    <div id="goldWidgetPrice" class="text-2xl font-bold tracking-tight tabular-nums sm:text-3xl">-</div>
+                    <span id="goldWidgetDelta" class="badge badge-ghost font-semibold">-</span>
+                    <span id="goldWidgetMeta" class="ms-auto text-xs text-base-content/60">-</span>
                   </div>
-                  <div id="goldWidgetForecastNote" class="market-widget-forecast-note" hidden></div>
-                  <div class="chart-block" data-chart-block="gold">
-                    <div class="chart-container">
-                      <div class="chart-loading-overlay" aria-hidden="true">
-                        <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                  <div id="goldWidgetForecastNote" class="rounded-box bg-base-200 px-4 py-3 text-sm" hidden></div>
+                  <div class="group/chart flex flex-col data-maximized:min-h-0 data-maximized:flex-1" data-chart-block="gold">
+                    <div class="relative h-52 overflow-hidden sm:h-64 group-data-maximized/chart:min-h-0 group-data-maximized/chart:flex-1">
+                      <div class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-2 bg-base-100/85 text-sm text-base-content/70 opacity-0 transition-opacity duration-150 group-aria-busy/metal:opacity-100 motion-reduce:transition-none" aria-hidden="true">
+                        <span class="loading loading-spinner loading-sm motion-reduce:hidden" role="status" aria-hidden="true"></span>
                         <span>価格情報を読み込み中...</span>
                       </div>
-                      <div id="goldChart" class="chart-canvas"></div>
-                      <div id="goldChartTooltip" class="chart-tooltip" role="status" hidden></div>
+                      <div id="goldChart" class="size-full"></div>
+                      <div id="goldChartTooltip" class="pointer-events-none absolute z-20 rounded-box border border-base-300 bg-base-100 px-3 py-2 text-xs whitespace-nowrap shadow-md" role="status" hidden></div>
                     </div>
-                    <div class="chart-stats-bar">
-                      <div class="chart-stat"><span class="chart-stat-label">高値</span><span id="goldChartHigh" class="chart-stat-value">-</span></div>
-                      <div class="chart-stat"><span class="chart-stat-label">安値</span><span id="goldChartLow" class="chart-stat-value">-</span></div>
-                      <div class="chart-stat"><span class="chart-stat-label">平均</span><span id="goldChartAvg" class="chart-stat-value">-</span></div>
+                    <div class="mt-3 grid shrink-0 grid-cols-3 gap-2 border-t border-base-300 pt-3 text-center">
+                      <div class="flex flex-col gap-0.5"><span class="text-xs text-base-content/60">高値</span><span id="goldChartHigh" class="text-sm font-semibold tabular-nums">-</span></div>
+                      <div class="flex flex-col gap-0.5"><span class="text-xs text-base-content/60">安値</span><span id="goldChartLow" class="text-sm font-semibold tabular-nums">-</span></div>
+                      <div class="flex flex-col gap-0.5"><span class="text-xs text-base-content/60">平均</span><span id="goldChartAvg" class="text-sm font-semibold tabular-nums">-</span></div>
                     </div>
                   </div>
                 </div>
               </article>
 
-              <article class="card shadow-sm market-widget" data-metal="silver">
-                <div class="card-body">
-                  <div class="market-widget-head d-flex align-items-start justify-content-between flex-wrap gap-2">
-                    <div class="market-widget-title">
-                      <i class="bi bi-award" aria-hidden="true"></i>
+              <article class="group/metal card bg-base-100 shadow-sm" data-metal="silver">
+                <div class="card-body gap-3 p-4 sm:p-5">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-3 text-base font-semibold">
+                      <span class="grid size-9 place-items-center rounded-full bg-silver/15 text-silver"><i class="bi bi-award" aria-hidden="true"></i></span>
                       <span>銀 (Silver)</span>
                     </div>
-                    <div class="market-widget-tools d-flex align-items-center gap-1">
-                      <button type="button" class="btn btn-sm btn-outline-secondary chart-delta-toggle active" data-chart="silver" title="前日差バーの表示切り替え" aria-pressed="true">Δ</button>
-                      <button type="button" class="btn btn-sm btn-outline-secondary chart-ma-toggle active" data-chart="silver" aria-pressed="true">MA7</button>
-                      <button type="button" class="btn btn-sm btn-outline-secondary chart-zoom-reset" data-chart="silver" title="ズームをリセット" aria-label="ズームをリセット">
+                    <div class="flex items-center gap-1">
+                      <button type="button" class="btn btn-ghost px-3 sm:btn-sm aria-pressed:btn-secondary" data-chart="silver" data-chart-action="delta" title="前日差バーの表示切り替え" aria-pressed="true">Δ</button>
+                      <button type="button" class="btn btn-ghost px-3 sm:btn-sm aria-pressed:btn-secondary" data-chart="silver" data-chart-action="ma" aria-pressed="true">MA7</button>
+                      <button type="button" class="btn btn-ghost btn-square sm:btn-sm" data-chart="silver" data-chart-action="zoom-reset" title="ズームをリセット" aria-label="ズームをリセット">
                         <i class="bi bi-arrow-counterclockwise"></i>
                       </button>
-                      <button type="button" class="btn btn-sm btn-outline-secondary chart-maximize-btn" data-chart="silver" title="拡大表示" aria-label="拡大表示">
+                      <button type="button" class="btn btn-ghost btn-square sm:btn-sm" data-chart="silver" data-chart-action="maximize" title="拡大表示" aria-label="拡大表示">
                         <i class="bi bi-arrows-fullscreen"></i>
                       </button>
                     </div>
                   </div>
-                  <div class="market-widget-price-row">
-                    <div id="silverWidgetPrice" class="market-widget-price">-</div>
-                    <span id="silverWidgetDelta" class="market-widget-delta-pill">-</span>
-                    <span id="silverWidgetMeta" class="market-widget-meta text-muted small">-</span>
+                  <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                    <div id="silverWidgetPrice" class="text-2xl font-bold tracking-tight tabular-nums sm:text-3xl">-</div>
+                    <span id="silverWidgetDelta" class="badge badge-ghost font-semibold">-</span>
+                    <span id="silverWidgetMeta" class="ms-auto text-xs text-base-content/60">-</span>
                   </div>
-                  <div id="silverWidgetForecastNote" class="market-widget-forecast-note" hidden></div>
-                  <div class="chart-block" data-chart-block="silver">
-                    <div class="chart-container">
-                      <div class="chart-loading-overlay" aria-hidden="true">
-                        <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                  <div id="silverWidgetForecastNote" class="rounded-box bg-base-200 px-4 py-3 text-sm" hidden></div>
+                  <div class="group/chart flex flex-col data-maximized:min-h-0 data-maximized:flex-1" data-chart-block="silver">
+                    <div class="relative h-52 overflow-hidden sm:h-64 group-data-maximized/chart:min-h-0 group-data-maximized/chart:flex-1">
+                      <div class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-2 bg-base-100/85 text-sm text-base-content/70 opacity-0 transition-opacity duration-150 group-aria-busy/metal:opacity-100 motion-reduce:transition-none" aria-hidden="true">
+                        <span class="loading loading-spinner loading-sm motion-reduce:hidden" role="status" aria-hidden="true"></span>
                         <span>価格情報を読み込み中...</span>
                       </div>
-                      <div id="silverChart" class="chart-canvas"></div>
-                      <div id="silverChartTooltip" class="chart-tooltip" role="status" hidden></div>
+                      <div id="silverChart" class="size-full"></div>
+                      <div id="silverChartTooltip" class="pointer-events-none absolute z-20 rounded-box border border-base-300 bg-base-100 px-3 py-2 text-xs whitespace-nowrap shadow-md" role="status" hidden></div>
                     </div>
-                    <div class="chart-stats-bar">
-                      <div class="chart-stat"><span class="chart-stat-label">高値</span><span id="silverChartHigh" class="chart-stat-value">-</span></div>
-                      <div class="chart-stat"><span class="chart-stat-label">安値</span><span id="silverChartLow" class="chart-stat-value">-</span></div>
-                      <div class="chart-stat"><span class="chart-stat-label">平均</span><span id="silverChartAvg" class="chart-stat-value">-</span></div>
+                    <div class="mt-3 grid shrink-0 grid-cols-3 gap-2 border-t border-base-300 pt-3 text-center">
+                      <div class="flex flex-col gap-0.5"><span class="text-xs text-base-content/60">高値</span><span id="silverChartHigh" class="text-sm font-semibold tabular-nums">-</span></div>
+                      <div class="flex flex-col gap-0.5"><span class="text-xs text-base-content/60">安値</span><span id="silverChartLow" class="text-sm font-semibold tabular-nums">-</span></div>
+                      <div class="flex flex-col gap-0.5"><span class="text-xs text-base-content/60">平均</span><span id="silverChartAvg" class="text-sm font-semibold tabular-nums">-</span></div>
                     </div>
                   </div>
                 </div>
               </article>
 
-              <article class="card shadow-sm market-widget" data-metal="platinum">
-                <div class="card-body">
-                  <div class="market-widget-head d-flex align-items-start justify-content-between flex-wrap gap-2">
-                    <div class="market-widget-title">
-                      <i class="bi bi-gem" aria-hidden="true"></i>
+              <article class="group/metal card bg-base-100 shadow-sm" data-metal="platinum">
+                <div class="card-body gap-3 p-4 sm:p-5">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-3 text-base font-semibold">
+                      <span class="grid size-9 place-items-center rounded-full bg-platinum/15 text-platinum"><i class="bi bi-gem" aria-hidden="true"></i></span>
                       <span>プラチナ (Platinum)</span>
                     </div>
-                    <div class="market-widget-tools d-flex align-items-center gap-1">
-                      <button type="button" class="btn btn-sm btn-outline-secondary chart-delta-toggle active" data-chart="platinum" title="前日差バーの表示切り替え" aria-pressed="true">Δ</button>
-                      <button type="button" class="btn btn-sm btn-outline-secondary chart-ma-toggle active" data-chart="platinum" aria-pressed="true">MA7</button>
-                      <button type="button" class="btn btn-sm btn-outline-secondary chart-zoom-reset" data-chart="platinum" title="ズームをリセット" aria-label="ズームをリセット">
+                    <div class="flex items-center gap-1">
+                      <button type="button" class="btn btn-ghost px-3 sm:btn-sm aria-pressed:btn-secondary" data-chart="platinum" data-chart-action="delta" title="前日差バーの表示切り替え" aria-pressed="true">Δ</button>
+                      <button type="button" class="btn btn-ghost px-3 sm:btn-sm aria-pressed:btn-secondary" data-chart="platinum" data-chart-action="ma" aria-pressed="true">MA7</button>
+                      <button type="button" class="btn btn-ghost btn-square sm:btn-sm" data-chart="platinum" data-chart-action="zoom-reset" title="ズームをリセット" aria-label="ズームをリセット">
                         <i class="bi bi-arrow-counterclockwise"></i>
                       </button>
-                      <button type="button" class="btn btn-sm btn-outline-secondary chart-maximize-btn" data-chart="platinum" title="拡大表示" aria-label="拡大表示">
+                      <button type="button" class="btn btn-ghost btn-square sm:btn-sm" data-chart="platinum" data-chart-action="maximize" title="拡大表示" aria-label="拡大表示">
                         <i class="bi bi-arrows-fullscreen"></i>
                       </button>
                     </div>
                   </div>
-                  <div class="market-widget-price-row">
-                    <div id="platinumWidgetPrice" class="market-widget-price">-</div>
-                    <span id="platinumWidgetDelta" class="market-widget-delta-pill">-</span>
-                    <span id="platinumWidgetMeta" class="market-widget-meta text-muted small">-</span>
+                  <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                    <div id="platinumWidgetPrice" class="text-2xl font-bold tracking-tight tabular-nums sm:text-3xl">-</div>
+                    <span id="platinumWidgetDelta" class="badge badge-ghost font-semibold">-</span>
+                    <span id="platinumWidgetMeta" class="ms-auto text-xs text-base-content/60">-</span>
                   </div>
-                  <div id="platinumWidgetForecastNote" class="market-widget-forecast-note" hidden></div>
-                  <div class="chart-block" data-chart-block="platinum">
-                    <div class="chart-container">
-                      <div class="chart-loading-overlay" aria-hidden="true">
-                        <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                  <div id="platinumWidgetForecastNote" class="rounded-box bg-base-200 px-4 py-3 text-sm" hidden></div>
+                  <div class="group/chart flex flex-col data-maximized:min-h-0 data-maximized:flex-1" data-chart-block="platinum">
+                    <div class="relative h-52 overflow-hidden sm:h-64 group-data-maximized/chart:min-h-0 group-data-maximized/chart:flex-1">
+                      <div class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-2 bg-base-100/85 text-sm text-base-content/70 opacity-0 transition-opacity duration-150 group-aria-busy/metal:opacity-100 motion-reduce:transition-none" aria-hidden="true">
+                        <span class="loading loading-spinner loading-sm motion-reduce:hidden" role="status" aria-hidden="true"></span>
                         <span>価格情報を読み込み中...</span>
                       </div>
-                      <div id="platinumChart" class="chart-canvas"></div>
-                      <div id="platinumChartTooltip" class="chart-tooltip" role="status" hidden></div>
+                      <div id="platinumChart" class="size-full"></div>
+                      <div id="platinumChartTooltip" class="pointer-events-none absolute z-20 rounded-box border border-base-300 bg-base-100 px-3 py-2 text-xs whitespace-nowrap shadow-md" role="status" hidden></div>
                     </div>
-                    <div class="chart-stats-bar">
-                      <div class="chart-stat"><span class="chart-stat-label">高値</span><span id="platinumChartHigh" class="chart-stat-value">-</span></div>
-                      <div class="chart-stat"><span class="chart-stat-label">安値</span><span id="platinumChartLow" class="chart-stat-value">-</span></div>
-                      <div class="chart-stat"><span class="chart-stat-label">平均</span><span id="platinumChartAvg" class="chart-stat-value">-</span></div>
+                    <div class="mt-3 grid shrink-0 grid-cols-3 gap-2 border-t border-base-300 pt-3 text-center">
+                      <div class="flex flex-col gap-0.5"><span class="text-xs text-base-content/60">高値</span><span id="platinumChartHigh" class="text-sm font-semibold tabular-nums">-</span></div>
+                      <div class="flex flex-col gap-0.5"><span class="text-xs text-base-content/60">安値</span><span id="platinumChartLow" class="text-sm font-semibold tabular-nums">-</span></div>
+                      <div class="flex flex-col gap-0.5"><span class="text-xs text-base-content/60">平均</span><span id="platinumChartAvg" class="text-sm font-semibold tabular-nums">-</span></div>
                     </div>
                   </div>
                 </div>
               </article>
             </div>
-            <p class="text-muted small chart-zoom-hint"><i class="bi bi-info-circle"></i> チャートはホイールでズーム、ドラッグで移動できます。</p>
+            <p class="mt-3 flex items-center gap-1.5 text-xs text-base-content/60"><i class="bi bi-info-circle"></i> チャートはホイールでズーム、ドラッグで移動できます。</p>
           </section>
         </div>
 
-        <div class="col-lg-4">
-          <div class="side-panel-stack">
-            <section id="calculator-section" class="content-section">
-              <div class="card shadow-sm calculator-card">
-                <div class="card-body">
-                  <div class="section-title">
-                    <h2>純度計算</h2>
-                    <p class="text-muted mb-3">最新の日次価格 × グラム × 純度係数</p>
+        <div class="min-w-0">
+          <div class="flex flex-col gap-5">
+            <section id="calculator-section" class="scroll-mt-40 md:scroll-mt-32">
+              <div class="card bg-base-100 shadow-sm">
+                <div class="card-body gap-4 p-5">
+                  <div>
+                    <h2 class="text-lg font-semibold">純度計算</h2>
+                    <p class="text-sm text-base-content/70">最新の日次価格 × グラム × 純度係数</p>
                   </div>
-                  <div class="calculator-form">
-                    <label for="calcMetal" class="form-label">金属</label>
-                    <select id="calcMetal" class="form-select"></select>
-                    <label for="calcGrams" class="form-label">グラム</label>
-                    <input id="calcGrams" type="number" min="0.1" max="100000" step="0.1" value="1" class="form-control" />
-                    <button id="calcButton" type="button" class="btn btn-primary w-100">
+                  <div class="grid gap-1.5">
+                    <label for="calcMetal" class="text-sm font-medium">金属</label>
+                    <select id="calcMetal" class="select w-full"></select>
+                    <label for="calcGrams" class="mt-2 text-sm font-medium">グラム</label>
+                    <input id="calcGrams" type="number" min="0.1" max="100000" step="0.1" value="1" class="input w-full" />
+                    <button id="calcButton" type="button" class="btn btn-primary btn-block mt-3">
                       <i class="bi bi-calculator"></i> 計算
                     </button>
                   </div>
-                  <p id="calcMeta" class="text-muted small mt-3">読み込み中...</p>
-                  <div id="calcResult" class="calc-result"></div>
+                  <p id="calcMeta" class="text-sm text-base-content/70">読み込み中...</p>
+                  <div id="calcResult"></div>
                 </div>
               </div>
             </section>
 
-            <section class="content-section" aria-label="サービス説明">
-              <div class="card shadow-sm h-100">
-                <div class="card-body">
-                  <div class="section-title">
-                    <h2>METAL DAILY とは</h2>
+            <section aria-label="サービス説明">
+              <div class="card h-full bg-base-100 shadow-sm">
+                <div class="card-body gap-3 p-5">
+                  <div>
+                    <h2 class="text-lg font-semibold">METAL DAILY とは</h2>
                   </div>
-                  <p class="text-muted small">MetalpriceAPIとGoogle News（RSS）から取得した金・銀・プラチナ価格をJST 00:00基準で更新。予測・換算・履歴確認を1画面で完結できます。</p>
-                  <div class="info-card">
-                    <h3><i class="bi bi-clock-history"></i> 更新頻度とソース</h3>
-                    <p>毎日00:00（JST）に価格を更新。USD/JPYと関連ニュースを加味して1週間予測を再計算します。</p>
-                    <p id="generatedAt" class="mt-2">読み込み中...</p>
+                  <p class="text-sm text-base-content/70">MetalpriceAPIとGoogle News（RSS）から取得した金・銀・プラチナ価格をJST 00:00基準で更新。予測・換算・履歴確認を1画面で完結できます。</p>
+                  <div class="rounded-box bg-base-200 p-4">
+                    <h3 class="mb-1 flex items-center gap-2 text-sm font-semibold"><i class="bi bi-clock-history text-primary"></i> 更新頻度とソース</h3>
+                    <p class="text-sm text-base-content/70">毎日00:00（JST）に価格を更新。USD/JPYと関連ニュースを加味して1週間予測を再計算します。</p>
+                    <p id="generatedAt" class="mt-2 text-sm text-base-content/70">読み込み中...</p>
                   </div>
-                  <div class="info-card">
-                    <h3><i class="bi bi-bell"></i> 通知と計算ツール</h3>
-                    <p>毎日11:00（JST）にブラウザ通知を配信。重量と純度を入力するだけで最新価格から即座に円換算できます。</p>
+                  <div class="rounded-box bg-base-200 p-4">
+                    <h3 class="mb-1 flex items-center gap-2 text-sm font-semibold"><i class="bi bi-bell text-primary"></i> 通知と計算ツール</h3>
+                    <p class="text-sm text-base-content/70">毎日11:00（JST）にブラウザ通知を配信。重量と純度を入力するだけで最新価格から即座に円換算できます。</p>
                   </div>
-                  <div class="info-meta">
-                    <div><span>対象金属</span>Gold（金） / Silver（銀） / Platinum（プラチナ）</div>
-                    <div><span>提供機能</span>価格推移チャート / 1週間予測 / 純度計算 / Push通知</div>
+                  <div class="grid gap-2">
+                    <div class="rounded-box border border-base-300 px-4 py-2 text-xs text-base-content/70"><span class="me-2 font-semibold text-base-content">対象金属</span>Gold（金） / Silver（銀） / Platinum（プラチナ）</div>
+                    <div class="rounded-box border border-base-300 px-4 py-2 text-xs text-base-content/70"><span class="me-2 font-semibold text-base-content">提供機能</span>価格推移チャート / 1週間予測 / 純度計算 / Push通知</div>
                   </div>
                 </div>
               </div>
@@ -396,89 +405,79 @@
         </div>
       </div>
 
-      <section id="faq-section" class="content-section" aria-label="よくある質問">
-        <div class="card shadow-sm">
-          <div class="card-body">
-            <div class="section-title">
-              <h2>FAQ</h2>
-              <p class="text-muted mb-2">運用と使い方に関するよくある質問</p>
+      <section id="faq-section" class="mt-5 scroll-mt-40 md:scroll-mt-32" aria-label="よくある質問">
+        <div class="card bg-base-100 shadow-sm">
+          <div class="card-body gap-4 p-5">
+            <div>
+              <h2 class="text-lg font-semibold">FAQ</h2>
+              <p class="text-sm text-base-content/70">運用と使い方に関するよくある質問</p>
             </div>
-            <div class="accordion" id="faqAccordion">
-              <div class="accordion-item">
-                <h3 class="accordion-header">
-                  <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faqAnswer1">
-                    データソースはどこですか？
-                  </button>
-                </h3>
-                <div id="faqAnswer1" class="accordion-collapse collapse" data-bs-parent="#faqAccordion">
-                  <div class="accordion-body">MetalpriceAPIとGoogle News（RSS）を参照し、価格データとニュースデータを突合して表示しています。</div>
-                </div>
-              </div>
-              <div class="accordion-item">
-                <h3 class="accordion-header">
-                  <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faqAnswer2">
-                    通知は何時に届きますか？
-                  </button>
-                </h3>
-                <div id="faqAnswer2" class="accordion-collapse collapse" data-bs-parent="#faqAccordion">
-                  <div class="accordion-body">毎日11:00（JST）にブラウザ通知を配信。未設定の場合は「Push通知を有効化」ボタンから登録できます。</div>
-                </div>
-              </div>
-              <div class="accordion-item">
-                <h3 class="accordion-header">
-                  <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faqAnswer3">
-                    過去データは見られますか？
-                  </button>
-                </h3>
-                <div id="faqAnswer3" class="accordion-collapse collapse" data-bs-parent="#faqAccordion">
-                  <div class="accordion-body">表示期間セレクタで30日、90日、180日、365日の履歴を切り替えて確認できます。</div>
-                </div>
-              </div>
-              <div class="accordion-item">
-                <h3 class="accordion-header">
-                  <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faqAnswer4">
-                    純度計算はどの金属に対応していますか？
-                  </button>
-                </h3>
-                <div id="faqAnswer4" class="accordion-collapse collapse" data-bs-parent="#faqAccordion">
-                  <div class="accordion-body">金・銀・プラチナの3種に対応しており、純度係数を掛け合わせた概算価格を計算できます。</div>
-                </div>
-              </div>
+            <!-- 開閉は <details>。name を揃えてあるので、1 つ開くとほかが閉じる（ブラウザの部品の動き）。
+                 開いている印は自前の矢印（bi-chevron-down を回す）。daisyUI の collapse-arrow は、動きを抑える設定の人には
+                 開いても矢印が向きを変えない（回す指定が prefers-reduced-motion: no-preference の中にしか無い）。 -->
+            <div class="flex flex-col gap-2" id="faqAccordion">
+              <details class="group/faq collapse border border-base-300 bg-base-100 open:bg-base-200" name="faq">
+                <summary class="collapse-title flex items-center justify-between gap-3 pe-5 text-sm font-semibold group-open/faq:text-primary">
+                  <h3>データソースはどこですか？</h3>
+                  <i class="bi bi-chevron-down shrink-0 transition-transform group-open/faq:rotate-180 motion-reduce:transition-none" aria-hidden="true"></i>
+                </summary>
+                <div id="faqAnswer1" class="collapse-content text-sm text-base-content/70">MetalpriceAPIとGoogle News（RSS）を参照し、価格データとニュースデータを突合して表示しています。</div>
+              </details>
+              <details class="group/faq collapse border border-base-300 bg-base-100 open:bg-base-200" name="faq">
+                <summary class="collapse-title flex items-center justify-between gap-3 pe-5 text-sm font-semibold group-open/faq:text-primary">
+                  <h3>通知は何時に届きますか？</h3>
+                  <i class="bi bi-chevron-down shrink-0 transition-transform group-open/faq:rotate-180 motion-reduce:transition-none" aria-hidden="true"></i>
+                </summary>
+                <div id="faqAnswer2" class="collapse-content text-sm text-base-content/70">毎日11:00（JST）にブラウザ通知を配信。未設定の場合は「Push通知を有効化」ボタンから登録できます。</div>
+              </details>
+              <details class="group/faq collapse border border-base-300 bg-base-100 open:bg-base-200" name="faq">
+                <summary class="collapse-title flex items-center justify-between gap-3 pe-5 text-sm font-semibold group-open/faq:text-primary">
+                  <h3>過去データは見られますか？</h3>
+                  <i class="bi bi-chevron-down shrink-0 transition-transform group-open/faq:rotate-180 motion-reduce:transition-none" aria-hidden="true"></i>
+                </summary>
+                <div id="faqAnswer3" class="collapse-content text-sm text-base-content/70">表示期間セレクタで30日、90日、180日、365日の履歴を切り替えて確認できます。</div>
+              </details>
+              <details class="group/faq collapse border border-base-300 bg-base-100 open:bg-base-200" name="faq">
+                <summary class="collapse-title flex items-center justify-between gap-3 pe-5 text-sm font-semibold group-open/faq:text-primary">
+                  <h3>純度計算はどの金属に対応していますか？</h3>
+                  <i class="bi bi-chevron-down shrink-0 transition-transform group-open/faq:rotate-180 motion-reduce:transition-none" aria-hidden="true"></i>
+                </summary>
+                <div id="faqAnswer4" class="collapse-content text-sm text-base-content/70">金・銀・プラチナの3種に対応しており、純度係数を掛け合わせた概算価格を計算できます。</div>
+              </details>
             </div>
           </div>
         </div>
       </section>
     </main>
 
-    <footer class="app-footer d-flex justify-content-between flex-wrap gap-2">
-      <small id="forecastSource">読み込み中...</small>
-      <small>&copy; 2026 Hibiki Suzuki</small>
+    <footer class="mx-auto flex w-full max-w-7xl flex-col gap-1 px-4 pt-2 pb-6 text-base-content/60 sm:flex-row sm:justify-between sm:gap-4 sm:px-6">
+      <small id="forecastSource" class="text-xs">読み込み中...</small>
+      <small class="shrink-0 text-xs">&copy; 2026 Hibiki Suzuki</small>
     </footer>
   </div>
 
-  <!-- チャート拡大表示モーダル。金属ごとにモーダルを複製せず、開いた瞬間にその金属の
-       .chart-block(チャート本体+統計バー)をこのモーダル内へDOM移動し、閉じたら元の
+  <!-- チャート拡大表示のダイアログ。金属ごとにダイアログを複製せず、開いた瞬間にその金属の
+       data-chart-block の塊(チャート本体+統計バー)をこのダイアログ内へDOM移動し、閉じたら元の
        位置へ戻す。Lightweight Chartsのインスタンスを再生成しないため、ズーム状態や
-       Δ/MA7の表示状態がそのまま保たれる。 -->
-  <div class="modal chart-maximize-modal" id="chartMaximizeModal" tabindex="-1" aria-hidden="true" aria-labelledby="chartMaximizeModalLabel">
-    <div class="modal-dialog modal-fullscreen">
-      <div class="modal-content">
-        <div class="modal-header">
-          <h2 class="modal-title" id="chartMaximizeModalLabel">
-            <i id="chartMaximizeModalIcon" class="bi bi-graph-up" aria-hidden="true"></i>
-            <span id="chartMaximizeModalTitle">チャート</span>
-          </h2>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="閉じる"></button>
-        </div>
-        <div class="modal-body chart-maximize-body">
-          <div id="chartMaximizeSlot" class="chart-maximize-slot"></div>
-        </div>
+       Δ/MA7の表示状態がそのまま保たれる。<dialog> の showModal() で開くので、Esc・閉じるボタンで閉じる。 -->
+  <dialog id="chartMaximizeModal" class="modal" aria-labelledby="chartMaximizeModalLabel">
+    <div class="modal-box flex h-dvh max-h-none w-screen max-w-none flex-col rounded-none p-0">
+      <div class="flex shrink-0 items-center justify-between gap-2 border-b border-base-300 px-4 py-2 sm:px-6">
+        <h2 class="flex items-center gap-2 text-lg font-semibold" id="chartMaximizeModalLabel">
+          <i id="chartMaximizeModalIcon" class="bi bi-graph-up" aria-hidden="true"></i>
+          <span id="chartMaximizeModalTitle">チャート</span>
+        </h2>
+        <form method="dialog">
+          <button type="submit" class="btn btn-ghost btn-circle" aria-label="閉じる"><i class="bi bi-x-lg text-lg" aria-hidden="true"></i></button>
+        </form>
+      </div>
+      <div class="flex min-h-0 flex-1 flex-col p-4 sm:p-6">
+        <div id="chartMaximizeSlot" class="flex min-h-0 flex-1"></div>
       </div>
     </div>
-  </div>
+  </dialog>
 
-  <script src="static/vendor/bootstrap/js/bootstrap.bundle.min.js?v=5.3.3" defer></script>
   <script src="static/vendor/lightweight-charts/lightweight-charts.standalone.production.js?v=5.2.1" defer></script>
-  <script src="static/app.js?v=20260820-18" defer></script>
+  <script src="static/app.js?v=20261201-1" defer></script>
 </body>
 </html>

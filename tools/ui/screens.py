@@ -386,6 +386,55 @@ def show_parts(page) -> None:
     page.wait_for_timeout(400)
 
 
+def open_popover(page, button: str, menu: str) -> None:
+    """ボタンを押して、開くメニュー（popover）が開くのを待つ。"""
+    page.locator(button).click()
+    page.wait_for_function(f"document.querySelector({json.dumps(menu)})?.matches(':popover-open')", timeout=5000)
+    page.wait_for_timeout(400)
+
+
+def open_range_menu(page) -> None:
+    """表示期間のメニューを開く（貴金属サイトの上の帯）。"""
+    open_popover(page, "#rangeDropdownButton", "#rangeDropdownMenu")
+
+
+def open_notify_menu(page) -> None:
+    """通知のメニューを開く（貴金属サイトの上の帯）。"""
+    open_popover(page, 'button[popovertarget="notifyDropdownMenu"]', "#notifyDropdownMenu")
+
+
+def maximize_gold_chart(page) -> None:
+    """金のグラフを全画面のダイアログで開く。"""
+    page.locator('[data-chart="gold"][data-chart-action="maximize"]').click()
+    page.wait_for_function("document.querySelector('#chartMaximizeModal')?.open === true", timeout=5000)
+    # 押した所がそのままグラフの上に来るので、指（の位置）をグラフの外へ逃がす（十字線と吹き出しを写さない）。
+    page.mouse.move(1, 1)
+    page.wait_for_timeout(600)
+
+
+def show_summary_view(page) -> None:
+    """マーケットの表示を「最新価格」に切り替える。"""
+    page.locator("#marketViewSummary").click()
+    page.wait_for_timeout(300)
+
+
+def toggle_theme(page) -> None:
+    """配色の切り替えボタンを押す（グラフが描けてから。描いたあとの色の付け直しを見るため）。"""
+    page.wait_for_function("document.querySelector('#goldChart canvas') !== null", timeout=10000)
+    page.locator("#themeToggle").click()
+    page.mouse.move(1, 1)
+    page.wait_for_timeout(400)
+
+
+def open_forecast_details(page) -> None:
+    """金のカードの「予測の根拠」の「詳細を見る」を開く。"""
+    target = page.locator("#goldWidgetForecastNote summary").first
+    target.wait_for(timeout=10000)
+    target.scroll_into_view_if_needed()
+    target.click()
+    page.wait_for_timeout(300)
+
+
 ACTIONS = {
     "open_first_faq": open_first_faq,
     "calculate_gold": calculate_gold,
@@ -395,6 +444,12 @@ ACTIONS = {
     "open_user_menu": open_user_menu,
     "operate_windows": operate_windows,
     "show_parts": show_parts,
+    "open_range_menu": open_range_menu,
+    "open_notify_menu": open_notify_menu,
+    "maximize_gold_chart": maximize_gold_chart,
+    "show_summary_view": show_summary_view,
+    "toggle_theme": toggle_theme,
+    "open_forecast_details": open_forecast_details,
 }
 
 # ページの下まで 1 画面ずつ送ってから、上に戻す（見えてから読み込む画像や、見えてから描くグラフを出し切る）。

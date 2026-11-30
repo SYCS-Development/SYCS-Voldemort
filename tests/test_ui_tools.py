@@ -280,9 +280,11 @@ class WiringTests(unittest.TestCase):
         workflow = read(".github/workflows/ui.yml")
         self.assertIn("screens.py --root . --out ui-out/head > ui-out/head.log 2>&1 &\n", workflow)
         self.assertIn("screens.py --root .ui-base --out ui-out/base > ui-out/base.log 2>&1 &\n", workflow)
-        # 同時に撮るので、どちらの失敗も拾って、両方が終わってから落とす。
+        # 同時に撮るので、両方が終わるのを待つ。落とすのは、この木で撮れなかったときだけ（main の側は、場面や
+        # 操作を足した変更では撮れないものがある）。
         self.assertIn('wait "$head" || status=1\n', workflow)
-        self.assertIn('wait "$base" || status=1\n', workflow)
+        self.assertIn('wait "$base" || echo ', workflow)
+        self.assertNotIn('wait "$base" || status=1', workflow)
         self.assertIn('exit "$status"\n', workflow)
         self.assertIn("compare.py --base ui-out/base --head ui-out/head --out ui-out/diff", workflow)
         self.assertIn("          ref: main\n          path: .ui-base\n", workflow)

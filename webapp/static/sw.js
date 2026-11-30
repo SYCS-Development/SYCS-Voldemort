@@ -14,10 +14,9 @@ const APP_SHELL = [
   scopedUrl("static/icons/metal-logo-maskable-512.png"),
   scopedUrl("static/icons/apple-touch-icon.png"),
   scopedUrl("static/icons/metal-logo.svg"),
-  // Bootstrap/Lightweight Chartsは外部CDNではなく自ホストにバンドルしているため、
-  // オフラインでも崩れないようapp shellとしてプリキャッシュする。
-  scopedUrl("static/vendor/bootstrap/css/bootstrap.min.css"),
-  scopedUrl("static/vendor/bootstrap/js/bootstrap.bundle.min.js"),
+  // アイコンのフォントとLightweight Chartsは外部CDNではなく自ホストにバンドルしているため、
+  // オフラインでも崩れないようapp shellとしてプリキャッシュする（画面の見た目は styles.css の 1 本だけ。
+  // Bootstrap は外した）。
   scopedUrl("static/vendor/bootstrap-icons/font/bootstrap-icons.min.css"),
   scopedUrl("static/vendor/bootstrap-icons/font/fonts/bootstrap-icons.woff2"),
   scopedUrl("static/vendor/lightweight-charts/lightweight-charts.standalone.production.js"),
@@ -59,13 +58,17 @@ self.addEventListener("fetch", (event) => {
   const inScopePath = url.pathname.startsWith(scopePath)
     ? url.pathname.slice(scopePath.length)
     : url.pathname.replace(/^\//, "");
+  // 自前のファイル（版の名前が付かないか、付いても中身で変わるもの）は、ネットワークを先に見る。
+  // browser-check.js は ?v= を付けずに読み込むので、キャッシュを先に見ると、直してもキャッシュ名が変わるまで
+  // 古いものが出続ける（app.js・styles.css と同じ扱いにする）。
   const useNetworkFirst =
     request.mode === "navigate" ||
     inScopePath === "" ||
     inScopePath === "index.html" ||
     inScopePath === "manifest.webmanifest" ||
     inScopePath === "static/app.js" ||
-    inScopePath === "static/styles.css";
+    inScopePath === "static/styles.css" ||
+    inScopePath === "static/browser-check.js";
 
   if (useNetworkFirst) {
     event.respondWith(
