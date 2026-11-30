@@ -122,7 +122,8 @@ pub fn python_date_fromisoformat(text: &str) -> Option<NaiveDate> {
     let digits = |start: usize, count: usize| -> Option<u32> {
         (start..start + count).try_fold(0u32, |value, i| {
             let byte = at(i);
-            byte.is_ascii_digit().then(|| value * 10 + u32::from(byte - b'0'))
+            byte.is_ascii_digit()
+                .then(|| value * 10 + u32::from(byte - b'0'))
         })
     };
     let year = digits(0, 4)?;
@@ -252,7 +253,10 @@ pub fn robust_daily_sigma(returns: &[DailyReturn]) -> Result<f64, Crash> {
 /// `int(math.floor(x))` を、並びの位置として使う（Python の整数は大きさに限りが無いが、並びの位置は `Py_ssize_t` まで）。
 fn floor_index(x: f64) -> Result<i64, Crash> {
     if x.is_nan() {
-        return Err(Crash::new("ValueError", "cannot convert float NaN to integer"));
+        return Err(Crash::new(
+            "ValueError",
+            "cannot convert float NaN to integer",
+        ));
     }
     if x.is_infinite() {
         return Err(Crash::new(
@@ -494,11 +498,7 @@ mod tests {
             ("not-a-date", None),
             ("9999-W52-6", None),
         ] {
-            assert_eq!(
-                python_date_fromisoformat(text),
-                want.map(day),
-                "{text:?}"
-            );
+            assert_eq!(python_date_fromisoformat(text), want.map(day), "{text:?}");
         }
     }
 
@@ -586,7 +586,10 @@ mod tests {
         let config = ForecastConfig::default();
         assert_eq!(interval_width_multiplier(10, None, 0.8, &config), 1.35);
         assert_eq!(interval_width_multiplier(500, None, 0.8, &config), 1.10);
-        assert_eq!(interval_width_multiplier(10, Some(f64::NAN), 0.8, &config), 1.35);
+        assert_eq!(
+            interval_width_multiplier(10, Some(f64::NAN), 0.8, &config),
+            1.35
+        );
         assert_eq!(
             interval_width_multiplier(10, Some(0.0), 0.8, &config),
             1.35 * 1.20

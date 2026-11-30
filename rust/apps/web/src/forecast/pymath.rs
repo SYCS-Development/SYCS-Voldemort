@@ -579,8 +579,14 @@ mod tests {
     fn fsum_is_exact() {
         assert_eq!(fsum(&[1e-16, 1.0, 1e16]).unwrap(), 10_000_000_000_000_002.0);
         assert_eq!(fsum(&[0.1; 10]).unwrap(), 1.0);
-        assert_eq!(fsum(&[1e308, 1e308, -1e308]).unwrap_err().kind, "OverflowError");
-        assert_eq!(fsum(&[f64::INFINITY, f64::NEG_INFINITY]).unwrap_err().kind, "ValueError");
+        assert_eq!(
+            fsum(&[1e308, 1e308, -1e308]).unwrap_err().kind,
+            "OverflowError"
+        );
+        assert_eq!(
+            fsum(&[f64::INFINITY, f64::NEG_INFINITY]).unwrap_err().kind,
+            "ValueError"
+        );
         assert_eq!(fsum(&[f64::INFINITY, 1.0]).unwrap(), f64::INFINITY);
         assert!(fsum(&[f64::NAN, 1.0]).unwrap().is_nan());
         assert_eq!(fsum(&[]).unwrap(), 0.0);
@@ -597,20 +603,35 @@ mod tests {
         let order = sorted(&[0.0, -0.0, -1.0]);
         assert_eq!(bits(order[1]), bits(0.0));
         assert_eq!(bits(order[2]), bits(-0.0));
-        let pairs = stable_sorted(&[(1, 'a'), (0, 'b'), (1, 'c'), (0, 'd')], &|x: &(i32, char), y: &(i32, char)| x.0 < y.0);
+        let pairs = stable_sorted(&[(1, 'a'), (0, 'b'), (1, 'c'), (0, 'd')], &|x: &(
+            i32,
+            char,
+        ),
+                                                                               y: &(
+            i32,
+            char,
+        )| {
+            x.0 < y.0
+        });
         assert_eq!(pairs, [(0, 'b'), (0, 'd'), (1, 'a'), (1, 'c')]);
     }
 
     /// pstdev は正確な分散の平方根を正しく丸める（Python の docstring の例 0.986893273527251）。
     #[test]
     fn pstdev_is_exact() {
-        assert_eq!(pstdev(&[1.5, 2.5, 2.5, 2.75, 3.25, 4.75]).unwrap(), 0.986893273527251);
+        assert_eq!(
+            pstdev(&[1.5, 2.5, 2.5, 2.75, 3.25, 4.75]).unwrap(),
+            0.986893273527251
+        );
         assert_eq!(pstdev(&[0.0; 10]).unwrap(), 0.0);
         assert_eq!(pstdev(&[7.0]).unwrap(), 0.0);
         assert_eq!(pstdev(&[1.0, 3.0]).unwrap(), 1.0);
         assert_eq!(pstdev(&[]).unwrap_err().kind, "StatisticsError");
         let bad = pstdev(&[1.0, f64::INFINITY]).unwrap_err();
-        assert_eq!((bad.kind.as_str(), bad.message.as_str()), ("ValueError", "inf or nan encountered in data"));
+        assert_eq!(
+            (bad.kind.as_str(), bad.message.as_str()),
+            ("ValueError", "inf or nan encountered in data")
+        );
         // 素直に f64 で足すと桁が落ちる並び（1e8 の近くの小さな散らばり）でも、正確な値（√(2/3)×1e-8 の近く）になる。
         let close = pstdev(&[1e8 + 1e-8, 1e8, 1e8 - 1e-8]).unwrap();
         assert!(close > 0.0);

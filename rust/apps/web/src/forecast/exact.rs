@@ -241,10 +241,18 @@ mod tests {
             }
             for shift in [0u64, 1, 5, 63, 64, 65, 100] {
                 if shift < 128 && a.leading_zeros() as u64 >= shift {
-                    assert_eq!(big(a).shifted_left(shift), big(a << shift), "{a} << {shift}");
+                    assert_eq!(
+                        big(a).shifted_left(shift),
+                        big(a << shift),
+                        "{a} << {shift}"
+                    );
                 }
                 if shift < 128 {
-                    assert_eq!(big(a).shifted_right(shift), big(a >> shift), "{a} >> {shift}");
+                    assert_eq!(
+                        big(a).shifted_right(shift),
+                        big(a >> shift),
+                        "{a} >> {shift}"
+                    );
                 }
             }
             assert_eq!(big(a).bit_length(), u64::from(128 - a.leading_zeros()));

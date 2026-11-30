@@ -99,11 +99,17 @@ mod tests {
             ("t", PyValue::Json(json!({"samples": 30}))),
         ]);
         let text = dumps(&value.to_json().unwrap(), COMPACT);
-        assert_eq!(text, r#"{"z":1e-05,"a":3,"m":[null,true],"t":{"samples":30}}"#);
+        assert_eq!(
+            text,
+            r#"{"z":1e-05,"a":3,"m":[null,true],"t":{"samples":30}}"#
+        );
         assert_eq!(value.get("a"), Some(&PyValue::Int(3)));
         assert_eq!(value.get("missing"), None);
         assert_eq!(PyValue::Float(f64::NAN).to_json(), None);
-        assert_eq!(PyValue::List(vec![PyValue::Float(f64::INFINITY)]).to_json(), None);
+        assert_eq!(
+            PyValue::List(vec![PyValue::Float(f64::INFINITY)]).to_json(),
+            None
+        );
         assert_eq!(PyValue::optional_float(None), PyValue::None);
     }
 }

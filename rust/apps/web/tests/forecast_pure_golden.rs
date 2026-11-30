@@ -391,7 +391,9 @@ fn format_spec(value: f64, spec: &str) -> String {
         assert!(!plus, "{spec}");
         return format_percent(value, digits.parse().unwrap());
     }
-    let digits = rest.strip_suffix('f').unwrap_or_else(|| panic!("知らない書式 {spec}"));
+    let digits = rest
+        .strip_suffix('f')
+        .unwrap_or_else(|| panic!("知らない書式 {spec}"));
     format_fixed(value, digits.parse().unwrap(), plus)
 }
 
@@ -471,9 +473,10 @@ fn run_part(name: &str, a: &[Value], config: &ForecastConfig) -> Option<Value> {
             ),
             |(beta, samples)| json!([enc_float(beta), samples]),
         ),
-        "accuracy_confidence_adjustment" => {
-            enc_float(accuracy_confidence_adjustment(optional_float(&a[0]), config))
-        }
+        "accuracy_confidence_adjustment" => enc_float(accuracy_confidence_adjustment(
+            optional_float(&a[0]),
+            config,
+        )),
         "coverage_confidence_adjustment" => enc_float(coverage_confidence_adjustment(
             optional_float(&a[0]),
             float(&a[1]),
@@ -510,7 +513,8 @@ fn check_parts(names: &[&str]) {
         assert!(!rows.is_empty(), "parts.{name} が空");
         for (index, row) in rows.iter().enumerate() {
             let args = row["args"].as_array().unwrap();
-            let got = run_part(name, args, &config).unwrap_or_else(|| panic!("比べ方の無い部品 {name}"));
+            let got =
+                run_part(name, args, &config).unwrap_or_else(|| panic!("比べ方の無い部品 {name}"));
             if let Some(diff) = first_difference("", &row["result"], &got) {
                 wrong.push(format!("{name}[{index}] {}: {diff}", short(&row["args"])));
             }
@@ -573,8 +577,14 @@ fn the_golden_covers_every_case() {
     tested.sort_unstable();
     let mut sections: Vec<&str> = got.keys().map(String::as_str).collect();
     sections.sort_unstable();
-    assert_eq!(tested, sections, "Rust のテストが比べる部品と、基準の部品が違う");
-    assert!(!data["libm"].as_array().unwrap().is_empty(), "libm の控えが無い");
+    assert_eq!(
+        tested, sections,
+        "Rust のテストが比べる部品と、基準の部品が違う"
+    );
+    assert!(
+        !data["libm"].as_array().unwrap().is_empty(),
+        "libm の控えが無い"
+    );
 }
 
 /// 係数の既定が、環境変数の無いときの Python のモジュールの定数と同じビット。
@@ -673,6 +683,11 @@ fn libm_agrees_with_python() {
         "libm が基準を作った Python と違う（{} 件 / {} 件）。glibc の版か CPU（FMA）の違い:\n{}",
         wrong.len(),
         lines.len(),
-        wrong.iter().take(40).cloned().collect::<Vec<_>>().join("\n")
+        wrong
+            .iter()
+            .take(40)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n")
     );
 }

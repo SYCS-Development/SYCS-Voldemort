@@ -118,10 +118,7 @@ pub fn as_dict(item: &Value) -> Result<&Map<String, Value>, Crash> {
     item.as_object().ok_or_else(|| {
         Crash::new(
             "AttributeError",
-            format!(
-                "'{}' object has no attribute 'get'",
-                python_type_name(item)
-            ),
+            format!("'{}' object has no attribute 'get'", python_type_name(item)),
         )
     })
 }

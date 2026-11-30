@@ -234,7 +234,8 @@ pub fn accuracy_confidence_adjustment(mae_pct: Option<f64>, config: &ForecastCon
     }
     let span = bad - good;
     let ratio = (mae - good) / span;
-    FORECAST_ACCURACY_MAX_BONUS - ratio * (FORECAST_ACCURACY_MAX_BONUS + FORECAST_ACCURACY_MAX_PENALTY)
+    FORECAST_ACCURACY_MAX_BONUS
+        - ratio * (FORECAST_ACCURACY_MAX_BONUS + FORECAST_ACCURACY_MAX_PENALTY)
 }
 
 /// `coverage_confidence_adjustment(coverage, nominal=…)`（被覆率と名目のずれ×0.5 を、0〜0.15 に丸めて引く）。
@@ -365,9 +366,18 @@ impl DailyPoint {
         PyValue::dict([
             ("date", PyValue::Str(self.date.clone())),
             ("price_per_gram", PyValue::Float(self.price_per_gram)),
-            ("delta_from_previous", PyValue::Float(self.delta_from_previous)),
-            ("lower_price_per_gram", PyValue::Float(self.lower_price_per_gram)),
-            ("upper_price_per_gram", PyValue::Float(self.upper_price_per_gram)),
+            (
+                "delta_from_previous",
+                PyValue::Float(self.delta_from_previous),
+            ),
+            (
+                "lower_price_per_gram",
+                PyValue::Float(self.lower_price_per_gram),
+            ),
+            (
+                "upper_price_per_gram",
+                PyValue::Float(self.upper_price_per_gram),
+            ),
         ])
     }
 }
@@ -386,7 +396,12 @@ pub struct DriverRow {
 }
 
 impl DriverRow {
-    fn new(label: &str, value_pct_per_day: Option<f64>, role: &'static str, detail: String) -> Self {
+    fn new(
+        label: &str,
+        value_pct_per_day: Option<f64>,
+        role: &'static str,
+        detail: String,
+    ) -> Self {
         Self {
             label: label.to_string(),
             value_pct_per_day,
@@ -462,17 +477,44 @@ impl MetalForecast {
     /// Python の辞書（`_payload` の鍵の並び。W3-6 はこのあとに `summary` を足す）。
     pub fn to_py(&self) -> PyValue {
         PyValue::dict([
-            ("start_price_per_gram", PyValue::Float(self.start_price_per_gram)),
-            ("projected_price_per_gram", PyValue::Float(self.projected_price_per_gram)),
-            ("projected_lower_per_gram", PyValue::Float(self.projected_lower_per_gram)),
-            ("projected_upper_per_gram", PyValue::Float(self.projected_upper_per_gram)),
-            ("projected_change_pct_7d", PyValue::Float(self.projected_change_pct_7d)),
-            ("projected_lower_change_pct", PyValue::Float(self.projected_lower_change_pct)),
-            ("projected_upper_change_pct", PyValue::Float(self.projected_upper_change_pct)),
+            (
+                "start_price_per_gram",
+                PyValue::Float(self.start_price_per_gram),
+            ),
+            (
+                "projected_price_per_gram",
+                PyValue::Float(self.projected_price_per_gram),
+            ),
+            (
+                "projected_lower_per_gram",
+                PyValue::Float(self.projected_lower_per_gram),
+            ),
+            (
+                "projected_upper_per_gram",
+                PyValue::Float(self.projected_upper_per_gram),
+            ),
+            (
+                "projected_change_pct_7d",
+                PyValue::Float(self.projected_change_pct_7d),
+            ),
+            (
+                "projected_lower_change_pct",
+                PyValue::Float(self.projected_lower_change_pct),
+            ),
+            (
+                "projected_upper_change_pct",
+                PyValue::Float(self.projected_upper_change_pct),
+            ),
             ("interval_prob", PyValue::Float(self.interval_prob)),
-            ("interval_method", PyValue::Str(self.interval_method.as_str().to_string())),
+            (
+                "interval_method",
+                PyValue::Str(self.interval_method.as_str().to_string()),
+            ),
             ("interval_samples", PyValue::count(self.interval_samples)),
-            ("interval_width_multiplier", PyValue::Float(self.interval_width_multiplier)),
+            (
+                "interval_width_multiplier",
+                PyValue::Float(self.interval_width_multiplier),
+            ),
             (
                 "tilt_effect",
                 self.tilt_effect
@@ -480,8 +522,14 @@ impl MetalForecast {
                     .map_or(PyValue::None, |map| PyValue::Json(Value::Object(map))),
             ),
             ("confidence", PyValue::Float(self.confidence)),
-            ("implied_daily_return_pct", PyValue::Float(self.implied_daily_return_pct)),
-            ("model_variant", PyValue::Str(self.model_variant.to_string())),
+            (
+                "implied_daily_return_pct",
+                PyValue::Float(self.implied_daily_return_pct),
+            ),
+            (
+                "model_variant",
+                PyValue::Str(self.model_variant.to_string()),
+            ),
             ("fx_beta", PyValue::Float(self.fx_beta)),
             ("fx_beta_samples", PyValue::count(self.fx_beta_samples)),
             ("daily_sigma_pct", PyValue::Float(self.daily_sigma_pct)),
@@ -651,7 +699,13 @@ fn fit(
         input.recent_coverage,
         config,
     )?;
-    let daily = daily_path(start_price, tilt, &interval, input.horizon_days, input.today)?;
+    let daily = daily_path(
+        start_price,
+        tilt,
+        &interval,
+        input.horizon_days,
+        input.today,
+    )?;
     let sigma = robust_daily_sigma(returns)?;
     let gaps = count_gaps(dated_series);
     let projection = projection(&daily, start_price)?;
@@ -764,7 +818,10 @@ fn primary_rows(fit: &Fit, config: &ForecastConfig) -> Vec<DriverRow> {
 fn signal_rows(fit: &Fit, input: &MetalInputs<'_>) -> Vec<DriverRow> {
     let beta = format_fixed(fit.fx_beta, 3, false);
     let fx_detail = if fit.beta_samples > 0 {
-        format!("\u{3b2}={beta}(直近{}日の実データから推定)", fit.beta_samples)
+        format!(
+            "\u{3b2}={beta}(直近{}日の実データから推定)",
+            fit.beta_samples
+        )
     } else {
         format!("\u{3b2}={beta}(既定値。推定に必要なデータが不足)")
     };
@@ -1044,14 +1101,22 @@ mod tests {
         let fx = ReturnsByDate::new();
         let config = ForecastConfig::default();
         let one = history(&[100.0]);
-        assert_eq!(forecast_for_metal(&inputs(&one, &fx), &config).unwrap(), None);
+        assert_eq!(
+            forecast_for_metal(&inputs(&one, &fx), &config).unwrap(),
+            None
+        );
         let same_day = [
             json!({"date": "2026-06-01", "price_per_gram": 100.0}),
             json!({"date": "2026-06-01", "price_per_gram": 101.0}),
         ];
-        assert_eq!(forecast_for_metal(&inputs(&same_day, &fx), &config).unwrap(), None);
+        assert_eq!(
+            forecast_for_metal(&inputs(&same_day, &fx), &config).unwrap(),
+            None
+        );
         let two = history(&[100.0, 101.0]);
-        let made = forecast_for_metal(&inputs(&two, &fx), &config).unwrap().unwrap();
+        let made = forecast_for_metal(&inputs(&two, &fx), &config)
+            .unwrap()
+            .unwrap();
         assert_eq!(made.interval_method, IntervalMethod::NormalApprox);
         assert_eq!(made.daily.len(), 7);
         assert_eq!(made.daily[6].date, "2026-09-07");
@@ -1065,8 +1130,14 @@ mod tests {
         let config = ForecastConfig::default();
         let prices: Vec<f64> = (0..60).map(|i| 5000.0 + f64::from(i % 7) * 13.0).collect();
         let items = history(&prices);
-        let made = forecast_for_metal(&inputs(&items, &fx), &config).unwrap().unwrap();
-        let labels: Vec<&str> = made.driver_breakdown.iter().map(|row| row.label.as_str()).collect();
+        let made = forecast_for_metal(&inputs(&items, &fx), &config)
+            .unwrap()
+            .unwrap();
+        let labels: Vec<&str> = made
+            .driver_breakdown
+            .iter()
+            .map(|row| row.label.as_str())
+            .collect();
         assert_eq!(
             labels,
             [
@@ -1079,8 +1150,14 @@ mod tests {
                 text::RATIONALE_LABEL,
             ]
         );
-        assert_eq!(made.drivers[2], "AI判定感応: +0.080%/日 (スコア +0.200 / 確信度 0.500)");
-        assert_eq!(made.drivers[5], "答え合わせ実績: (まだ無し(信頼度の上限を 75% に制限))");
+        assert_eq!(
+            made.drivers[2],
+            "AI判定感応: +0.080%/日 (スコア +0.200 / 確信度 0.500)"
+        );
+        assert_eq!(
+            made.drivers[5],
+            "答え合わせ実績: (まだ無し(信頼度の上限を 75% に制限))"
+        );
         assert!(made.confidence <= 0.75);
     }
 
@@ -1093,8 +1170,13 @@ mod tests {
         let crash = tilt_effect_row(missing.as_object().unwrap()).unwrap_err();
         assert_eq!(crash.kind, "TypeError");
         let worse = json!({"improvement_pct": -8.0, "samples": 20.7, "baseline_mae_pct": 2.0, "model_mae_pct": 2.16});
-        let row = tilt_effect_row(worse.as_object().unwrap()).unwrap().unwrap();
-        assert_eq!(row.detail, "直近20件で誤差 2.00% \u{2192} 2.16%(-8.0% 悪化)");
+        let row = tilt_effect_row(worse.as_object().unwrap())
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            row.detail,
+            "直近20件で誤差 2.00% \u{2192} 2.16%(-8.0% 悪化)"
+        );
     }
 
     /// 信頼度の補正（GOOD・BAD の端と間、被覆率のずれ。ずれ 0 は -0.0）。
@@ -1106,7 +1188,10 @@ mod tests {
         assert_eq!(accuracy_confidence_adjustment(Some(f64::NAN), &config), 0.0);
         assert_eq!(accuracy_confidence_adjustment(Some(1.5), &config), 0.05);
         assert_eq!(accuracy_confidence_adjustment(Some(6.0), &config), -0.30);
-        assert_eq!(coverage_confidence_adjustment(Some(0.8), 0.8).to_bits(), (-0.0_f64).to_bits());
+        assert_eq!(
+            coverage_confidence_adjustment(Some(0.8), 0.8).to_bits(),
+            (-0.0_f64).to_bits()
+        );
         assert_eq!(coverage_confidence_adjustment(Some(0.3), 0.8), -0.15);
         assert_eq!(coverage_confidence_adjustment(Some(f64::NAN), 0.8), 0.0);
     }
@@ -1118,8 +1203,14 @@ mod tests {
         assert_eq!(daily_trend(&[100.0, 110.0], 14).unwrap(), 0.03);
         assert_eq!(daily_trend(&[0.0, 100.0, 200.0], 14).unwrap(), 0.0);
         assert_eq!(daily_trend(&[5.0, 5.0, 5.0], 14).unwrap(), 0.0);
-        assert_eq!(daily_trend(&[100.0, 101.0, 102.0], 1).unwrap_err().kind, "ZeroDivisionError");
-        assert_eq!(daily_trend(&[1.0, 2.0, 3.0], -5).unwrap_err().kind, "IndexError");
+        assert_eq!(
+            daily_trend(&[100.0, 101.0, 102.0], 1).unwrap_err().kind,
+            "ZeroDivisionError"
+        );
+        assert_eq!(
+            daily_trend(&[1.0, 2.0, 3.0], -5).unwrap_err().kind,
+            "IndexError"
+        );
         assert_eq!(daily_volatility(&[100.0, 101.0], 14).unwrap(), 0.004);
         assert_eq!(daily_volatility(&[100.0; 4], 14).unwrap(), 0.0);
         assert_eq!(daily_volatility(&[0.0, -1.0, 5.0], 14).unwrap(), 0.004);
