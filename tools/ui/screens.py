@@ -644,9 +644,7 @@ def sql_confirm_write(page) -> None:
     """確かめのダイアログで「切り替える」を押し、スイッチが入るのを待つ。"""
     page.locator(f"{SQL_WINDOW} dialog[open]").get_by_role("button", name="切り替える", exact=True).click()
     page.wait_for_selector(f"{SQL_WINDOW} dialog:not([open])", state="attached", timeout=5000)
-    page.wait_for_function(
-        f"document.querySelector('{SQL_WINDOW} [role=\"switch\"]')?.checked === true", timeout=5000
-    )
+    page.wait_for_function(f"document.querySelector('{SQL_WINDOW} [role=\"switch\"]')?.checked === true", timeout=5000)
     page.wait_for_timeout(300)
 
 
