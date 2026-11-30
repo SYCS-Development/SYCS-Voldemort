@@ -183,7 +183,7 @@ impl Form {
     }
 }
 
-/// `Content-Type` の種類。python-multipart 0.0.34（requirements.txt の版）の `parse_options_header` の答え。
+/// `Content-Type` の種類。python-multipart 0.0.34（requirements.txt にあった版）の `parse_options_header` の答え。
 ///
 /// `;` が無ければ小文字にして前後の空白とタブを落とす。あれば最初の `;` まで（`_parseparam` の最初の区切り）の前後の
 /// 空白とタブを落として小文字にする。**どちらも小文字にする**（種類は大文字小文字を区別しない。0.0.32 までは `;` の

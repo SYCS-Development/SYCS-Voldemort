@@ -79,7 +79,7 @@ async fn forecast_weekly_answers_like_python() {
     assert_eq!(
         support::case_names(&data),
         support::document_names("forecast_weekly_api"),
-        "基準が例の文書（cases.json）と違う。CI の「基準」で作り直したものを取ってくること"
+        "基準が例の文書（cases.json）と違う。どちらも固定してあるので、手で直したときに片方だけを変えていないかを見ること（docs/CI.ja.md の 3.）"
     );
     let mut wrong = Vec::new();
     let mut cases = 0;

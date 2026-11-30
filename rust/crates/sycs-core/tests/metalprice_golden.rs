@@ -33,7 +33,9 @@ type SharedApi = Arc<Mutex<Api>>;
 fn read(name: &str) -> Value {
     let path = format!("{DIR}/{name}");
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| {
-        panic!("{path} が読めません: {e}。CI の「基準」が作ったものを取ってきてコミットすること")
+        panic!(
+            "{path} が読めません: {e}。基準はリポジトリに固定してある（作り直す道具は無い。docs/CI.ja.md の 3.）"
+        )
     });
     serde_json::from_str(&text).unwrap()
 }

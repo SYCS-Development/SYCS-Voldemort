@@ -1,7 +1,7 @@
 //! 設定パネルの宣言。Python の `webapp_admin/schema/`（`types_def.py` の `Panel`・`Section`・`Field`・`Collection`・
 //! `Widget`・`ChoiceSource` と、`registry.py` の `PANELS`）を JSON に書き出したもの（`tests/fixtures/schema/schema.json`。
-//! CI の「基準」が `tests/fixtures/schema/generate.py` で作る）を、ビルドのときに焼き込む（スラッシュコマンドの
-//! `definitions.json` と同じやり方。計画の 7. と 11. の 1）。
+//! Python のアプリを消す前〔2026-11-30〕に `tests/fixtures/schema/generate.py` で作り、いまは固定）を、ビルドのときに
+//! 焼き込む（スラッシュコマンドの `definitions.json` と同じやり方。計画の 7. と 11. の 1）。
 //!
 //! - 画面へ返す形は `wire`（`Panel.to_json()` そのもの。キーの並びも Python のまま）をそのまま使う。本文がバイトまで
 //!   同じになる
@@ -10,9 +10,10 @@
 //! - 入力欄の種類・既定値・選択肢の供給元は `wire` から読む（`Field.choice_source` は、宣言に供給元が書いてあれば
 //!   それ、無ければ種類から決まる供給元。`IMPLIED_SOURCE`）
 //!
-//! 宣言を変えたら（Python の panels/ を直したら）CI の「基準」が `schema.json` を作り直し、それをコミットすると
-//! Rust の管理画面も同じ宣言で動く。宣言に入力欄が増えたのに Rust に読む関数が無ければ、
-//! `getters::tests::every_schema_function_has_a_rust_getter` が落ちる。
+//! 宣言は固定してある（作り直す道具 `generate.py` は Python と一緒に消した。docs/CI.ja.md の 3.）。宣言を変えるときは
+//! `schema.json` を手で直す（Rust の管理画面はその宣言で動く。`docs/ADMIN.ja.md` の設定の表は、宣言から
+//! `tools/generate_admin_docs.py` が作るので、手で直さない。CI が作り直して積む）。宣言に入力欄が
+//! 増えたのに Rust に読む関数が無ければ、`getters::tests::every_schema_function_has_a_rust_getter` が落ちる。
 
 use std::sync::OnceLock;
 

@@ -167,14 +167,14 @@ fn names(list: &[Value]) -> Vec<String> {
         .collect()
 }
 
-/// 節の例と基準の答えを、名前を確かめながら組にする（基準を例の文書から作り直し忘れたら止める）。
+/// 節の例と基準の答えを、名前を確かめながら組にする（例の文書と基準の片方だけを手で直したら止める）。
 fn pairs<'a>(cases: &'a Value, expected: &'a Value, section: &str) -> Vec<(&'a Value, &'a Value)> {
     let cases = cases[section].as_array().unwrap();
     let results = expected[section].as_array().unwrap();
     assert_eq!(
         names(cases),
         names(results),
-        "{section}: 基準が例の文書と違う。CI の「基準」で作り直したものを取ってくること"
+        "{section}: 基準が例の文書と違う。どちらも固定してあるので、手で直したときに片方だけを変えていないかを見ること（docs/CI.ja.md の 3.）"
     );
     cases.iter().zip(results).collect()
 }

@@ -63,7 +63,9 @@ const CHANNELS: &[(&str, u64)] = &[
 fn read(name: &str) -> Value {
     let path = format!("{DIR}/{name}");
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| {
-        panic!("{path} が読めません: {e}。CI の「基準」が作ったものを取ってきてコミットすること")
+        panic!(
+            "{path} が読めません: {e}。基準はリポジトリに固定してある（作り直す道具は無い。docs/CI.ja.md の 3.）"
+        )
     });
     serde_json::from_str(&text).unwrap()
 }
@@ -357,7 +359,7 @@ async fn test_notifications_match_python() {
     assert_eq!(
         cases.len(),
         answers.len(),
-        "例と基準の数が違う（基準を作り直すこと）"
+        "例と基準の数が違う。どちらも固定してあるので、手で直したときに片方だけを変えていないかを見ること（docs/CI.ja.md の 3.）"
     );
     let now = DateTime::parse_from_rfc3339(expected["now"].as_str().unwrap()).unwrap();
     let (base, seen) = support::start_fake_discord(respond).await;

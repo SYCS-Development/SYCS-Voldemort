@@ -106,7 +106,7 @@ async fn store_matches_python_in_postgres() {
     assert_eq!(
         steps.len(),
         results.len(),
-        "基準が例の文書と違う。CI の「基準」で作り直したものを取ってくること"
+        "基準が例の文書と違う。どちらも固定してあるので、手で直したときに片方だけを変えていないかを見ること（docs/CI.ja.md の 3.）"
     );
     let mut differ = Differ::default();
     for (step, want) in steps.iter().zip(results) {

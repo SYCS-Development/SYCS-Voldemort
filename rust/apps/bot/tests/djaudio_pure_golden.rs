@@ -129,6 +129,6 @@ fn every_part_answers_like_python() {
         wrong.join("\n")
     );
     assert!(count >= 600, "例が少ない: {count}");
-    // 種類がどれも入っていること（基準を作り直して、ある種類が丸ごと落ちたら気づけるように）。
+    // 種類がどれも入っていること（基準を手で直して、ある種類が丸ごと落ちたら気づけるように）。
     assert_eq!(kinds.len(), 12, "{kinds:?}");
 }

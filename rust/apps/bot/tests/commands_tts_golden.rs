@@ -1,6 +1,7 @@
 //! 読み上げの設定のコマンド（/tts・/voice・/dict）と声の補完が、本物の Python と同じであること。
 //!
-//! 基準（`fixtures/tts/commands_expected.jsonl`）は `generate_commands.py` が作る:
+//! 基準（`fixtures/tts/commands_expected.jsonl`）は、Python のアプリを消す前（2026-11-30）に `generate_commands.py`
+//! が作った（道具は Python と一緒に消した。いまは固定で、変えるときは手で直す。docs/CI.ja.md の 3.）:
 //!
 //! - commands: 本物のコマンドの中身を、記録するだけの偽物の interaction で呼んだもの。返事（本文・Embed・本人に
 //!   だけ見せるか）と、書き換えたあとの設定（鍵の並びまで）。Python が例外で終わる例は `{"error": true}`

@@ -120,7 +120,7 @@ publish = false
 [workspace.lints.rust]
 # unsafe は書かない。必要になったら、その crate だけで理由を書いて許す。
 unsafe_code = "forbid"
-# Python 側で docstring を 100% にしているのと同じ。公開するものには説明を書く。
+# Python のころ docstring を 100% にしていたのと同じ。公開するものには説明を書く。
 missing_docs = "warn"
 
 [workspace.lints.clippy]

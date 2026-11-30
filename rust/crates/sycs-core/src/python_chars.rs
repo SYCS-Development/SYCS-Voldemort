@@ -2,7 +2,8 @@
 //!
 //! Rust の正規表現の `\w`・`\d`・`\s` とは、含む文字が少し違う（Python の `\w` は結合文字やつなぎの記号を含まない、
 //! Python の `\s` は区切りの制御文字 U+001C〜U+001F を含む、など）。Python 3.13（Unicode 15.1）の判定そのものを
-//! 表にして持つ（`rust/apps/bot/tests/fixtures/tts/generate_classes.py` で作る）。
+//! 表にして持つ（`rust/apps/bot/tests/fixtures/tts/generate_classes.py` で作った。道具は Python と一緒に消し、
+//! いまは固定）。
 //!
 //! もとは Bot の中にあった（`sycs_bot::python_chars`。Bot は同じ名前のまま使う）。Web（`apps/web`）も金属の名前の
 //! 小文字（`metal.strip().lower()`）に使うので、共有の土台へ移した（W3-1）。
@@ -77,7 +78,8 @@ pub fn decimal_value(c: char) -> Option<u32> {
 }
 
 /// Python の小文字の表（`l`）と、`Σ` の判定に使う 2 つの範囲（`c` = Cased、`i` = Case_Ignorable）。
-/// `rust/apps/bot/tests/fixtures/djaudio/generate_case.py` で Python 3.13 から作る。
+/// `rust/apps/bot/tests/fixtures/djaudio/generate_case.py` で Python 3.13 から作った（道具は Python と一緒に
+/// 消し、いまは固定）。
 const CASE_TSV: &str = include_str!("python_case.tsv");
 
 /// 小文字の表と範囲を読んだもの。

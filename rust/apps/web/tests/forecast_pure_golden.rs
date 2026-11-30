@@ -72,7 +72,9 @@ const NUMBER_PARTS: [&str; 8] = [
 fn read(name: &str) -> Value {
     let path = format!("{DIR}/{name}");
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| {
-        panic!("{path} が読めません: {e}。CI の「基準」が作ったものを取ってきてコミットすること")
+        panic!(
+            "{path} が読めません: {e}。基準はリポジトリに固定してある（作り直す道具は無い。docs/CI.ja.md の 3.）"
+        )
     });
     serde_json::from_str(&text).unwrap_or_else(|e| panic!("{path} が JSON として読めません: {e}"))
 }
@@ -534,7 +536,7 @@ fn entry_count(entry: &Value) -> usize {
     1
 }
 
-/// 基準が例の文書と同じ例を同じ並びで持ち、Rust のテストが全部の部品を比べること（例を足して基準を作り直し忘れる・
+/// 基準が例の文書と同じ例を同じ並びで持ち、Rust のテストが全部の部品を比べること（例を足して基準に足し忘れる・
 /// 部品を足して比べ忘れる、を防ぐ）。
 #[test]
 fn the_golden_covers_every_case() {
@@ -551,7 +553,7 @@ fn the_golden_covers_every_case() {
     assert_eq!(
         names(&data["forecast_for_metal"]),
         names(&document["forecast_for_metal"]),
-        "基準が例の文書（cases.json）と違う。CI の「基準」で作り直したものを取ってくること"
+        "基準が例の文書（cases.json）と違う。どちらも固定してあるので、手で直したときに片方だけを変えていないかを見ること（docs/CI.ja.md の 3.）"
     );
     let want = document["parts"].as_object().unwrap();
     let got = data["parts"].as_object().unwrap();

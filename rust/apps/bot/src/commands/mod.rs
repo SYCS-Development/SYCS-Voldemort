@@ -1,7 +1,8 @@
 //! スラッシュコマンド。Python の `commands/`。
 //!
-//! - **定義**（[`definitions`]）: Discord に登録するコマンドの一覧。Python の Bot が起動のたびに同期している
-//!   ものを、そのまま持つ（`definitions.json`。作り方は `tests/fixtures/commands/generate_definitions.py`）。
+//! - **定義**（[`definitions`]）: Discord に登録するコマンドの一覧。Python の Bot が起動のたびに同期していた
+//!   ものを、そのまま持つ（`definitions.json`。Python のアプリを消す前〔2026-11-30〕に
+//!   `tests/fixtures/commands/generate_definitions.py` で書き出した。いまは固定で、変えるときは手で直す）。
 //!   Rust の Bot が登録するときも同じものを送る。**一部だけ送ると、残りのコマンドが Discord から消える**ので、
 //!   定義は最初から全部持ち、中身は 1 つずつ移す。
 //! - **振り分け**（[`dispatch`]）: 打たれたコマンドを、移した中身へ回す。まだ移していないコマンド
@@ -46,7 +47,7 @@ use self::server::{After, Place, ServerRoute};
 use crate::sticky::StickyLocks;
 use crate::vc_notify;
 
-/// Discord に登録する定義（JSON の配列）。Python の Bot が `bot.tree.sync()` で送っているものそのまま。
+/// Discord に登録する定義（JSON の配列）。Python の Bot が `bot.tree.sync()` で送っていたものそのまま。
 pub const DEFINITIONS_JSON: &str = include_str!("definitions.json");
 
 /// 定義を JSON として読む。

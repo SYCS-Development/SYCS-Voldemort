@@ -39,7 +39,9 @@ const DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/sql_api")
 fn read(name: &str) -> Value {
     let path = format!("{DIR}/{name}");
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| {
-        panic!("{path} が読めません: {e}。CI の「基準」が作ったものを取ってきてコミットすること")
+        panic!(
+            "{path} が読めません: {e}。基準はリポジトリに固定してある（作り直す道具は無い。docs/CI.ja.md の 3.）"
+        )
     });
     serde_json::from_str(&text).unwrap()
 }
@@ -515,7 +517,7 @@ async fn the_sql_api_answers_like_python() {
     assert_eq!(
         names(&data),
         names(&document),
-        "基準が例の文書と食い違う（cases.json を変えたら、CI の「基準」が作り直した expected.json をコミットする）"
+        "基準が例の文書と食い違う。どちらも固定してあるので、手で直したときに片方だけを変えていないかを見ること（docs/CI.ja.md の 3.）"
     );
     let sources: HashMap<String, &Value> = document["cases"]
         .as_array()

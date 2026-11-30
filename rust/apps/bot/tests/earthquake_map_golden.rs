@@ -1,6 +1,7 @@
 //! 震度の地図の画像が、Python（Pillow）の作るものと画素まで同じになること。
 //!
-//! 基準は `fixtures/earthquake_map/`（`generate.py` が、本番と同じ環境の本物の Python で作る）:
+//! 基準は `fixtures/earthquake_map/`（Python のアプリを消す前〔2026-11-30〕に、`generate.py` が本番と同じ環境の本物の
+//! Python で作った。道具は Python と一緒に消し、いまは固定。docs/CI.ja.md の 3.）:
 //!
 //! - `shapes.json` … 図形（多角形・楕円・線・四角・角丸）・ぼかし・重ね合わせ・拡大縮小・貼り付けの例と、
 //!   Pillow が描いた画素のハッシュ
@@ -13,8 +14,9 @@
 //! 文字は別の部品（`earthquake_text`）が描くので、ここでは「描かずに記録するだけ」の偽物に差し替え、文字
 //! 以外の画素と、文字を描く呼び出し（場所・字・大きさ・色）が Python と同じことを確かめる。
 //!
-//! 1 画素でも違えば落ちる。落ちたときに、どの例が・何画素違うかを見たいときは、`generate.py --dump <置き場>`
-//! で生の画素を書き出し、環境変数 `EARTHQUAKE_MAP_DUMP` にその置き場を渡す。
+//! 1 画素でも違えば落ちる。落ちたときに、どの例が・何画素違うかを見るには、Python の生の画素を置いた場所を環境変数
+//! `EARTHQUAKE_MAP_DUMP` に渡す。生の画素を書き出す `generate.py --dump <置き場>` は Python と一緒に消したので、
+//! 使うなら Python を消す前のコミットに戻して書き出す（渡さなければ、ハッシュが違うことだけを言う）。
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;

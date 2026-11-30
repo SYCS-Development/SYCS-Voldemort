@@ -46,7 +46,7 @@ fn fixture(name: &str) -> Value {
     );
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| {
         panic!(
-            "基準が読めません（{path}）: {e}。CI の「基準」が作ったものを取ってきてコミットすること"
+            "基準が読めません（{path}）: {e}。基準はリポジトリに固定してある（作り直す道具は無い。docs/CI.ja.md の 3.）"
         )
     });
     serde_json::from_str(&text).unwrap()
@@ -292,7 +292,7 @@ async fn the_remote_developer_panel_answers_like_python() {
     assert_eq!(
         cases.len(),
         document["cases"].as_array().unwrap().len(),
-        "基準の例の数が cases.json と違う（作り直していない）"
+        "基準の例の数が cases.json と違う。どちらも固定してあるので、手で直したときに片方だけを変えていないかを見ること（docs/CI.ja.md の 3.）"
     );
     let pages = pages();
     let fake = FakeDiscord::start().await;

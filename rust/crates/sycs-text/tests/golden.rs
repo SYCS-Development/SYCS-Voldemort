@@ -1,8 +1,22 @@
 //! 文字の描画と震度の札が、本物の Python（Pillow 13.0.0・numpy）と画素まで同じことを確かめる。
 //!
-//! 基準は `tests/fixtures/expected.json`。`tests/fixtures/generate.py` が、本番と同じ環境の Python
-//! （python:3.13-slim ＋ apt の ffmpeg・fonts-noto-cjk ＋ requirements.txt）で作る。ハッシュにするバイト列の
-//! 並びは generate.py の冒頭の説明と同じ。
+//! 基準は `tests/fixtures/expected.json`。Python のアプリを消す前（2026-11-30）に、`tests/fixtures/generate.py` が
+//! 本番と同じ環境の Python（python:3.13-slim ＋ apt の ffmpeg・fonts-noto-cjk ＋ requirements.txt）で作った（道具は
+//! Python と一緒に消し、いまは固定。docs/CI.ja.md の 3.）。
+//!
+//! ハッシュにするバイト列の並び（リトルエンディアン）。基準を作った道具の先頭にあった説明で、道具を消したので、
+//! ここへ移した（足し方は下の `update_mask` など）:
+//!
+//! - 濃さの絵（Pillow の `font.getmask2`）: u32 幅・u32 高さ・i32 ずれ x・i32 ずれ y・画素
+//! - 1 文字ごと（`chars`）: 文字ごとに u32 文字の番号・i64 長さ（1/64 画素）・濃さの絵（anchor は la）
+//! - 文ごと（`strings`）: `lengths` は i64 を文の順に。`boxes` は文ごと・anchor ごとに i32×4。
+//!   `masks` は文ごと・anchor ごと・始点の小数ごとに濃さの絵
+//! - 画像に描く（`draws`）: RGBA の画素
+//! - 札（`badges`）: RGBA の画素（`base` は文字を置く前の 720x720、`small` はそれを縮めた 240x240、`text` は文字だけの
+//!   層の 720x720、`full` はできあがりの 240x240）
+//!
+//! 基準を作ったときの Pillow の文字の並べ方は raqm（HarfBuzz）。apt の ffmpeg が連れてくる libfribidi があると
+//! Pillow はこの並べ方になり、本番の Python もそうだった（無いと別の並べ方に落ちて、字の送りが変わる）。
 //!
 //! フォント（apt の `fonts-noto-cjk`）が要るので、手元の `cargo test` では飛ばす（`#[ignore]`）。CI
 //! （.github/workflows/rust.yml）はフォントを入れて `--include-ignored` で必ず回す。**フォントが無い・中身が
