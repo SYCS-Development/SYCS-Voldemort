@@ -7,13 +7,10 @@
 # GHCR（ghcr.io/<持ち主>/sycs-voldemort-web-rs）に置く（.github/workflows/rust.yml）。本番はそれを取ってくるだけで、
 # 本番のサーバーでは Rust をコンパイルしない。切り替え・確かめ方・戻し方は docs/UPGRADE.ja.md の 8.。
 #
-# ■ Python のイメージと入れ替えて使う（compose の sycs-voldemort-web）
+# ■ compose の sycs-voldemort-web が、このイメージを取ってくる
 #
-# compose は、Web のサービスに `command: python web_main.py` を付けている（Python のイメージのため）。
-# このイメージでは、それが sycs-webapp の引数として渡ってくる。sycs-webapp は `--self-check` のほかの引数を読まない
-# ので、そのまま起動する。Bot・管理画面と同じく「環境変数 3 つでイメージを入れ替えるだけ」にするために、command は
-# 変えさせない（変え忘れると Web が起動しない、という口を作らない）。CI の確かめ（web-rs-smoke.sh）は、この command を
-# 付けて起こしている。
+# compose は command を付けない（ENTRYPOINT のまま起動する）。sycs-webapp は `--self-check` のほかの引数を読まない。
+# CI の確かめ（web-rs-smoke.sh）は、compose と同じ付け方（読み取り専用のルート・同じ環境変数）で起こしている。
 #
 # ■ nginx の後ろでだけ使う
 #

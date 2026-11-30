@@ -7,13 +7,10 @@
 # （ghcr.io/<持ち主>/sycs-voldemort-admin-rs）に置く（.github/workflows/rust.yml）。本番はそれを取ってくるだけで、
 # 本番のサーバーでは Rust をコンパイルしない。切り替え・確かめ方・戻し方は docs/UPGRADE.ja.md の 7.。
 #
-# ■ Python のイメージと入れ替えて使う（compose の sycs-voldemort-admin）
+# ■ compose の sycs-voldemort-admin が、このイメージを取ってくる
 #
-# compose は、管理画面のサービスに `command: python admin_main.py` を付けている（Python のイメージのため）。
-# このイメージでは、それが sycs-admin の引数として渡ってくる。sycs-admin は `--self-check` のほかの引数を読まない
-# ので、そのまま起動する。Bot と同じく「環境変数 3 つでイメージを入れ替えるだけ」にするために、command は変えさせない
-# （変え忘れると管理画面が起動しない、という口を作らない）。CI の確かめ（admin-rs-smoke.sh）は、この command を
-# 付けて起こしている。
+# compose は command を付けない（ENTRYPOINT のまま起動する）。sycs-admin は `--self-check` のほかの引数を読まない。
+# CI の確かめ（admin-rs-smoke.sh）は、compose と同じ付け方（読み取り専用のルート・同じ環境変数）で起こしている。
 #
 # ■ nginx の後ろでだけ使う
 #

@@ -411,17 +411,57 @@ jobs:
           retention-days: 1
           compression-level: 0
 
+  backup-image:
+    name: "image: backup"
+    # Postgres のバックアップのイメージ（docker/postgres-backup.Dockerfile。postgres:16-alpine にスクリプトを焼いたもの）。
+    # Rust ではないが、本番が GHCR から取ってくるイメージは全部ここで作って確かめる（本番のサーバーでは何も作らない）。
+    # いままでは本番のサーバーで作っていて、CI では 1 度も動かしていなかった。置く前に、本物の Postgres 16 から
+    # バックアップが 1 本取れて読み返せることを確かめる（docker/postgres-backup-smoke.sh）。
+    #
+    # main への push のときは、イメージを成果物にして publish へ渡す（GHCR に置くのは publish）。
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Check the script's syntax
+        run: sh -n docker/postgres-backup.sh
+
+      - name: Build the image
+        run: >-
+          docker build -f docker/postgres-backup.Dockerfile
+          --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}"
+          --label "org.opencontainers.image.revision=${{ github.sha }}"
+          -t sycs-postgres-backup:final .
+
+      - name: Start it the way production does and take one backup
+        run: sh docker/postgres-backup-smoke.sh sycs-postgres-backup:final
+
+      - name: Save the image for publish (push to main only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: docker save sycs-postgres-backup:final | zstd -T0 -3 -o "$RUNNER_TEMP/backup.tar.zst"
+
+      - name: Upload the image for publish (push to main only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v7
+        with:
+          name: image-backup
+          path: ${{ runner.temp }}/backup.tar.zst
+          retention-days: 1
+          compression-level: 0
+
   publish:
     name: publish to GHCR (push to main only)
-    # main への push のとき、image・web-images・admin-image・web-app-image が作ったイメージを GHCR に置く。
+    # main への push のとき、image・web-images・admin-image・web-app-image・backup-image が作ったイメージを GHCR に置く。
     #   ghcr.io/<持ち主>/sycs-voldemort-bot-rs・sycs-voldemort-cdn-rs・sycs-voldemort-nginx・sycs-voldemort-admin-rs・
-    #   sycs-voldemort-web-rs
+    #   sycs-voldemort-web-rs・sycs-voldemort-postgres-backup
+    # **docker-compose.yml のサービスは、全部これらか公式のイメージを取ってくる（本番のサーバーでは何も作らない）。**
     # 本番はこれを取ってくるだけで、本番のサーバーでは Rust をコンパイルしない（切り替えは docs/UPGRADE.ja.md の
     # 5.・6.・7.・8.）。
     # **lint とテストが通ってから置く**（needs）。落ちた版を本番が取ってこないように。
     # 名札は :main（いちばん新しい main）と :sha-<コミット>（版を決め打ちにしたいとき・戻したいとき）。
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [lint, test, image, web-images, admin-image, web-app-image]
+    needs: [lint, test, image, web-images, admin-image, web-app-image, backup-image]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -451,7 +491,8 @@ jobs:
             "sycs-cdn-rs:final sycs-voldemort-cdn-rs" \
             "sycs-nginx:final sycs-voldemort-nginx" \
             "sycs-admin-rs:final sycs-voldemort-admin-rs" \
-            "sycs-web-rs:final sycs-voldemort-web-rs"; do
+            "sycs-web-rs:final sycs-voldemort-web-rs" \
+            "sycs-postgres-backup:final sycs-voldemort-postgres-backup"; do
             local_image=${pair% *}
             image="ghcr.io/$owner/${pair#* }"
             for tag in main "sha-$SHA"; do
