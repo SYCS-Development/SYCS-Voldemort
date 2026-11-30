@@ -278,13 +278,18 @@ class WiringTests(unittest.TestCase):
 
     def test_the_workflow_compares_this_tree_with_main(self):
         workflow = read(".github/workflows/ui.yml")
-        self.assertIn("screens.py --root . --out ui-out/head > ui-out/head.log 2>&1 &\n", workflow)
-        self.assertIn("screens.py --root .ui-base --out ui-out/base > ui-out/base.log 2>&1 &\n", workflow)
-        # 同時に撮るので、両方が終わるのを待つ。落とすのは、この木で撮れなかったときだけ（main の側は、場面や
-        # 操作を足した変更では撮れないものがある）。
-        self.assertIn('wait "$head" || status=1\n', workflow)
-        self.assertIn('wait "$base" || echo ', workflow)
-        self.assertNotIn('wait "$base" || status=1', workflow)
+        # 2 つの木を、それぞれ 2 つに分担して同時に撮る。分担は、全部の場面をちょうど 1 回ずつ撮る並びであること。
+        for tree, out in ((".", "head"), (".ui-base", "base")):
+            command = rf"screens\.py --root {re.escape(tree)} --out ui-out/{out} --shard (\d)/(\d) > "
+            shards = re.findall(command, workflow)
+            self.assertEqual(shards, [("1", "2"), ("2", "2")], tree)
+        # 全部が終わるのを待つ。落とすのは、この木で撮れなかったときだけ（main の側は、場面や操作を足した変更では
+        # 撮れないものがある）。
+        for pid in ("head1", "head2"):
+            self.assertIn(f'wait "${pid}" || status=1\n', workflow)
+        for pid in ("base1", "base2"):
+            self.assertIn(f'wait "${pid}" || echo ', workflow)
+            self.assertNotIn(f'wait "${pid}" || status=1', workflow)
         self.assertIn('exit "$status"\n', workflow)
         self.assertIn("compare.py --base ui-out/base --head ui-out/head --out ui-out/diff", workflow)
         self.assertIn("          ref: main\n          path: .ui-base\n", workflow)

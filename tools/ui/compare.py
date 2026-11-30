@@ -122,22 +122,29 @@ def compare_one(name: str, base: Path, head: Path, out: Path) -> dict:
     return row
 
 
+def recorded_shots(folder: Path) -> list[dict] | None:
+    """撮った記録（report.json か、分担して撮ったときの report.1of2.json など）の shots。記録が無ければ None。"""
+    paths = sorted(folder.glob("report*.json"))
+    if not paths:
+        return None
+    shots: list[dict] = []
+    for path in paths:
+        shots += json.loads(path.read_text(encoding="utf-8")).get("shots", [])
+    return shots
+
+
 def failed_shots(folder: Path) -> list[str]:
-    """撮れなかった場面（report.json の error）。report.json が無ければ、そのことを 1 行で返す。"""
-    path = folder / "report.json"
-    if not path.is_file():
+    """撮れなかった場面（記録の error）。記録が 1 つも無ければ、そのことを 1 行で返す。"""
+    shots = recorded_shots(folder)
+    if shots is None:
         return [f"{folder.name}: report.json がありません（撮る段が途中で止まった）"]
-    report = json.loads(path.read_text(encoding="utf-8"))
-    return [f"{folder.name}: {shot['name']}: {shot['error']}" for shot in report.get("shots", []) if shot.get("error")]
+    return [f"{folder.name}: {shot['name']}: {shot['error']}" for shot in shots if shot.get("error")]
 
 
 def console_lines(folder: Path) -> list[str]:
     """ブラウザのコンソールに出た誤りと警告（同じ文は 1 回にまとめ、出た場面の数を付ける）。"""
-    path = folder / "report.json"
-    if not path.is_file():
-        return []
     seen: dict[str, int] = {}
-    for shot in json.loads(path.read_text(encoding="utf-8")).get("shots", []):
+    for shot in recorded_shots(folder) or []:
         for line in dict.fromkeys(shot.get("console", [])):
             seen[line] = seen.get(line, 0) + 1
     return [f"{count} 場面: {line[:300]}" for line, count in sorted(seen.items(), key=lambda item: -item[1])]

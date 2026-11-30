@@ -62,25 +62,31 @@ jobs:
         # ここで作り直して、「この木の class で作った CSS」で撮る（main の側は、入っている CSS のまま撮る）。
         run: python3 tools/tailwind/build.py --root .
 
-      - name: Take the screenshots of this tree and of main (side by side, with the same tool)
-        # 2 つの木を同時に撮る（runner は 4 コア。順に撮ると、倍の時間がかかる）。この木で撮れなかった場面があれば、
-        # 両方が終わってから落とす（撮れた分の絵と記録は、下の段が成果物に出す）。main の側で撮れなかった場面では
-        # 落とさない（場面や操作を足した変更では、main にまだ無い画面やボタンは撮れない。まとめに並ぶ）。
+      - name: Take the screenshots of this tree and of main (four at once, with the same tool)
+        # 2 つの木を、それぞれ 2 つに分担して、4 つ同時に撮る（runner は 4 コア。場面が 60 を超え、1 列で撮ると
+        # 1 つの木に 20 分かかる）。この木で撮れなかった場面があれば、全部が終わってから落とす（撮れた分の絵と
+        # 記録は、下の段が成果物に出す）。main の側で撮れなかった場面では落とさない（場面や操作を足した変更では、
+        # main にまだ無い画面やボタンは撮れない。まとめに並ぶ）。
         run: |
           mkdir -p ui-out
-          python3 tools/ui/screens.py --root . --out ui-out/head > ui-out/head.log 2>&1 &
-          head=$!
-          python3 tools/ui/screens.py --root .ui-base --out ui-out/base > ui-out/base.log 2>&1 &
-          base=$!
+          python3 tools/ui/screens.py --root . --out ui-out/head --shard 1/2 > ui-out/head-1.log 2>&1 &
+          head1=$!
+          python3 tools/ui/screens.py --root . --out ui-out/head --shard 2/2 > ui-out/head-2.log 2>&1 &
+          head2=$!
+          python3 tools/ui/screens.py --root .ui-base --out ui-out/base --shard 1/2 > ui-out/base-1.log 2>&1 &
+          base1=$!
+          python3 tools/ui/screens.py --root .ui-base --out ui-out/base --shard 2/2 > ui-out/base-2.log 2>&1 &
+          base2=$!
           status=0
-          wait "$head" || status=1
-          wait "$base" || echo "some scenes could not be captured on main (listed in the summary)"
-          echo "::group::this tree"
-          cat ui-out/head.log
-          echo "::endgroup::"
-          echo "::group::main"
-          cat ui-out/base.log
-          echo "::endgroup::"
+          wait "$head1" || status=1
+          wait "$head2" || status=1
+          wait "$base1" || echo "some scenes could not be captured on main (listed in the summary)"
+          wait "$base2" || echo "some scenes could not be captured on main (listed in the summary)"
+          for log in head-1 head-2 base-1 base-2; do
+            echo "::group::$log"
+            cat "ui-out/$log.log"
+            echo "::endgroup::"
+          done
           exit "$status"
 
       - name: Compare
