@@ -576,7 +576,10 @@ function notifyTab(guildOptions) {
          kinds.map(([kind, label, iconName]) => actionButton(label, iconName, send(kind)))),
       el("p", { class: "field-help", text:
         "スティッキー・リアクションロール・読み上げは、設定が無い場合でも" +
-        "「設定が無いので本番でも何も起きない」ことをその場に返します。" })
+        "「設定が無いので本番でも何も起きない」ことをその場に返します。" }),
+      el("p", { class: "field-help", text:
+        "リアクションロールと読み上げは、送信先チャンネルを指定してください" +
+        "（どちらも、機能の側に送り先のチャンネルの設定がありません）。" })
     )
   );
 }

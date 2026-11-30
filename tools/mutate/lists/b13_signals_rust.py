@@ -9,6 +9,11 @@ user_state_sync_golden.rs と src/dev_test_notify.rs・signals.rs・voice_sessio
 
 あわせて直した 1 つ: 読み上げる VC の設定が 0 になるもの（文字の "0" など）を、Python と同じく「未設定」として読まない
 （src/tts.rs のユニットテスト）。
+
+リアクションロールの通知テストだけは Python と違う。Python は設定の形を読み違えていて（本番の形はメッセージ ID →
+{絵文字 → ロール}）、実際の設定では絵文字もロールも出なかった。Python を消したあと（2026-11-30）に、本番と同じ形で
+読むように直した（基準のこの種類の例は手で書き直した）。ロールの人たちに通知を飛ばさないこと・ID だけで書いた
+カスタム絵文字の付け方・同じ絵文字を 2 回付けないことも、ここの変異で確かめる。
 """
 
 KIND = "rust"
@@ -59,6 +64,66 @@ MUTS = [
         D,
         ".filter(|id| roles.contains(id))",
         ".filter(|id| *id > 0)",
+    ),
+    (
+        "リアクションロールのテストで、ロールの人たちに通知を飛ばす",
+        D,
+        "        .allowed_mentions(CreateAllowedMentions::new())",
+        "        .allowed_mentions(CreateAllowedMentions::new().all_roles(true))",
+    ),
+    (
+        "設定の文字を並べる本文を、Discord の上限で切らない",
+        D,
+        "        .content(first_chars(content, CONTENT_LIMIT))",
+        "        .content(content)",
+    ),
+    (
+        "リアクションロールの絵文字の、前後の空白を落とさない",
+        D,
+        "                emoji: strip(emoji).to_string(),",
+        "                emoji: emoji.to_string(),",
+    ),
+    (
+        "リアクションロールを、メッセージごとにまとめない（見出しを出さない）",
+        D,
+        "        if current != Some(pair.message.as_str()) {",
+        "        if false {",
+    ),
+    (
+        "20 組を超えた分を、何も言わずに捨てる",
+        D,
+        "    if pairs.len() > SHOWN_LIMIT {",
+        "    if false {",
+    ),
+    (
+        "20 組を超えていても、全部を表示したことにする",
+        D,
+        "    Ok(if shown < pairs.len() {",
+        "    Ok(if false {",
+    ),
+    (
+        "ID だけで書いたカスタム絵文字を、そのまま送る（Discord が断る）",
+        D,
+        "    if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) {",
+        "    if true {",
+    ),
+    (
+        "ID だけで書いたカスタム絵文字に、サーバーの絵文字の名前を使わない",
+        D,
+        'names.get(&id).map_or("_", String::as_str)',
+        '"_"',
+    ),
+    (
+        "同じ絵文字の別の書き方も、もう一度付ける",
+        D,
+        "seen.insert(reaction_roles::emoji_key_text(emoji))",
+        "seen.insert(emoji.to_string())",
+    ),
+    (
+        "絵文字の無い組にも、リアクションを付けようとする",
+        D,
+        "!emoji.is_empty() && seen.insert",
+        "seen.insert",
     ),
     ("歓迎のテストでメンバー数を差し込まない", D, "count: Some(count),", "count: None,"),
     ("読み上げの VC が 0 でも未設定にしない", D, "vc.filter(|vc| *vc != 0)", "vc.filter(|_| true)"),
