@@ -34,7 +34,10 @@ use sycs_core::settings::{CacheOptions, SettingsCache};
 
 use support::Seen;
 
-const DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/dev_test_notify");
+const DIR: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/fixtures/dev_test_notify"
+);
 const GUILD: &str = "1399617700363370556";
 const GUILD_ID: u64 = 1_399_617_700_363_370_556;
 const BOT: u64 = 1_350_672_236_612_288_633;
@@ -162,7 +165,18 @@ fn effects(seen: &[Seen]) -> Vec<Value> {
             ("DELETE", ["channels", channel, "messages", message]) => {
                 out.push(json!(["delete", id(channel), id(message)]));
             }
-            ("PUT", ["channels", channel, "messages", message, "reactions", emoji, "@me"]) => {
+            (
+                "PUT",
+                [
+                    "channels",
+                    channel,
+                    "messages",
+                    message,
+                    "reactions",
+                    emoji,
+                    "@me",
+                ],
+            ) => {
                 out.push(json!(["react", id(channel), id(message), decode(emoji)]));
             }
             _ => out.push(json!(["unexpected", s.method, s.path])),
@@ -355,9 +369,7 @@ async fn test_notifications_match_python() {
     let mut wrong = Vec::new();
     for (case, answer) in cases.iter().zip(answers) {
         assert_eq!(case["name"], answer["name"], "例と基準の並びが違う");
-        stage
-            .store(case.get("settings").unwrap_or(&empty))
-            .await;
+        stage.store(case.get("settings").unwrap_or(&empty)).await;
         let cache = Arc::new(cache_for(case));
         let speech = TestSpeech::new(&base, Arc::clone(&cache), case["temp_vc"].as_u64());
         seen.lock().unwrap().clear();
@@ -375,7 +387,8 @@ async fn test_notifications_match_python() {
         let payload = answer["payload_text"].as_str().unwrap();
         let outcome = dev_test_notify::run_signal(&deps, kind, payload).await;
         let done = effects(&seen.lock().unwrap());
-        let got = json!({"outcome": outcome_json(&outcome), "effects": done, "after": stage.cached()});
+        let got =
+            json!({"outcome": outcome_json(&outcome), "effects": done, "after": stage.cached()});
         let want = json!({
             "outcome": answer["outcome"],
             "effects": answer["effects"],
@@ -404,9 +417,7 @@ async fn a_guild_outside_bot_only_guild_id_is_left_alone() {
     let (base, seen) = support::start_fake_discord(respond).await;
     let http = support::http_to(&base);
     let stage = Stage::new().await;
-    stage
-        .store(&json!({"welcome": {"channel_id": 1001}}))
-        .await;
+    stage.store(&json!({"welcome": {"channel_id": 1001}})).await;
     let cache = Arc::new(cache_for(&json!({})));
     let speech = TestSpeech::new(&base, Arc::clone(&cache), None);
     let locks = StickyLocks::default();
@@ -427,10 +438,7 @@ async fn a_guild_outside_bot_only_guild_id_is_left_alone() {
         outcome,
         Outcome::Skipped(dev_test_notify::FENCED.to_string())
     );
-    assert!(
-        seen.lock().unwrap().is_empty(),
-        "扱わないサーバーへ送った"
-    );
+    assert!(seen.lock().unwrap().is_empty(), "扱わないサーバーへ送った");
     let only_this = |guild_id: u64| guild_id == GUILD_ID;
     let deps = Deps {
         handles: &only_this,

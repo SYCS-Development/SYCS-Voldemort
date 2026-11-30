@@ -529,11 +529,7 @@ async fn send_sticky(deps: &Deps<'_>, guild: u64, channel: u64) -> Result<String
 
 /// リアクションロール。Python の `_send_reaction_roles`（組み合わせを表示し、絵文字を実際に付けてみる。「絵文字が
 /// もう無い・Bot が使えない」がよくある故障なので、付けて確かめる）。
-async fn send_reaction_roles(
-    deps: &Deps<'_>,
-    guild: u64,
-    channel: u64,
-) -> Result<String, String> {
+async fn send_reaction_roles(deps: &Deps<'_>, guild: u64, channel: u64) -> Result<String, String> {
     let label = Kind::ReactionRoles.label();
     let shown = {
         let snapshot = deps.settings.snapshot();
@@ -787,12 +783,12 @@ mod tests {
         assert_eq!(got(Kind::Vc), Ok(None), "読めない値は 0（未設定）");
         assert_eq!(got(Kind::Logging), Ok(Some(14)));
         assert_eq!(got(Kind::Sticky), Ok(Some(15)), "最初のチャンネル");
+        assert_eq!(got(Kind::ReactionRoles), Ok(Some(17)), "最初の辞書の項目");
         assert_eq!(
-            got(Kind::ReactionRoles),
-            Ok(Some(17)),
-            "最初の辞書の項目"
+            got(Kind::Tts),
+            Ok(None),
+            "読み上げには本番用のチャンネルが無い"
         );
-        assert_eq!(got(Kind::Tts), Ok(None), "読み上げには本番用のチャンネルが無い");
         // 実際の設定の形（メッセージ ID → {絵文字 → ロール}）では、channel_id が無いので未設定になる（Python のまま）。
         let real = json!({"reaction_roles": {"5555": {"👍": 2001}}});
         assert_eq!(

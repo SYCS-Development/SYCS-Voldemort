@@ -587,14 +587,27 @@ mod tests {
     /// メッセージを受けるたびに、その処理ごと落ちる。ふつうの VC なら読む。
     #[test]
     fn a_vc_of_zero_is_not_read() {
-        for vc in [json!("0"), json!(" 0 "), json!(0.5), json!(0), json!(null), json!("")] {
+        for vc in [
+            json!("0"),
+            json!(" 0 "),
+            json!(0.5),
+            json!(0),
+            json!(null),
+            json!(""),
+        ] {
             let guild = json!({"tts": {"enabled": true, "vc_notify": true, "vc_channel_id": vc}});
             assert!(
-                matches!(message_utterance(Some(&guild), None, 1, "名前", "こんにちは"), Ok(None)),
+                matches!(
+                    message_utterance(Some(&guild), None, 1, "名前", "こんにちは"),
+                    Ok(None)
+                ),
                 "{vc}"
             );
             assert!(
-                matches!(vc_event_utterance(Some(&guild), None, "名前", "name", true), Ok(None)),
+                matches!(
+                    vc_event_utterance(Some(&guild), None, "名前", "name", true),
+                    Ok(None)
+                ),
                 "{vc}"
             );
         }

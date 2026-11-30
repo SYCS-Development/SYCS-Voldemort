@@ -1068,7 +1068,10 @@ async fn manual_repair_syncs_like_the_periodic_one_under_the_same_lock() {
     };
     let totals = quiet_syncer.run_manual_repair(&lock).await;
     assert_eq!(totals.sync.created, 4);
-    assert_eq!(count(&pool, "SELECT count(*) FROM user_state_event").await, 0);
+    assert_eq!(
+        count(&pool, "SELECT count(*) FROM user_state_event").await,
+        0
+    );
 }
 
 /// 表が無くなっていても、作り直して 1 回だけやり直すこと（同期も修復も）。
