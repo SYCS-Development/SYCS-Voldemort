@@ -7,9 +7,9 @@
 # 管理画面と Web のアプリは立てない（上流が居ないときは nginx が 502 を返す。nginx が自分で返すものと、
 # 上流へ回すものの振り分けを、その 502 で見分ける）。
 #
-# 最後に、nginx が自分で返す Web の答えを、Python の Web から作った基準（rust/apps/web/tests/fixtures/static_files・
-# web_shell の expected.json）と 1 つ残らず突き合わせる（docker/nginx/web_golden.py。runner の python3 で回す）。
-# 許すホストは基準と同じ並び（web_harness.py の FIXTURE_ENV の ALLOWED_HOSTS）を nginx に渡す。
+# 最後に、nginx が自分で返す Web の答えを、Python の Web から作って固定した基準（rust/apps/web/tests/fixtures/
+# static_files・web_shell の expected.json）と 1 つ残らず突き合わせる（docker/nginx/web_golden.py。runner の python3 で回す）。
+# 許すホストは基準と同じ並び（基準の env の ALLOWED_HOSTS。web_golden.py が違えば止まる）を nginx に渡す。
 set -eu
 
 NGINX_IMAGE=$1
@@ -177,7 +177,7 @@ fetch "$WEB/health"
 status_is 502 "Web の /health"
 
 # 11. Web の / は、イメージを作るときに書き換えた index.html（no-store）。runner でも同じ script で書き換えて、
-#     バイトまで同じこと（script と Python の書き換えが同じことは tests/test_nginx_web.py が確かめる）。
+#     バイトまで同じこと（script と Python の書き換え〔の写し〕が同じことは tests/test_nginx_web.py が確かめる）。
 sh docker/nginx/web_assets.sh webapp/static "$work/shell" >/dev/null || fail "書き換えの script が runner で動かない"
 fetch "$WEB/"
 status_is 200 "Web の /"

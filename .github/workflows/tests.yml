@@ -1,8 +1,19 @@
 name: Python
 
-# Python の検査（unittest と、リポジトリ自作のチェッカー）。CI（ci.yml）から呼ばれる。
+# 残った Python（CI の道具・イメージを作る途中の小道具・そのテスト）の検査。CI（ci.yml）から呼ばれる。
 # main への push と、すべての pull request で回る。手で回すときは ci.yml を回す
 # （gh workflow run ci.yml --ref main。手で回す口が要る理由は ci.yml に書いてある）。
+#
+# Python のアプリ（Bot・管理画面・Web・配信）は消した（2026-11-30。本番は全部 Rust と nginx）。残っている Python は
+# どれも標準ライブラリだけで動く:
+#
+#   tools/ci/rust_tests.py             Rust のテストを分担して回す（rust.yml の test）
+#   tools/mutate/                      変異テストの道具と一覧（mutate.yml）
+#   docker/nginx/web_golden.py         nginx の答えと基準の突き合わせ（docker/nginx/smoke.sh）
+#   docker/nginx/static_types.py       nginx のイメージを作る途中で、型の表を作る
+#   scripts/minify_assets.py           イメージを作る途中で、CSS と JS を最小化する（rcssmin・rjsmin はイメージの中で入れる）
+#   tools/build_icon_sprite.py ほか    人が手で回す道具
+#   tests/                             上の道具と、compose・workflow・Dockerfile の噛み合わせの unittest
 #
 # pytest は入っていない前提のリポジトリなので、テストは必ず unittest で回す。
 on:
@@ -17,54 +28,33 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Set up Python 3.13
-        # Dockerfile（python:3.13-slim）とバージョンを揃える。ここがずれると
-        # 「ローカル・CI では通るのに本番だけ壊れる」が起きうる。
-        # .python-version と pyproject.toml も同じ版を指していること。
+        # 道具が動く Python（nginx・管理画面のイメージの assets の段と、変異テストの python:3.13-slim）と版を揃える。
+        # .python-version と pyproject.toml（black・ruff の target-version）も同じ版を指していること。
         uses: actions/setup-python@v7
         with:
           python-version: "3.13"
           cache: pip
-          cache-dependency-path: |
-            requirements.txt
-            requirements-dev.txt
-            constraints.txt
+          cache-dependency-path: tools/requirements.txt
 
-      - name: Install dependencies
-        run: pip install -r requirements.txt -r requirements-dev.txt
+      - name: Install the linter and the formatter
+        # ruff と black だけ（版は tools/requirements.txt）。テストと道具は標準ライブラリだけで動く。
+        run: pip install -r tools/requirements.txt
 
       - name: Lint (ruff)
-        # 設定は pyproject.toml。複雑度の上限は「今より悪くしない」ための
-        # 天井であって目標値ではない（詳細はそちらのコメント）。
+        # 設定は pyproject.toml。
         run: python -m ruff check .
 
       - name: Check formatting (black)
-        # 整形し直す差分が出たら落とす。手元では python -m black . を実行する。
+        # 整形し直す差分が出たら落とす。直した形は Format（format.yml）が返し、Autofix がブランチに積む。
         run: python -m black --check --diff .
 
-      - name: Type check (mypy)
-        # 本体5パッケージすべてが対象になった（147ファイル）。新しく
-        # パッケージを足すときは、そのパッケージの指摘を 0 にしてから
-        # ここへ加えること。「入れたが素通り」は作らない。
-        run: python -m mypy -p webapp -p events -p services -p webapp_admin -p commands
-
       - name: Compile every file with Python 3.13
-        # **なぜ要るか。** tools/backtest_forecast.py が
-        # `f"{url.rstrip("/")}"`（PEP 701、Python 3.12 以降の構文）を含んでいて、
-        # 当時の対象だった 3.11 では import した時点で SyntaxError になっていた。
-        # 気づけなかった理由が3つ重なっている。
+        # **なぜ要るか。** テストが import しない Python がある（tools/build_icon_sprite.py・build_pref_polygons.py・
+        # scripts/minify_assets.py・docker/nginx/static_types.py）。構文の誤りを見ているのは、ここだけ。
         #
-        #   - tools/ は mypy の対象外（CI の -p に入っていない）
-        #   - tools/ はテストが import しない（.coveragerc でも除外）
-        #   - 当時の ruff 0.10.0 はこの構文を指摘しなかった
-        #
-        # 手元（3.13）では動くので、**本番の 3.11 で初めて落ちる**形だった。
-        # 見つけたのは Dependabot が ruff を 0.16.5 へ上げる PR を出したときで、
-        # それまで誰も踏んでいなかった。
-        #
-        # **その後 3.13 へ揃えたので、この食い違い自体は無くなった。それでも
-        # この検査は外さない。** テストが import しないファイル（tools/ scripts/ と
-        # migrations/）は mypy の対象外でもあり、ここだけが構文を見ている。
-        # 対象の Python を将来また動かしたときにも、同じ事故を捕まえる。
+        # 足した理由: tools/ の道具が、当時の本番の Python 3.11 では SyntaxError になる形
+        # （`f"{url.rstrip("/")}"`。PEP 701、Python 3.12 以降の構文）のまま main に入っていた。tools/ は型検査の
+        # 対象外で、テストも import せず、当時の ruff も指摘しなかったので、誰も気づかなかった。
         run: python -m compileall -q .
 
       - name: Check shell script syntax
@@ -78,122 +68,5 @@ jobs:
             sh -n "$f"
           done
 
-      - name: Check that the pinned requirements resolve as in Docker
-        run: python tools/check_requirements.py
-
-      - name: Check that the dependencies run on the production CPU (Sandy Bridge)
-        # 本番の VM は Sandy Bridge（AVX2 無し）。この runner は新しい CPU なので、
-        # 上のテストが全部通っても、依存が AVX2 前提で出てきたら本番だけで落ちる。
-        # QEMU で Sandy Bridge のふりをして import・計算・描画まで動かす。
-        # QEMU が AVX2 を本当に弾くかの対照実験も中でやり、弾かなければ落とす
-        # （弾かない QEMU で通すと、何も確かめずに緑になる）。
-        #
-        # **runner の上では回さない。** runner（ubuntu-latest = Ubuntu 26.04）の glibc
-        # 自体が x86-64-v3 を要求するので、Sandy Bridge のふりをすると Python が起動
-        # すらしない（"Fatal glibc error: CPU does not support x86-64-v3"）。本番と同じ
-        # イメージ（Dockerfile の FROM）の中で回す。本番の条件にもそのほうが近い。
-        run: |
-          docker run --rm -v "$PWD":/src:ro python:3.13-slim sh -c '
-            set -e
-            export PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_ROOT_USER_ACTION=ignore
-            apt-get update -qq
-            apt-get install -y -qq --no-install-recommends qemu-user gcc libc6-dev >/dev/null
-            cp -r /src /app && cd /app
-            pip install -q -r requirements.txt
-            python tools/check_cpu_baseline.py'
-
-      - name: Audit dependencies for known vulnerabilities (pip-audit)
-        # requirements.txt を全部 == で固定しているのと対で要る。固定は「勝手に
-        # 動かない」ことしか保証せず、固定したまま古くなったものが放置される側の
-        # 危険は増える。入れた初回で Pillow 12.2.0 の勧告11件を見つけた。
-        #
-        # PYTHONUTF8=1 が必要。pip-audit の requirements パーサは
-        # locale.getpreferredencoding() でファイルを復号するため、日本語ロケールの
-        # Windows（cp932）だと requirements.txt の日本語コメントで
-        # UnicodeDecodeError になる。CI（ubuntu）だけ通って手元で通らない状態は
-        # 「手元と CI を同じ条件にする」方針に反するので、両方で効く形にしておく。
-        #
-        # --strict は「監査できなかった依存があったら落とす」。黙って飛ばされると
-        # 緑なのに何も見ていない状態になる（CONTRIBUTING 8. と同じ理由）。
-        #
-        # --ignore-vuln を足すときは、**必ずここに理由と外せる条件を書くこと。**
-        # 書かずに足すと、次に見る人には「無視してよい」と「無視するしかない」の
-        # 区別が付かない。
-        #
-        #   PYSEC-2026-3002（PyNaCl 1.5.0 / CVE-2025-69277）
-        #     同梱 libsodium の crypto_core_ed25519_is_valid_point が、主部分群に
-        #     無い点を通すことがある。CVSS は AV:L/AC:H/C:L/I:L。
-        #     このリポジトリは PyNaCl を discord.py の音声暗号化経由でしか使わず、
-        #     この関数を呼ぶ経路が無い。
-        #     **直せない。** discord.py[voice] が PyNaCl<1.6 を要求し、修正版は
-        #     1.6.2 から。しかも discord.py 2.7.1 は現時点の最新で、制約を緩めた
-        #     版がまだ無い（requirements.txt の PyNaCl のコメントも参照）。
-        #     外せる条件: discord.py が PyNaCl 1.6 系を許す版を出したとき。
-        #     そのときは音声の送信（読み上げ）の動作確認をしてから上げること。
-        env:
-          PYTHONUTF8: "1"
-        run: |
-          python -m pip_audit -r requirements.txt --strict \
-            --ignore-vuln PYSEC-2026-3002
-
-      - name: Validate the admin settings schema
-        run: python tools/check_admin_schema.py
-
-      - name: Check that the admin docs match the schema
-        run: python tools/generate_admin_docs.py --check
-
-      - name: Check docstring coverage
-        # 下限は 100。この検査が守れるのは「書く場所が空でない」ことだけで、
-        # 中身の良し悪しは見られない（スクリプトの docstring 参照）。数を
-        # 保つための歯止めであって、質はここでは担保できていない。
-        run: python tools/check_docstrings.py
-
-      - name: Run the tests with coverage
-        run: python -m coverage run -m unittest discover -s tests -t .
-
-      - name: Coverage report (fails below the floor)
-        if: always()
-        # set -o pipefail が要る。GitHub Actions の既定シェルは bash -e だが
-        # pipefail は入っておらず、`coverage report | tee` だとパイプ全体の
-        # 終了コードが tee のもの（常に 0）になる。.coveragerc の fail_under が
-        # 効かず、カバレッジが下がっても緑のまま通ってしまう。
-        run: |
-          set -o pipefail
-          python -m coverage report -m | tee coverage-report.txt
-
-      - name: Write the coverage report to the summary
-        if: always()
-        run: |
-          {
-            echo "## カバレッジレポート"
-            echo ""
-            echo '```'
-            cat coverage-report.txt
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-
-  image:
-    name: image (build as production does)
-    # 本番の管理画面と Web（Python）は、この Dockerfile を本番のサーバーの上でビルドして動かす（GHCR には置いて
-    # いない）。CI はこれをビルドしていなかったので、Dockerfile を壊しても（COPY の書き漏らしなど）、本番で
-    # ビルドするまで分からなかった。本番と同じ形でビルドして、中身を確かめる。
-    #
-    # **なぜ中身まで見るか。** 間接の依存の版は constraints.txt に固定していて、requirements.txt の
-    # `-c constraints.txt` の 1 行で pip に守らせている。その行が消えても、pip install は何も言わずに通り、
-    # 固定の無い版（作った日の最新）が入る。「固定したつもりで、していない」は、作ったイメージに入っている版を
-    # 固定と 1 つずつ比べないと分からない。
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out
-        uses: actions/checkout@v7
-
-      - name: Build the image from the Dockerfile production builds
-        run: docker build -t sycs-python:ci .
-
-      - name: Check that the image holds exactly the pinned versions
-        # 入っている版が固定と同じ・固定の無いものが入っていない・requirements.txt に書いたものが全部入っている。
-        run: docker run --rm sycs-python:ci python tools/lock_requirements.py --check-installed
-
-      - name: Check that the installed packages agree with each other (pip check)
-        # 入ったパッケージどうしの要求（A は B の 2 以上が要る、など）が、入った版で満たされているか。
-        run: docker run --rm sycs-python:ci pip check
+      - name: Run the tests
+        run: python -m unittest discover -s tests -t .

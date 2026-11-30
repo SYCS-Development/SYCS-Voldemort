@@ -15,15 +15,18 @@ English: [CONTRIBUTING.md](CONTRIBUTING.md)
 ## 1. 最初の1回だけ
 
 ```bash
-pip install -r requirements.txt -r requirements-dev.txt
-
 # 整形だけのコミットを git blame から外す
 git config blame.ignoreRevsFile .git-blame-ignore-revs
 ```
 
-2行目を忘れると、`git blame` の大半が「black を全ファイルへ適用した」コミットを
+これを忘れると、`git blame` の大半が「black を全ファイルへ適用した」コミットを
 指してしまいます。このリポジトリでいちばん価値があるのは、原因まで書いてある
 履歴なので、ここは必ず設定してください。
+
+テスト・ビルド・整形・変異テストは、GitHub Actions で回します（[docs/CI.ja.md](docs/CI.ja.md)）。
+残った Python（CI の道具とそのテスト）は標準ライブラリだけで動き、lint と整形の道具（ruff・black）の版は
+`tools/requirements.txt` にあります（`pip install -r tools/requirements.txt`）。Python のアプリとその依存
+（`requirements.txt` など）は 2026-11-30 に消しました。
 
 ---
 
@@ -91,8 +94,12 @@ return {"ok": True, "deleted": int(result.rowcount or 0)}
 
 ```bash
 python -m unittest discover -s tests -t .        # 全部
-python -m unittest tests.test_services -v        # 1ファイル
+python -m unittest tests.test_ci_tools -v        # 1ファイル
 ```
+
+`tests/` に残っているのは、CI の道具のテストと、compose・workflow・Dockerfile・nginx の設定の噛み合わせの
+テストです（Python のアプリのテストは、アプリと一緒に 2026-11-30 に消しました）。Rust のテストは `rust/` の
+下にあり、CI が回します（下の 8. の「Rust」）。
 
 ### docstring に「なぜこのテストがあるか」を書く
 
@@ -181,9 +188,9 @@ git status   # 本番コードが無変更であること
 
 ### 出てはいけない先
 
-実 DB とネットワークへは出ないこと。Postgres が無い環境でも全部通ります。
-DB が要るものは、`services` 層を差し替えるか、同じ SQLAlchemy モデルを
-インメモリ SQLite で動かしてください（`tests/test_user_state.py` が後者の例です）。
+実 DB とネットワークへは出ないこと。`tests/` は Postgres が無い環境でも全部通ります。
+Rust のテストで Postgres が要るものは `#[ignore]` を付け、CI が本物の Postgres 16 で必ず回します
+（SQLite での代用はしない。[rust/README.ja.md](rust/README.ja.md) の「守ること」）。
 
 ### `print()` を残さない
 
@@ -196,25 +203,13 @@ DB が要るものは、`services` 層を差し替えるか、同じ SQLAlchemy 
 ```bash
 python -m ruff check .
 python -m black .
-python -m mypy -p webapp -p events -p services -p webapp_admin -p commands
 ```
 
-設定は `pyproject.toml`。CI が3つとも回し、落ちたらジョブが落ちます。
+設定は `pyproject.toml`。CI が2つとも回し、落ちたらジョブが落ちます（整形のずれは、CI の Format が直した形を
+ブランチに積みます）。Rust は `cargo fmt` と clippy（下の 8. の「Rust」）。
 
-依存の脆弱性検査も手元で回せます。
-
-```bash
-PYTHONUTF8=1 python -m pip_audit -r requirements.txt --strict --ignore-vuln PYSEC-2026-3002
-```
-
-`PYTHONUTF8=1` を外さないでください。pip-audit の requirements パーサは
-`locale.getpreferredencoding()` でファイルを復号するので、日本語ロケールの
-Windows（cp932）だと `requirements.txt` の日本語コメントで `UnicodeDecodeError`
-になります。CI（ubuntu）だけ通って手元で通らない状態を作らないための指定です。
-
-`--ignore-vuln` を増やすときは、**`.github/workflows/tests.yml` に理由と外せる条件を
-必ず書いてください。** 書かずに足すと、次に見る人には「無視してよい」と「無視する
-しかない」の区別が付きません。
+Python のアプリがあったころは mypy と pip-audit（依存の脆弱性検査）も回していました。アプリと依存を消したので、
+2026-11-30 に外しました。下の約束は、そのころの事故から書いたものです。
 
 **型検査を通すために、実行時の防御を外さないこと。** これが最も重大な禁止事項
 です。実際に起きた事故:
@@ -264,24 +259,20 @@ return discord.Color.dark_grey()
 
 | 場所 | 値 | 意味 |
 |---|---|---|
-| `.coveragerc` の `fail_under` | 74 | これを割ると CI が落ちる（実測 75.72%） |
-| `pyproject.toml` の `max-complexity` | 23 | 現在の最大値に合わせた天井（`_build_search_queries` と `handle_security_for_message`） |
-| CI の `mypy -p ...` | 本体5パッケージ全部 | 147ファイル |
-| `tools/check_docstrings.py` の `FLOOR_PERCENT` | 100 | 本体の関数 1355 本すべてに docstring がある状態を保つ |
-| `tests.yml` の pip-audit `--ignore-vuln` | 1 件 | 無視している勧告の数。増やすときは理由と外せる条件を必ず併記する |
+| `pyproject.toml` の `max-complexity` | 10 | ruff の複雑度の天井（ruff の既定値）。残った Python のいまの最大（`docker/nginx/web_golden.py` の `compare`）と同じ。Python のアプリがあったころは 23 |
 
-どれも「今より悪くしない」ための歯止めです。**テストを足したり関数を割ったり
-したら、この数字も一緒に締めてください。** 緩めたままにすると、その分だけ静かに
-劣化できる余地が残ります。
+「今より悪くしない」ための歯止めです。**関数を割ったら、この数字も一緒に締めてください。** 緩めたままに
+すると、その分だけ静かに劣化できる余地が残ります。
 
-型検査の対象を広げるときは、そのパッケージの指摘を 0 にしてから `-p` を足して
-ください。
+Python のアプリがあったころは、カバレッジの下限（`.coveragerc` の `fail_under`）・mypy の対象・docstring の数の
+下限（`tools/check_docstrings.py`）・pip-audit で無視する勧告の数も、ここに並んでいました。どれもアプリと一緒に
+2026-11-30 に外しました（[docs/CI.ja.md](docs/CI.ja.md) の 8.）。
 
 ---
 
-## 8. CI が落とす13個の条件
+## 8. CI が落とす条件
 
-`.github/workflows/tests.yml`（画面では `Python / tests and checkers`）。入口の
+`.github/workflows/tests.yml`（画面では `Python (tools) / …`）。入口の
 `.github/workflows/ci.yml` から呼ばれて、`main` への push と、すべての pull request で
 走ります。手で回すこともできます。CI の全体（ほかの検査・自動でやること・落ちたときに
 見るところ）は [docs/CI.ja.md](docs/CI.ja.md) にあります。
@@ -298,78 +289,31 @@ commit には使えません。理由の詳細は `ci.yml` の `workflow_dispatc
 コメントにあります。
 
 1. `python -m unittest discover -s tests -t .`
-2. カバレッジが `fail_under` を下回らないこと
-3. `ruff check .`
-4. `black --check .`
-5. `mypy -p webapp -p events -p services -p webapp_admin -p commands`
-6. `tools/check_requirements.py`（依存の固定が Docker と同じ条件で解けるか）
-7. `tools/check_admin_schema.py` と `tools/generate_admin_docs.py --check`
-8. `tools/check_docstrings.py`（本体の関数に docstring があるか。下限 100）
-9. `python -m compileall -q .`（全ファイルが CI の Python 3.13 で構文が通るか）
-10. `sh -n docker/*.sh`（シェルスクリプトの構文）
-11. `pip-audit -r requirements.txt --strict`（依存に既知の脆弱性が無いか）
-12. `tools/check_cpu_baseline.py`（本番の CPU（Sandy Bridge）で依存が動くか）
-13. 本番の `Dockerfile` がビルドでき、入った版が固定どおりか（画面では `Python / image`。
-    `tools/lock_requirements.py --check-installed` と `pip check`）
+2. `ruff check .`
+3. `black --check .`
+4. `python -m compileall -q .`（全ファイルが CI の Python 3.13 で構文が通るか）
+5. `sh -n docker/*.sh docker/*/*.sh`（シェルスクリプトの構文）
 
-9. は `tools/backtest_forecast.py` が **当時の対象だった Python 3.11 では
-SyntaxError になる状態で main に入っていた**ために足しました（f-string の中で外側と同じ引用符を使う
-PEP 701 の構文。3.12 以降でしか解釈できません）。気づけなかった理由が3つ重なって
-います。
+4. は、tools/ の道具が **当時の本番の Python 3.11 では SyntaxError になる状態で main に入っていた**ために
+足しました（f-string の中で外側と同じ引用符を使う PEP 701 の構文。3.12 以降でしか解釈できません）。
+`tools/` は型検査の対象外で、テストも import せず、当時の ruff 0.10.0 もこの構文を指摘しなかったので、
+誰も気づきませんでした。いまもテストが import しない Python（`tools/build_icon_sprite.py`・
+`scripts/minify_assets.py`・`docker/nginx/static_types.py` など）があり、ここだけが構文を見ています。
 
-- `tools/` は mypy の対象外（CI の `-p` に入っていない）
-- `tools/` はテストが import しない（`.coveragerc` でも除外）
-- 当時の ruff 0.10.0 はこの構文を指摘しなかった
-
-**手元（3.13）では動くので、本番の 3.11 で初めて落ちる**形でした。見つかったのは
-Dependabot が ruff を上げる PR を出したときです。
-
-その後 Python を 3.13 へ揃えたので、この食い違いそのものは無くなりました。
-**それでもこの検査は外しません。** `tools/` `scripts/` `migrations/` は mypy の
-対象外でテストも import しないので、ここだけが構文を見ています。対象の Python を
-将来また動かしたときにも同じ事故を捕まえます。
-
-10. があるのは、`docker/postgres-backup.sh` を compose の YAML の中ではなく
+5. があるのは、`docker/postgres-backup.sh` を compose の YAML の中ではなく
 ファイルに置いた理由の一つがこれだからです。YAML の中のシェルは構文検査に
 掛けられません。検査できる形にしたなら、必ず検査します。
 
-11. は固定（全部 `==`）と対です。固定は「勝手に動かない」ことしか保証せず、
-固定したまま古くなったものが放置される側の危険は増えます。入れた初回で
-Pillow 12.2.0 の勧告11件が出ました。
+Python のアプリがあったころは、ほかに 8 つ（カバレッジの下限・mypy・依存の固定の確かめ・管理画面の設定の検査と
+文書の表・docstring の数・pip-audit・本番の CPU での依存の確かめ・本番の Python の `Dockerfile` のビルド）が
+ありました。2026-11-30 にアプリと一緒に外しました（何を見ていて、いま誰が見ているかは
+[docs/CI.ja.md](docs/CI.ja.md) の 8.）。本番の CPU での確かめのうち、QEMU の対照実験だけは Rust の検査へ
+移しました（下の「Rust」）。
 
-12. は本番の VM の CPU が Sandy Bridge（AVX2 無し）だからです。この runner も手元の
-WSL も新しい CPU なので、依存が AVX2 前提で出てくると、テストを全部通しても本番
-だけが起動した瞬間に Illegal instruction で落ちます。QEMU で Sandy Bridge のふりを
-して、ネイティブの拡張の import・計算と地震画像の描画まで動かします。**QEMU が
-AVX2 を本当に弾くかの対照実験を先にやり、弾かなければ落とします**（弾かない QEMU
-で通すと、何も確かめずに緑になる）。Rust 側は `rust/.cargo/config.toml` で
-`target-cpu=sandybridge` に絞り、テストも Sandy Bridge のふりで動かします。
-
-どちらも **runner の上ではなく、本番と同じイメージのコンテナの中で回します。** runner
-（Ubuntu 26.04）の glibc 自体が x86-64-v3 を要求し、Sandy Bridge のふりでは起動すら
-しないためです。同じ理由で、本番のイメージを Ubuntu 26.04 系にしてはいけません。
-
-13. は、依存の版を **2 つのファイルで全部固定している**のと対です。直接の依存は `requirements.txt` に
-`==` で書き、それが連れてくるパッケージ（pydantic・anyio など）の版は `constraints.txt` にあります
-（`requirements.txt` の中の `-c constraints.txt` の 1 行で、pip が守る）。以前は連れてくるパッケージに固定が無く、
-イメージを作った日の最新が入っていたので、同じ commit でも作った日で中身が違いました（starlette が CI と手元で
-違う版になり、Rust へ写した部分が基準と食い違って分かりました）。
-
-- `constraints.txt` は **CI が作ります**（`Format` が、本番と同じイメージの中の pip に解かせる。差分は Autofix が
-  ブランチに積む）。手で版を書き足さないこと。上げ方は `constraints.txt` の先頭にあります
-- 直接の依存を上げるときは、これまでどおり `requirements.txt` を書き換えて push するだけです。いまの固定と
-  合わなくなった行だけを、CI が解き直します
-- `-c constraints.txt` の行が消えても `pip install` は何も言わずに通り、固定の無い版が入ります。だから 13. は、
-  作ったイメージに入っている版を、固定と 1 つずつ比べます
-
-8. は**数しか見ていません。** 空でない文字列が書いてあれば通るので、「読めば
-分かることを書き写しただけの docstring」は素通りします。緑であることは、4. を
-満たしている証拠にはなりません。
-
-**「入れてはあるが、緑にするために素通りさせる」形にはしないでください。**
-`tools/check_admin_ui.py` を CI に入れていないのは同じ理由です。playwright を
-入れないまま置くと、import に失敗してスキップし、何も検証しないまま exit 0 に
-なります。検証したふりだけが残る状態は、無いより悪いです。
+**「入れてはあるが、緑にするために素通りさせる」形にはしないでください。** 以前、実ブラウザで管理画面を
+確かめる道具（playwright を使う）を CI に入れなかったのは同じ理由です。playwright を入れないまま置くと、
+import に失敗してスキップし、何も検証しないまま exit 0 になります。検証したふりだけが残る状態は、
+無いより悪いです。
 
 ### Rust（`rust/`）
 
@@ -379,8 +323,21 @@ discord.py をやめて serenity へ移すため、`rust/` に cargo のワー�
 
 1. `cargo fmt --all --check`
 2. `cargo clippy --locked --all-targets -- -D warnings`（警告も落とす）
-3. `cargo test --locked` と同じテスト全部（`tools/ci/rust_tests.py` が、テストの組を並べて動かす）
+3. `cargo test --locked` と同じテスト全部（`tools/ci/rust_tests.py` が、テストの組を並べて動かす）。
+   本番の CPU（Sandy Bridge）のふり（QEMU）で動かし、その前に QEMU の対照実験をする
 4. `sh -n rust/tools/*/*.sh`
+
+3. の QEMU は、本番の VM の CPU が Sandy Bridge（AVX2 無し）だからです。runner も手元の
+WSL も新しい CPU なので、本番で使えない命令が入っていても、テストを全部通したまま本番
+だけが起動した瞬間に Illegal instruction で落ちます。ビルドは `rust/.cargo/config.toml` で
+`target-cpu=sandybridge` に絞り、テストも QEMU の Sandy Bridge のふりで動かします。**その QEMU が
+AVX2 を本当に止めるかを、テストの直前に同じコンテナの同じ qemu-user で確かめ（対照実験）、止めなければ
+落とします**（止めない QEMU で回すと、何も確かめずに緑になる）。以前は、Python の依存を同じふりで動かす
+検査（`tools/check_cpu_baseline.py`）の最初の段でした。
+
+**runner の上ではなく、Debian 系のイメージのコンテナの中で回します。** runner
+（Ubuntu 26.04）の glibc 自体が x86-64-v3 を要求し、Sandy Bridge のふりでは起動すら
+しないためです。同じ理由で、本番のイメージを Ubuntu 26.04 系にしてはいけません。
 
 版の固定は Python と同じ方針です。Rust 本体は `rust/rust-toolchain.toml`、
 直接の依存は `Cargo.toml` の `=`、間接の依存は `Cargo.lock` で固定します。

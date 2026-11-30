@@ -125,13 +125,13 @@ jobs:
         include: ${{ fromJSON(needs.plan.outputs.python) }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    # 入れるものは無い。Python の変異は tests/ の unittest を全部回すだけで、テストも道具も標準ライブラリだけで動く
+    # （Python のアプリと、その依存〔requirements.txt〕は 2026-11-30 に消した）。sh と GNU sed はイメージに入っている
+    # （tests/test_nginx_web.py が nginx の script を回す）。
     container: python:3.13-slim
     steps:
       - name: Check out
         uses: actions/checkout@v7
-
-      - name: Install dependencies
-        run: pip install -q -r requirements.txt -r requirements-dev.txt
 
       - name: Apply each mutant and run the tests
         env:

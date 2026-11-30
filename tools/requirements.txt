@@ -1,0 +1,10 @@
+# CI の lint と整形の道具（.github/workflows/tests.yml が入れ、format.yml が black の行を読む）。
+#
+# リポジトリに残っている Python（tools/・tests/・docker/nginx/ の道具・scripts/minify_assets.py）は、どれも標準ライブラリ
+# だけで動く。ここに書くのは、それを lint・整形する道具だけ。Python のアプリと、その依存（requirements.txt・
+# requirements-dev.txt・constraints.txt）は 2026-11-30 に消した。版はそこにあったものをそのまま持ってきた。
+#
+# 版は == で固定する。上げるときは、この行を書き換えるコミットとして行う。black を上げて整形が変わったら、
+# CI の Format が直した形を返し、Autofix がブランチに積む（docs/CI.ja.md の 3.）。
+ruff==0.17.6
+black==26.10.1

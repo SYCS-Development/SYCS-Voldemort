@@ -1,10 +1,10 @@
-# lint / formatter / 型検査の設定。
+# lint / formatter の設定（ruff と black）。
 #
-# 3つとも requirements-dev.txt にだけ入れてある（本番の Docker イメージには
-# 含めない）。CI では .github/workflows/tests.yml が実行する。
+# どちらも tools/requirements.txt にだけ入れてある。CI では .github/workflows/tests.yml が確かめ、
+# .github/workflows/format.yml が整形し直す。対象は、残った Python（CI の道具・イメージを作る途中の小道具・
+# tests/ の unittest）だけ（Python のアプリは 2026-11-30 に消した）。
 #
-# しきい値は「今より悪くしない」ための歯止めであって、目標値ではない。
-# .coveragerc の fail_under と同じ考え方で、直したぶんだけ締めていくこと。
+# しきい値は「今より悪くしない」ための歯止めであって、目標値ではない。直したぶんだけ締めていくこと。
 
 [tool.black]
 line-length = 120
@@ -19,85 +19,13 @@ target-version = "py313"
 select = ["E", "F", "W", "C90"]
 
 [tool.ruff.lint.mccabe]
-# 今あるものを通すための天井であって、目標値ではない。長い関数を割ったら
-# この数字も下げること（10 が ruff の既定値）。
+# 今あるものを通すための天井であって、目標値ではない。10 は ruff の既定値で、残った Python のいまの最大
+# （docker/nginx/web_golden.py の compare）と同じ。
 #
-#   75 → register_server_commands（457行）を commands/server/ 7モジュールへ
-#        分割したので 35 へ。現在の最大は register_logging_commands と
-#        register_recording_commands（どちらも 35）。次はこの2つ。
-#      → その2つを割って 31 へ（当時の最大は create_app）。
-#      → create_app（323行・31）を6つに割ったので 29 へ。当時の最大は
-#        events/background_tasks.py の register と
-#        services/recording_service.py の _make_sink_class（どちらも 29）。
-#      → その2つを割ったので 23 へ。現在の最大は
-#        services/djaudio_isrc_meta.py の _build_search_queries と
-#        services/security_service.py の handle_security_for_message
-#        （どちらも 23）。次はこの2つ。
-max-complexity = 23
+# Python のアプリがあったころは 23 だった（長い関数を割るたびに 75 から下げてきた）。アプリを消したとき
+# （2026-11-30）に、残った関数を ruff と同じ数え方で数えて、ここまで下げた。
+max-complexity = 10
 
 [tool.ruff.lint.per-file-ignores]
-# テストは services/* が読み込み時に SETTINGS_DIR を解決する都合上、
-# import より前に環境変数を差し替える必要がある。E402（import が先頭に無い）は
-# その作法と衝突するので、テストだけ免除する。
-"tests/*" = ["E402"]
-# alembic の env.py も、sys.path を通してから webapp.models を import する。
-"migrations/env.py" = ["E402"]
-# 管理画面の app.py は、fastapi などを import する前にログのファイル出力を
-# 設置している。import 時に出るログも同じファイルへ入れるための順番なので、
-# 先頭へ寄せると意味が変わる。
-"webapp_admin/app.py" = ["E402"]
 # 変異テストの一覧は、置き換える前と後のコードを 1 つの文字列のまま持つ（割ると当てる場所が変わる）。
 "tools/mutate/lists/*" = ["E501"]
-
-[tool.mypy]
-python_version = "3.13"
-warn_unused_configs = true
-warn_redundant_casts = true
-warn_unused_ignores = true
-warn_no_return = true
-warn_return_any = true
-no_implicit_optional = true
-strict_optional = true
-show_error_codes = true
-pretty = true
-# 既存3万行に一気に型を付けるのは現実的でないので、注釈の強制は入れない。
-# 新しく書くコードから付けていく方針。
-disallow_untyped_defs = false
-disallow_incomplete_defs = false
-disallow_untyped_decorators = false
-check_untyped_defs = false
-follow_imports = "silent"
-
-# 型情報を持たない外部ライブラリ。ここに挙げたものは import できなくても
-# 型検査を止めない（discord.py などは py.typed を出していない）。
-#
-# mypy 2 系は、この一覧のうち3つを「unused section(s)」として報告する
-# （imageio_ffmpeg / rcssmin / rjsmin）。**消さないこと。** 使われていないのは
-# CI の `-p` に入っていない場所からしか import していないからで、
-# imageio_ffmpeg は config.py、rcssmin と rjsmin は scripts/minify_assets.py が
-# 使っている。型検査の対象をそこまで広げた時点で必要になる。
-# なお報告は note であって error ではないので、CI は落ちない。
-[[tool.mypy.overrides]]
-module = [
-    "aiohttp.*",
-    "apscheduler.*",
-    "asyncpg.*",
-    "colorthief.*",
-    "discord.*",
-    "groq.*",
-    "imageio_ffmpeg.*",
-    "mutagen.*",
-    "psutil.*",
-    "py_vapid.*",
-    "pywebpush.*",
-    "rcssmin.*",
-    # redis-py（Valkey へも同じプロトコルで話す）。型情報を同梱していないため、
-    # types-redis を入れない限り import 時点で落ちる。services/shared_cache.py は
-    # redis を「入っていなくても import できる」形（関数内 import）にしてあるので、
-    # 型検査もそれに合わせてここで黙らせる。
-    "redis.*",
-    "rjsmin.*",
-    "vt.*",
-    "yt_dlp.*",
-]
-ignore_missing_imports = true

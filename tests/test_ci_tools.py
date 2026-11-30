@@ -381,13 +381,13 @@ class MutationShardTests(unittest.TestCase):
         """Rust のテストには、glibc に FMA を使わない版の数学関数を選ばせる指定を渡す。
 
         変異の検査は runner の CPU でそのまま回す。指定が無いと、glibc が FMA を使う版の log・exp・pow を選び、
-        Python とビットまで比べている Web の予測の計算で「変えないもの」が落ちる（実際に落ちた）。基準を作る道具と
+        Python とビットまで比べている Web の予測の計算で「変えないもの」が落ちる（実際に落ちた）。基準を作ったときと
         同じ指定であること、既にある指定を消さないこと、Python のテストには足さないことを確かめる。
         """
-        # 道具は読み込まずに、文字のまま比べる（読み込むと、webapp を読む道具がカバレッジの分母に入る）。
-        generator = (ROOT / "rust/apps/web/tests/fixtures/forecast_pure/generate.py").read_text(encoding="utf-8")
+        # 基準を作った道具（rust/apps/web/tests/fixtures/forecast_pure/generate.py。Python のアプリと一緒に消した）が
+        # 使っていた指定。基準はそのときのもので固定してあるので、この値も変えない。
         tunable = mutate_run.GLIBC_TUNABLE
-        self.assertIn(f'GLIBC_TUNABLE = "{tunable}"', generator)
+        self.assertEqual(tunable, "glibc.cpu.hwcaps=-AVX2,-FMA")
         self.assertEqual(mutate_run.test_environment("rust", {"A": "1"}), {"A": "1", "GLIBC_TUNABLES": tunable})
         kept = mutate_run.test_environment("rust", {"GLIBC_TUNABLES": "glibc.malloc.arena_max=1"})
         self.assertEqual(kept["GLIBC_TUNABLES"], f"glibc.malloc.arena_max=1:{tunable}")

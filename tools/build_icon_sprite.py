@@ -21,15 +21,16 @@ VERSION = "1.13.1"
 SOURCE = f"https://cdn.jsdelivr.net/npm/bootstrap-icons@{VERSION}/bootstrap-icons.svg"
 
 ROOT = Path(__file__).resolve().parent.parent
-# パネル定義(schema/panels/*.py)もアイコンを指定するので探索対象に含める。
-# ここを漏らすと、スタートメニューのタイルだけ無言で空になる。
+# パネル定義もアイコンを指定するので探索対象に含める。ここを漏らすと、スタートメニューのタイルだけ無言で空になる。
+# パネル定義は、Rust の管理画面が焼き込む schema.json（以前は Python の webapp_admin/schema/panels/*.py。
+# 2026-11-30 に消した。schema.json はそこから作ったもので、アイコンも同じ）。
 SEARCH_DIRS = [
     ROOT / "webapp_admin" / "templates",
     ROOT / "webapp_admin" / "static" / "js",
     ROOT / "webapp_admin" / "static" / "css",
-    ROOT / "webapp_admin" / "schema",
+    ROOT / "rust" / "apps" / "admin" / "tests" / "fixtures" / "schema",
 ]
-SEARCH_SUFFIXES = {".html", ".js", ".css", ".py"}
+SEARCH_SUFFIXES = {".html", ".js", ".css", ".json"}
 OUTPUT = ROOT / "webapp_admin" / "static" / "icons" / "sprite.svg"
 
 _ICON_REF = re.compile(r"\bbi-([a-z0-9-]+)")

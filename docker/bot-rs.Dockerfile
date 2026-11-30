@@ -11,7 +11,7 @@
 #
 # ビルドの Rust は rust/rust-toolchain.toml と揃えること（そちらに揃える場所の一覧がある）。
 # 動かす段は Debian 12。**Ubuntu 26.04 系にしないこと**（glibc が x86-64-v3 を要求し、
-# 本番の Sandy Bridge では起動すらしない。Dockerfile の FROM の上にも同じことを書いた）。
+# 本番の Sandy Bridge では起動すらしない）。
 
 FROM rust:1.100.0-slim-bookworm AS build
 # songbird（読み上げ）を足したときに libopus が要る。今のうちから入れておき、足した日に
@@ -25,12 +25,12 @@ COPY rust/ ./
 RUN cargo build --release --locked -p sycs-bot
 
 FROM debian:bookworm-slim AS runtime
-# tzdata が無いと TZ=Asia/Tokyo が効かず、ログの時刻が UTC になる（Python のログと
+# tzdata が無いと TZ=Asia/Tokyo が効かず、ログの時刻が UTC になる（ほかのコンテナのログと
 # 並べて読むと 9 時間ずれる）。ca-certificates は Discord・Postgres・Valkey への TLS 用。
 # libopus0 は読み上げの音声（songbird が Opus に符号化する。ビルドの段の libopus-dev と対）。
-# fonts-noto-cjk は地震の震度の札の文字（NotoSansCJK-Bold.ttc）。Python の本番のイメージの apt と
+# fonts-noto-cjk は地震の震度の札の文字（NotoSansCJK-Bold.ttc）。基準の画像を描いた Python のイメージの apt と
 # 同じファイル（bookworm と trixie で同じハッシュ。crates/sycs-text の tests/golden.rs が確かめる）。
-# ffmpeg は DJAudio（yt-dlp が MP3 に変換し、カバー画像とメタデータを埋め込む）。Python のイメージと同じく apt のもの。
+# ffmpeg は DJAudio（yt-dlp が MP3 に変換し、カバー画像とメタデータを埋め込む）。以前の Python のイメージと同じく apt のもの。
 #
 # **この層は大きい（圧縮して 240 MiB。ほとんどが fonts-noto-cjk と ffmpeg）。** CI は、前に GHCR に置いたイメージの
 # 層を使い回す（.github/workflows/rust.yml の image。使い回せば層の印〔digest〕が変わらないので、本番は再デプロイで
@@ -43,9 +43,9 @@ RUN echo "apt layer stamp: ${APT_REFRESH}" \
     && apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates tzdata fonts-noto-cjk libopus0 ffmpeg \
     && rm -rf /var/lib/apt/lists/*
-# yt-dlp は DJAudio が URL を落とすのに使う。Python のイメージと同じく、イメージを作るときの最新の GitHub の
+# yt-dlp は DJAudio が URL を落とすのに使う。以前の Python のイメージと同じく、イメージを作るときの最新の GitHub の
 # リリース（動画サイトの変更に追いつくため、版は固定しない）。Python のイメージは Python で動く zipapp
-# （`yt-dlp`）を入れているが、ここには Python が無いので、Python ごと固めた実行ファイル（`yt-dlp_linux`）にする。
+# （`yt-dlp`）を入れていたが、ここには Python が無いので、Python ごと固めた実行ファイル（`yt-dlp_linux`）にする。
 ADD --chmod=0755 https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux /usr/local/bin/yt-dlp
 # deno は、yt-dlp が YouTube の問題（署名・n パラメータ）を解くのに使う JavaScript の実行環境。無いと yt-dlp は
 # YouTube を非推奨の取り方で取り、形式が欠けることがある（その警告は --no-warnings で出ない）。yt-dlp は PATH の
@@ -53,8 +53,9 @@ ADD --chmod=0755 https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dl
 COPY --from=denoland/deno:bin /deno /usr/local/bin/deno
 COPY --from=build /src/target/release/sycs-bot /usr/local/bin/sycs-bot
 ENV TZ=Asia/Tokyo
-# いまは root で動かす。Python のコンテナ（root）と同じ app_data ボリュームへログを書くので、
-# 別の利用者にすると書けない。root をやめてボリュームの持ち主を揃えるのは、切り替えの塊で扱う。
+# いまは root で動かす。管理画面・Web・配信のコンテナ（root）と同じ app_data ボリュームへログを書き、ボリュームには
+# 以前の Python のコンテナ（root）が作ったファイルも残っているので、別の利用者にすると書けない。root をやめて
+# ボリュームの持ち主を揃えるのは、切り替えの塊で扱う。
 ENTRYPOINT ["/usr/local/bin/sycs-bot"]
 
 # CI だけが使う段。動かす段と同じ中身のまま、QEMU で本番の CPU（Sandy Bridge）のふりをして

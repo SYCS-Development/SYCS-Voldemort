@@ -8,9 +8,9 @@
 # nginx が自分で返す Web の答え（/static/…・index.html・sw.js・manifest・予約の 404）は、Python の
 # TrustedHostMiddleware と同じく、許さない Host を 400 で断る（/api と /health は上流が自分で確かめる）。決め方は Python と同じ:
 #
-#   - 並びの読み方は webapp/security.py の load_allowed_hosts。前後の空白を落とし、空の項目は飛ばす。1 つも無ければ
-#     localhost,127.0.0.1,::1
-#   - 比べ方は starlette の TrustedHostMiddleware（requirements.txt の 1.10.0。starlette/_utils.py の parse_host_header）。
+#   - 並びの読み方は webapp/security.py の load_allowed_hosts（Python の Web と一緒に 2026-11-30 に消した）。前後の空白を
+#     落とし、空の項目は飛ばす。1 つも無ければ localhost,127.0.0.1,::1
+#   - 比べ方は starlette の TrustedHostMiddleware（1.10.0。starlette/_utils.py の parse_host_header）。
 #     Host の見出しを `host[:port]` の形で読む。host は「英数字と ._~%!$&'()*+,;=-」の並びか、[…] で囲んだ IP の書き方、
 #     port は数字だけ。この形でなければ断る（400）。host を小文字にして、小文字にした項目とそのまま比べる。
 #     *.example.com は「.example.com で終わる」。* があれば全部許す（形も確かめない）
@@ -31,7 +31,8 @@
 #     項目を書いたとき、その書き方そのままの Host を、ここは許す）。[v1.…] の形（IPvFuture）は書かない
 #   - www.example.com だけがあって example.com が無いとき、Python は Host: example.com を www へ 307 で回す。ここは 400
 #
-# 確かめ方: tests/test_nginx_web.py が、この script の map と TrustedHostMiddleware に同じ Host を渡して答えを比べる。
+# 確かめ方: tests/test_nginx_web.py が、この script の map に表の Host を渡して、許すか断るかを表と比べる（表の答えは、
+# Python の Web を消す前に、この map と TrustedHostMiddleware に同じ Host を渡して、同じだったもの）。
 set -eu
 LC_ALL=C
 export LC_ALL

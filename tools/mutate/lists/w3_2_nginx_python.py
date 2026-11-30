@@ -3,6 +3,10 @@
 Rust のコードは無いので KIND は python（tests/ の unittest を全部回す。捕まえるのは tests/test_nginx_web.py）。
 変える先は、index.html と sw.js を書き換える script・許すホストの map を作る script・nginx の設定に書き写した値・
 nginx の答えと基準を突き合わせる道具。nginx を立てて確かめること（smoke.sh）は、ここでは回らない。
+
+Python の Web を消した（2026-11-30）ので、テストは Python の Web と比べるのをやめ、その写し（書き換え）・
+消す前に Python と突き合わせて確かめた答えの表（許すホスト）・固定した基準（static_files・web_shell の expected.json）と
+比べる形に変えた。変異は 1 つも外していない（どれも、変えたあとのテストのどれかが捕まえる）。
 """
 
 KIND = "python"
@@ -146,7 +150,7 @@ MUTS = [
         "            __never__) fail",
     ),
     (
-        "Referrer-Policy を Python と違う値にする",
+        "Referrer-Policy を基準（Python の答え）と違う値にする",
         "docker/nginx/sycs-web-security-headers.conf",
         'add_header Referrer-Policy "no-referrer" always;',
         'add_header Referrer-Policy "same-origin" always;',
