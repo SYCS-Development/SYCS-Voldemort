@@ -56,7 +56,6 @@ docker run -d --name "$NAME" --read-only --tmpfs /tmp --tmpfs /app/data --tmpfs 
     -e TZ=Asia/Tokyo \
     -e METALPRICE_API_KEY= \
     -e GROQ_API_KEY= \
-    -e WEB_WORKERS=2 \
     -e POSTGRES_HOST=127.0.0.1 \
     -e POSTGRES_PORT=1 \
     -e POSTGRES_DB=metal_prices \

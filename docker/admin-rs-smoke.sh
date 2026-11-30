@@ -52,7 +52,6 @@ docker run -d --name "$NAME" --read-only --tmpfs /tmp --tmpfs /app/data \
     -e TZ=Asia/Tokyo \
     -e SETTINGS_DIR=/app/data \
     -e ADMIN_PORT=5001 \
-    -e ADMIN_WORKERS=1 \
     -e FLASK_SECURE_COOKIES=false \
     -e DISCORD_CLIENT_ID=0 \
     -e DISCORD_CLIENT_SECRET=smoke-only \
