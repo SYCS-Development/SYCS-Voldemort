@@ -39,6 +39,7 @@ pub use sycs_core::python_repr;
 pub mod reaction_roles;
 pub mod security;
 pub mod signals;
+pub mod status;
 pub mod sticky;
 pub mod tts;
 pub mod tts_voice;

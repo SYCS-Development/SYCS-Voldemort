@@ -63,6 +63,19 @@ pub fn is(class: Class, c: char) -> bool {
     after > 0 && code <= table[after - 1].1
 }
 
+/// 10 進の数字（`str.isdecimal()`。Unicode の Nd）の値（0〜9）。数字でなければ `None`。
+///
+/// Nd は 0〜9 が 10 文字ずつ続けて並ぶ（表の `d` の範囲は、どれも長さが 10 の倍数）ので、範囲の始めからの差を 10 で
+/// 割った余り。`float()` が ASCII でない数字を読むところ（[`crate::pyfloat::py_float`]）が使う。管理画面の
+/// `python::decimal_value` と同じ表・同じ求め方。
+pub fn decimal_value(c: char) -> Option<u32> {
+    let table = &tables()[Class::Digit as usize];
+    let code = u32::from(c);
+    let after = table.partition_point(|(start, _)| *start <= code);
+    let (start, end) = *table.get(after.checked_sub(1)?)?;
+    (code <= end).then_some((code - start) % 10)
+}
+
 /// Python の小文字の表（`l`）と、`Σ` の判定に使う 2 つの範囲（`c` = Cased、`i` = Case_Ignorable）。
 /// `rust/apps/bot/tests/fixtures/djaudio/generate_case.py` で Python 3.13 から作る。
 const CASE_TSV: &str = include_str!("python_case.tsv");
@@ -197,6 +210,20 @@ mod tests {
         }
         for c in ['\u{200b}', '\u{feff}', '\u{180e}', 'a'] {
             assert!(!is(Class::Space, c), "{c:?}");
+        }
+    }
+
+    /// 10 進の数字の値。ASCII・アラビア・インドの数字（U+0660〜）・全角の数字（U+FF10〜）は 0〜9、丸数字と漢数字と
+    /// 英字は数字でない。
+    #[test]
+    fn decimal_values_follow_python() {
+        assert_eq!(decimal_value('0'), Some(0));
+        assert_eq!(decimal_value('9'), Some(9));
+        assert_eq!(decimal_value('\u{663}'), Some(3));
+        assert_eq!(decimal_value('\u{ff10}'), Some(0));
+        assert_eq!(decimal_value('\u{ff19}'), Some(9));
+        for c in ['\u{2460}', '\u{4e94}', 'a', '/', ':'] {
+            assert_eq!(decimal_value(c), None, "{c:?}");
         }
     }
 }

@@ -7,14 +7,17 @@ uvicorn の ProxyHeadersMiddleware → 管理画面に通した答え）、Valke
 monitor_golden.rs とユニットテストが確かめている。下の壊れを、そのどれかがそれぞれ捕まえること。
 
 いちばん大事なのは最初の 3 つ（nginx の後ろで TCP の相手を見る・CF-Connecting-IP や X-Forwarded-For をそのまま信じる）。
+
+小数の写し（pyfloat）とホストの読み方（host）は、B12 で共有の土台（rust/crates/sycs-core）へ移した（Bot のステータス欄も
+使う）。その 2 つへの変異は、道具が sycs-core と Bot のテストを回すので、sycs-core のユニットテストが捕まえる。
 """
 
 KIND = "rust"
 APP = "rust/apps/admin/src/app.rs"
 P = "rust/apps/admin/src/monitor/prometheus.rs"
-F = "rust/apps/admin/src/monitor/pyfloat.rs"
+F = "rust/crates/sycs-core/src/pyfloat.rs"
 D = "rust/apps/admin/src/monitor/dashboard.rs"
-H = "rust/apps/admin/src/monitor/host.rs"
+H = "rust/crates/sycs-core/src/host.rs"
 W = "rust/apps/admin/src/monitor/watch.rs"
 V = "rust/apps/admin/src/monitor/valkey.rs"
 X = "rust/crates/sycs-web/src/proxy.rs"

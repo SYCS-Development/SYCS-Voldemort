@@ -117,24 +117,11 @@ pub fn wants_json(accept: &str) -> bool {
     accept.contains("application/json") && !accept.contains("text/html")
 }
 
-/// 拾えなかった例外（Python の例外の型の名前と `str(exc)`）。
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Crash {
-    /// 型の名前（`RuntimeError` など。`exceptions_total{type}` とインシデントの見出しになる）。
-    pub kind: String,
-    /// `str(exc)`。
-    pub message: String,
-}
-
-impl Crash {
-    /// 作る。
-    pub fn new(kind: &str, message: impl Into<String>) -> Self {
-        Self {
-            kind: kind.to_string(),
-            message: message.into(),
-        }
-    }
-}
+// 拾えなかった例外（Python の例外の型の名前と `str(exc)`。型の名前は `exceptions_total{type}` とインシデントの見出しに
+// なる）。ホストの読み方（`monitor::host`）と小数の扱い（`monitor::pyfloat`）を共有の土台へ移したとき（B12。Bot の
+// ステータス欄も同じ読み方で CPU とメモリを測る）に、それらが返すこの型も移した。管理画面の中では、いままでと同じ
+// `crate::errors::Crash` の名前で使う。
+pub use sycs_core::python_error::Crash;
 
 /// starlette の `HTTPException`。
 #[derive(Clone, Debug, PartialEq, Eq)]

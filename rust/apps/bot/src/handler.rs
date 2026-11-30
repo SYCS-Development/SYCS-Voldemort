@@ -1,6 +1,6 @@
 //! Discord のイベントを受ける。Python の `events/` にあたる（今は ready・メンバーの出入りと変更・BAN・
 //! メッセージの検査・メッセージの削除と編集のログ・スティッキー・リアクションロール・VC の出入り・
-//! 利用者の状態の記録・スラッシュコマンド・地震の通知・ニュースの配信）。
+//! 利用者の状態の記録・スラッシュコマンド・地震の通知・ニュースの配信・ステータス欄の書き換え）。
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -97,6 +97,9 @@ pub struct AppState {
     /// DJAudio の流れが覚えているもの（続けて頼んだ人・処理中の URL・同時に落とす数）。
     pub djaudio_flow: crate::djaudio::flow::State,
     shard_manager: OnceLock<Arc<ShardManager>>,
+    /// ステータス欄の CPU とメモリの測り手。CPU の差の起点は、作ったとき（プロセスが起きたとき。Python は psutil を
+    /// import したとき）に読む。書き換えを始めるときに取り出す（1 回だけ）。
+    status_gauges: Mutex<Option<crate::status::ProcGauges>>,
 }
 
 impl AppState {
@@ -165,12 +168,40 @@ impl AppState {
             djaudio,
             djaudio_flow,
             shard_manager: OnceLock::new(),
+            status_gauges: Mutex::new(Some(crate::status::ProcGauges::start(
+                sycs_core::host::ProcFs::system(),
+            ))),
         }
     }
 
-    /// シャードの管理役を渡す（ゲートウェイの往復時間を測るのに使う）。
+    /// シャードの管理役を渡す（ゲートウェイの往復時間を測るのと、ステータス欄の書き換えに使う）。
     pub fn set_shard_manager(&self, manager: Arc<ShardManager>) {
         let _ = self.shard_manager.set(manager);
+    }
+
+    /// ステータス欄（Ping・CPU・MEM）の書き換えを始める（Python の `update_status`）。測り手は 1 つだけなので、2 回目
+    /// からは何もしない（ready は再接続のたびに来る。呼ぶのも ready の 1 回目だけ）。
+    ///
+    /// `BOT_ONLY_GUILD_ID` で 1 つのサーバーに絞った確かめのときは始めない（[`BotConfig::writes_status`]）。
+    fn start_status(&self) {
+        if !self.config.writes_status() {
+            info!("BOT_ONLY_GUILD_ID が設定されているので、ステータス欄は書き換えません");
+            return;
+        }
+        let gauges = self
+            .status_gauges
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .take();
+        let (Some(gauges), Some(manager)) = (gauges, self.shard_manager.get()) else {
+            return;
+        };
+        let manager = Arc::clone(manager);
+        tokio::spawn(crate::status::run_forever(
+            self.config.status_interval,
+            gauges,
+            move || crate::status::current_shard(Arc::clone(&manager)),
+        ));
     }
 
     fn sticky<'a>(&'a self, ctx: &'a Context) -> StickyCtx<'a> {
@@ -301,8 +332,8 @@ impl AppState {
     }
 }
 
-/// 全サーバーを読み終えたら（来なければ [`CACHE_READY_TIMEOUT`] で見切って）、スティッキー・ニュース・
-/// 地震の電文の受け取り・管理画面からの依頼の巡回と、利用者の状態の同期・定期の修復を始める。
+/// 全サーバーを読み終えたら（来なければ [`CACHE_READY_TIMEOUT`] で見切って）、ステータス欄の書き換え・スティッキー・
+/// ニュース・地震の電文の受け取り・管理画面からの依頼の巡回と、利用者の状態の同期・定期の修復を始める。
 async fn start_after_cache_ready(
     ctx: Context,
     state: Arc<AppState>,
@@ -317,6 +348,10 @@ async fn start_after_cache_ready(
             CACHE_READY_TIMEOUT.as_secs()
         );
     }
+    // ステータス欄（Ping・CPU・MEM）。**BOT_BACKGROUND_WORKER の内側に入れないこと。** Python の on_ready と同じく、
+    // 常駐の仕事を受け持つかに関係なく、全部のプロセスで回す（2026-11-28 に Rust の Bot へ替えてから B12 までは、
+    // これを移していなかったので、ステータス欄が空のままだった）。
+    state.start_status();
     // 常駐の仕事（スティッキーの巡回・ニュース・地震の受け取り）は、このプロセスが受け持つときだけ動かす
     // （Python の on_ready と同じ分け方。メッセージに応じたスティッキーの貼り直しは、ここに依らず動く）。
     if state.config.background_worker {
@@ -1550,6 +1585,38 @@ mod tests {
             gauges(1, 1, 0, Some(0.05))
                 .iter()
                 .any(|(n, v)| *n == "bot_gateway_latency_seconds" && *v == 0.05)
+        );
+    }
+
+    /// ステータス欄の書き換えは、ready の 1 回目にしか来ないところ（全サーバーを読み終えたあと）で、
+    /// BOT_BACKGROUND_WORKER の分かれ道より前に始めること（Python の on_ready と同じく、全部のプロセスで回す）。
+    ///
+    /// 始める場所を BOT_BACKGROUND_WORKER の内側へ動かすと、背景の仕事を受け持たないプロセスでステータス欄が空になる。
+    /// 呼ぶところを増やすと、同じ測り手を 2 か所から呼ぶことになる（測り手は 1 回しか取り出せないが、念のため）。
+    #[test]
+    fn the_status_starts_once_outside_the_background_worker_switch() {
+        let source = include_str!("handler.rs");
+        let code = source.split("#[cfg(test)]").next().unwrap();
+        assert_eq!(code.matches(".start_status()").count(), 1);
+        let body = code
+            .split("async fn start_after_cache_ready(")
+            .nth(1)
+            .unwrap();
+        let start = body.find("state.start_status();").unwrap();
+        let switch = body.find("if state.config.background_worker {").unwrap();
+        assert!(
+            start < switch,
+            "ステータス欄は BOT_BACKGROUND_WORKER の分かれ道より前に始める"
+        );
+        // 1 つのサーバーに絞った確かめ（BOT_ONLY_GUILD_ID）では、測り手を取り出す前に引き返すこと。
+        let begin = code.split("fn start_status(&self) {").nth(1).unwrap();
+        let guard = begin.find("if !self.config.writes_status() {").unwrap();
+        let spawn = begin
+            .find("tokio::spawn(crate::status::run_forever(")
+            .unwrap();
+        assert!(
+            guard < spawn,
+            "BOT_ONLY_GUILD_ID の柵は、書き換えを始める前に見る"
         );
     }
 }

@@ -1,0 +1,90 @@
+{
+ "about": "Bot のステータス欄（B12）の例。書き方は generate.py の先頭。基準は expected.json（generate.py が作る）。数は {\"float\": repr の文字} か {\"int\": 整数}、null は Python の None。texts は _format_status_text(cpu, mem, latency) と discord.py が送る op 3 の文字、cpu_sequences は偽物の /proc を本物の psutil に読ませた cpu_percent()（引数なし）と virtual_memory().percent の並び（baseline は psutil を import したときの /proc/stat。null は読めなかったとき。手順の stat・meminfo が null ならそのファイルを置かない）",
+ "texts": [
+  {"name": "typical", "cpu": {"float": "4.2"}, "mem": {"float": "37.1"}, "latency": {"float": "0.123"}},
+  {"name": "python_unit_test", "cpu": {"float": "1.0"}, "mem": {"float": "2.0"}, "latency": {"float": "0.05"}},
+  {"name": "latency_inf", "cpu": {"float": "4.2"}, "mem": {"float": "37.1"}, "latency": {"float": "inf"}},
+  {"name": "latency_negative_inf", "cpu": {"float": "4.2"}, "mem": {"float": "37.1"}, "latency": {"float": "-inf"}},
+  {"name": "latency_nan", "cpu": {"float": "4.2"}, "mem": {"float": "37.1"}, "latency": {"float": "nan"}},
+  {"name": "latency_none", "cpu": {"float": "4.2"}, "mem": {"float": "37.1"}, "latency": null},
+  {"name": "latency_zero_float", "cpu": {"float": "0.0"}, "mem": {"float": "0.0"}, "latency": {"float": "0.0"}},
+  {"name": "latency_negative_zero", "cpu": {"float": "0.0"}, "mem": {"float": "0.0"}, "latency": {"float": "-0.0"}},
+  {"name": "latency_zero_int", "cpu": {"float": "0.0"}, "mem": {"float": "0.0"}, "latency": {"int": 0}},
+  {"name": "latency_int", "cpu": {"float": "12.3"}, "mem": {"float": "45.6"}, "latency": {"int": 2}},
+  {"name": "latency_negative_int", "cpu": {"float": "12.3"}, "mem": {"float": "45.6"}, "latency": {"int": -3}},
+  {"name": "latency_negative", "cpu": {"float": "12.3"}, "mem": {"float": "45.6"}, "latency": {"float": "-0.0015"}},
+  {"name": "latency_negative_rounds_to_zero", "cpu": {"float": "12.3"}, "mem": {"float": "45.6"}, "latency": {"float": "-0.0004"}},
+  {"name": "latency_negative_half", "cpu": {"float": "12.3"}, "mem": {"float": "45.6"}, "latency": {"float": "-0.0005"}},
+  {"name": "half_0_0005", "cpu": {"float": "12.3"}, "mem": {"float": "45.6"}, "latency": {"float": "0.0005"}},
+  {"name": "half_0_0015", "cpu": {"float": "12.3"}, "mem": {"float": "45.6"}, "latency": {"float": "0.0015"}},
+  {"name": "half_0_0025", "cpu": {"float": "12.3"}, "mem": {"float": "45.6"}, "latency": {"float": "0.0025"}},
+  {"name": "half_0_0035", "cpu": {"float": "12.3"}, "mem": {"float": "45.6"}, "latency": {"float": "0.0035"}},
+  {"name": "half_0_0125", "cpu": {"float": "12.3"}, "mem": {"float": "45.6"}, "latency": {"float": "0.0125"}},
+  {"name": "half_0_1235", "cpu": {"float": "12.3"}, "mem": {"float": "45.6"}, "latency": {"float": "0.1235"}},
+  {"name": "just_above_half", "cpu": {"float": "12.3"}, "mem": {"float": "45.6"}, "latency": {"float": "0.00050000000000001"}},
+  {"name": "just_below_half", "cpu": {"float": "12.3"}, "mem": {"float": "45.6"}, "latency": {"float": "0.00049999999999999"}},
+  {"name": "tiny", "cpu": {"float": "12.3"}, "mem": {"float": "45.6"}, "latency": {"float": "5e-324"}},
+  {"name": "one_second", "cpu": {"float": "12.3"}, "mem": {"float": "45.6"}, "latency": {"float": "1.0"}},
+  {"name": "slow", "cpu": {"float": "12.3"}, "mem": {"float": "45.6"}, "latency": {"float": "12.3456789"}},
+  {"name": "large", "cpu": {"float": "12.3"}, "mem": {"float": "45.6"}, "latency": {"float": "1000000.0"}},
+  {"name": "huge", "cpu": {"float": "12.3"}, "mem": {"float": "45.6"}, "latency": {"float": "1e20"}},
+  {"name": "huger", "cpu": {"float": "12.3"}, "mem": {"float": "45.6"}, "latency": {"float": "1.2345678901234567e200"}},
+  {"name": "overflows", "cpu": {"float": "12.3"}, "mem": {"float": "45.6"}, "latency": {"float": "1e306"}},
+  {"name": "largest_float_overflows", "cpu": {"float": "12.3"}, "mem": {"float": "45.6"}, "latency": {"float": "1.7976931348623157e308"}},
+  {"name": "cpu_mem_zero", "cpu": {"float": "0.0"}, "mem": {"float": "0.0"}, "latency": {"float": "0.042"}},
+  {"name": "cpu_mem_hundred", "cpu": {"float": "100.0"}, "mem": {"float": "100.0"}, "latency": {"float": "0.042"}},
+  {"name": "cpu_mem_one_decimal", "cpu": {"float": "99.9"}, "mem": {"float": "0.1"}, "latency": {"float": "0.042"}},
+  {"name": "cpu_mem_int", "cpu": {"int": 5}, "mem": {"int": 100}, "latency": {"float": "0.042"}},
+  {"name": "cpu_mem_int_zero", "cpu": {"int": 0}, "mem": {"int": 0}, "latency": null},
+  {"name": "cpu_negative_zero", "cpu": {"float": "-0.0"}, "mem": {"float": "50.5"}, "latency": {"float": "0.042"}},
+  {"name": "cpu_many_digits", "cpu": {"float": "33.333333333333336"}, "mem": {"float": "66.66666666666667"}, "latency": {"float": "0.042"}},
+  {"name": "cpu_large_and_small", "cpu": {"float": "1e16"}, "mem": {"float": "1e-05"}, "latency": {"float": "0.042"}}
+ ],
+ "cpu_sequences": [
+  {
+   "name": "baseline_at_import",
+   "baseline": "cpu  100 0 100 800 0 0 0 0 0 0\nbtime 1798700000\n",
+   "steps": [
+    {"stat": "cpu  150 0 150 850 50 0 0 0 0 0\nbtime 1798700000\n", "meminfo": "MemTotal: 1000 kB\nMemFree: 100 kB\nMemAvailable: 629 kB\n"},
+    {"stat": "cpu  150 0 150 950 50 0 0 0 0 0\nbtime 1798700000\n", "meminfo": "MemTotal: 1000 kB\nMemFree: 100 kB\nMemAvailable: 629 kB\n"},
+    {"stat": null, "meminfo": "MemTotal: 1000 kB\nMemFree: 100 kB\nMemAvailable: 500 kB\n"},
+    {"stat": "cpu  250 0 150 950 50 0 0 0 0 0\nbtime 1798700000\n", "meminfo": null},
+    {"stat": "cpu  250 0 150 950 50 0 0 0 0 0\nbtime 1798700000\n", "meminfo": "MemTotal: 2048 kB\nMemFree: 1024 kB\nMemAvailable: 1500 kB\n"}
+   ]
+  },
+  {
+   "name": "no_baseline",
+   "baseline": null,
+   "steps": [
+    {"stat": "cpu  10 0 10 80 0 0 0 0 0 0\n", "meminfo": "MemTotal: 1000 kB\nMemFree: 100 kB\nMemAvailable: 333 kB\n"},
+    {"stat": "cpu  20 0 20 160 0 0 0 0 0 0\n", "meminfo": "MemTotal: 1000 kB\nMemFree: 100 kB\nMemAvailable: 333 kB\n"}
+   ]
+  },
+  {
+   "name": "first_read_fails_without_baseline",
+   "baseline": null,
+   "steps": [
+    {"stat": null, "meminfo": "MemTotal: 1000 kB\nMemFree: 100 kB\nMemAvailable: 1000 kB\n"},
+    {"stat": "cpu  1 0 1 8 0 0 0 0 0 0\n", "meminfo": "MemTotal: 1000 kB\nMemFree: 100 kB\nMemAvailable: 1000 kB\n"},
+    {"stat": "cpu  2 0 2 9 0 0 0 0 0 0\n", "meminfo": "MemTotal: 1000 kB\nMemFree: 1000 kB\nMemAvailable: 0 kB\n"}
+   ]
+  },
+  {
+   "name": "thirds_and_iowait",
+   "baseline": "cpu  0 0 0 0 0 0 0 0 0 0\n",
+   "steps": [
+    {"stat": "cpu  1 0 0 2 0 0 0 0 0 0\n", "meminfo": "MemTotal: 3 kB\nMemFree: 1 kB\nMemAvailable: 1 kB\n"},
+    {"stat": "cpu  3 0 0 2 1 0 0 0 0 0\n", "meminfo": "MemTotal: 3 kB\nMemFree: 1 kB\nMemAvailable: 2 kB\n"},
+    {"stat": "cpu  4 1 1 3 1 1 1 1 0 0\n", "meminfo": "MemTotal: 7 kB\nMemFree: 1 kB\nMemAvailable: 2 kB\n"}
+   ]
+  },
+  {
+   "name": "guest_time_and_counters_going_back",
+   "baseline": "cpu  100 50 100 1000 0 0 0 0 40 10\n",
+   "steps": [
+    {"stat": "cpu  300 150 200 1200 50 0 0 0 140 60\n", "meminfo": "MemTotal: 8048060 kB\nMemFree: 512340 kB\nMemAvailable: 4321000 kB\n"},
+    {"stat": "cpu  250 150 260 1300 50 0 0 0 140 60\n", "meminfo": "MemTotal: 8048060 kB\nMemFree: 512340 kB\nMemAvailable: 4321001 kB\n"}
+   ]
+  }
+ ]
+}

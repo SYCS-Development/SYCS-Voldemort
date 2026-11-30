@@ -34,6 +34,10 @@ pub struct BotConfig {
     pub valkey_url: Option<String>,
     /// メトリクスを送る間隔。
     pub metrics_interval: Duration,
+    /// ステータス欄（Ping・CPU・MEM）を書き換える間隔（`BOT_STATUS_INTERVAL_SECONDS`、既定 20 秒・下限 5 秒）。
+    ///
+    /// Python の Bot と同じ変数。Discord のステータスの書き換えは 20 秒あたり 5 回までなので、下限を下げないこと。
+    pub status_interval: Duration,
     /// 設定の版番号を確かめる間隔（LISTEN を取りこぼしたときの保険）。
     pub settings_poll_interval: Duration,
     /// 起動時に設定を読めるまで待つ時間。過ぎたら止まる（空の設定では動かない）。
@@ -118,6 +122,7 @@ impl BotConfig {
                 Some(1.0),
                 None,
             )),
+            status_interval: crate::status::interval_from_env(env),
             settings_poll_interval: seconds(env.float(
                 "SETTINGS_PG_POLL_SECONDS",
                 30.0,
@@ -178,6 +183,15 @@ impl BotConfig {
     pub fn handles(&self, guild_id: u64) -> bool {
         self.only_guild_id.is_none_or(|only| only == guild_id)
     }
+
+    /// このプロセスが、Bot のステータス欄（Ping・CPU・MEM）を書き換えるか。
+    ///
+    /// `BOT_ONLY_GUILD_ID`（1 つのサーバーだけを扱う、確かめ用の柵）のときは書き換えない。ステータス欄はサーバーごと
+    /// ではなく Bot 全体のものなので、確かめ用のプロセスが書き換えると、本番の Bot が入っている全部のサーバーで、
+    /// 欄に確かめ用の機械の CPU・MEM が出る（本番の Bot と交互に書き換え合う）。Python には無い柵。
+    pub fn writes_status(&self) -> bool {
+        self.only_guild_id.is_none()
+    }
 }
 
 /// ログの置き場とプロセスの名前。トークンが無くても決まる（無いことをログに残してから止まるため）。
@@ -235,6 +249,7 @@ mod tests {
         assert_eq!(c.process_name, "bot");
         assert_eq!(log_target(&env(&[])).0, PathBuf::from("/app/data/logs"));
         assert_eq!(c.metrics_interval, Duration::from_secs(30));
+        assert_eq!(c.status_interval, Duration::from_secs(20));
         assert_eq!(c.settings_write_timeout, Duration::from_secs(10));
         assert!(c.dev_signals_enabled);
         assert!(c.background_worker);
@@ -309,6 +324,20 @@ mod tests {
             .unwrap();
             assert_eq!(c.only_guild_id, None, "{v}");
         }
+    }
+
+    /// BOT_ONLY_GUILD_ID を設定したプロセスは、ステータス欄を書き換えないこと（欄は Bot 全体のものなので、
+    /// 1 つのサーバーに絞った確かめが、ほかのサーバーから見える欄を書き換えてしまう）。設定しなければ書き換える。
+    #[test]
+    fn only_guild_keeps_the_status_untouched() {
+        let production = BotConfig::from_env(&env(&[("DISCORD_BOT_TOKEN", "t")])).unwrap();
+        assert!(production.writes_status());
+        let checking = BotConfig::from_env(&env(&[
+            ("DISCORD_BOT_TOKEN", "t"),
+            ("BOT_ONLY_GUILD_ID", "1399617700363370556"),
+        ]))
+        .unwrap();
+        assert!(!checking.writes_status());
     }
 
     /// 特権の intent は members と message_content だけで、presences は申し出ないこと。

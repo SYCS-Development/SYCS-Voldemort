@@ -1,0 +1,340 @@
+{
+ "generated_by": "rust/apps/bot/tests/fixtures/status_text/generate.py",
+ "texts": [
+  {
+   "name": "typical",
+   "text": "Ping: 123ms | CPU: 4.2% | MEM: 37.1%",
+   "payload": "{\"op\":3,\"d\":{\"activities\":[{\"type\":0,\"name\":\"Ping: 123ms | CPU: 4.2% | MEM: 37.1%\",\"timestamps\":{},\"platform\":null,\"assets\":{}}],\"afk\":false,\"since\":0.0,\"status\":\"online\"}}"
+  },
+  {
+   "name": "python_unit_test",
+   "text": "Ping: 50ms | CPU: 1.0% | MEM: 2.0%",
+   "payload": "{\"op\":3,\"d\":{\"activities\":[{\"type\":0,\"name\":\"Ping: 50ms | CPU: 1.0% | MEM: 2.0%\",\"timestamps\":{},\"platform\":null,\"assets\":{}}],\"afk\":false,\"since\":0.0,\"status\":\"online\"}}"
+  },
+  {
+   "name": "latency_inf",
+   "text": "Ping: N/A | CPU: 4.2% | MEM: 37.1%",
+   "payload": "{\"op\":3,\"d\":{\"activities\":[{\"type\":0,\"name\":\"Ping: N/A | CPU: 4.2% | MEM: 37.1%\",\"timestamps\":{},\"platform\":null,\"assets\":{}}],\"afk\":false,\"since\":0.0,\"status\":\"online\"}}"
+  },
+  {
+   "name": "latency_negative_inf",
+   "text": "Ping: N/A | CPU: 4.2% | MEM: 37.1%",
+   "payload": "{\"op\":3,\"d\":{\"activities\":[{\"type\":0,\"name\":\"Ping: N/A | CPU: 4.2% | MEM: 37.1%\",\"timestamps\":{},\"platform\":null,\"assets\":{}}],\"afk\":false,\"since\":0.0,\"status\":\"online\"}}"
+  },
+  {
+   "name": "latency_nan",
+   "text": "Ping: N/A | CPU: 4.2% | MEM: 37.1%",
+   "payload": "{\"op\":3,\"d\":{\"activities\":[{\"type\":0,\"name\":\"Ping: N/A | CPU: 4.2% | MEM: 37.1%\",\"timestamps\":{},\"platform\":null,\"assets\":{}}],\"afk\":false,\"since\":0.0,\"status\":\"online\"}}"
+  },
+  {
+   "name": "latency_none",
+   "text": "Ping: N/A | CPU: 4.2% | MEM: 37.1%",
+   "payload": "{\"op\":3,\"d\":{\"activities\":[{\"type\":0,\"name\":\"Ping: N/A | CPU: 4.2% | MEM: 37.1%\",\"timestamps\":{},\"platform\":null,\"assets\":{}}],\"afk\":false,\"since\":0.0,\"status\":\"online\"}}"
+  },
+  {
+   "name": "latency_zero_float",
+   "text": "Ping: 0ms | CPU: 0.0% | MEM: 0.0%",
+   "payload": "{\"op\":3,\"d\":{\"activities\":[{\"type\":0,\"name\":\"Ping: 0ms | CPU: 0.0% | MEM: 0.0%\",\"timestamps\":{},\"platform\":null,\"assets\":{}}],\"afk\":false,\"since\":0.0,\"status\":\"online\"}}"
+  },
+  {
+   "name": "latency_negative_zero",
+   "text": "Ping: 0ms | CPU: 0.0% | MEM: 0.0%",
+   "payload": "{\"op\":3,\"d\":{\"activities\":[{\"type\":0,\"name\":\"Ping: 0ms | CPU: 0.0% | MEM: 0.0%\",\"timestamps\":{},\"platform\":null,\"assets\":{}}],\"afk\":false,\"since\":0.0,\"status\":\"online\"}}"
+  },
+  {
+   "name": "latency_zero_int",
+   "text": "Ping: 0ms | CPU: 0.0% | MEM: 0.0%",
+   "payload": "{\"op\":3,\"d\":{\"activities\":[{\"type\":0,\"name\":\"Ping: 0ms | CPU: 0.0% | MEM: 0.0%\",\"timestamps\":{},\"platform\":null,\"assets\":{}}],\"afk\":false,\"since\":0.0,\"status\":\"online\"}}"
+  },
+  {
+   "name": "latency_int",
+   "text": "Ping: 2000ms | CPU: 12.3% | MEM: 45.6%",
+   "payload": "{\"op\":3,\"d\":{\"activities\":[{\"type\":0,\"name\":\"Ping: 2000ms | CPU: 12.3% | MEM: 45.6%\",\"timestamps\":{},\"platform\":null,\"assets\":{}}],\"afk\":false,\"since\":0.0,\"status\":\"online\"}}"
+  },
+  {
+   "name": "latency_negative_int",
+   "text": "Ping: -3000ms | CPU: 12.3% | MEM: 45.6%",
+   "payload": "{\"op\":3,\"d\":{\"activities\":[{\"type\":0,\"name\":\"Ping: -3000ms | CPU: 12.3% | MEM: 45.6%\",\"timestamps\":{},\"platform\":null,\"assets\":{}}],\"afk\":false,\"since\":0.0,\"status\":\"online\"}}"
+  },
+  {
+   "name": "latency_negative",
+   "text": "Ping: -2ms | CPU: 12.3% | MEM: 45.6%",
+   "payload": "{\"op\":3,\"d\":{\"activities\":[{\"type\":0,\"name\":\"Ping: -2ms | CPU: 12.3% | MEM: 45.6%\",\"timestamps\":{},\"platform\":null,\"assets\":{}}],\"afk\":false,\"since\":0.0,\"status\":\"online\"}}"
+  },
+  {
+   "name": "latency_negative_rounds_to_zero",
+   "text": "Ping: 0ms | CPU: 12.3% | MEM: 45.6%",
+   "payload": "{\"op\":3,\"d\":{\"activities\":[{\"type\":0,\"name\":\"Ping: 0ms | CPU: 12.3% | MEM: 45.6%\",\"timestamps\":{},\"platform\":null,\"assets\":{}}],\"afk\":false,\"since\":0.0,\"status\":\"online\"}}"
+  },
+  {
+   "name": "latency_negative_half",
+   "text": "Ping: 0ms | CPU: 12.3% | MEM: 45.6%",
+   "payload": "{\"op\":3,\"d\":{\"activities\":[{\"type\":0,\"name\":\"Ping: 0ms | CPU: 12.3% | MEM: 45.6%\",\"timestamps\":{},\"platform\":null,\"assets\":{}}],\"afk\":false,\"since\":0.0,\"status\":\"online\"}}"
+  },
+  {
+   "name": "half_0_0005",
+   "text": "Ping: 0ms | CPU: 12.3% | MEM: 45.6%",
+   "payload": "{\"op\":3,\"d\":{\"activities\":[{\"type\":0,\"name\":\"Ping: 0ms | CPU: 12.3% | MEM: 45.6%\",\"timestamps\":{},\"platform\":null,\"assets\":{}}],\"afk\":false,\"since\":0.0,\"status\":\"online\"}}"
+  },
+  {
+   "name": "half_0_0015",
+   "text": "Ping: 2ms | CPU: 12.3% | MEM: 45.6%",
+   "payload": "{\"op\":3,\"d\":{\"activities\":[{\"type\":0,\"name\":\"Ping: 2ms | CPU: 12.3% | MEM: 45.6%\",\"timestamps\":{},\"platform\":null,\"assets\":{}}],\"afk\":false,\"since\":0.0,\"status\":\"online\"}}"
+  },
+  {
+   "name": "half_0_0025",
+   "text": "Ping: 2ms | CPU: 12.3% | MEM: 45.6%",
+   "payload": "{\"op\":3,\"d\":{\"activities\":[{\"type\":0,\"name\":\"Ping: 2ms | CPU: 12.3% | MEM: 45.6%\",\"timestamps\":{},\"platform\":null,\"assets\":{}}],\"afk\":false,\"since\":0.0,\"status\":\"online\"}}"
+  },
+  {
+   "name": "half_0_0035",
+   "text": "Ping: 4ms | CPU: 12.3% | MEM: 45.6%",
+   "payload": "{\"op\":3,\"d\":{\"activities\":[{\"type\":0,\"name\":\"Ping: 4ms | CPU: 12.3% | MEM: 45.6%\",\"timestamps\":{},\"platform\":null,\"assets\":{}}],\"afk\":false,\"since\":0.0,\"status\":\"online\"}}"
+  },
+  {
+   "name": "half_0_0125",
+   "text": "Ping: 12ms | CPU: 12.3% | MEM: 45.6%",
+   "payload": "{\"op\":3,\"d\":{\"activities\":[{\"type\":0,\"name\":\"Ping: 12ms | CPU: 12.3% | MEM: 45.6%\",\"timestamps\":{},\"platform\":null,\"assets\":{}}],\"afk\":false,\"since\":0.0,\"status\":\"online\"}}"
+  },
+  {
+   "name": "half_0_1235",
+   "text": "Ping: 124ms | CPU: 12.3% | MEM: 45.6%",
+   "payload": "{\"op\":3,\"d\":{\"activities\":[{\"type\":0,\"name\":\"Ping: 124ms | CPU: 12.3% | MEM: 45.6%\",\"timestamps\":{},\"platform\":null,\"assets\":{}}],\"afk\":false,\"since\":0.0,\"status\":\"online\"}}"
+  },
+  {
+   "name": "just_above_half",
+   "text": "Ping: 1ms | CPU: 12.3% | MEM: 45.6%",
+   "payload": "{\"op\":3,\"d\":{\"activities\":[{\"type\":0,\"name\":\"Ping: 1ms | CPU: 12.3% | MEM: 45.6%\",\"timestamps\":{},\"platform\":null,\"assets\":{}}],\"afk\":false,\"since\":0.0,\"status\":\"online\"}}"
+  },
+  {
+   "name": "just_below_half",
+   "text": "Ping: 0ms | CPU: 12.3% | MEM: 45.6%",
+   "payload": "{\"op\":3,\"d\":{\"activities\":[{\"type\":0,\"name\":\"Ping: 0ms | CPU: 12.3% | MEM: 45.6%\",\"timestamps\":{},\"platform\":null,\"assets\":{}}],\"afk\":false,\"since\":0.0,\"status\":\"online\"}}"
+  },
+  {
+   "name": "tiny",
+   "text": "Ping: 0ms | CPU: 12.3% | MEM: 45.6%",
+   "payload": "{\"op\":3,\"d\":{\"activities\":[{\"type\":0,\"name\":\"Ping: 0ms | CPU: 12.3% | MEM: 45.6%\",\"timestamps\":{},\"platform\":null,\"assets\":{}}],\"afk\":false,\"since\":0.0,\"status\":\"online\"}}"
+  },
+  {
+   "name": "one_second",
+   "text": "Ping: 1000ms | CPU: 12.3% | MEM: 45.6%",
+   "payload": "{\"op\":3,\"d\":{\"activities\":[{\"type\":0,\"name\":\"Ping: 1000ms | CPU: 12.3% | MEM: 45.6%\",\"timestamps\":{},\"platform\":null,\"assets\":{}}],\"afk\":false,\"since\":0.0,\"status\":\"online\"}}"
+  },
+  {
+   "name": "slow",
+   "text": "Ping: 12346ms | CPU: 12.3% | MEM: 45.6%",
+   "payload": "{\"op\":3,\"d\":{\"activities\":[{\"type\":0,\"name\":\"Ping: 12346ms | CPU: 12.3% | MEM: 45.6%\",\"timestamps\":{},\"platform\":null,\"assets\":{}}],\"afk\":false,\"since\":0.0,\"status\":\"online\"}}"
+  },
+  {
+   "name": "large",
+   "text": "Ping: 1000000000ms | CPU: 12.3% | MEM: 45.6%",
+   "payload": "{\"op\":3,\"d\":{\"activities\":[{\"type\":0,\"name\":\"Ping: 1000000000ms | CPU: 12.3% | MEM: 45.6%\",\"timestamps\":{},\"platform\":null,\"assets\":{}}],\"afk\":false,\"since\":0.0,\"status\":\"online\"}}"
+  },
+  {
+   "name": "huge",
+   "text": "Ping: 99999999999999991611392ms | CPU: 12.3% | MEM: 45.6%",
+   "payload": "{\"op\":3,\"d\":{\"activities\":[{\"type\":0,\"name\":\"Ping: 99999999999999991611392ms | CPU: 12.3% | MEM: 45.6%\",\"timestamps\":{},\"platform\":null,\"assets\":{}}],\"afk\":false,\"since\":0.0,\"status\":\"online\"}}"
+  },
+  {
+   "name": "huger",
+   "text": "Ping: 123456789012345678244234437251168049344611112421612288783785110770170916860782191963865626419292951511751861349454166915245298916657242127409634581358426997585419741452545422021974458072531846073189138432ms | CPU: 12.3% | MEM: 45.6%",
+   "payload": "{\"op\":3,\"d\":{\"activities\":[{\"type\":0,\"name\":\"Ping: 123456789012345678244234437251168049344611112421612288783785110770170916860782191963865626419292951511751861349454166915245298916657242127409634581358426997585419741452545422021974458072531846073189138432ms | CPU: 12.3% | MEM: 45.6%\",\"timestamps\":{},\"platform\":null,\"assets\":{}}],\"afk\":false,\"since\":0.0,\"status\":\"online\"}}"
+  },
+  {
+   "name": "overflows",
+   "error": "OverflowError"
+  },
+  {
+   "name": "largest_float_overflows",
+   "error": "OverflowError"
+  },
+  {
+   "name": "cpu_mem_zero",
+   "text": "Ping: 42ms | CPU: 0.0% | MEM: 0.0%",
+   "payload": "{\"op\":3,\"d\":{\"activities\":[{\"type\":0,\"name\":\"Ping: 42ms | CPU: 0.0% | MEM: 0.0%\",\"timestamps\":{},\"platform\":null,\"assets\":{}}],\"afk\":false,\"since\":0.0,\"status\":\"online\"}}"
+  },
+  {
+   "name": "cpu_mem_hundred",
+   "text": "Ping: 42ms | CPU: 100.0% | MEM: 100.0%",
+   "payload": "{\"op\":3,\"d\":{\"activities\":[{\"type\":0,\"name\":\"Ping: 42ms | CPU: 100.0% | MEM: 100.0%\",\"timestamps\":{},\"platform\":null,\"assets\":{}}],\"afk\":false,\"since\":0.0,\"status\":\"online\"}}"
+  },
+  {
+   "name": "cpu_mem_one_decimal",
+   "text": "Ping: 42ms | CPU: 99.9% | MEM: 0.1%",
+   "payload": "{\"op\":3,\"d\":{\"activities\":[{\"type\":0,\"name\":\"Ping: 42ms | CPU: 99.9% | MEM: 0.1%\",\"timestamps\":{},\"platform\":null,\"assets\":{}}],\"afk\":false,\"since\":0.0,\"status\":\"online\"}}"
+  },
+  {
+   "name": "cpu_mem_int",
+   "text": "Ping: 42ms | CPU: 5% | MEM: 100%",
+   "payload": "{\"op\":3,\"d\":{\"activities\":[{\"type\":0,\"name\":\"Ping: 42ms | CPU: 5% | MEM: 100%\",\"timestamps\":{},\"platform\":null,\"assets\":{}}],\"afk\":false,\"since\":0.0,\"status\":\"online\"}}"
+  },
+  {
+   "name": "cpu_mem_int_zero",
+   "text": "Ping: N/A | CPU: 0% | MEM: 0%",
+   "payload": "{\"op\":3,\"d\":{\"activities\":[{\"type\":0,\"name\":\"Ping: N/A | CPU: 0% | MEM: 0%\",\"timestamps\":{},\"platform\":null,\"assets\":{}}],\"afk\":false,\"since\":0.0,\"status\":\"online\"}}"
+  },
+  {
+   "name": "cpu_negative_zero",
+   "text": "Ping: 42ms | CPU: -0.0% | MEM: 50.5%",
+   "payload": "{\"op\":3,\"d\":{\"activities\":[{\"type\":0,\"name\":\"Ping: 42ms | CPU: -0.0% | MEM: 50.5%\",\"timestamps\":{},\"platform\":null,\"assets\":{}}],\"afk\":false,\"since\":0.0,\"status\":\"online\"}}"
+  },
+  {
+   "name": "cpu_many_digits",
+   "text": "Ping: 42ms | CPU: 33.333333333333336% | MEM: 66.66666666666667%",
+   "payload": "{\"op\":3,\"d\":{\"activities\":[{\"type\":0,\"name\":\"Ping: 42ms | CPU: 33.333333333333336% | MEM: 66.66666666666667%\",\"timestamps\":{},\"platform\":null,\"assets\":{}}],\"afk\":false,\"since\":0.0,\"status\":\"online\"}}"
+  },
+  {
+   "name": "cpu_large_and_small",
+   "text": "Ping: 42ms | CPU: 1e+16% | MEM: 1e-05%",
+   "payload": "{\"op\":3,\"d\":{\"activities\":[{\"type\":0,\"name\":\"Ping: 42ms | CPU: 1e+16% | MEM: 1e-05%\",\"timestamps\":{},\"platform\":null,\"assets\":{}}],\"afk\":false,\"since\":0.0,\"status\":\"online\"}}"
+  }
+ ],
+ "cpu_sequences": [
+  {
+   "name": "baseline_at_import",
+   "steps": [
+    {
+     "cpu_percent": {
+      "value": "50.0"
+     },
+     "memory_percent": {
+      "value": "37.1"
+     }
+    },
+    {
+     "cpu_percent": {
+      "value": "0.0"
+     },
+     "memory_percent": {
+      "value": "37.1"
+     }
+    },
+    {
+     "cpu_percent": {
+      "error": "FileNotFoundError"
+     },
+     "memory_percent": {
+      "value": "50.0"
+     }
+    },
+    {
+     "cpu_percent": {
+      "value": "100.0"
+     },
+     "memory_percent": {
+      "error": "FileNotFoundError"
+     }
+    },
+    {
+     "cpu_percent": {
+      "value": "0.0"
+     },
+     "memory_percent": {
+      "value": "26.8"
+     }
+    }
+   ]
+  },
+  {
+   "name": "no_baseline",
+   "steps": [
+    {
+     "cpu_percent": {
+      "value": "0.0"
+     },
+     "memory_percent": {
+      "value": "66.7"
+     }
+    },
+    {
+     "cpu_percent": {
+      "value": "20.0"
+     },
+     "memory_percent": {
+      "value": "66.7"
+     }
+    }
+   ]
+  },
+  {
+   "name": "first_read_fails_without_baseline",
+   "steps": [
+    {
+     "cpu_percent": {
+      "error": "FileNotFoundError"
+     },
+     "memory_percent": {
+      "value": "0.0"
+     }
+    },
+    {
+     "cpu_percent": {
+      "value": "0.0"
+     },
+     "memory_percent": {
+      "value": "0.0"
+     }
+    },
+    {
+     "cpu_percent": {
+      "value": "66.7"
+     },
+     "memory_percent": {
+      "value": "0.0"
+     }
+    }
+   ]
+  },
+  {
+   "name": "thirds_and_iowait",
+   "steps": [
+    {
+     "cpu_percent": {
+      "value": "33.3"
+     },
+     "memory_percent": {
+      "value": "66.7"
+     }
+    },
+    {
+     "cpu_percent": {
+      "value": "66.7"
+     },
+     "memory_percent": {
+      "value": "33.3"
+     }
+    },
+    {
+     "cpu_percent": {
+      "value": "85.7"
+     },
+     "memory_percent": {
+      "value": "71.4"
+     }
+    }
+   ]
+  },
+  {
+   "name": "guest_time_and_counters_going_back",
+   "steps": [
+    {
+     "cpu_percent": {
+      "value": "61.5"
+     },
+     "memory_percent": {
+      "value": "46.3"
+     }
+    },
+    {
+     "cpu_percent": {
+      "value": "37.5"
+     },
+     "memory_percent": {
+      "value": "46.3"
+     }
+    }
+   ]
+  }
+ ]
+}

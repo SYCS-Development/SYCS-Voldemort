@@ -84,6 +84,10 @@ sha1 = { version = "=0.10.7" }
 # VirusTotal の URL の鍵とファイルのハッシュ（sqlx が既に使っている版）。
 sha2 = { version = "=0.10.9" }
 serenity = { version = "=0.12.5", default-features = false }
+# Bot のステータス欄の書き換え（op 3）を、discord.py と同じ中身のままゲートウェイへ積む型（serenity の
+# ShardMessenger::websocket_message が受け取る tungstenite::Message。B12）。serenity 0.12.5 が使っている版（ロックに
+# 既にある。新しく入る crate は無い）。serenity を上げるときは、serenity が使う版に合わせる（違うとビルドが通らない）。
+serenity-tungstenite = { package = "tungstenite", version = "=0.21.0", default-features = false }
 # 地震の画像の文字の輪郭とヒンティング（FreeType と同じ点を出す、Google の Fontations）。
 skrifa = { version = "=0.50.0", default-features = false }
 songbird = { version = "=0.6.1" }
