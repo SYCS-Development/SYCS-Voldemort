@@ -117,7 +117,7 @@ export function mount(win) {
 
       if (!incidents.length) {
         incidentsEl.append(
-          el("div", { class: "flex flex-col items-center gap-2 py-8 text-center text-sm text-base-content/60" },
+          el("div", { class: "flex flex-col items-center gap-2 py-8 text-center text-sm text-base-content/70" },
              icon("bi-shield-check", "size-6"), "記録された異常はありません。")
         );
         return;
@@ -128,7 +128,8 @@ export function mount(win) {
         const when = incident.duration ? `${incident.created_at} / ${incident.duration}` : incident.created_at || "";
         return el(
           "li",
-          { class: "list-row items-center gap-3 px-1 py-2.5" },
+          // 左右の余白は 0（見出しと上の節の左端にそろえる。daisyUI の list-row は 16px の余白を持つ）
+          { class: "list-row items-center gap-3 px-0 py-2.5" },
           el("span", { class: `flex size-8 items-center justify-center rounded-full ${tone.mark}` },
              icon(KIND_ICON[incident.kind] || "bi-info-circle", "size-4")),
           el(

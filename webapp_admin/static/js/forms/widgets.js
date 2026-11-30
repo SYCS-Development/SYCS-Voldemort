@@ -16,10 +16,20 @@ const ID_WIDGETS = new Set(["channel", "voice_channel", "role", "snowflake"]);
    サーバ側 webapp_admin/schema/duration.py と同じ規則。 */
 const DURATION_UNITS = [["日", 86400], ["時間", 3600], ["分", 60], ["秒", 1]];
 
-/* 部品の class。大きさは管理画面の窓の中の決まり（小さめの段）に揃える。 */
-const INPUT = "input input-sm w-full";
-const SELECT = "select select-sm w-full";
-const TEXTAREA = "textarea textarea-sm w-full rounded-box";
+/* 部品の class。大きさは管理画面の窓の中の決まり（小さめの段）に揃える。
+   - スマホの幅（md 未満。窓が画面いっぱいになる）では、指で押せるよう中の段（高さ 40px）にする。
+   - 字は 14px（text-sm）。*-sm の段のままだと値の字だけ 12px になり、同じパネルの見出し・切り替えの字（14px）と
+     そろわない（作り直す前も、入力欄の字は 14px だった）。高さは *-sm のまま。 */
+const INPUT = "input input-sm max-md:input-md w-full text-sm";
+const SELECT = "select select-sm max-md:select-md w-full text-sm";
+const TEXTAREA = "textarea textarea-sm max-md:textarea-md w-full rounded-box text-sm";
+/* 期間の欄（数と単位を join でつなぐ）。大きさと字は上と同じ。 */
+const DURATION_AMOUNT = "input input-sm max-md:input-md join-item w-full min-w-0 text-sm";
+const DURATION_UNIT = "select select-sm max-md:select-md join-item w-24 shrink-0 text-sm";
+/* 切り替えの行・チェックの一覧の行。行のどこを押しても切り替わるので、スマホの幅では行の高さを 40px にとる
+   （部品は小さいまま、行の真ん中に置く）。 */
+const TOGGLE_ROW = "flex cursor-pointer items-start gap-3 text-sm max-md:min-h-10 max-md:items-center";
+const CHECK_ROW = "flex cursor-pointer items-start gap-2 text-sm max-md:min-h-10 max-md:items-center";
 /* 切り替えとチェック。
    - 誤りのとき: daisyUI の toggle-error が赤くするのは「入」のときだけなので、「切」でも赤くなるよう、
      aria-invalid のあいだは色の変数（--input-color）を error にする。
@@ -116,7 +126,7 @@ export function createWidget(field, value, choices) {
     wrapper = el(
       "div",
       { class: ROW },
-      el("label", { class: "flex cursor-pointer items-start gap-3 text-sm", for: id },
+      el("label", { class: TOGGLE_ROW, for: id },
          control, el("span", { text: field.label }))
     );
     if (field.help) wrapper.append(el("p", { class: NOTE, text: field.help }));
@@ -132,7 +142,7 @@ export function createWidget(field, value, choices) {
       control.append(
         el(
           "label",
-          { class: "flex cursor-pointer items-start gap-2 text-sm" },
+          { class: CHECK_ROW },
           el("input", { type: "checkbox", class: CHECKBOX, value: option.value, oninput: notify }),
           el("span", { text: option.label })
         )
@@ -177,10 +187,8 @@ export function createWidget(field, value, choices) {
     // 値は秒でやり取りする（保存形式を変えないため）。入力だけ単位を分ける。
     // 30日を秒で打たせると 2592000 になり、桁を数える作業になってしまう。
     // 数と単位は 1 つの欄に見えるよう、daisyUI の join でつなぐ。
-    const amount = el("input", { class: "input input-sm join-item w-full min-w-0", type: "number", id, min: "0",
-                                 oninput: notify });
-    const unit = el("select", { class: "select select-sm join-item w-24 shrink-0", "aria-label": "単位",
-                                oninput: notify },
+    const amount = el("input", { class: DURATION_AMOUNT, type: "number", id, min: "0", oninput: notify });
+    const unit = el("select", { class: DURATION_UNIT, "aria-label": "単位", oninput: notify },
                     DURATION_UNITS.map(([label]) => el("option", { value: label, text: label })));
     const factorOf = (label) => (DURATION_UNITS.find(([l]) => l === label) || ["秒", 1])[1];
 

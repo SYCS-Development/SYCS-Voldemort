@@ -38,6 +38,11 @@ function same(a, b) {
    lib/ に確かめの口が無いので、ここに置いている（ほかの画面も使うなら lib/ へ移すとよい）。 */
 let dialogSequence = 0;
 
+/* ボタンの大きさ。パソコンでは窓の中の決まり（小さめの段）、スマホの幅（md 未満）では指で押せる中の段（40px）。
+   アイコンだけの丸いボタンは、スマホの幅で 40px の丸にする。 */
+const BUTTON = "btn btn-sm max-md:btn-md";
+const ICON_BUTTON = "btn btn-sm btn-circle max-md:size-10";
+
 function confirmDialog(message, confirmLabel) {
   return new Promise((resolve) => {
     const messageId = `panel-confirm-${++dialogSequence}`;
@@ -51,8 +56,8 @@ function confirmDialog(message, confirmLabel) {
         el(
           "div",
           { class: "modal-action" },
-          el("button", { class: "btn btn-sm", type: "submit", value: "" }, "キャンセル"),
-          el("button", { class: "btn btn-sm btn-error", type: "submit", value: "ok", autofocus: true }, confirmLabel)
+          el("button", { class: BUTTON, type: "submit", value: "" }, "キャンセル"),
+          el("button", { class: `${BUTTON} btn-error`, type: "submit", value: "ok", autofocus: true }, confirmLabel)
         )
       ),
       // 外（幕）を押したら閉じる。キーボードでは Esc と「キャンセル」があるので、Tab では止めない
@@ -137,9 +142,9 @@ function renderPanel(win, schema) {
 
   /* ── 保存バー ─────────────────────────────────────────── */
   const status = el("span", { class: STATUS_CLASS.idle, text: "変更はありません" });
-  const saveButton = el("button", { class: "btn btn-sm btn-primary", type: "button", disabled: true },
+  const saveButton = el("button", { class: `${BUTTON} btn-primary`, type: "button", disabled: true },
                         icon("bi-check-lg", "size-4"), "保存");
-  const discardButton = el("button", { class: "btn btn-sm", type: "button", disabled: true }, "変更を破棄");
+  const discardButton = el("button", { class: BUTTON, type: "button", disabled: true }, "変更を破棄");
   const hasFields = widgets.size > 0;
   let statusDirty = false;
   let statusFailed = false;
@@ -311,9 +316,9 @@ function renderCollection(collection, schema) {
   let editingId = null;
 
   const formWidgets = collection.fields.map((field) => createWidget(field, null, choices));
-  const submitButton = el("button", { class: "btn btn-sm btn-primary", type: "button" },
+  const submitButton = el("button", { class: `${BUTTON} btn-primary`, type: "button" },
                           icon("bi-plus-lg", "size-4"), "追加");
-  const cancelButton = el("button", { class: "btn btn-sm", type: "button", hidden: true }, "取消");
+  const cancelButton = el("button", { class: BUTTON, type: "button", hidden: true }, "取消");
 
   function resetForm() {
     editingId = null;
@@ -347,7 +352,7 @@ function renderCollection(collection, schema) {
           ? el("div", { class: "alert alert-soft alert-error text-sm" },
                icon("bi-exclamation-triangle-fill", "size-4"),
                el("span", { text: `一覧を読み取れませんでした（${failure}）` }))
-          : el("p", { class: "rounded-box bg-base-200 px-4 py-6 text-center text-sm text-base-content/60",
+          : el("p", { class: "rounded-box bg-base-200 px-4 py-6 text-center text-sm text-base-content/70",
                       text: `${collection.item_label}はまだありません。` })
       );
     } else {
@@ -369,14 +374,15 @@ function renderCollection(collection, schema) {
             sub ? el("div", { class: "truncate text-xs text-base-content/70", text: sub }) : null
           ),
           collection.can_update
-            ? el("button", { class: "btn btn-sm btn-ghost", type: "button", onclick: () => startEdit(item) },
+            ? el("button", { class: `${BUTTON} btn-ghost`, type: "button", onclick: () => startEdit(item) },
                  icon("bi-pencil", "size-3.5"), "編集")
             : null,
+          // 削除のアイコンは 16px にする（14px だと、淡い赤の地の上で線が 1px に届かず、dark では押せないように見えた）
           collection.can_remove
             ? el("button", {
-                class: "btn btn-sm btn-circle btn-soft btn-error", type: "button", title: "削除", "aria-label": "削除",
+                class: `${ICON_BUTTON} btn-soft btn-error`, type: "button", title: "削除", "aria-label": "削除",
                 onclick: () => remove(id, main),
-              }, icon("bi-trash", "size-3.5"))
+              }, icon("bi-trash", "size-4"))
             : null
         );
       });

@@ -19,13 +19,17 @@ const TONE_BADGE = {
   accent: "badge-primary",
 };
 
+/* ボタンと入力欄の大きさ。パソコンでは窓の中の決まり（小さめの段）、スマホの幅（md 未満）では指で押せる
+   中の段（40px）。 */
+const BUTTON = "btn btn-sm max-md:btn-md";
+
 function statusBadge(label, tone) {
   return el("span", { class: `badge badge-sm badge-soft whitespace-nowrap ${TONE_BADGE[tone] || ""}`, text: label });
 }
 
 /** 何も無いとき・取れなかったときの、真ん中の文。 */
 function empty(text) {
-  return el("div", { class: "py-8 text-center text-sm text-base-content/60", text });
+  return el("div", { class: "py-8 text-center text-sm text-base-content/70", text });
 }
 
 /** 取れなかったときの知らせ（その場に出す）。 */
@@ -40,7 +44,7 @@ export function mount(win) {
   let total = 0;
 
   const searchInput = el("input", {
-    class: "input input-sm w-full",
+    class: "input input-sm max-md:input-md w-full",
     type: "search",
     placeholder: "ユーザー名 / 表示名 / ID",
     "aria-label": "ユーザー検索",
@@ -48,9 +52,9 @@ export function mount(win) {
   const countChip = el("span", { class: "badge badge-sm badge-soft whitespace-nowrap", text: "—" });
   const rowsEl = el("div", { class: "flex flex-col" });
   const pageLabel = el("span", { class: "text-xs text-base-content/70 tabular-nums", text: "" });
-  const prevButton = el("button", { class: "btn btn-sm", type: "button", disabled: true },
+  const prevButton = el("button", { class: BUTTON, type: "button", disabled: true },
                         icon("bi-chevron-left"), "前へ");
-  const nextButton = el("button", { class: "btn btn-sm", type: "button", disabled: true },
+  const nextButton = el("button", { class: BUTTON, type: "button", disabled: true },
                         "次へ", icon("bi-chevron-right"));
   const detailEl = el("div", { class: "flex flex-col gap-3" });
 
@@ -64,7 +68,7 @@ export function mount(win) {
          icon("bi-person", "size-4 text-base-content/70"),
          el("h2", { class: "grow text-sm font-semibold", text: "詳細" }),
          el("button", {
-           class: "btn btn-sm btn-ghost", type: "button",
+           class: `${BUTTON} btn-ghost`, type: "button",
            onclick: () => { detailSection.hidden = true; clear(detailEl); },
          }, icon("bi-x"), "閉じる")),
       detailEl
@@ -86,7 +90,7 @@ export function mount(win) {
              el("h2", { class: "grow text-sm font-semibold", text: "ユーザー一覧" }), countChip),
           el("div", { class: "flex items-center gap-2" },
              el("div", { class: "min-w-0 grow" }, searchInput),
-             el("button", { class: "btn btn-sm", type: "button", onclick: () => search() },
+             el("button", { class: BUTTON, type: "button", onclick: () => search() },
                 icon("bi-search"), "検索")),
           rowsEl,
           el("div", { class: "flex items-center gap-2" },
@@ -164,7 +168,7 @@ export function mount(win) {
                 el("td", { class: "sticky right-0 w-0 whitespace-nowrap bg-base-100 text-end "
                                   + "@max-xl:border-s @max-xl:border-base-300" },
                    el("button", {
-                     class: "btn btn-sm", type: "button",
+                     class: BUTTON, type: "button",
                      onclick: () => showDetail(row.user_id),
                    }, "詳細"))
               )
@@ -249,7 +253,8 @@ export function mount(win) {
           events.map((event) =>
             el(
               "li",
-              { class: "list-row items-center gap-3 px-1 py-2.5" },
+              // 左右の余白は 0（見出しと上の枠の左端にそろえる。daisyUI の list-row は 16px の余白を持つ）
+              { class: "list-row items-center gap-3 px-0 py-2.5" },
               el(
                 "div",
                 { class: "list-col-grow min-w-0" },

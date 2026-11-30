@@ -73,15 +73,18 @@ export function mount(win) {
   );
 
   // ── 消す ──────────────────────────────────────────────
+  // 打った ID は等幅で見せる（写した桁を見比べやすい）。見本の文（placeholder）は、ほかの欄と同じ書体のままにする。
+  // 大きさは、パソコンでは窓の中の小さめの段、スマホの幅（md 未満）では指で押せる中の段（40px）。
   const confirmInput = el("input", {
-    class: "input input-sm w-full font-mono", type: "text", inputMode: "numeric", autocomplete: "off",
+    class: "input input-sm max-md:input-md w-full font-mono placeholder:font-sans",
+    type: "text", inputMode: "numeric", autocomplete: "off",
     // 見本として ID そのものを placeholder に置かない。空欄なのに入力済みに
     // 見えて、押せないボタンの理由が「打っていないから」だと分からなくなる。
     placeholder: "サーバーIDを入力", "aria-label": "確認のためのサーバーID",
   });
   // 取り消せない操作の入口なので error の淡いボタン（確かめは、上の ID を写して打つこと）
   const deleteButton = el("button", {
-    class: "btn btn-sm btn-error btn-soft", type: "button", disabled: true,
+    class: "btn btn-sm max-md:btn-md btn-error btn-soft", type: "button", disabled: true,
     // 押せない理由を title に置く。理由の書いていない無効なボタンは、
     // 「壊れている」のか「まだ条件を満たしていない」のかが区別できない。
     title: "上のサーバーIDを一字一句そのまま入力すると押せます",
@@ -130,7 +133,7 @@ export function mount(win) {
       el("p", { class: "text-sm", text: `${guildName}（${guildId}）のデータを削除しました。` }),
       el("ul", { class: LIST }, removedRows(removed)),
       el("div", { class: "flex justify-end" },
-         el("a", { class: "btn btn-sm", href: "/admin/guilds" },
+         el("a", { class: "btn btn-sm max-md:btn-md", href: "/admin/guilds" },
             icon("bi-arrow-left-right"), "サーバー選択へ戻る"))
     );
   }
