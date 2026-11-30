@@ -14,7 +14,8 @@
 //! 読むとき。背景の処理（[`sycs_webapp::background`]。W3-5）は、待ち受けられてから裏で始める: 表の版（Alembic の
 //! `0005`）を確かめ、advisory lock を取れたら起動時の仕事を走らせてから定期の仕事を動かす。止めるときは、見張り →
 //! スケジューラ → ロックの順に止める。本番に出すのは W3-9。
-//! 日次の Web Push の配信と起動時のテスト（`STARTUP_TEST_*`）は、背景の処理の口に差す（[`sycs_webapp::webpush`]。W3-8）。
+//! 予測の作り直し（為替・ニュース・Groq から材料を集めて計算し、保存する。[`sycs_webapp::forecast`]。W3-6）と、
+//! 日次の Web Push の配信と起動時のテスト（`STARTUP_TEST_*`。[`sycs_webapp::webpush`]。W3-8）は、背景の処理の口に差す。
 //!
 //! `--self-check` を付けると、127.0.0.1 の空いた口で待ち受けて、自分の `/health` に 1 回尋ね、答えを読めたら 0 で終わる
 //! （イメージの `cpu-check` の段が、本番の CPU のふりでこれを通す。W3-9）。
@@ -33,6 +34,7 @@ use sycs_webapp::background::Background;
 use sycs_webapp::clock;
 use sycs_webapp::config::Config;
 use sycs_webapp::db;
+use sycs_webapp::forecast::service::WeeklyForecasts;
 use sycs_webapp::jobs::{Jobs, JobsConfig};
 use sycs_webapp::push::Push;
 use sycs_webapp::shared::SharedCache;
@@ -132,7 +134,10 @@ async fn main() -> ExitCode {
         Arc::new(sender),
         StartupTestConfig::from_process(),
     );
+    // 予測を作り直す口（W3-6）。為替・ニュース・Groq の設定は、Python と同じ名前の環境変数から読む。
+    let forecasts = Arc::new(WeeklyForecasts::from_process(pool.clone(), clock::system()));
     let jobs = Jobs::new(Arc::clone(&app), pool.clone(), metal, jobs_config.clone())
+        .with_forecasts(forecasts)
         .with_push(Arc::new(webpush));
     let background = Background::start(pool, Arc::new(jobs), jobs_config, clock::system());
     let served = serve::serve(listener, app::router(app), serve::shutdown_signal()).await;

@@ -1,0 +1,131 @@
+{
+ "now": "2026-11-30T06:30:00+09:00",
+ "library": {
+  "stored": {
+   "timezone": "Asia/Tokyo",
+   "as_of_date": "2026-11-30",
+   "generated_at": "2026-11-29T21:05:00.250000+00:00",
+   "horizon_days": 7,
+   "model": {"name": "interval_rw_v1", "description": "現在価格を中心に、過去の7日変動分布から求めた80%予測区間を示すモデル。"},
+   "signals": {
+    "usd_jpy": {"available": true, "source": "Frankfurter (ECB)", "latest": 153.12, "weekly_change_pct": 1.07},
+    "news": {"available": true, "source": "Google News RSS", "sentiment": {"gold": 0.2913, "silver": -0.3466, "platinum": 0.0}, "article_counts": {"gold": 3, "silver": 1, "platinum": 0}, "sample_headlines": {"gold": ["Gold prices rise as dollar weakens"], "silver": [], "platinum": []}},
+    "llm": {"available": true, "source": "Groq", "model": "openai/gpt-oss-120b", "scores": {"gold": 0.4, "silver": -0.2, "platinum": 0.0}, "confidences": {"gold": 0.6, "silver": 0.3, "platinum": 0.1}, "rationales": {"gold": "安全資産への需要", "silver": "", "platinum": ""}, "global_comment": "円安"},
+    "interval": {"prob": 0.8, "tilt_max_pct_per_day": 0.15},
+    "accuracy": {"available": true, "lookback_days": 14, "mean_abs_error_pct": {"gold": 1.25}}
+   },
+   "forecast": {
+    "gold": {
+     "start_price_per_gram": 21230.0,
+     "projected_price_per_gram": 21290.12,
+     "projected_change_pct_7d": 0.283,
+     "confidence": 0.612,
+     "implied_daily_return_pct": 0.0945,
+     "projected_lower_per_gram": 20800.5,
+     "projected_upper_per_gram": 21800.75,
+     "projected_lower_change_pct": -2.024,
+     "projected_upper_change_pct": 2.688,
+     "interval_prob": 0.8,
+     "daily": [
+      {"date": "2026-12-01", "price_per_gram": 21250.06, "delta_from_previous": 20.06, "lower_price_per_gram": 21000.5, "upper_price_per_gram": 21500.25},
+      {"date": "2026-12-02", "price_per_gram": 21270.13, "delta_from_previous": 20.07, "lower_price_per_gram": 20950.0, "upper_price_per_gram": 21600.0}
+     ],
+     "drivers": ["現在価格(レンジの中心): (理由)", "AI判定感応: +0.019%/日 (スコア +0.400 / 確信度 0.600)"],
+     "summary": "",
+     "driver_breakdown": [{"label": "現在価格(レンジの中心)", "value_pct_per_day": null, "role": "primary", "detail": "理由"}]
+    },
+    "silver": {
+     "start_price_per_gram": 261.25,
+     "projected_price_per_gram": 261.0,
+     "projected_change_pct_7d": -0.096,
+     "confidence": 0.45,
+     "implied_daily_return_pct": -0.0137,
+     "projected_lower_per_gram": null,
+     "projected_upper_per_gram": null,
+     "projected_lower_change_pct": null,
+     "projected_upper_change_pct": null,
+     "interval_prob": 0.8,
+     "daily": [{"date": "2026-12-01", "price_per_gram": 261.21, "delta_from_previous": -0.04, "lower_price_per_gram": null, "upper_price_per_gram": null}],
+     "drivers": [],
+     "summary": "大きな変化はなさそうです。",
+     "driver_breakdown": []
+    }
+   }
+  }
+ },
+ "cases": [
+  {
+   "name": "default_days",
+   "note": "引数なしは days=7。保存済みの予測をそのまま返す（Cache-Control は no-store）。2 回目は予測のキャッシュから返す（読まない）",
+   "service": {"load_stored_weekly_forecast": {"$ref": "stored"}},
+   "requests": [{"method": "GET", "target": "/api/prices/forecast-weekly", "repeat": 2, "expect_status": 200}]
+  },
+  {
+   "name": "days_are_part_of_the_key",
+   "note": "キャッシュの鍵は今日と days。days=3 のあとの days=7 は読み直す。days=3 をもう一度なら読まない",
+   "service": {"load_stored_weekly_forecast": {"$ref": "stored"}},
+   "requests": [
+    {"method": "GET", "target": "/api/prices/forecast-weekly?days=3", "expect_status": 200},
+    {"method": "GET", "target": "/api/prices/forecast-weekly?days=7", "expect_status": 200},
+    {"method": "GET", "target": "/api/prices/forecast-weekly?days=3", "expect_status": 200}
+   ]
+  },
+  {
+   "name": "nothing_stored",
+   "note": "保存済みが無ければ 503（キャッシュに入れないので、2 回目も読む）",
+   "service": {"load_stored_weekly_forecast": null},
+   "requests": [{"method": "GET", "target": "/api/prices/forecast-weekly", "repeat": 2, "expect_status": 503}]
+  },
+  {
+   "name": "days_bounds",
+   "note": "days は 1 以上 7 以下（ge・le）",
+   "service": {"load_stored_weekly_forecast": {"$ref": "stored"}},
+   "requests": [
+    {"method": "GET", "target": "/api/prices/forecast-weekly?days=1", "expect_status": 200},
+    {"method": "GET", "target": "/api/prices/forecast-weekly?days=0", "expect_status": 422},
+    {"method": "GET", "target": "/api/prices/forecast-weekly?days=8", "expect_status": 422},
+    {"method": "GET", "target": "/api/prices/forecast-weekly?days=-1", "expect_status": 422}
+   ]
+  },
+  {
+   "name": "days_refused",
+   "note": "int として読めないもの（字・空・小数・とても大きい数）",
+   "service": {"load_stored_weekly_forecast": {"$ref": "stored"}},
+   "requests": [
+    {"method": "GET", "target": "/api/prices/forecast-weekly?days=abc", "expect_status": 422},
+    {"method": "GET", "target": "/api/prices/forecast-weekly?days="},
+    {"method": "GET", "target": "/api/prices/forecast-weekly?days=2.5"},
+    {"method": "GET", "target": "/api/prices/forecast-weekly?days=2.0"},
+    {"method": "GET", "target": "/api/prices/forecast-weekly?days=%2B3"},
+    {"method": "GET", "target": "/api/prices/forecast-weekly?days=99999999999999999999999999999999999999999"}
+   ]
+  },
+  {
+   "name": "repeated_days",
+   "note": "同じ名前が 2 つ（どちらを読むかは starlette の QueryParams のまま）",
+   "service": {"load_stored_weekly_forecast": {"$ref": "stored"}},
+   "requests": [{"method": "GET", "target": "/api/prices/forecast-weekly?days=2&days=5"}]
+  },
+  {
+   "name": "other_methods",
+   "note": "GET だけ（HEAD・POST は 405 と Allow）",
+   "service": {"load_stored_weekly_forecast": {"$ref": "stored"}},
+   "requests": [
+    {"method": "HEAD", "target": "/api/prices/forecast-weekly"},
+    {"method": "POST", "target": "/api/prices/forecast-weekly", "expect_status": 405}
+   ]
+  },
+  {
+   "name": "store_failure",
+   "note": "読み出しが例外を投げれば素の 500（見出しのミドルウェアより外）",
+   "service": {"load_stored_weekly_forecast": {"$raise": "RuntimeError", "message": "DB が落ちている"}},
+   "requests": [{"method": "GET", "target": "/api/prices/forecast-weekly", "expect_status": 500}]
+  },
+  {
+   "name": "rate_limited",
+   "note": "既定の枠（道具の設定で 1 分 8 回）を超えた 9 回目は 429。断った回は数えない",
+   "service": {"load_stored_weekly_forecast": {"$ref": "stored"}},
+   "requests": [{"method": "GET", "target": "/api/prices/forecast-weekly", "repeat": 9}]
+  }
+ ]
+}

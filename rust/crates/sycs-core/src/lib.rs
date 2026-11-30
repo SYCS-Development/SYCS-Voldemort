@@ -7,6 +7,8 @@
 //!
 //! - [`env`]  環境変数の読み方（Python の `envutil.py`）
 //! - [`db`]   `user_state_audit` への接続先（Python の `services/user_state_db.py`）
+//! - [`groq`] Groq（チャットの補完）の呼び出し（Python の `services/groq_client.py`。もとは Bot の中にあった。W3-6 で
+//!   JSON で答えさせる呼び方を足した）
 //! - [`log`]  テキストと JSONL のログ（Python の `services/log_setup.py`）
 //! - [`metal`] 貴金属の値段（MetalpriceAPI。Python の `services/metal_service.py`。もとは Bot の中にあった）
 //! - [`metrics`] Valkey への心拍と数値（Python の `services/metrics_registry.py`）
@@ -19,6 +21,7 @@
 
 pub mod db;
 pub mod env;
+pub mod groq;
 pub mod log;
 pub mod metal;
 pub mod metrics;

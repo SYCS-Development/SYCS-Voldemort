@@ -27,8 +27,11 @@ indexmap = { workspace = true }
 p256 = { workspace = true, features = ["arithmetic", "ecdh", "ecdsa", "pem", "std"] }
 # 共有キャッシュとレート制限の置き場（Valkey。Python の services/shared_cache.py と同じ鍵）。sycs-core と同じ features。
 redis = { workspace = true, features = ["tokio-comp", "connection-manager"] }
-# Web Push を Push サービスへ送る（W3-8。sycs-core と同じ版・同じ features〔rustls〕。時間切れは付けない）。
+# 予測の材料（為替とニュース）を取る（W3-6）のと、Web Push を Push サービスへ送る（W3-8。時間切れは付けない）のに使う。
+# Bot・管理画面・sycs-core と同じ版・同じ TLS（rustls）。
 reqwest = { workspace = true, features = ["rustls-tls"] }
+# ニュースの RSS を読む（W3-6。Bot・管理画面と同じ版）。
+roxmltree = { workspace = true }
 # 答えの JSON を、入れた鍵の順のまま読み書きする（Python の dict と同じ順）。
 serde_json = { workspace = true, features = ["preserve_order"] }
 # Web Push の鍵の組み立ての SHA-256（RFC 8291 の HKDF。W3-8）。ロックに既にある版。
