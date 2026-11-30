@@ -6,7 +6,7 @@
 #
 # docker/nginx/Dockerfile の assets の段（python:3.13-slim。sh は dash、sed は GNU sed）で、焼き込む webapp/static から
 # 作る。書き出す先には index.html と sw.js だけを置く（置き場のファイルは書き換えない。置き場と同じところを書き出す先に
-# 渡されたら止まる）。nginx は /・/index.html・受け皿にこの index.html を、/sw.js にこの sw.js を返す（計画 7.・11. の 2）。
+# 渡されたら止まる）。nginx は /・/index.html にこの index.html を、/sw.js にこの sw.js を返す（計画 7.・11. の 2）。
 #
 # ■ Python と同じにしてあること（バイトまで。tests/test_nginx_web.py が render_index_html・render_service_worker の写しと比べる）
 #

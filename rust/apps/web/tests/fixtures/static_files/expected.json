@@ -241,7 +241,7 @@
        ],
        [
         "content-length",
-        "69840"
+        "71221"
        ],
        [
         "content-security-policy",
@@ -293,8 +293,8 @@
        ]
       ],
       "json": null,
-      "body_length": 69840,
-      "body_sha256": "5b4304ab1db83aecce76bd01d5ec70278448d4779a58c2d98690a549f4c26111"
+      "body_length": 71221,
+      "body_sha256": "71c43e6b7d77a0ea5eb9bef3055e076d951bdf1c754cdd7c5ef4c469c6693658"
      }
     }
    ]
@@ -2505,8 +2505,8 @@
     }
    ],
    "nginx": {
-    "status": 200,
-    "why": "nginx は %2e%2e を .. として畳んでから場所を選ぶので /app.py になり、受け皿の index.html を返す。置き場の外は読まない"
+    "status": 404,
+    "why": "nginx は %2e%2e を .. として畳んでから場所を選ぶので /app.py になる。無い URL なので、404 と案内のページ（HTML）を返す（Python の 404 は JSON）。置き場の外は読まない"
    }
   },
   {
@@ -2730,7 +2730,7 @@
        ],
        [
         "content-length",
-        "69840"
+        "71221"
        ],
        [
         "content-security-policy",
@@ -2782,8 +2782,8 @@
        ]
       ],
       "json": null,
-      "body_length": 69840,
-      "body_sha256": "5b4304ab1db83aecce76bd01d5ec70278448d4779a58c2d98690a549f4c26111"
+      "body_length": 71221,
+      "body_sha256": "71c43e6b7d77a0ea5eb9bef3055e076d951bdf1c754cdd7c5ef4c469c6693658"
      }
     }
    ],
@@ -3419,7 +3419,7 @@
        ],
        [
         "content-length",
-        "69840"
+        "71221"
        ],
        [
         "content-security-policy",
@@ -3471,8 +3471,8 @@
        ]
       ],
       "json": null,
-      "body_length": 69840,
-      "body_sha256": "5b4304ab1db83aecce76bd01d5ec70278448d4779a58c2d98690a549f4c26111"
+      "body_length": 71221,
+      "body_sha256": "71c43e6b7d77a0ea5eb9bef3055e076d951bdf1c754cdd7c5ef4c469c6693658"
      }
     }
    ]
@@ -3564,8 +3564,8 @@
        ]
       ],
       "json": null,
-      "body_length": 69840,
-      "body_sha256": "5b4304ab1db83aecce76bd01d5ec70278448d4779a58c2d98690a549f4c26111"
+      "body_length": 71221,
+      "body_sha256": "71c43e6b7d77a0ea5eb9bef3055e076d951bdf1c754cdd7c5ef4c469c6693658"
      }
     }
    ]

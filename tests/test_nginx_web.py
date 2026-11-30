@@ -14,6 +14,8 @@ nginx のイメージに突き合わせる（docker/nginx/smoke.sh と web_golde
   （表の答えは、消す前の Python〔starlette 1.10.0 の TrustedHostMiddleware〕と、この script の両方が出していたもの）
 - nginx の設定に書き写した値（見出し・予約の先頭・Cache-Control・405 の Allow・型）が、固定した基準の答えと
   同じこと。圧縮する型と Vary を付けない型が食い違わないこと。設定が読むファイルがイメージに入ること
+- 画面（index.html）を返すのは / と /index.html だけで、無い URL は 404 と案内のページにすること（Python は、
+  どんな URL にも画面を返していた。わざと変えた）。画面のスクリプトが、API の場所を自分の URL から決めること
 - 突き合わせの道具（docker/nginx/web_golden.py）が、食い違いを見落とさないこと
 - 基準の例の文書と基準（static_files・web_shell）の形
 
@@ -42,7 +44,10 @@ TEMPLATE = NGINX / "sycs.conf.template"
 DOCKERFILE = NGINX / "Dockerfile"
 SECURITY_HEADERS = NGINX / "sycs-web-security-headers.conf"
 GZIP_CONF = NGINX / "sycs-web-gzip.conf"
+INDEX_CONF = NGINX / "sycs-web-index.conf"
+NOT_FOUND_PAGE = NGINX / "web-not-found.html"
 STATIC = ROOT / "webapp" / "static"
+APP_JS = STATIC / "app.js"
 FIXTURES = ROOT / "rust" / "apps" / "web" / "tests" / "fixtures"
 HOSTS_MAP = "sycs-web-hosts.map"
 
@@ -506,6 +511,20 @@ def _golden_response(document: dict, case_name: str, step: int = 0) -> tuple[int
     return response["status"], dict(response["headers"])
 
 
+def _web_server(template: str) -> str:
+    """テンプレートの Web（8000 番）の server の部分（管理画面〔5001 番〕にも location / があるので、分けて読む）。"""
+    start = template.index("    listen 8000;")
+    assert "listen 5001;" in template[:start] and "listen" not in template[start + 1 :].replace("listen 8000;", "", 1)
+    return template[start:]
+
+
+def _location(server: str, name: str) -> str:
+    """server の中の、その場所（location <name> { … }）の中身。"""
+    found = re.search(rf"^    location {re.escape(name)} \{{\n(.*?)^    \}}$", server, re.DOTALL | re.MULTILINE)
+    assert found is not None, name
+    return found.group(1)
+
+
 def _reserved_names(template: str) -> set[str]:
     """予約の 404 の正規表現（location ~ ^/(api|static|…)(/|$)）の名前。"""
     found = re.search(r"location ~ \^/\(([^)]*)\)\(/\|\$\) \{", template)
@@ -532,6 +551,7 @@ class NginxConfigTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         """テンプレートと基準を読む。"""
         cls.template = TEMPLATE.read_text(encoding="utf-8")
+        cls.web = _web_server(cls.template)
         cls.shell = _golden("web_shell")
         cls.static = _golden("static_files")
 
@@ -551,7 +571,7 @@ class NginxConfigTests(unittest.TestCase):
     def test_reserved_prefixes_match_the_golden(self):
         """予約の 404 の名前が、基準で 404 を返している予約の先頭と、上流へ回す api と同じこと。
 
-        足りないと、その名前の下が受け皿（index.html）になる。多いと、受け皿のはずの経路が 404 になる。
+        足りないと、その名前の下の無い URL が、JSON の 404 ではなく案内のページ（HTML の 404）になる。
         基準の reserved_without_a_route は、Python の RESERVED_TOP_LEVEL_PATHS のうち api のほかを全部尋ねている。
         """
         case = next(case for case in self.shell["cases"] if case["name"] == "reserved_without_a_route")
@@ -606,14 +626,88 @@ class NginxConfigTests(unittest.TestCase):
         self.assertIn(f"default_type {golden['content-type']};", rendered)
 
     def test_shell_cache_control_matches_the_golden(self):
-        """index.html・sw.js の no-store と、manifest の 1 時間が、基準の答えと同じ文であること。"""
-        values = re.findall(r'add_header Cache-Control "([^"$]*)" always;', self.template)
-        no_store = [value for value in values if "no-store" in value]
+        """index.html・sw.js の no-store と、manifest の 1 時間が、基準の答えと同じ文であること。
+
+        画面（index.html）の設定は sycs-web-index.conf（/ と /index.html が include する）、sw.js と manifest の設定は
+        テンプレートの中にある。
+        """
+        pattern = r'add_header Cache-Control "([^"$]*)" always;'
         _, index = _golden_response(self.shell, "index_root")
         _, worker = _golden_response(self.shell, "service_worker")
         _, manifest = _golden_response(self.shell, "manifest")
-        self.assertEqual(sorted(no_store), sorted([index["cache-control"], worker["cache-control"]]))
-        self.assertIn(manifest["cache-control"], values)
+        self.assertEqual(re.findall(pattern, INDEX_CONF.read_text(encoding="utf-8")), [index["cache-control"]])
+        self.assertEqual(re.findall(pattern, _location(self.web, "= /sw.js")), [worker["cache-control"]])
+        in_manifest = re.findall(pattern, _location(self.web, "= /manifest.webmanifest"))
+        self.assertEqual(in_manifest, [manifest["cache-control"]])
+
+    def test_the_page_is_served_only_at_the_root_and_index_html(self):
+        """画面（index.html）を返すのは / と /index.html だけで、ほかの URL は 404 にすること。
+
+        以前は、どんな URL にも画面を返していた（受け皿）。画面のスクリプトは API の場所を取り違え
+        （/fdfsdfd で開くと /fdfsdfd/api/… を取りに行く）、返ってきた画面の HTML を JSON として読んで、誤りの文
+        （Unexpected token '<' …）を画面に出していた。画面には経路の切り替えが無い（1 枚だけ）ので、無い URL は
+        「無い」と返す。先に見るもの（許すホスト → GET と HEAD だけ）は、ほかの経路と同じ。
+        """
+        include = "include /etc/nginx/sycs-web-index.conf;"
+        for name in ("= /", "= /index.html"):
+            self.assertEqual(_location(self.web, name).strip(), include, name)
+        self.assertEqual(self.template.count(include), 2)
+        self.assertIn("try_files /index.html =404;", INDEX_CONF.read_text(encoding="utf-8"))
+        rest = _location(self.web, "/")
+        self.assertNotIn("index.html", rest)
+        self.assertNotIn("try_files", rest)
+        self.assertRegex(
+            rest,
+            r"include /etc/nginx/sycs-web-guard\.conf;\n +error_page 404 @sycs_web_page_not_found;\n +return 404;\n",
+        )
+
+    def test_unknown_urls_get_the_not_found_page(self):
+        """無い URL の答え（404）が、イメージに入れた案内のページであること。
+
+        案内のページは、ほかのファイルが壊れていても出るように、アイコンのほかは何も読み込まない（スクリプトも
+        持たない）。検索に載せない。戻る先は /。
+        """
+        block = _location(self.web, "@sycs_web_page_not_found")
+        for line in (
+            "root /srv/web/shell;",
+            "default_type text/html;",
+            "charset utf-8;",
+            "include /etc/nginx/sycs-web-security-headers.conf;",
+            "try_files /404.html =404;",
+        ):
+            self.assertIn(line, block)
+        dockerfile = DOCKERFILE.read_text(encoding="utf-8")
+        self.assertIn("COPY docker/nginx/web-not-found.html /srv/web/shell/404.html\n", dockerfile)
+        page = NOT_FOUND_PAGE.read_text(encoding="utf-8")
+        self.assertIn('<meta name="robots" content="noindex" />', page)
+        self.assertNotIn("<script", page)
+        self.assertEqual(re.findall(r'(?:src|href)="([^"]*)"', page), ["/static/icons/metal-logo.svg", "/"])
+        self.assertTrue((STATIC / "icons" / "metal-logo.svg").is_file())
+
+    def test_the_golden_expects_the_page_only_at_the_root_and_index_html(self):
+        """基準（Python の答え）が画面を返している URL のうち、/ と /index.html のほかは、404 に変えたと書いてあること。
+
+        基準は Python の答えのまま持つ（Python は、予約の先頭でない URL に全部、画面を返していた）。nginx を
+        わざと違えた例は、基準の例の "nginx" に理由つきで書く決まり。書き忘れると、突き合わせ（smoke.sh）が落ちる。
+        """
+        page = next(case for case in self.shell["cases"] if case["name"] == "index_root")
+        page_sha = page["steps"][0]["response"]["body_sha256"]
+        elsewhere = set()
+        for case in self.shell["cases"]:
+            for step in case["steps"]:
+                path = step["request"]["target"].split("?", 1)[0]
+                if step["response"]["body_sha256"] == page_sha and path not in ("/", "/index.html"):
+                    elsewhere.add(case["name"])
+                    self.assertEqual(case.get("nginx", {}).get("status"), 404, case["name"])
+        self.assertGreaterEqual(len(elsewhere), 6, sorted(elsewhere))
+        for name in ("index_root", "index_html", "index_with_query"):
+            case = next(case for case in self.shell["cases"] if case["name"] == name)
+            self.assertNotIn("nginx", case, name)
+        # 置き場の外を指す URL（/static/%2e%2e/app.py）は、nginx が .. を畳んで /app.py として見る。これも無い URL
+        # （以前は、受け皿に当たって画面を返していた。Python は JSON の 404）。
+        outside = next(case for case in self.static["cases"] if case["name"] == "dot_segments_out_of_the_directory")
+        self.assertEqual(outside["nginx"]["status"], 404)
+        self.assertNotIn("受け皿", json.dumps([case.get("nginx") for case in self.static["cases"]], ensure_ascii=False))
 
     def test_gzip_types_and_vary_exclusions_agree(self):
         """圧縮する型に、焼き込むファイルの型と JSON・text が全部入り、Vary を付けない型が入っていないこと。
@@ -653,6 +747,67 @@ class NginxConfigTests(unittest.TestCase):
         for name in sorted(included):
             self.assertIn(f"docker/nginx/{name}", dockerfile)
             self.assertTrue((NGINX / name).is_file(), name)
+
+
+# ======================================================================
+# webapp/static/app.js（画面のスクリプト）の、API の取りに行き方
+# ======================================================================
+class WebAppScriptTests(unittest.TestCase):
+    """画面のスクリプトが、API をどこへ取りに行き、答えをどう読むかの決めごと。
+
+    ブラウザは CI で回していないので、スクリプトを文字のまま読んで確かめる（動きそのものは確かめられない）。
+    """
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        """スクリプトを読む。"""
+        cls.script = APP_JS.read_text(encoding="utf-8")
+
+    def test_the_app_base_comes_from_the_script_url(self):
+        """アプリの置き場（API の場所）を、開いているページの URL からではなく、スクリプト自身の URL から決めること。
+
+        以前は、開いているページの URL を置き場と見なしていた。/index.html や無い URL で開くと、API を
+        /index.html/api/… へ取りに行き、返ってきた画面の HTML を JSON として読んで、誤りの文
+        （Unexpected token '<', "<!doctype "... is not valid JSON）を画面に出していた。
+        """
+        self.assertIn('const APP_SCRIPT_URL = document.currentScript ? document.currentScript.src : "";\n', self.script)
+        base = 'const APP_BASE = APP_SCRIPT_URL ? new URL("../", APP_SCRIPT_URL) : new URL("./", document.baseURI);\n'
+        self.assertIn(base, self.script)
+        self.assertNotIn("location.pathname", self.script)
+        self.assertNotIn("CURRENT_URL", self.script)
+
+    def test_every_request_goes_through_the_app_base(self):
+        """API は全部 appUrl() を通して取りに行くこと（ページからの相対や、決め打ちの道すじで取りに行かない）。"""
+        targets = re.findall(r"\bfetch\(([^,)]*)", self.script)
+        self.assertGreaterEqual(len(targets), 7)
+        for target in targets:
+            self.assertIn("appUrl(", target, target)
+
+    def test_api_answers_are_read_through_read_json(self):
+        """API の答えは readJson() で読むこと（JSON でない答えのとき、ブラウザの誤りの文をそのまま画面に出さない）。
+
+        誤りの文は、そのまま画面に出る（showAppAlert(err.message) など）。途中の機器が HTML の誤りのページを返すと、
+        response.json() は「Unexpected token '<' …」で失敗する。response.json() を直に呼んでよいのは、readJson の
+        中と、誤りの答えの本文を読む所（try の中。読めなければ、決めてある文に倒す）だけ。
+        """
+        helper = (
+            "async function readJson(response, failureMessage) {\n"
+            "  try {\n"
+            "    return await response.json();\n"
+            "  } catch (error) {\n"
+            "    console.error(error);\n"
+            "    throw new Error(failureMessage);\n"
+            "  }\n"
+            "}\n"
+        )
+        self.assertEqual(self.script.count(helper), 1)
+        rest = self.script.replace(helper, "")
+        direct = [found.start() for found in re.finditer(r"await response\.json\(\)", rest)]
+        self.assertEqual(len(direct), 2)
+        for position in direct:
+            before = rest[:position]
+            self.assertGreater(before.rfind("try {"), before.rfind("} catch"), "try の中でない response.json()")
+        self.assertEqual(len(re.findall(r'await readJson\(response, "[^"]+"\)', self.script)), 5)
 
 
 # ======================================================================

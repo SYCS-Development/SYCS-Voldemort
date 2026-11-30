@@ -117,13 +117,16 @@ Python のときとの違いです。ふつうに使う分には、答えその�
 
 **nginx が前に立つことで変わること。**
 
-- 管理画面の静的ファイル（`/static/`）と、Web の画面（`/`・`/index.html`・SPA の経路・`/sw.js`・`/manifest.webmanifest`）・
+- 管理画面の静的ファイル（`/static/`）と、Web の画面（`/`・`/index.html`・`/sw.js`・`/manifest.webmanifest`）・
   `/static/` は、nginx が焼き込んだものを返す（見出し・キャッシュの扱い・圧縮は Python と同じ。index.html と sw.js の
   中身も同じなので、ブラウザのキャッシュは作り直されない）。`/static/…` の `ETag` の値が nginx の形になり、
   `/manifest.webmanifest` には `ETag` が付かなくなる（どれも再検証が 1 回起きるだけ）
 - nginx が返す管理画面の静的ファイルは、管理画面のセッションの期限を延ばさない（Python は静的ファイルを返すたびにも
   Cookie を書き直していた）
 - Web の `HEAD` の要求に、`/`・`/sw.js` などが 200 で答える（Python は 405）
+- **Web の、存在しない URL（`/fdfsdfd` など）が 404 と案内のページになる**（Python は、どんな URL にも画面を返して
+  いた。その画面は API の場所を取り違えて、`Unexpected token '<', "<!doctype "... is not valid JSON` と出していた）。
+  画面が開くのは `/` と `/index.html` だけ
 - **Web の `/docs`・`/redoc`・`/openapi.json`（FastAPI が自動で出していた API の文書）が 404 になる**（出さないと決めた）
 - 管理画面と Web に、nginx を通さずに届く道は無くなった（ホストに口を出すのは nginx だけ）
 

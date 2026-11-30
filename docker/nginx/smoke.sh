@@ -188,9 +188,18 @@ fetch "$WEB/sw.js"
 status_is 200 "Web の /sw.js"
 header_is service-worker-allowed "/" "Web の /sw.js"
 cmp -s "$work/body" "$work/shell/sw.js" || fail "Web の /sw.js: 書き換えた sw.js と違う"
-fetch "$WEB/settings"
-status_is 200 "Web の受け皿"
-cmp -s "$work/body" "$work/shell/index.html" || fail "Web の受け皿: 書き換えた index.html と違う"
+fetch "$WEB/index.html"
+status_is 200 "Web の /index.html"
+cmp -s "$work/body" "$work/shell/index.html" || fail "Web の /index.html: 書き換えた index.html と違う"
+# 無い URL には画面を返さない（404 と、案内のページ）。以前は、どんな URL にも画面（index.html）を返していて、
+# 画面のスクリプトが API の場所を取り違え、JSON の読み取りの誤りを画面に出していた。
+for missing in /settings /fdfsdfd /a/b/c/ /index.html/x /404.html; do
+    fetch "$WEB$missing"
+    status_is 404 "Web の無い URL（$missing）"
+    header_is content-type "text/html; charset=utf-8" "Web の無い URL（$missing）"
+    header_is cache-control "no-store, no-cache, must-revalidate, max-age=0" "Web の無い URL（$missing）"
+    cmp -s "$work/body" docker/nginx/web-not-found.html || fail "Web の無い URL（$missing）: 案内のページと違う"
+done
 
 # 12. 許さない Host は 400（Python の TrustedHostMiddleware と同じ文）。/docs は出さない（404）。
 fetch "$WEB/" -H 'Host: evil.example'
