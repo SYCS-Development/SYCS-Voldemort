@@ -7,9 +7,10 @@
 ## 6. スラッシュコマンド
 
 すべてグループ配下にまとめてあります（例: `/log channel`, `/news add`）。
-Discord で `/` を押したときに並ぶのは **18 個のグループ**で、その下に全 64 コマンドが入ります。
-この一覧は現行実装（`commands/*.py`）と一致していることをテストで検証しています
-（`tests/test_commands.py` の `CommandTreeTests`）。
+Discord で `/` を押したときに並ぶのは **17 個のグループ**で、その下に全 58 コマンドが入ります。
+Bot が Discord に登録する定義は `rust/apps/bot/src/commands/definitions.json` にあり、この一覧はそれと同じです。
+定義を変えたら、この一覧も一緒に直してください。定義にあるのに一覧に無いもの・一覧にあるのに定義に無いもの・
+上の数の食い違いは、CI が落とします（`tests/test_docs_match_declarations.py`）。
 
 <details>
 <summary>旧名からの対応表（2026-08-25 に変更）</summary>
@@ -143,8 +144,8 @@ Discord で `/` を押したときに並ぶのは **18 個のグループ**で�
 
 | コマンド | 説明 |
 |---|---|
-| `/dict add word reading` | 辞書に単語→読みを登録（例: `Discord` → `ディスコード`） |
+| `/dict add word reading` | 辞書に単語→読みを登録（例: `Discord` → `ディスコード`。単語は50文字・読みは100文字まで） |
 | `/dict remove word` | 辞書から単語を削除 |
-| `/dict list` | 辞書の一覧を表示（最大50件） |
+| `/dict list` | 辞書の一覧を表示（Embed に収まる 4096 文字まで。残りは「…他N件」） |
 
 ---

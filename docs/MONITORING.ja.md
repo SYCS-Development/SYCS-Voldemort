@@ -10,27 +10,26 @@
 
 ## 1. なぜ 1 つのエンドポイントに集めているか
 
-アプリは 3 つのプロセスで動き、`web` は既定で 2 ワーカーです。素直に作ると各
-プロセスが自分の `/metrics` を出すことになりますが、それだと 2 つ困ります。
+アプリは 4 つのプロセス（Bot・管理画面・Web・配信。どれも Rust）で動きます。素直に作ると各
+プロセスが自分の `/metrics` を出すことになりますが、それだと困ります。
 
-- **web は同じポートを複数プロセスで受けるので、スクレイプがワーカー 1 個にしか
-  当たりません。** どのワーカーに当たるかは毎回変わるため、カウンタなのに値が
-  上下するという、いちばん読みにくい壊れ方をします
 - bot は HTTP サーバーを持っていません
+- **同じポートを複数のプロセスで受けると、スクレイプが 1 個にしか当たりません。** どれに当たるかは毎回
+  変わるため、カウンタなのに値が上下するという、いちばん読みにくい壊れ方をします（もとの Python の web は
+  2 ワーカーで、実際にこうなりました。Rust の Web は 1 プロセスですが、集め方はそのままにしてあります）
 
-そのため全プロセスが Valkey へ書き、管理画面の `/metrics` が読んで出します。
-スクレイプ先は 1 つで、ワーカー数にも依存しません。
+そのため全プロセスが Valkey へ書き（`rust/crates/sycs-core/src/metrics.rs`）、管理画面の `/metrics` が読んで
+出します（`rust/apps/admin/src/monitor/`）。スクレイプ先は 1 つで、プロセスの数にも依存しません。
 
 ```
 bot ──┐
-web ──┼──> Valkey ──> 管理画面 /metrics ──> Netdata（ホスト）
+web ──┤
+cdn ──┼──> Valkey ──> 管理画面 /metrics ──> Netdata（ホスト）
 admin ┘
 ```
 
-**`ADMIN_WORKERS` は 1 のままにしてください。** `/metrics` は管理画面のプロセスから
-出るので、2 以上にするとスクレイプがワーカー 1 個にしか当たらなくなります
-（Valkey に集めた値はどのワーカーからでも同じに見えますが、
-`sycs_admin_request_tps` だけはそのワーカーぶんになります）。
+管理画面は 1 プロセスで動きます（`ADMIN_WORKERS` は読みません）。`sycs_admin_request_tps` は、その
+1 プロセスが数えた値です（Valkey を通さない）。
 
 ---
 
@@ -70,12 +69,11 @@ sudo -u netdata /usr/libexec/netdata/plugins.d/go.d.plugin -d -m prometheus
 | `sycs_bot_members_visible` | gauge | 見えている人数 |
 | `sycs_bot_voice_clients` | gauge | 声の接続数 |
 | `sycs_bot_gateway_latency_seconds` | gauge | Discord ゲートウェイまでの往復（秒） |
-| `sycs_web_cache_items_*` | gauge | ワーカーごとの一次キャッシュ件数 |
+| `sycs_web_cache_items_*` | gauge | Web のプロセスの中の一次キャッシュ件数（`history`・`latest`・`calculate`・`forecast`） |
 
-`app` に入る値は `bot`、`admin`、`cdn`（Rust の配信）、`web-<PID>` です。Python の web はワーカーごとに
-別系列になるので、どのワーカーが落ちたかが分かります。Rust の Web は 1 プロセスで、いつも `web-1` です
-（Python と Rust を入れ替えたときは、止めた側の名前が 0 のまま残ります。消し方は
-[UPGRADE.ja.md](UPGRADE.ja.md) の 2. の「後片付け」）。
+`app` に入る値は `bot`、`admin`、`cdn`（配信）、`web-<PID>` です。Web は 1 プロセスで、コンテナの中の
+PID なので、いつも `web-1` です（もとの Python の web はワーカーごとに別の名前でした。入れ替えたときは、
+止めた側の名前が 0 のまま残ります。消し方は [UPGRADE.ja.md](UPGRADE.ja.md) の 2. の「後片付け」）。
 
 ### 生存を「消える」ではなく 0 で表している理由
 
@@ -107,8 +105,8 @@ Netdata 側（`/etc/netdata/health.d/` か Netdata Cloud）で設定します。
 のがこれです。`sycs_backup_status` は 0 か 1 が必ず出るので、欠測そのものを
 捕まえられます。
 
-`sycs_shared_cache_available == 0` も見る価値があります。0 の間はキャッシュが
-ワーカーごとに分かれ、レート制限も緩くなりますが、**アプリは動き続けます**
+`sycs_shared_cache_available == 0` も見る価値があります。0 の間は Web のキャッシュと
+レート制限がプロセスの中だけで動きますが、**アプリは動き続けます**
 （[docs/SETUP.ja.md](SETUP.ja.md) の Valkey の項）。急ぎではありません。
 
 ---
@@ -173,8 +171,9 @@ docker compose logs sycs-voldemort-web | grep 共有キャッシュ
 
 ### `sycs_up{app="bot"}` だけ出ない
 
-bot の報告ループ（`events/background_tasks.py` の `metrics_task`）が回っていません。
-`on_ready` で起動されるので、Discord へ接続できていない場合も出ません。
+bot の報告ループ（`rust/apps/bot/src/handler.rs` の `report_metrics_forever`）が回っていません。
+Discord につながった最初の `ready` で始まるので、Discord へ接続できていない場合も出ません（Bot は、
+設定を Postgres から読めるまで Discord につなぎません。Postgres に届いていない場合も同じです）。
 
 ```bash
 docker compose logs sycs-voldemort | tail -30
@@ -189,6 +188,6 @@ docker compose logs sycs-voldemort | tail -30
 | `METRICS_ALLOWED_CIDRS` | `127.0.0.1/32,::1/128,172.16.0.0/12` | `/metrics` を読める接続元 |
 | `METRICS_REPORT_INTERVAL_SECONDS` | `30` | 各プロセスが報告する間隔 |
 | `METRICS_STALE_AFTER_SECONDS` | `90` | これより古い心拍は `sycs_up=0`。報告間隔の 3 倍が目安 |
-| `METRICS_GAUGE_TTL_SECONDS` | `120` | ゲージの寿命。過ぎると系列が消える |
+| （ゲージの寿命） | `120` 秒 | 過ぎると系列が消える。変える環境変数は無い（`rust/crates/sycs-core/src/metrics.rs` の `GAUGE_TTL_SECONDS`。もとの Python の `METRICS_GAUGE_TTL_SECONDS` は読まない） |
 | `METRICS_PATH` | `/metrics` | 公開パス |
 | `BACKUP_STATUS_FILE` | `/backups/status.json` | `sycs_backup_status` と `sycs_backup_age_seconds` の元。**置き場のディレクトリが無いときは、どちらも出さない**（バックアップを見ない構成で鳴らしようのないアラートを作らないため） |

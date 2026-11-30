@@ -33,17 +33,20 @@ git config blame.ignoreRevsFile .git-blame-ignore-revs
 ## 2. 変更の流れ
 
 ```bash
-git checkout -b <fix|feat|refactor|test|ci|style|chore>/<内容>
+git checkout -b <fix|feat|refactor|test|ci|style|chore|docs>/<内容>
 # 直す
-python -m unittest discover -s tests -t .
 git commit                       # メッセージは 3. を参照
-git checkout main
-git merge --no-ff <ブランチ名>    # merge: で始まる1行
-git push origin main
+git push -u origin <ブランチ名>
+gh pr create                     # 検査は GitHub が回す（docs/CI.ja.md）
+gh pr merge <番号> --auto --merge --delete-branch --subject "merge: <題> (#<番号>)"
 ```
 
-`--no-ff` を付けるのは、1つの作業が何コミットで構成されていたかを履歴に残す
-ためです。
+main にはルールセットが掛かっていて、`Merge gate`（CI の検査が全部通ったか）が通ったプルリクエストしか
+入りません（持ち主は、急ぐときに限り迂回できます。[docs/CI.ja.md](docs/CI.ja.md) の 6.）。テスト・ビルド・整形は
+手元では回さず、プルリクエストの CI に回させます（整形のずれは、CI が直してブランチに積みます）。
+
+merge は `--merge`（merge commit を作る。squash しない）です。1つの作業が何コミットで構成されていたかを
+履歴に残すためです。
 
 ---
 
@@ -175,16 +178,12 @@ git status   # 本番コードが無変更であること
 
 ### モックが効いていることを確かめる
 
-`patch()` したつもりで一切効いていない、という事故が実際にありました。
+`patch()` したつもりで一切効いていない、という事故が実際にありました（Python の Web があったころ。
+FastAPI の `Depends(get_db_session)` は読み込み時に関数オブジェクトを束縛するので、後から
+`webapp.app.get_db_session` を差し替えても、登録済みのルートは元の関数を呼び続けていました）。
 
-**FastAPI の `Depends()` はモジュール属性の `patch()` が効きません。**
-`Depends(get_db_session)` は読み込み時に関数オブジェクトを束縛するため、後から
-`webapp.app.get_db_session` を差し替えても、登録済みのルートは元の関数を呼び
-続けます。`app.dependency_overrides` を使ってください。
-
-一般に `mock.called` や `assert_called_with` で「実際に差し替わったか」を確認
-してください。効いていないモックは、テストが本番の挙動を何も検証していない
-ことを意味します。
+残った Python のテストでも同じです。`mock.called` や `assert_called_with` で「実際に差し替わったか」を
+確認してください。効いていないモックは、テストが本番の挙動を何も検証していないことを意味します。
 
 ### 出てはいけない先
 
@@ -308,7 +307,8 @@ Python のアプリがあったころは、ほかに 8 つ（カバレッジの�
 文書の表・docstring の数・pip-audit・本番の CPU での依存の確かめ・本番の Python の `Dockerfile` のビルド）が
 ありました。2026-11-30 にアプリと一緒に外しました（何を見ていて、いま誰が見ているかは
 [docs/CI.ja.md](docs/CI.ja.md) の 8.）。本番の CPU での確かめのうち、QEMU の対照実験だけは Rust の検査へ
-移しました（下の「Rust」）。
+移しました（下の「Rust」）。文書の表（`docs/ADMIN.ja.md` の設定の表）と、`docs/COMMANDS.ja.md` の突き合わせは、
+相手を Rust が焼き込む宣言の JSON に替えて戻してあります（1. の中の `tests/test_docs_match_declarations.py`）。
 
 **「入れてはあるが、緑にするために素通りさせる」形にはしないでください。** 以前、実ブラウザで管理画面を
 確かめる道具（playwright を使う）を CI に入れなかったのは同じ理由です。playwright を入れないまま置くと、
@@ -317,9 +317,10 @@ import に失敗してスキップし、何も検証しないまま exit 0 に�
 
 ### Rust（`rust/`）
 
-discord.py をやめて serenity へ移すため、`rust/` に cargo のワークスペースを
-置いています（2026-11-25〜）。検査は `.github/workflows/rust.yml` で、Python の
-検査（`tests.yml`）とは別のファイルです（どちらも `ci.yml` から呼ばれます）。
+アプリ（Bot・管理画面・Web・配信）は全部、`rust/` の cargo のワークスペースにあります（2026-11-25 に
+discord.py から serenity へ移し始め、2026-11-30 に Python のアプリを消しました）。検査は
+`.github/workflows/rust.yml` で、残った Python の道具の検査（`tests.yml`）とは別のファイルです
+（どちらも `ci.yml` から呼ばれます）。
 
 1. `cargo fmt --all --check`
 2. `cargo clippy --locked --all-targets -- -D warnings`（警告も落とす）
@@ -339,7 +340,7 @@ AVX2 を本当に止めるかを、テストの直前に同じコンテナの同
 （Ubuntu 26.04）の glibc 自体が x86-64-v3 を要求し、Sandy Bridge のふりでは起動すら
 しないためです。同じ理由で、本番のイメージを Ubuntu 26.04 系にしてはいけません。
 
-版の固定は Python と同じ方針です。Rust 本体は `rust/rust-toolchain.toml`、
+版は全部固定します。Rust 本体は `rust/rust-toolchain.toml`、
 直接の依存は `Cargo.toml` の `=`、間接の依存は `Cargo.lock` で固定します。
 `--locked` は Cargo.lock を書き換えさせないために付けています。
 

@@ -1,5 +1,10 @@
 # 管理画面（rust-06）を Rust へ移す計画（W2）
 
+> **この計画は終わった（2026-11-30）。** 塊 A0〜A11 は 2026-11-28〜30 に `main` へ入り（最後は A11 の #74）、
+> `main` の compose は R3（#84）から Rust の管理画面のイメージを取ってくる。Python の管理画面は、そのあと
+> リポジトリから消した（最後の版は git のタグ `prod-9d8e163`）。この文書は計画を立てたときの記録で、中身は
+> 直していない（「いまの作り（Python）」は当時の Python のこと）。いまの作りは [docs/DESIGN.ja.md](../../../docs/DESIGN.ja.md) の 6.。
+
 書いた日: 2026-11-28。読んだ元: main 57ea39c の写し（`snapshot-main6`）。
 
 読み切ったもの: `webapp_admin/` の全部（`app.py`・`auth.py`・`security.py`・`templating.py`・`extensions.py`・

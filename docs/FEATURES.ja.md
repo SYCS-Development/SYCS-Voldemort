@@ -2,6 +2,9 @@
 
 [← README.ja.md に戻る](../README.ja.md)
 
+どの機能も Rust で動いています（Bot は `rust/apps/bot`、管理 UI は `rust/apps/admin`、Web トラッカーは
+`rust/apps/web` と nginx）。作りと理由は [DESIGN.ja.md](DESIGN.ja.md)、コマンドの一覧は [COMMANDS.ja.md](COMMANDS.ja.md)。
+
 ---
 
 ## 1. 機能一覧（具体）
@@ -12,9 +15,10 @@
 - Embed で見やすく出力
 
 ### 1.2 AI 会話（チャンネル制御あり）
-- 指定チャンネルのみ AI 応答（`/chat set` / `/chat clear`）
-- ユーザーごとに会話コンテキストを保持
-- モデレーション連携あり
+- 指定チャンネルのみ AI 応答（`/chat set` / `/chat clear`）。応答は Groq
+- 人ごと・サーバーごとに会話の履歴（直近 20 件）を保持
+- 応答チャンネルでも、リンクや添付のある発言はセキュリティ検査を通る
+- Groq への問い合わせが失敗したときは、決まった短い文だけを返す（誤りの中身はログにだけ残す）
 
 ### 1.3 監査ログ
 - ログチャンネルとログレベルを設定可能（`NONE/ERROR/INFO/DEBUG`）
@@ -41,7 +45,7 @@
 ### 1.5 VC 通知
 - VC 参加/退出/移動を専用チャンネルへ通知
 - 退出時は通話時間を表示
-- ロールメンション通知（参加・移動時のみ。退出時はメンションしない。間隔制限あり）
+- ロールメンション通知（参加・移動時のみ。退出時はメンションしない。同じサーバーで 10 分に 1 回まで）
 
 ### 1.6 スティッキーメッセージ
 - チャンネルごとに固定メッセージを維持
@@ -55,20 +59,23 @@
 - キーワード検索を定期実行して新着を投稿
 - `GROQ_API_KEY` がある場合、本文を 400 文字以内で要約して添付
 - フィード上限: 1サーバー最大10件
-- 間隔: 5〜1440分
-- 重複抑止（既出記事ハッシュ管理）
+- 間隔: 5 分以上（管理 UI からは 5〜1440分）
+- 重複抑止（既出記事ハッシュ管理。フィードごとに直近 300 件）
 
 ### 1.9 地震アラート（P2PQuake）
 - WebSocket 常時接続で地震情報を配信
 - 通知タイプの ON/OFF 切り替え:
   - `eew_forecast`, `eew_warning`, `tsunami`, `quake_info`, `bot_news`
 - 最小震度フィルタ設定あり
+- 最大震度の札と震度分布の地図を画像で付ける
 
 ### 1.10 DJAudio-DL
 - 監視チャンネルに投稿された URL から MP3 を生成して配信リンクを送信
+- Deezer で曲名・アルバムなどを探して MP3 のタグを補う
 - 期限付き配信リンク（TTL）で提供し、期限後に自動削除
-- 対応例: YouTube / SoundCloud / Bandcamp / ニコニコ動画 / TikTok / 汎用URL
-- 非対応例: Spotify / Apple Music / Amazon Music
+- 対応: YouTube（YouTube Music・youtu.be を含む） / SoundCloud / Bandcamp / ニコニコ動画 / TikTok。
+  これ以外のドメインは受け付けない
+- 非対応（理由を返す）: Spotify / Apple Music / Amazon Music
 - 設定可能:
   - 監視チャンネル（URL を投稿するチャンネル）
   - 出力チャンネル（MP3 リンクを送信するチャンネル。未設定時は監視チャンネルに返信）
@@ -79,14 +86,14 @@
 ### 1.11 TTS 読み上げ
 
 - 指定テキストチャンネルに投稿されたメッセージを、指定 VC で自動読み上げ
-- 外部 macOS TTS API（[OSX-tts.api.server](https://github.com/sukun-inu/OSX-tts.api.server)）を利用して音声合成し、FFmpeg 経由で VC 再生
+- 外部 macOS TTS API（[OSX-tts.api.server](https://github.com/sukun-inu/OSX-tts.api.server)）を利用して音声合成し、
+  返ってきた wav を VC で再生（ffmpeg は使わない）
 - 読み上げ前の自動テキスト前処理:
-  - URL → `URL`、メンション → `メンション`、チャンネルリンク → `チャンネル`、カスタム絵文字 → 絵文字名
-  - 最大文字数（既定 100 文字）を超えた部分は「以下省略」に置換
+  - URL → `URL`、メンション → `メンション`、チャンネルリンク → `チャンネル`、ロール → `ロール`、カスタム絵文字 → 絵文字名
+  - 最大文字数（既定 100 文字）を超えた部分は「、以下省略」に置換
 - **辞書機能**: 単語 → 読み替えテキストの変換表をサーバーごとに管理
 - **ユーザー個別設定**: 声の名前・速度をユーザーごとに保存
 - **自動 VC 参加**: 設定済み VC に人間が入ると Bot も自動接続、全員退出で自動退出
-- **タイムアウト退出**: 5 分間メッセージがなければ自動で VC から退出
 - 複数メッセージはキューで順番に再生（同時再生なし）
 - 設定可能:
   - 読み上げ対象テキストチャンネル（複数可）
@@ -95,18 +102,19 @@
   - 最大読み上げ文字数
 
 ### 1.12 セキュリティ検知
-- スパム判定
-- Unicode トリック検知
+- スパム判定（同じ内容を 60 秒に 3 回・内容を問わず 10 秒に 8 回。全角と半角・大文字と小文字の違いは同じとみなす）
+- Unicode トリック（文字の向きの細工）検知
 - VirusTotal URL/添付スキャン
-- GPT モデレーション
-- **バイパス判定に失敗したときは強制措置を行わない** — 信頼済みユーザー／
-  バイパスロールの設定を読めなかった場合、「バイパスなし」とはみなさず、
-  メッセージ削除・全ロール剥奪を見送ってログチャンネルへ「要確認」を出す。
-  ロール剥奪は元に戻せないため、見逃すより取り返しがつかないほうを避ける
-- VC レイド検知
-- 信頼済みユーザー / バイパスロールによる除外設定
+- Groq による投稿の判定
+- 新しいアカウント（作って 7 日未満）・参加して間もないメンバーを判定の材料にする
+- VC レイド検知（入って間もない人が同じ VC に 20 秒に 5 人）
+- 措置: 危険な投稿は消して 24 時間のタイムアウト、スパムだけなら消して 10 分のタイムアウト。
+  タイムアウトを使うのはサーバーごとの設定で有効にし、Bot に権限があるときだけ（既定は無効。そのときは
+  危険な投稿で全ロールを外し、スパムは消すだけ）
+- サーバーの管理者（オーナーも）・信頼済みユーザー / バイパスロールは検査を飛ばす
+- 秒・回数・日数は環境変数で変えられる（`docker-compose.yml` の `sycs-voldemort` に既定と意味がある）
 
-### 1.13 管理 UI（FastAPI）
+### 1.13 管理 UI
 - Discord OAuth ログイン
 - サーバー単位設定
 - Web 上で以下を管理:
@@ -114,21 +122,25 @@
   - スティッキー、リアクションロール、ニュース
   - 地震アラート、DJAudio、TTS 読み上げ、セキュリティ
   - ユーザー状態監査（参加/退出、BAN/KICK、アビリティ履歴）
+  - サーバーのデータの削除
+- 監視（CPU・メモリ・TPS・インシデント）
 - 開発者パネル（`/admin/dev`）— 特定ユーザー専用:
   - メッセージ直接送信・転送 / ニュース手動配信 / 地震速報リプレイ
-  - 定期タスクの即時実行（シグナル）
+  - 定期タスクの即時実行（Bot への依頼）
   - ギルド設定 JSON 閲覧・エクスポート・インポート
-  - 通知テスト送信（ウェルカム / VC 通知）
+  - 通知テスト送信（ウェルカム / グッバイ / VC 通知 / ログ出力 / スティッキー / リアクションロール / 読み上げ）
   - Discord ユーザー検索（Snowflake → アカウント情報）
   - スティッキーメッセージ全件一覧
-  - 環境変数チェッカー（秘密情報はマスク表示、デフォルト値がある変数は `DEFAULT` で表示）
+  - 環境変数チェッカー（秘密情報は先頭 4 文字だけ。既定値で動いている変数はその旨を表示）
   - DJAudio MP3 キャッシュ管理
-  - bot / admin ログビューア（自動更新対応）
+  - ログビューア（Bot / 管理 UI / Web / 配信。自動更新対応）
+- SQL エディタ — 特定ユーザー専用（既定は読み取り専用）
 
-### 1.14 Web トラッカー（FastAPI）
+### 1.14 Web トラッカー
 - 金属価格 API
 - 価格予測
 - Push 通知（PWA）
+- 画面と静的ファイルは nginx が返し、API は `rust/apps/web` が返す
 
 ### 1.15 機能と管理導線（早見表）
 
@@ -138,13 +150,13 @@
 | 機能 | Discord 側 | 管理 UI 側 |
 |---|---|---|
 | ログ / AI 応答チャンネル | `/log channel` `/log level` `/chat set` `/chat clear` | `/admin/settings/logging` |
-| ウェルカム / グッバイ | `/welcome_*` `/goodbye_*` `/greeting status` | `/admin/settings/welcome` |
+| ウェルカム / グッバイ | `/greeting welcome channel` `/greeting welcome message` `/greeting goodbye channel` `/greeting goodbye message` `/greeting status` | `/admin/settings/welcome` |
 | VC 通知 | `/vcnotify set` `/vcnotify clear` | `/admin/settings/vc-notify` |
 | スティッキー | `/sticky set` `/sticky clear` `/sticky list` | `/admin/settings/sticky` |
 | リアクションロール | `/reactionrole add` `/reactionrole remove` `/reactionrole list` | `/admin/settings/reaction-roles` |
 | Google News | `/news add` `/news remove` `/news list` | `/admin/settings/news-feeds` |
 | 地震アラート | `/quake channel` `/quake min_scale` `/quake type` `/quake status` | `/admin/settings/earthquake` |
-| セキュリティ除外設定 | `/trusted_member_*` `/bypass_role_*` | `/admin/settings/security` |
+| セキュリティ除外設定 | `/trusted add` `/trusted remove` `/trusted list` `/bypass add` `/bypass remove` `/bypass list` | `/admin/settings/security` |
 | DJAudio-DL | `/djaudio channel` `/djaudio output` `/djaudio status` | `/admin/settings/djaudio` |
 | TTS 読み上げ | `/tts *` `/voice *` `/dict *` | `/admin/settings/tts` |
 | ユーザー状態監査 | （イベント自動収集） | `/admin/users/state` |

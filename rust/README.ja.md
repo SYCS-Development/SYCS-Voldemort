@@ -1,96 +1,97 @@
 # rust/
 
-discord.py をやめて serenity へ移すための置き場です（2026-11-25〜）。移行が終わるまでは
-Python と Rust のプロセスが本番で共存します。進め方と順番は、リポジトリの外の
-移行トラッカーと `docs/UPGRADE.ja.md` にあります。
+アプリの本体です（1 つの cargo のワークスペース。`Cargo.toml`）。本番で動くのは、ここの 4 つのアプリと、その前に
+立つ nginx（`docker/nginx/`）・Postgres・Valkey・日次のバックアップです。どう組み合わせて動かしているか、なぜそう
+作ったかは [docs/DESIGN.ja.md](../docs/DESIGN.ja.md) にあります。
 
-| 場所 | 中身 |
-|---|---|
-| `apps/bot` | Discord の Bot（serenity）。discord.py の Bot を置き換える。今は骨組み（ログ・心拍・設定のキャッシュと起動時の null の掃除・依頼の巡回・止め方）と、ログチャンネルへの書き方、メンバーの参加・退出・変更・BAN のログと歓迎・お別れ、メッセージの削除・編集のログ、スティッキー、リアクションロール、VC の出入りのログと通知、セキュリティの部品と VC の荒らし対策、VirusTotal によるリンクと添付の検査、Groq による投稿の判定、メッセージの検査（危険な投稿を消してロールを剥がす）、スラッシュコマンドの枠組みと /log・/chat・/trusted・/bypass・/bot・/greeting・/vcnotify・/sticky・/reactionrole・/news・/quake・/info・/metal・読み上げ（設定のコマンドと、VC への接続と再生）・/djaudio、利用者の状態の記録（入退室・BAN・変更・VC の出入り）とその同期と定期の修復・Bot が抜けたサーバーの設定の掃除、地震の通知（震度の地図を含む）、ニュースの配信、AI の会話、DJAudio（URL を MP3 にし、Deezer で曲名などのタグを補って、配信のリンクを返す）。部品はライブラリ（`src/lib.rs`）に置き、イベントにつなぐ前から突き合わせとテストで呼べるようにしてある。イメージは `docker/bot-rs.Dockerfile` |
-| `crates/sycs-core` | Rust のプロセスが共通で使う土台。環境変数の読み方・接続先・ログ・メトリクス・設定の読み書き・Bot への依頼の取り出し・URL の安全確認（SSRF 対策）・期限つきキャッシュ |
-| `crates/sycs-text` | 地震の画像の文字を Python（Pillow 13.0.0）と画素まで同じに描く部品（並べる＝harfrust、輪郭とヒンティング＝skrifa、塗り＝FreeType の smooth ラスタライザの写し、置き方＝`_imagingft.c` の写し）と、それを使った最大震度の札。画素を回すので dev のビルドでも最適化を効かせてある（`Cargo.toml` の `[profile.dev.package.*]`）。フォントは apt の `fonts-noto-cjk`（Python の本番と同じファイル） |
-| `crates/sycs-imaging` | Pillow 13.0.0 と画素まで同じ結果を出す画像処理（多角形・線・四角・楕円・角丸の四角・重ね合わせ・貼り付け・LANCZOS の拡大縮小・ガウスぼかし）。C のコード（`libImaging`）を型と順のまま写したもの。震度の地図が使う。画素を回すので dev のビルドでも最適化を効かせてある |
-| `apps/cdn` | DJAudio-DL の配信（`/dlaudio/`）。Python の `services/djaudio_cdn.py`（管理画面に入っている `dlaudio_router`）を置き換える。リンクを確かめたら `X-Accel-Redirect` を返し、ファイルそのものは前に立つ nginx が置き場から送る（Range・大きいファイルは nginx）。イメージは `docker/cdn-rs.Dockerfile`、nginx は `docker/nginx/`。compose では profile `nginx` のときだけ起きる |
-| `apps/admin` | 管理画面（rust-06）。Python の `webapp_admin/`（`admin_main.py`）を置き換える途中。いまは骨組み（A1）: セッションの Cookie（starlette と itsdangerous と同じ形。Python と同じ Cookie を読み書きできる）・秘密鍵の決め方・4 つの確かめ・CSRF・エラーの答え（JSON と HTML の振り分け）・セキュリティの見出し・経路の 404/405/末尾の `/`・回数の制限（slowapi と同じ数え方）・要求の数と 5xx のインシデント（`incidents.jsonl`）・パネルの旧 URL。画面・API・テンプレートはあとの塊（A2〜A10）。計画は `apps/admin/PLAN.ja.md` |
-| `crates/sycs-web` | Rust の web のアプリ（配信、のちに管理画面・公開サイト）が共通で使う土台。axum の待ち受けと止め方・信頼するプロキシ（`TRUSTED_PROXY_CIDRS`。uvicorn と同じ読み方）・パスの戻し方・リクエストの数（Valkey へ）・`/health`・自分に 1 回尋ねる道具 |
-| `tools/voice-check` | serenity + songbird の Bot が、DAVE 必須の VC で音を届けられるかを人の耳で確かめる道具 |
+もとは Python（discord.py・FastAPI）で、2026-11 に機能ごとにここへ移しました。Python のアプリはそのあとリポジトリから
+消しました（最後の版は git のタグ `prod-9d8e163`）。コードの説明に「Python の `services/xxx.py` の写し」とあるのは、
+その移し元を指します（移し元をたどれるように残してあります）。
 
-## Python と揃えているもの
+## 中身
 
-共存している間は、同じ環境変数を読み、同じデータベースにつなぎ、同じディレクトリへ
-ログを書きます。規則が違うと、片方だけが別の値で動いたり、管理画面で片方のログだけ
-絞り込めなかったりします。揃っていることはテストで確かめています。
+| 場所 | 中身 | イメージ |
+|---|---|---|
+| `apps/bot` | Discord の Bot（serenity・songbird）。イベント（ログ・歓迎・VC 通知・スティッキー・リアクションロール・セキュリティの検査・利用者の状態の記録）、スラッシュコマンド（17 グループ・58 個。定義は `src/commands/definitions.json`）、常駐の仕事（ステータス欄・地震の通知と震度の地図・ニュース・DJAudio・読み上げ・利用者の状態の同期と修復・管理画面からの依頼） | `docker/bot-rs.Dockerfile` |
+| `apps/admin` | 管理画面。ログイン（Discord OAuth）・設定パネル（宣言は `tests/fixtures/schema/schema.json` を焼き込む）・利用者の状態・監視と Netdata が読む `/metrics`・開発者パネル・SQL エディタ。ブラウザ側のファイルは `webapp_admin/static`・`templates` を使う | `docker/admin-rs.Dockerfile` |
+| `apps/web` | 貴金属の公開サイトの API（`/api/*`・`/health`）と、定期の仕事（日次の取り込み・週次予測・Web Push・修復）。相場の DB の表を作る役も持つ（`src/schema.rs`）。画面と静的ファイルは nginx が返す | `docker/web-rs.Dockerfile` |
+| `apps/cdn` | DJAudio の配信（`/dlaudio/`）。リンクを確かめて `X-Accel-Redirect` を返し、ファイルは nginx が送る | `docker/cdn-rs.Dockerfile` |
+| `crates/sycs-core` | 4 つのアプリが共通で使う土台。環境変数の読み方・接続先・ログ（テキストと JSONL）・心拍と数（Valkey へ）・ギルドごとの設定（Postgres。表を作る役も）・管理画面から Bot への依頼の表・利用者の状態の表の形・URL の安全確認（SSRF 対策）・期限つきキャッシュ・Groq・MetalpriceAPI・ホストの CPU とメモリ・Python の値の書き方の写し | — |
+| `crates/sycs-web` | 管理画面・Web・配信が共通で使う土台。HTTP の待ち受けと止め方・信頼するプロキシ（`TRUSTED_PROXY_CIDRS`）・パスの戻し方・要求の数・`/health`・`Host` の読み方・自分に 1 回尋ねる道具（イメージの起動の確かめ） | — |
+| `crates/sycs-text` | 地震の画像の文字を Pillow 13.0.0 と画素まで同じに描く部品（並べる＝harfrust、輪郭＝skrifa、塗り＝FreeType の smooth ラスタライザの写し）と、最大震度の札。フォントは apt の `fonts-noto-cjk` | — |
+| `crates/sycs-imaging` | Pillow 13.0.0 と画素まで同じ結果を出す画像処理（図形・重ね合わせ・LANCZOS の縮小・ガウスぼかし）。震度の地図が使う | — |
+| `tools/voice-check` | serenity + songbird の Bot が、DAVE 必須の VC で音を届けられるかを人の耳で確かめる道具（手順は `tools/voice-check/README.ja.md`） | — |
 
-| もの | Python | Rust | 揃っていることの確かめ方 |
-|---|---|---|---|
-| 環境変数の読み方 | `envutil.py` | `sycs_core::env` | 同じ規則のテスト（空文字は未設定、読めない値は既定値、範囲外は丸める、NaN は弾く） |
-| `user_state_audit` への接続先 | `services/user_state_db.py` | `sycs_core::db` | 同じ環境変数から同じ接続先になるかを、両方で組み立てて突き合わせた（変更のコミットに記録） |
-| ログの形 | `services/log_setup.py` | `sycs_core::log` | Rust が書いた JSONL を管理画面の絞り込みの関数に読ませた。カテゴリの名前は Python の表にあるものだけを使う（テストが Python のファイルを読んで確かめる） |
-| メトリクス（Valkey への心拍・ゲージ・カウンタ） | `services/metrics_registry.py` / `metrics_reporter.py` | `sycs_core::metrics` | Rust が本物の Valkey へ報告したものを、管理画面の `/metrics` の組み立て（Python）で出した。`sycs_up` が 1、ゲージが出る、カウンタは Python の分と同じ鍵で足し合わさる、心拍とカウンタに期限が無くゲージには有る。カウンタの名前に `sycs_` を付けない（`/metrics` が付ける） |
-| ギルドごとの設定の読み書き | `services/settings_pg.py` / `settings_store.py` | `sycs_core::settings` | 本物の Python（settings_store）が作って書いた表を Rust が読み、Python の変更が通知で同じ瞬間に届いた。本物の Python と Rust が同じ時刻から同じギルドの数を 200 回ずつ増やして 400 になった（排他の鍵が同じ）。互いが押した「最後に触られた時刻」を読めた（Python の掃除の読み方で）。null の落とし方は 11 例で中身・鍵の並び・落とした数まで一致した。鍵・時刻の鍵・通知の名前はテストが Python のソースと突き合わせる。CI でも Postgres 16 を立てて、通知・つなぎ直し・版番号の確認・同時の書き込み・待ちの上限を毎回確かめる |
-| 管理画面から Bot への依頼の取り出し | `services/dev_signals.py` | `sycs_core::signals` | Python が置いた依頼を、Rust が置いた順・畳まれた形で取り出した。ロック中の行は待たずに飛ばす（Python と Rust の Bot が並んでも二重に実行しない） |
-| ログチャンネルの Embed（題・本文・色・作者・項目・時刻、上限の切り詰め、送るレベル） | `services/logging_service.py` | `sycs_bot::log_channel` | 同じ入力から Python の `build_log_embed(...).to_dict()` と Rust の Embed の JSON を作って 5 例とも一致（長い本文・作者名・項目、絵文字・結合文字）。違いは discord.py 2.7 が付ける `flags: 0` だけ（付けないのと同じ）。チャンネルは**ログのギルドの中だけ**から探す（Python はキャッシュ全体から引くので、設定に別のサーバーのチャンネルが入っていると、そこへ書いてしまう） |
-| アバターの代表色（Embed の色） | colorthief 0.2.1 | `sycs_bot::colorthief` | Pillow で作った画像 16 種（透過・パレット・グレー・GIF・動く GIF・ほぼ白・全部透明など）で本物の colorthief と一致。基準の画像と答えを `apps/bot/tests/fixtures/colorthief/` に置き、CI で毎回確かめる。安定ソート・0 を偽とみなす判定・浮動小数の計算順・パレットの並びまで写してある |
-| 名前・アバターの URL・mention | discord.py 2.7.1 の `str(user)`・`display_avatar.url`・`mention` | `sycs_bot::compat` | 同じ Discord の JSON を discord.py と serenity に読ませて 10 例とも一致（Bot の `#番号`・動くアバター・サーバーごとのアバター・既定のアバター）。serenity の `face()` は webp を返すが、色が変わるので使わない |
-| メンバーの参加・退出・ニックネーム・ロール・タイムアウト・BAN のログ、歓迎・お別れの文面 | `events/members.py` / `services/welcome_service.py` | `sycs_bot::members` / `sycs_bot::welcome` | 同じ Discord の JSON から discord.py の Member を作って Python の処理に渡し、log_action に渡った中身（レベル・本文・項目の名前と値と順・色）と差し込みの結果が 19 例とも一致。ロールの並び（位置の低い順、同じ位置なら ID の大きい順）・作成日（ID から）・日本時間の書き方・「(なし)」「なし」「(不明)」まで。起動時に全メンバーを読み込む（discord.py の既定。読み込まないと、起動後に一度も見ていない人の退出でログもお別れも出ない） |
-| メッセージの削除・編集のログ、スティッキー | `events/messages.py` / `services/sticky_service.py` | `sycs_bot::message_logs` / `message_cache` / `sticky` | 同じ Discord のメッセージの JSON から discord.py と serenity のメッセージを作り、Python の処理が log_action に渡した中身（作者の名前とアイコンまで）と 9 例とも一致。スティッキーの書き戻し・削除は本物の settings_store と 5 例とも一致。メッセージの控えは discord.py と同じく全体で直近 1000 件（DM・Bot の発言も数える。serenity のキャッシュはチャンネルごとの件数なので使わない）。Bot 自身のメッセージの削除もログに出す（Python と同じ。スティッキーを貼り直すたびに出る） |
-| リアクションロール（絵文字の照合とロールの引き当て） | `services/reaction_role_service.py` | `sycs_bot::reaction_roles` | 絵文字の鍵（文字列 30 種・discord.py の PartialEmoji 5 種）とロールの引き当て（対応表 8 種・13 例）が本物の Python と 48 例とも一致。カスタム絵文字の書き方（`<:name:123>`・`<a:name:123>`・`name:123`・`123`）は Python と同じ正規表現をそのまま使う（テストが Python のソースと突き合わせる。手で書いた比べ方では全角の数字だけ答えが違った） |
-| VC の出入りのログと通知（在室時間・非公開の VC の絞り込み・ロールのメンション） | `events/voice.py` | `sycs_bot::vc_notify` | 本物の Python（discord.py の権限の計算を含む）と 36 例とも一致。在室時間（移動をはさむ・2 回目の退出・ミュートだけ）・絞り込み（@everyone とロールの上書き・管理者・メンバーの上書きは数えない・ロールが無ければ止める）・壊れた設定の値（小数は切り捨て・真偽値は 1・負の数と読めない値）・Embed・10 分に 1 回のメンション |
-| セキュリティの部品（スパム・VC の荒らしの判定、URL の抜き出し、文字の向きの細工、新規メンバー・新しいアカウント、バイパス、措置〔タイムアウト・ロールの剥奪〕、結果の Embed）と VC の荒らし対策 | `services/spam_detection.py` / `raid_detection.py` / `security_service.py` | `sycs_bot::security` | 時刻を固定した列と同じ入力で、本物の Python と 77 例とも一致（移したとき）。rust-09 の S1〜S8（本人の決定 2026-11-28）を Python と一緒に入れた: 措置は Discord のタイムアウト（危険 24 時間・スパムだけ 10 分。Bot に権限が無ければ危険はロールを外し、スパムは消すだけ）・スパムは「同じ内容を 60 秒に 3 回」か「10 秒に 8 回」（NFKC と casefold で揃える。casefold は Python 3.13 の表 `src/security_casefold.tsv` を CI が作り直す）・VC の荒らしは入って間もない人（入って 24 時間未満か、アカウントを作って 7 日未満）が 20 秒に 5 人で、数に入った全員に措置する・URL は隠しリンク・対の括弧・飾りの記号・招待を読み解く・管理者は飛ばす（ログファイルにだけ書く）・報告の見出しと色は取った措置から。秒・回数・日数は環境変数（`SecurityConfig`）。バイパスの判定の失敗で措置を見送る分岐は持ち込まない（設定はメモリから引くので失敗しない） |
-| URL の安全確認（SSRF 対策）と期限つきキャッシュ | `services/url_safety.py` / `ttl_cache.py` | `sycs_core::url_safety` / `ttl_cache` | 本物の Python 3.13 と 1416 例とも一致（URL の分解 67・公開アドレスの表の範囲の端と乱数 1325・名前を引く全体 6・キャッシュの操作 18）。URL の分解は Python の urlsplit と同じ決まり、公開アドレスは Python 3.13 の ipaddress の表で、マルチキャストは拒否する（Python の `_is_public_ip` と同じ。rust-09 の (a) で直した）。表の端と URL の答えは `crates/sycs-core/tests/fixtures/url_safety/` の基準で CI が毎回確かめる。ASCII 以外のホスト名は UTS46（reqwest と同じ）で、Python の IDNA2003 とまれな文字で違う |
-| VirusTotal によるリンクと添付の検査 | `services/virustotal_service.py`（＋ vt-py 0.22.0 の送り方） | `sycs_bot::virustotal` | 偽物の VirusTotal と配布元を立て、本物の Python と Rust の両方を当てて 28 例とも一致（状態・種類・数・理由。画像・ページ・ファイル・既知のファイル・同時スキャン中の取り直し・回数制限・サーバーの失敗と失敗を覚える動き・上限超え〔長さあり・なし〕・相対／絶対／終わらない／行き先なし／禁止の行き先へのリダイレクト・HEAD の拒否・404・大文字の Image/PNG・種類なし・安全でない URL）。同じ流れを `apps/bot/tests/virustotal_fake.rs` が偽物をテストの中に立てて CI で毎回確かめる。解析の待ちには全体の上限がある（`VT_ANALYSIS_TIMEOUT_SECONDS`、既定 300 秒。超えたら `analysis_timeout>300` の失敗。rust-09 の (b) で Python と一緒に直し、終わらない解析の URL とファイルで Python と一致することを確かめた） |
-| Groq の呼び出しと投稿の判定 | `services/groq_client.py` / `content_moderation.py`（＋ groq SDK 1.7.0。SDK の再試行は切ってある） | `sycs_bot::groq` / `sycs_bot::moderation` | 偽物の Groq を立て、本物の Python（groq SDK ごと）と Rust の両方を当てて 30 例とも一致（判定・送った回数・送った問いの中身のハッシュ・同時に送る数・送る間隔。答えの読み方〔大文字にそろえる・WARNING・ſ〕・答えの文が無い／JSON でない・500 のあとの成功・400 は再試行しない・x-should-retry に従う・408・回数制限が続いても 3 回まで・再試行で成功・判定を覚える／失敗は覚えない／状況と VirusTotal の数を鍵に入れる・VirusTotal で決まるとき・空白だけの本文・鍵なし・用途ごとに同時に 3 つ・0.25 秒の間隔）。同じ流れを `apps/bot/tests/groq_fake.rs` が偽物をテストの中に立てて CI で毎回確かめる。rust-09 の (f)(g) で Python と一緒に直した: VirusTotal で決めるときはいちばん重い結果で決める。1 回の呼び出しで送るのは `GROQ_MAX_RETRIES` + 1 回まで（SDK の再試行を切り、SDK が再試行していた一時的な失敗もこちらで再試行する）。`retry-after` は `GROQ_MAX_RETRY_AFTER_SECONDS`（既定 30 秒）で頭打ち。直したあとの 21 例（極端な retry-after・時間切れを含む）を本物の Python と突き合わせて一致 |
-| メッセージの検査の流れ（判定を集める → 危険なら消してタイムアウト〔サーバーの設定で有効にしてあり、権限があるときだけ。既定は無効で、そのときはロールを剥がす〕・スパムだけなら消して 10 分のタイムアウト〔無効なら消すだけ〕 → ログチャンネルへ報告） | `services/security_service.py` の `handle_security_for_message` | `sycs_bot::message_security` | 本物の Python の流れを、Discord・VirusTotal・Groq を記録するだけの偽物に差し替えて回し、Discord への書き込み（送る・書き換える・消す・タイムアウト・剥がす・ログ）と Groq に渡したものを順に書き出して基準にした（101 例。rust-09 の S1〜S8 の例〔タイムアウトの切り替え〔未設定・無効・有効・Python の真偽の読み方〕・スパムの繰り返しと量・NFKC と casefold・チャンネルをまたぐ・添付・前の投稿の削除と失敗・タイムアウトと断られたとき・権限が無いとき・入って間もない人の VC の荒らしと常連・新しいアカウント・管理者・隠しリンク・括弧・飾りの記号・招待・全角・Python の空白〕を足した）。Rust が同じ順に同じ中身（Embed の題・本文・色・項目・足元、ログの項目と色、剥がすロールの並び）を出すことを `apps/bot/tests/message_security_golden.rs` が CI で毎回確かめる（応答チャンネルの会話は見ない・信頼ユーザーとバイパスロール〔@everyone も〕・VirusTotal の 10 の境・走査の失敗の理由・走査が落ちても検査を続ける・リンク数過多・進み具合の書き換えの失敗・ログチャンネルが無いとき・文字の向きの細工・新規の 7 日の境・スパムの 4 回目と窓・VC の荒らし・消すのに失敗しても剥がす・剥がすロールが無い・リンクの多い投稿の結果の Embed を上限に収める・VC にいる人の発言は荒らしに数えない・書き換えが通信で失敗しても最後のログを出す・剥がした結果〔権限不足・ほかの失敗・多いロール〕を報告に出す）。走査が落ちたときの理由の名前だけ言語で違う（Python は例外の型、Rust は panic）。同時に 4 本までと、終わる順がばらばらでも結果は渡した順であることは別のテストで確かめる。バイパスの判定の失敗で措置を見送る分岐は持ち込まない（設定はメモリから引くので失敗しない）。rust-09 の (c)(e)(h)(i) は Python と一緒に直した（結果の Embed を Discord の上限〔項目 25・説明 4096・全体 6000 文字〕に収める・VC の荒らしの記録に入れるのは参加だけ・書き換えが通信で失敗しても最後のログを出す・剥がせたロールと残ったロールをログに出す）。何を危険とみなすか・措置の形は、本人が決めた S1〜S8 を Python と一緒に入れた（スパムは危険とは別に数える。Discord に送るタイムアウト・前の投稿の削除・VC の荒らしの全員への措置の形と順番は `apps/bot/tests/discord_effects.rs` が偽物の Discord で確かめる） |
-| スラッシュコマンドの枠組み（定義・振り分け・権限・返事・打たれた記録）と /log・/chat | `commands/__init__.py` / `guards.py` / `interaction_utils.py` / `activity_log.py` / `settings/log.py` / `settings/chat.py` | `sycs_bot::commands` | 定義（17 グループ・58 コマンド）は、Python の Bot が同期しているものをそのまま持つ（`definitions.json`）。Python 側のテストが、いまの Python の定義と一致することを毎回確かめる（食い違わせると落ちることも確かめた）。/log・/chat は、本物の Python のコマンドの中身を、記録するだけの偽物の interaction で呼んだ 16 例と、返事の本文・本人にだけ見せるか・書き換えたあとの設定（鍵の並びまで）が一致（`apps/bot/tests/commands_golden.rs`）。Discord への応答の形（最初の応答・flags 64）と設定の表への書き込み、登録が定義の全体を送ることは、送り先を偽物の Discord に向けて確かめる（`apps/bot/tests/commands_discord.rs`）。本物の Discord では試していない（本番の Bot も同じコマンドに応えるので、打つと本番の設定が書き換わる）。管理者の判定は discord.py と同じ（持ち主か、持っているロール・@everyone のどれかに管理者の権限）。まだ移していないコマンドは、その旨を返す（一覧は `NOT_PORTED_YET`。定義・移したもの・まだのものが食い違うとテストが落ちる） |
-| /trusted・/bypass（追加・削除・一覧）と /bot settings・/bot help、複数選んでから確定する画面 | `commands/settings/trusted.py` / `bypass.py` / `overview.py` / `picker.py` / `services/settings_store.py` の `add_trusted_users` ほか | `sycs_bot::commands::{settings, picker, overview}` | /log・/chat と同じやり方で、本物の Python のコマンドを偽物の interaction で呼んだものと比べる。あわせて 36 例（うち今回の 20 例）で、返事の本文・Embed（題・本文・色・項目）・部品（種類・文・押せるか・案内・選べる数・リンク先）・本人にだけ見せるか・書き換えたあとの設定が一致。選択の画面は、選ぶ・確定を押す、の手順ごとの応答も比べる（本人でない人が触る・何も選ばずに確定・選び直し・登録の無い ID を外す）。ロールのメンションは discord.py の本物の `Role` に書かせた（@everyone のロールも `<@&ID>`）。Python は選んだものを View（メモリの上のもの）が覚えるが、Rust は Bot が印（部品の ID に入れる乱数）ごとに覚え、最後に触ってから 120 秒で忘れる（Python の View の時間切れと同じ。Bot を起動し直すと開いていた画面は効かなくなるのも同じ）。設定は確定を押したときだけ、表から読み直したものに重ねて書く。書けなかったときは画面を残す。Discord への応答の形（画面の書き換えは種類 7）と表への書き込みは、偽物の Discord で確かめる。本物の Discord では試していない（/log・/chat と同じ理由） |
-| /greeting・/vcnotify・/sticky・/reactionrole・/news（サーバーの設定のコマンド 16 個）と、/reactionrole remove・/news remove の引数の補完 | `commands/server/welcome_goodbye.py` / `vcnotify.py` / `sticky.py` / `reactionrole.py` / `news.py` と `services/settings_store.py` の該当の関数・`services/sticky_service.py` の `post_sticky`・`delete_sticky` | `sycs_bot::commands::server` | /log・/chat と同じやり方で、本物の Python のコマンドと補完の関数を偽物の interaction で呼んだものと比べる。コマンド 220 例・補完 60 例が一致（`apps/bot/tests/commands_server_golden.rs`、基準は `fixtures/commands/server_*`）。コマンドは、返事（本文・Embed・部品・本人にだけ見せるか）・返事の時点の設定・返事のあとの仕事・すべて終わったあとの設定（鍵の並びまで）を比べる。補完は、候補の名前と値（25 件・100 文字の切り方、先に入れた message_id での絞り込み、大文字小文字を見ない比べ方）を比べる。Python が例外で終わる壊れた設定では、Rust も失敗にする（どちらも「処理できなかった」と返す）。見るだけのコマンド（status と 3 つの list）は管理者でなくても打てる。/sticky set・clear は、**返事を返してから**貼る・剥がす（Python と同じ順。貼るのは発言のたびの貼り直しと同じ排他を通る）。テキストチャンネルかどうかは、discord.py と同じく、キャッシュのチャンネル・スレッド、無ければコマンドに付いてきたチャンネルの種類で見る。/news add の ID は乱数なので、基準と比べるときは置き換える。Discord への応答の形（補完の応答を含む）と、貼る・剥がすで送るもの・表への書き込みは偽物の Discord で確かめる（`commands_server_discord.rs`）。本物の Discord では試していない（/log・/chat と同じ理由） |
-| /quake（channel・min_scale・status・type）と /info（server・user） | `commands/server/quake.py`（`_NotifyTypeView`）/ `commands/server/info.py` と `services/settings_store.py` の `set_earthquake_*`・`get_earthquake_*`・`_update_nested` | `sycs_bot::commands::{quake, info}` | /quake は、本物の Python のコマンドを偽物の interaction で呼んだもの 60 例と一致（返事・Embed・部品・書き換えたあとの設定の鍵の並びまで。/quake type は、入・切のボタンを押す・保存を押す、の 30 手順ごとの応答も）。通知の種類の画面は /trusted の選択の画面と同じ作りで、**保存を押すまで書かない**。本人しか押せず、最後に触ってから 180 秒で終わる（Python の View と同じ）。偽物の Discord でも、開く → 切り替える（種類 7 で描き直すだけ）→ 保存（書いて部品を外す）→ 保存のあとは応えない、を確かめる。/info は、Discord から届く形の JSON を discord.py の本物の Guild・Role・Member に読ませたものと 38 例が一致（時刻の書き方〔日本時間〕・ロールの並びと数・表示の色・アバターとアイコンの URL）。/info server は全員に見せる（Python と同じ）。照合は `apps/bot/tests/commands_quake_golden.rs`・`commands_info_golden.rs`。本物の Discord では試していない（/log・/chat と同じ理由） |
-| /metal（gold・silver・platinum・all。貴金属の値段） | `commands/metal_commands.py` / `services/metal_service.py`（`calculate_metal_value`・`fetch_metal_prices_per_gram`）/ `services/discord_utils.py` の `create_embed` | `sycs_bot::commands::metal` / `sycs_bot::metal` | 本物の Python のコマンドの中身を、記録するだけの偽物の interaction で呼び、値段の API を偽物（例ごとに決めた応答を返す）に向けて動かしたもの 60 例と一致（`apps/bot/tests/commands_metal_golden.rs`。同じ偽物の API をテストの中に立てる）。比べるのは、外への働きかけの順番と中身（考え中・最初の応答・あとからの送信・ログチャンネルへの記録と、それぞれ成功したか）、API が受けた要求、コマンドが失敗で終わったか（その文）。グラム数の書き方（`10.0`・`1e-07`・`1e+20`）、円の 3 桁区切り（64 ビットに収まらない額も）、API の断り方の形（理由の文が無い・空・辞書でない、JSON でない・種類の無い・空の・壊れた本文、値段が無い・0・文字・真偽・配列）、覚えた値段を使うところ、失敗は覚えないところ、Discord への送信が失敗したとき（考え中・最初の応答・あとからの送信・ログ。どこで止まり、何を送り直すか）まで。Python と揃えていないのは、JSON として読めない本文の誤りの文（Python の json の文）だけで、そこは「ある」ことだけを比べる。考え中（種類 5）のあとの送信が Webhook への本人にだけ見える送信になることは、偽物の Discord で確かめる。API の場所は `METALPRICE_BASE_URL` で変えられる（Python では定数。既定は同じ） |
-| 読み上げの設定のコマンド（/tts の 9 個・/voice の 3 個・/dict の 3 個。/tts join・leave は音声と一緒に移す）と声の補完、読み上げる文の作り方 | `commands/tts_commands.py` / `services/tts_store.py` / `services/tts_service.py` の `_clean_text`・`_apply_dictionary`・`enqueue_message`・`enqueue_vc_event`（合成を頼む前まで）・`fetch_voices` | `sycs_bot::commands::tts` / `sycs_bot::tts` / `sycs_bot::python_chars` | コマンドは、本物の Python のコマンドを偽物の interaction で呼んだもの 64 例と一致（返事・Embed・書き換えたあとの設定の鍵の並びまで。壊れた設定で Python が例外になる例は Rust も失敗にする）。声の補完は、偽物の合成の API に本物の Python と Rust を当てて 11 例が一致（並び・`voices` の辞書・名前の無い要素・200 以外・JSON でない応答・大文字小文字を見ない絞り込み・25 件）。読み上げる文は、本物の関数を呼んだもの 56 例と一致（`apps/bot/tests/tts_golden.rs`。URL・メンション・チャンネル・ロール・カスタム絵文字の置き換え、前後の空白、長さの切り方、辞書の当て方〔長い語が先・置き換えた結果にはもう当てない〕、声と速度の選び方、名前の付け方、VC の入退室の文）。Python の `re` の `\w`・`\d`・`\s` は Rust の正規表現と含む文字が違う（結合文字・つなぎの記号・区切りの制御文字 U+001C〜U+001F など）ので、Python 3.13 の判定を表にして持ち（`python_char_classes.tsv`。`tests/fixtures/tts/generate_classes.py` で作る）、正規表現を使わずに `re.sub` と同じ順で置き換える。合成の API の場所は `TTS_BASE_URL`（Python と同じ）。Python と違うのは、声の名前が文字列でない応答（Python は候補の作り方で落ちうる。Rust は `str()` にする）だけ |
-| 読み上げの音声（合成・サーバーごとの順番待ち・VC への接続と再生・メッセージと VC の出入りからの読み上げ・/tts join・leave） | `services/tts_service.py` の `_synthesize`・`_player_loop`・`enqueue_*`・`temp_join`・`auto_join`・`disconnect` / `services/voice_session.py` / `events/messages.py` の `_tts_dispatch` / `events/voice.py` の `_tts_vc_announce`・`_maybe_tts_auto_join`・`_maybe_tts_auto_leave` | `sycs_bot::tts_voice` / `sycs_bot::voice_session` | 合成の呼び方は、本物の Python を偽物の API に当てた 10 例と、届いた要求と返す音声の場所が一致。VC の出入りの決め方は、本物の Python の 3 つの関数を `_dispatch_voice_state` の順に呼んだ 25 例と、頼む働き（切る・読む・先に入る）とその順が一致（`apps/bot/tests/commands_tts_golden.rs`）。順番待ち・やり直し（2 秒おきに 3 回）・空の VC を飛ばす・一時参加・鳴らしている最中に切る、は偽物の口で確かめる。音は songbird（symphonia の wav）で鳴らす（Python は ffmpeg。Rust は ffmpeg を使わない）。/tts join・leave の Discord への応答の形は偽物の Discord で確かめる。本物の VC で本人が聞いて確かめた（2026-11-28。先に入る・入室の読み上げ・VC の文字のチャットの読み上げ。合成は本物のサーバー） |
-| DJAudio（見張るチャンネルに貼られた URL を yt-dlp で MP3 にして配信のリンクを返す・/djaudio channel・output・status・期限切れのファイルとリンクのメッセージの掃除） | `services/djaudio_service.py`（`handle_djaudio_message`・`_process_url`・`_download_as_mp3`・`_run_ytdlp`・`_fetch_soundcloud_client_id` ほか）/ `services/djaudio_cache.py`（Bot が使う分）/ `services/djaudio_site_detection.py` / `commands/djaudio_commands.py` / `services/settings_store.py` の `get_djaudio_*`・`set_djaudio_*` | `sycs_bot::djaudio` / `sycs_bot::commands::djaudio` / `sycs_bot::python_chars::lower` | 部品は本物の Python に答えさせた 657 例と一致（実行のときの設定 140 例〔新旧の置き場・数の読み方と丸め・既定〕・落とせないサービスと受け付けるドメイン 60 例〔Python の `re` の大文字小文字の当て方・`urlparse` の失敗〕・info.json のサービスの見分け・URL の拾い方・題の組み立て 126 例・ファイル名の整え方 106 例・`str.lower()` 106 例〔`Σ` の語の終わりまで。表は Python 3.13 から作る `python_case.tsv`〕・client_id の探し方・リンクの Embed）。/djaudio は、本物のコマンドを discord.py と同じ順（確かめ → 中身 → 受け皿 2 つ）に動かした 72 例と、送ったもの（応答かあとからか・本文・Embed・部品）と書き換えたあとの設定が一致（**権限が無いとき・中で失敗したときは 2 通になる**。status は専用の受け皿が無いので 1 通）。流れは、本物の `handle_djaudio_message` を記録するだけの偽物で動かした 51 例と、したことの並び（リアクション・返信・出力チャンネルへの送信・落とす URL・登録への書き足し・外へ抜けた失敗）が一致。落として登録する段は、台本どおりに動く偽物の yt-dlp（`fixtures/djaudio/fake-yt-dlp.sh`）を両方に使わせた 36 例と、yt-dlp の引数・SoundCloud の client_id の取り直しとやり直し・題・置き場の情報の JSON（文字そのまま。配信する Python の CDN が同じものを読む）が一致。掃除は 26 例と、消すファイルとDiscord のメッセージの取りに行き方・消し方が一致。SoundCloud の client_id をページから探す段は、本物の Python を偽物のセッションで動かした 10 例と、取りに行く順（スクリプトを後ろから 12 個まで）と見つけた ID が一致。照合は `apps/bot/tests/djaudio_*_golden.rs`・`commands_djaudio_golden.rs`、Discord への要求の形は `djaudio_discord.rs`。Python と変えたところ: client_id を yt-dlp の Python のライブラリから取る段は持ち込まない（Rust のイメージの yt-dlp は 1 つだけで、同じ処理になる）・ffmpeg を imageio-ffmpeg から取る段も持ち込まない（apt の ffmpeg）・壊れた情報（辞書でない・期限が数でない）で掃除の巡回ごと止めずにその 1 件だけ飛ばす・時間切れの yt-dlp はPython と同じく止めずに残る。メタデータの補い（Deezer。`djaudio_isrc_meta.py`）は次の行。本物の Discord と本物の yt-dlp では試していない（本番の Bot も同じチャンネルを見ているので、切り替えの前に本人に確かめてもらう） |
-| DJAudio のメタデータの補い（Deezer で曲を探して MP3 の ID3 タグを書き直す） | `services/djaudio_isrc_meta.py`（`enrich_metadata` とその中の関数の全部）と、それが使う mutagen 1.48.1 の ID3 の読み書き・aiohttp 3.14.5/yarl 1.25.1 の要求の行の作り方 | `sycs_bot::djaudio_meta`（`id3`・`text`・`difflib`・`yarl`・`pyint`） | 本物の Python と突き合わせた基準を `apps/bot/tests/djaudio_meta_golden.rs` が毎回確かめる。文字の表は全部の符号位置（小文字・NFKD＋結合文字・語末の Σ・数字の値）、題の整え方 2513 例・似ている度合い 1336 例（ビットまで。autojunk を含む）・点 1004 例・検索語 1200 例が一致。検索の比べる相手 272 例も一致。ID3 は、yt-dlp の後処理（本番と同じ引数）で作った MP3 と、手で組み立てた v2.2/v2.3/v2.4/v1・壊れたタグ・MPEG の無いファイル 66 個に、Deezer の値の型の違いとカバー画像を組み合わせた 260 例で、書いたあとのファイルのバイト列が mutagen と全部同じ（失敗する例は同じく失敗してファイルを変えない）。全体の流れは、偽物の Deezer に同じ台本で当てた 99 例で、届いた要求の行・順番・結果（True・False・外へ抜ける例外）・書いたあとの MP3 が一致。Python の `re`・`str.lower()`・NFKD は Rust と Unicode の版も規則も違うので、Python 3.13 から作った表（`python_text.tsv`。作り方は `fixtures/djaudio_meta/generate_tables.py`）を持ち、正規表現は Python と同じ順で試す小さな照合で写す。Python と違うのは、reqwest が送るクエリの `'` が `%27` になること、JSON の NaN・Infinity・桁の多い数・相手の無いサロゲートを読めないこと（Rust は Err）、charset が UTF-8 以外の応答も UTF-8 で読むこと |
-| 利用者の状態の記録（入退室・キック・BAN・ニックネーム／ロール／タイムアウトの変更・VC の出入りを、履歴と最新状態の表に書く） | `services/user_state_service.py` の `record_user_state_event` / `events/members.py` / `events/voice.py` / `events/user_state_sync.py` の `_find_recent_audit_entry` | `sycs_bot::user_state` | 本物の Python のイベント処理に discord.py の本物の Member・User・Role を渡して本物の Postgres へ書かせ、同じ Discord の JSON を serenity に読ませた Rust の行と比べて、29 手順・履歴 30 行と手順ごとの最新状態が全部一致（種類・状態・実行者・理由・中身の JSON の文字・時刻、名前・アバター・旗・タイムアウトの期限・ロールと権限の控え）。表の形（列・索引・制約）と、監査ログの選び方 9 例も一致。基準は `apps/bot/tests/fixtures/user_state/`、照合は `apps/bot/tests/user_state_golden.rs`（Postgres が要るものは CI で回る）。BAN 中の人の退出・キックは BAN を残す（状態は banned のまま。Python も同じに直した）。退出のときは、ログとお別れを先に出してから監査ログ（直近 50 件・20 秒）を読んで記録する（rust-10 の (b)(c)。Python も同じに直した）。同時に来た最初のイベントを落とさないところと、書きかけの BAN を待ってから退出を書くところは Python より安全側に変えた。イベントからのつなぎ込みと、監査ログの本物の Discord での読み方は、テストでは確かめていない（本物での確認が要る）。起動時と定期の同期・修復・放棄されたサーバーの掃除はまだ移していない（切り替えの前に要る） |
-| 利用者の状態の同期と定期の修復、Bot が抜けたサーバーの設定の掃除（起動の後と 30 分ごとに Discord のメンバー一覧・BAN 一覧と表を突き合わせ、表の値を揃え直し、抜けて 10 年触られていないサーバーの設定を消す） | `services/user_state_service.py` の `sync_guild_user_states` / `repair_user_state_integrity` / `delete_guild_user_states`、`events/user_state_sync.py` の巡回と取り方、`services/guild_retention.py` | `sycs_bot::user_state_sync` / `user_state_repair` / `guild_retention` | 本物の Python に同じ入力（表の初めの中身・Discord のメンバー一覧と BAN 一覧の JSON・時刻）を与えて本物の Postgres へ書かせ、25 手順の数・履歴・最新状態の全部の列が一致。Discord からの取り方 14 例（1000 件ずつ・after・上限・ページの中の逆順・403 と 500）、修復の 1 行 328 例、JSON の読み書き 351 例（文字まで）、時刻の読み方 354 例（`datetime.fromisoformat`）、放棄の判断 47 例、掃除 11 サーバー（居るサーバーが 0 件のときは何も消さないことも）も一致。基準は `apps/bot/tests/fixtures/user_state_sync/`、照合は `apps/bot/tests/user_state_sync_golden.rs`（Postgres が要るものは CI で回る）。同期は変わった列だけを書く（SQLAlchemy と同じ）。Python と一緒に直したもの: メンバー一覧に期限の無い人のタイムアウトを下ろす、対になっていないサロゲートの入った控えは U+FFFD にして直す（そのサーバーの修復を止めない）、居るサーバーが 0 件なら掃除しない、同期と定期の修復は `BOT_BACKGROUND_WORKER` が真のプロセスだけが回す |
-| 地震の通知（地震情報・津波情報・緊急地震速報・震度の地図） | `services/earthquake_service.py` | `sycs_bot::earthquake` / `sycs_bot::earthquake_feed` / `sycs_bot::earthquake_badges` / `sycs_bot::earthquake_map` | 本物の Python に同じ例を与えて 899 例とも一致（最大震度の読み方・座標・深さ・規模・時刻の読み方と表示・3 種類の Embed・気象庁の一覧との突き合わせの点数と選ぶリンク・送り先の判定 180 例〔チャンネル未設定 → 最小震度 → 通知の種類 → サーバー → チャンネルの順と理由の文〕・通知の流れ 49 例〔送り先・添付・ボタン・1 つのサーバーに絞る／設定を見ずに送る〕・リプレイの依頼）。受け取りは、同じ偽物の WebSocket に Python と Rust を当てて、通知に回す 11 件が一致（4 つの種類だけ・id での重複の抑え方・つなぎ直しても覚えている）。基準は `apps/bot/tests/fixtures/earthquake/`、受け取りと気象庁の一覧の取得は `apps/bot/tests/earthquake_feed_fake.rs` が偽物をテストの中に立てて CI で毎回確かめる。最大震度の札は Rust で描く（`sycs_text::badge`。9 枚とも、文字を置く前の地・縮めたもの・文字の層・できあがりの全画素が Python と同じ。文字は `crates/sycs-text` が Pillow と同じに描き、1 文字ずつ 2 万字あまり・文 147 個×16 の大きさ・画像に描く 384 例の全画素を本物の Python と比べて一致。基準は `crates/sycs-text/tests/fixtures/`。フォント〔apt の `fonts-noto-cjk`〕が要るので `--include-ignored` で回る）。震度の地図は Rust で描く（`sycs_bot::earthquake_map`。図形・ぼかし・重ね合わせ・LANCZOS の縮小は `crates/sycs-imaging` が Pillow 13.0.0 の C のコードを型と順のまま写したもの）。文字を除いた画素を本物の Python（文字を描かない形に差し替えたもの）と比べて全部一致（図形・ぼかし・重ね合わせ・縮小 503 例、タイルの復号と塗り替え 27 例、緯度からタイルの位置 2,247 例〔最後の桁まで。`asinh` は glibc の写し〕、範囲とズームの決め方 469 例〔境の 1 目盛り前後を含む〕、札と地名の重なりの判定 400 例、札・震源・地名・帯と凡例・県の塗りの部品 64 例、地図の全体 12 例を描く段ごとに）。文字を描く呼び出し（場所・字・大きさ・色・そろえ方）も同じ。基準は `apps/bot/tests/fixtures/earthquake_map/`、照合は `earthquake_map_golden.rs`、タイルの取り方（全部いっぺんに・200 以外と壊れたタイルと時間切れは飛ばす・名乗り）は `earthquake_map_fake.rs` が偽物の配信元をテストの中に立てて確かめる。PNG のバイト列は同じにならない（圧縮の実装が違う。画素は同じ）。形の崩れた電文は、Python は例外で通知を出さず、Rust は読めるところだけで出す。`BOT_ONLY_GUILD_ID` の柵は地震の送り先にも当てる。手元で本番のトークンを使うときは `BOT_BACKGROUND_WORKER=false`（真だと本物の P2P地震情報につなぐ） |
-| ニュースの配信（Google News の RSS → Embed、Groq の要約） | `services/news_service.py`（＋ `xml.etree`・`html.unescape`・`email.utils`・aiohttp の送り方） | `sycs_bot::news` / `html_unescape` / `email_date` | 部品は、同じ入力を本物の Python に与えた結果を基準にして 206 例とも一致（説明の整え方 26・日付 86・要約の整え方 18・favicon 26・行き先の符号化 20・RSS 20 本〔文字コード・名前空間・CDATA・コメント・壊れた XML〕など）。流れは、偽物の配信元と偽物の Groq を立て、本物の Python と Rust の両方を当てて 47 例とも一致（送る Embed・書き戻す設定・配信元に届く行き先と名乗り・Groq に届く問い。古い順に 5 件まで・`interval` の境・送った記事の印と直近 300 件（100 件だと、Google News の 100〜106 件のフィードで同じ記事を送り直し続けた）・取得の失敗でも時刻は書く・200 以外は読まない・リダイレクト・切れた接続の送り直し・要約の覚え・送信の失敗は印を付けない・同じリンクの重複・壊れた配信元の URL は送らない）。時刻帯の書いていない日付は、Python と Rust を同じ `TZ` で動かして 6 つの時刻帯×19 例とも一致（夏時間の境を含む）。同じ流れを `apps/bot/tests/news_golden.rs`・`news_flow.rs` が CI で毎回確かめる（偽物はテストの中に立てる）。違えてあるのは安全な側だけ: 壊れた設定で巡回ごと止めずにそのフィードだけ飛ばす・Shift_JIS や DTD つきの XML は読まない・全角の数字の日付は読まない（基準に Python の結果と並べて固定してある） |
-| AI の会話（応答チャンネルに書かれたことへ、Groq に尋ねて返事を書く。履歴は人ごとに直近 20 件） | `commands/chat_commands.py` の `handle_chatgpt_message` / `services/chatgpt_service.py` の `ChatGPT` / `services/discord_utils.py` の `send_large_message` | `sycs_bot::chat` / `sycs_bot::python_repr` | 本物の Python を、台本どおりに答える偽物の Groq につないで動かしたものと比べる（`apps/bot/tests/fixtures/chat/`。照合は `apps/bot/tests/chat_golden.rs`。同じ台本の偽物をテストの中に立てる）。会話 26 例・52 発言で、Groq に届く依頼の数（再試行まで含む）と中身・返事・履歴が一致。長い文の切り方 17 例、応答チャンネルでの流れ 18 例（入力中の表示・送る文・ログに残すものと順、応答チャンネルの読み方、人ごと・サーバーごとの履歴、1 時間使われなかった会話を 20 通に 1 回忘れるところ）も一致。**Groq への問い合わせが失敗したときは、決まった短い文（「ヴォルデモートでも手こずるとはな… 少し待ってから試せ。」）だけを返し、失敗の文は履歴に入れない**（rust-09 の (j) で Python と一緒に直した。以前は誤りの文がそのまま返事になり、履歴にも残っていた）。誤りの中身はログにだけ残す。ログの文は Groq の SDK と同じ形にしてある（`Error code: 429 - {'error': {…}}`。中身は Python の `repr()` の書き方で、引用符の選び方・小数・印字できない文字まで写した。印字できない文字の表は Python 3.13 から作ったもの）。Discord へ送る形と順（入力中 → 返事 → DEBUG のログ。返事を送れなければログも残さない）は偽物の Discord で確かめる。Python と違うのは、Groq が返さない形の応答だけ（200 なのに種類は JSON で中身が壊れている・種類が JSON でないのに中身は JSON・`content` が文字列でも null でもない） |
-| 配信（`/dlaudio/`。リンクの形・期限・壊れた情報・別のサーバー・ファイル名の書き方・案内のページと JSON・末尾の `/` の付け替え・405・1 分 300 回の制限・セキュリティの見出し・数） | `services/djaudio_cdn.py` / `djaudio_cache.py`（配信の分）と、それを通す管理画面の層（`webapp_admin/app.py`・starlette・slowapi） | `sycs_cdn` | 本物の管理画面のアプリを TestClient で回した例（`apps/cdn/tests/fixtures/dlaudio/`）と、状態・見出し・本文・残ったファイルを突き合わせる。ファイルの中身は Rust が送らず nginx が送るので、`X-Accel-Redirect` の指す先の中身が Python の本文と同じかを見る。nginx とつないだ形は CI の `docker/nginx/smoke.sh` |
-| 信頼するプロキシ（`TRUSTED_PROXY_CIDRS`・`X-Forwarded-For`・`X-Forwarded-Proto`） | `services/log_setup.py` の `trusted_proxies` ＋ uvicorn 0.54 の `ProxyHeadersMiddleware` | `sycs_web::proxy` | 本物の uvicorn に通した例（`crates/sycs-web/tests/fixtures/proxy/`）と、アプリに渡る接続元と scheme を突き合わせる |
-| ログのレベルの名前 | `WARNING` | `WARN` を `WARNING` と書く | 管理画面は `WARNING` で比べる。`WARN` のままだと「警告以上」で警告が全部消える |
-| ログのファイル名 | `bot.log` / `bot.log.2026-11-24.gz` | 同じ | 移行中に同じディレクトリで 2 通りの名前が混ざると、片方の掃除が相手を見つけられない |
+依存の向きは「アプリ → 土台」だけです（アプリ同士は依存しない。Bot と管理画面は Postgres の表でつながる）。
+`sycs-text` と `sycs-imaging` は、画素を 1 つずつ回すので、テストのビルドでも最適化を効かせてあります
+（`Cargo.toml` の `[profile.dev.package.*]`）。
+
+## 確かめ方
+
+**手元では回しません。** 整形・lint・テスト・イメージの確かめ・変異テストは、全部 GitHub Actions で回します
+（何がいつ回り、落ちたら何をするかは [docs/CI.ja.md](../docs/CI.ja.md)）。整形（rustfmt）と `Cargo.lock` は CI が
+作り直して、差分をブランチに積みます。
+
+- **テスト**: 本番の CPU（Sandy Bridge）のふり（QEMU）で全部回します。Postgres 16 を立てて回し、Postgres が要る
+  テストは `#[ignore]` を付けて、CI が `--include-ignored` で必ず回します（接続先は `SYCS_TEST_DATABASE_URL`）。
+  SQLite での代用はしません（LISTEN/NOTIFY と `FOR UPDATE SKIP LOCKED` が無く、効いているかを確かめられない）
+- **基準（もとの Python と同じ答えか）**: 移した機能ごとに、本物の Python に同じ入力を与えて答えさせたものを
+  `<crate>/tests/fixtures/` に置き、`tests/*_golden.rs` が 1 例残らず突き合わせます。Discord・Groq・VirusTotal・
+  配信元などは記録するだけの偽物に差し替え、外への働きかけ（送ったもの・その順・書き戻した設定）まで比べます。
+  Python と答えがずれやすい所（`re` の文字の種類・`str.lower()`・casefold・`repr()`・float・`Decimal`・JSON の書き方）は、
+  Python 3.13 から作った表（`*.tsv`）を持ちます。わざと Python と違えたところは、モジュールの説明の
+  「Python と違うところ」に理由つきで書いてあります
+- **変異テスト**: コードを 1 か所ずつわざと壊して、テストが落ちることを確かめます（`../tools/mutate/`。一覧は
+  `../tools/mutate/lists/*_rust.py`）。プルリクエストが一覧を足すか変えると CI が回し、捕まらない変異が 1 つでも
+  あれば落ちます
+- **イメージ**: 作ったイメージを本番の CPU のふりで起動し（イメージの `cpu-check` の段。管理画面・Web・配信は
+  `--self-check` で自分に 1 回尋ねる）、本番の compose と同じ付け方で起こし、
+  全部を一緒に起こして nginx を通して届くことを確かめます（`docker/*-smoke.sh`・`docker/stack-smoke.sh`）
+
+### 基準は固定になりました
+
+Python を消したので、基準を作り直す道具（各 `generate.py` と `tools/fixtures/regen.py`）は無くなり、**基準はいま
+あるもので固定です。** 次のものは、これからは手で直す正本です。
+
+- 基準（`tests/fixtures/**` の `expected.json` など）
+- スラッシュコマンドの定義（`apps/bot/src/commands/definitions.json`）。登録は全体の置き換えなので、一部だけ送ると
+  残りが Discord から消えます。直したら [docs/COMMANDS.ja.md](../docs/COMMANDS.ja.md) も直します（ずれと、Discord が
+  受け付けない形は、CI が落とします。`tests/test_docs_match_declarations.py`）
+- 設定パネルの宣言（`apps/admin/tests/fixtures/schema/schema.json`）。[docs/ADMIN.ja.md](../docs/ADMIN.ja.md) の
+  設定表は、宣言から CI が作り直してブランチに積みます（`tools/generate_admin_docs.py`。足し方は
+  [webapp_admin/HANDOVER.md](../webapp_admin/HANDOVER.md) の 4.）
+- Python の振る舞いの表（`*.tsv`）
+
+振る舞いを変えるときは、コードと基準を同じコミットで直し、なぜ答えが変わるのかをコミットに書きます
+（基準の意味は「Python と同じ」から「決めた答え」に変わりました）。基準を作った道具を読みたいときは、消す前の
+コミットの履歴にあります。
 
 ## 守ること
 
 - **版は `=` で固定し、`Cargo.lock` をコミットする。** 依存の版は `Cargo.toml` の
   `[workspace.dependencies]` で 1 回だけ決め、各 crate は `{ workspace = true }` で受け取る。
-  Rust 本体は `rust-toolchain.toml`。
+  Rust 本体は `rust-toolchain.toml`。serenity・songbird を上げるときは、まず `tools/voice-check` で確かめる。
 - **本番の CPU は Sandy Bridge（AVX2 無し）。** ビルドは `.cargo/config.toml` で
   `target-cpu=sandybridge` に絞っている。`native` にしないこと。CI はテストも
   Sandy Bridge のふりで動かす。
 - **本番のイメージは Debian 系にする。** Ubuntu 26.04 系は glibc が x86-64-v3 を要求し、
   本番では起動しない。
-- **移している間、Rust の Bot は本番の compose に入れない。** 入れるのは切り替えの塊。
-  手元で動かすときは `BOT_PROCESS_NAME=bot-rs` にし、本番の Python の Bot と並べるなら
-  `BOT_DEV_SIGNALS_ENABLED=false`（依頼を取り合うと、Python 側に届かなくなる）と
-  `BOT_COMMANDS_ENABLED=false`（同じトークンで 2 つつなぐと、打たれたスラッシュコマンドは両方に届く。
-  両方が応えると片方の応答が失敗し、設定を書くコマンドは二重に書く）。
-- **スラッシュコマンドの定義は `apps/bot/src/commands/definitions.json` に全部持つ。** Python の Bot が
-  起動のたびに Discord に同期しているものそのまま（作り方は
-  `apps/bot/tests/fixtures/commands/generate_definitions.py`）。登録は全体の置き換えなので、一部だけ送ると
-  残りが Discord から消える。Rust の Bot は切り替えまで登録し直さない（`BOT_SYNC_COMMANDS` の既定は偽。
-  切り替えの塊で既定を真にする）。Python 側のコマンドや discord.py が変わって食い違ったら、Python の
-  テスト（`tests/test_rust_command_definitions.py`）が落ちる。
+- **イメージは CI が作って GHCR に置き、本番はそれを取ってくるだけ。** 本番のサーバーでは何も作らない
+  （上げ方は [docs/UPGRADE.ja.md](../docs/UPGRADE.ja.md)）。
+- **イメージに tzdata を入れること。** 無いと `TZ=Asia/Tokyo` が効かず、ログの時刻が UTC になる。
+- `unsafe` は書かない（ワークスペースで禁止してある）。公開するものには説明を書く（`missing_docs`）。clippy の
+  警告も CI で落ちる。
+- **Postgres を使うテストは `#[ignore]` を付け、CI が `--include-ignored` で必ず回す。**
+- **表は Rust が作る（空の DB のときだけ。表のある DB には書かない）。** 相場の DB は Web の `src/schema.rs`
+  （Alembic の `0005` と同じ形で作り、版の印 `alembic_version` に `0005` を入れる）、設定の 2 つの表は `sycs-core` の
+  `settings::ensure_tables`（Bot と管理画面が、読む前に無ければ作る）、利用者の状態と依頼の表は `sycs-core` の
+  `user_state::DDL`・`signals::ensure_table`。表の形を変える仕組み（移行）は無い。
+- **共有の土台（`sycs-core`）へモジュールを移したら、`crates/sycs-core/src/log.rs` のカテゴリの表（`CATEGORY_RULES`）と
+  その下のテストの表に `sycs_core::<名前>` の行を足す**（ログのカテゴリはモジュールの名前から決まる。足さないと
+  `other` になり、テストが落ちる）。
 - **本番の Bot のトークンで手元から確かめるときは `BOT_ONLY_GUILD_ID` を付ける。** 本番の Bot は
   複数のサーバーに入っているので、絞らないと他のサーバーの出入りに反応して、本番の利用者がいる
-  チャンネルへ書いてしまう。本番では付けない。
-- **イメージに tzdata を入れること。** 無いと `TZ=Asia/Tokyo` が効かず、ログの時刻が
-  UTC になる（Python と並べて読むとずれる）。
-- `unsafe` は書かない（ワークスペースで禁止してある）。公開するものには説明を書く。
-- **Postgres を使うテストは `#[ignore]` を付け、CI が `--include-ignored` で必ず回す。**
-  手元では `SYCS_TEST_DATABASE_URL` に Postgres を渡して回す。SQLite での代用はしない
-  （LISTEN/NOTIFY と FOR UPDATE SKIP LOCKED が無く、効いているかを確かめられない）。
-- 表は Rust が作る（空の DB のときだけ。表のある DB には書かない）。相場の DB は Web の `src/schema.rs`（Alembic の
-  `0005` と同じ形で作り、版の印 `alembic_version` に `0005` を入れる）、設定の 2 つの表は `sycs-core` の
-  `settings::ensure_tables`（Bot と管理画面が、読む前に無ければ作る）、利用者の状態と依頼の表は従来どおり
-  `sycs-core`。形は、本物の Python（Alembic・SQLAlchemy）が作った表と基準で比べている。
+  チャンネルへ書いてしまう（ステータス欄も書き換えない）。本番では付けない。手元で並べて動かすときの口は、
+  ほかに `BOT_PROCESS_NAME`（ログと心拍の名前）・`BOT_COMMANDS_ENABLED`（同じトークンで 2 つつなぐと、打たれた
+  コマンドは両方に届く）・`BOT_DEV_SIGNALS_ENABLED`（依頼を取り合わない）・`BOT_BACKGROUND_WORKER`（地震・ニュース・
+  同期を二重にしない）。
