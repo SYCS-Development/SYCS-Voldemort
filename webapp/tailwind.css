@@ -1,0 +1,17 @@
+/* 貴金属サイト（と、無い URL の案内のページ）の CSS のもと。
+ *
+ * tools/tailwind/build.py が、ここから webapp/static/styles.css を作る（CI の Format が作り直す）。
+ * 画面が読み込む自前の CSS は、その styles.css の 1 本だけ。
+ *
+ * ここに書くのは、Tailwind への設定だけ（どのファイルから class を拾うか）。色・角丸などの見た目の土台は
+ * tools/tailwind/theme.css にあり、管理画面と共有している。要素や class を名指しして飾る CSS は書かない。
+ * 決まりは docs/DESIGN_SYSTEM.ja.md。
+ */
+@import "tailwindcss" source(none);
+@import "../tools/tailwind/theme.css";
+
+/* class を拾う先。ここに無いファイルに書いた class は、CSS に入らない。 */
+@source "./static/index.html";
+@source "./static/app.js";
+/* 無い URL の案内のページは、nginx が返す（docker/nginx/web-not-found.html）。同じ CSS を読む。 */
+@source "../docker/nginx/web-not-found.html";

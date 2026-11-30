@@ -1,0 +1,24 @@
+{
+  "tailwindcss": {
+    "version": "4.3.5",
+    "url": "https://github.com/tailwindlabs/tailwindcss/releases/download/v{version}/{asset}",
+    "assets": {
+      "linux-x64": {
+        "name": "tailwindcss-linux-x64",
+        "sha256": "e47695cee3f0d90623a91f3939b08bdee610eb5ad99340adff9d4145b284d6cc"
+      },
+      "windows-x64": {
+        "name": "tailwindcss-windows-x64.exe",
+        "sha256": "2803583268c53f4713e89943e211081fddb186c0a4a7d07b5c342c6ae853ec95"
+      }
+    }
+  },
+  "daisyui": {
+    "version": "5.8.3",
+    "url": "https://github.com/saadeghi/daisyui/releases/download/v{version}/{asset}",
+    "files": {
+      "daisyui.js": "41fb143876a07b4f83d8a0d072edbc301d514041ca0256f4f8a7738161d3475a",
+      "daisyui-theme.js": "7677d0a49ab81a21a997b7bc61463948c7c4c9a21d02750e8c3e694197032e08"
+    }
+  }
+}
