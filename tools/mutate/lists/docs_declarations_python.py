@@ -14,7 +14,7 @@ ADMIN = "docs/ADMIN.ja.md"
 COMMANDS = "docs/COMMANDS.ja.md"
 SCHEMA = "rust/apps/admin/tests/fixtures/schema/schema.json"
 DEFINITIONS = "rust/apps/bot/src/commands/definitions.json"
-ESCAPE = r'''    return (text or "").replace("|", "\\|").replace("\n", " ")'''
+ESCAPE = r"""    return (text or "").replace("|", "\\|").replace("\n", " ")"""
 MUTS = [
     (
         "変異なし（通るはず）",
@@ -68,13 +68,13 @@ MUTS = [
         "表の区切りの | を潰さない（表が壊れる）",
         G,
         ESCAPE,
-        r'''    return (text or "").replace("|", "|").replace("\n", " ")''',
+        r"""    return (text or "").replace("|", "|").replace("\n", " ")""",
     ),
     (
         "説明の改行を潰さない（表が壊れる）",
         G,
         ESCAPE,
-        r'''    return (text or "").replace("|", "\\|").replace("\n", "\n")''',
+        r"""    return (text or "").replace("|", "\\|").replace("\n", "\n")""",
     ),
     (
         "件数の上限を、上限の無い一覧に書く",
