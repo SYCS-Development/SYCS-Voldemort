@@ -1,11 +1,11 @@
-# Rust へ移すもの一式の置き場（cargo のワークスペース）。
+# Rust のコード一式の置き場（cargo のワークスペース）。
 #
-# discord.py をやめて serenity へ移すと決めた（2026-11-25）。移行が終わるまでは
-# Python と Rust が本番で共存するので、Python 側の配置（リポジトリ直下）は崩さず、
-# Rust はこの下にまとめる。プロセス同士は Python の import やファイルではなく、
-# Postgres と Valkey でつなぐ（services/dev_signals.py の冒頭と同じ考え方）。
+# discord.py をやめて serenity へ移すと決め（2026-11-25）、2026-11-30 に本番の全部が Rust になった
+# （Python のアプリはリポジトリから消した。最後の版は git のタグ prod-9d8e163）。移行のあいだは
+# Python と Rust が本番で共存していたので、Python 側の配置（リポジトリ直下）を崩さず、Rust を
+# この下にまとめた。プロセス同士は、相手のコードやファイルではなく、Postgres と Valkey でつなぐ。
 #
-# 版の固定は Python と同じ方針にする。
+# 版の固定。
 #   Rust 本体  rust-toolchain.toml で 1.100.0 に固定
 #   依存       Cargo.toml では = で書き、Cargo.lock をコミットする
 # 「手元・CI・本番で同じものが動く」ことしか保証しないので、上げるときは
