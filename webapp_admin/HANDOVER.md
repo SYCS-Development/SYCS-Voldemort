@@ -60,11 +60,11 @@
 | `static/css/app.css` | 画面が読む CSS の 1 本だけ。`tools/tailwind/build.py` が `tailwind.css` から作る（手で書かない。CI の Format が作り直す）。見た目は Tailwind CSS と daisyUI の class で付ける（決まりは [docs/DESIGN_SYSTEM.ja.md](../docs/DESIGN_SYSTEM.ja.md)） |
 | `static/js/browser-check.js` | 対応していないブラウザで開いたときに、「このブラウザでは使用できません」の案内だけを出す（全部のページが `<head>` で読む。古い書き方で書く。貴金属サイトの `webapp/static/browser-check.js` と同じ中身） |
 | `static/js/main.js` | シェルの起動 |
-| `static/js/wm/` | ウィンドウマネージャ（`desktop.js`・`window.js`）と光沢（`specular.js`） |
+| `static/js/wm/` | ウィンドウマネージャ（`desktop.js`・`window.js`）と、利用者ごとに選ぶ壁紙（`wallpaper.js`。覚える場所はブラウザの `localStorage`） |
 | `static/js/lib/motion.js` | 位置を測ってから動かすアニメーション（最小化・最大化・開閉） |
 | `static/js/forms/` | スキーマ → DOM のレンダラと明示保存 |
 | `static/js/apps/` | 専用画面（monitor / user_state / dev / sql / guild_data） |
-| `static/js/aero.js` | シェル以外の Aero ページ（ログイン / サーバー選択 / エラー）の光沢と「前のページへ」 |
+| `static/js/aero.js` | シェル以外のページ（ログイン / サーバー選択 / エラー）の「前のページへ」（名前は、以前の Aero 風の見た目のころのもの） |
 | `static/js/public.js` | 公開ページ（ランディング）のモバイルナビの開閉 |
 | `static/icons/sprite.svg` | 同梱のアイコン（`tools/build_icon_sprite.py` で作り直す） |
 
