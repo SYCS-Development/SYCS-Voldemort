@@ -378,6 +378,44 @@ def admin_api_index(root: Path) -> dict[str, tuple[int, str, str]]:
     return index
 
 
+def admin_replies(root: Path, wanted: list[list[str]]) -> list[dict]:
+    """書き込みの要求（POST）に、この順に返す答え。Rust のテストの基準の、名前を指した場合の最初の段から取る。
+
+    wanted は [基準の名前, 場合の名前] の並び。撮る道具は、ふだん書き込みの要求に 405 を返す（同じ道すじでも、答えは
+    要求の中身しだいで変わるので、道すじだけでは選べない）。押したあとの姿（結果の表・誤り）を撮る場面だけ、どの答えを
+    返すかを名前で決めておく。要求に書いてある SQL（sql）も添える（撮る前に、エディタへ同じ SQL を入れるため）。
+    見つからない名前は飛ばす（基準の無い木を撮るとき）。
+    """
+    replies: list[dict] = []
+    documents: dict[str, dict] = {}
+    for golden, name in wanted:
+        if golden not in documents:
+            path = root / ADMIN_FIXTURES / golden / "expected.json"
+            documents[golden] = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+        case = next((case for case in documents[golden].get("cases", []) if case.get("name") == name), None)
+        if case is None:
+            continue
+        step = (case.get("steps") or [case])[0]
+        request, response = step.get("request") or {}, step.get("response") or {}
+        if not isinstance(response.get("body"), str):
+            continue
+        try:
+            sql = json.loads(request.get("body") or "{}").get("sql")
+        except (ValueError, AttributeError):
+            sql = None
+        replies.append(
+            {
+                "method": request.get("method", "GET"),
+                "path": urlsplit(request.get("target") or "").path,
+                "status": response.get("status", 200),
+                "kind": dict(response.get("headers", [])).get("content-type", "application/json"),
+                "body": response["body"],
+                "sql": sql if isinstance(sql, str) else None,
+            }
+        )
+    return replies
+
+
 def app_ids(index: dict[str, tuple[int, str, str]]) -> list[str]:
     """スタートメニューに並ぶアプリの ID（/admin/api/apps の答えの順）。"""
     listing = index.get("/admin/api/apps")
@@ -430,6 +468,26 @@ TABS = '[role="tab"]'
 # 対応していないブラウザのふり（CSS の機能を聞かれたら「無い」と答える）。ページのスクリプトより先に入れる。
 # browser-check.js が、画面の代わりに「使用できません」の案内を出すことを撮る。
 OLD_BROWSER = "Object.defineProperty(window.CSS, 'supports', { value: function () { return false; } });"
+# SQL エディタを操作したあとの姿（名前・すること・実行に返す答え〔sql_api の基準の場合の名前を、押す順に〕）。
+#   result   … 値の種類がそろった結果の表（NULL・数・長い文字・JSON・配列）。窓は最大化して撮る
+#   error    … SQL の誤り（状態・位置・詳細・ヒントが全部ある）
+#   confirm  … 書き込みに切り替える前の、確かめのダイアログ
+#   history  … 書き込みに切り替えて、コミットした文と、途中で誤った文を流したあとの履歴（成功と失敗の印）
+#   tree     … 木で表を開いて列を出し、その表の定義（DDL）を出したところ（木はスマホ幅では畳むので、そこは押さない）
+#   suggest  … エディタで打ちかけた名前の、入力補完の候補（Ctrl+Space）
+SQL_SCENES = (
+    # 列が多いので、窓を最大化してから流す（スマホ幅は、もとから画面いっぱい）
+    ("admin-app-sql-result", ["maximize_window", "sql_run"], ["query_cells"]),
+    ("admin-app-sql-error", ["sql_run"], ["query_error_all_fields"]),
+    ("admin-app-sql-confirm", ["sql_write_mode"], []),
+    (
+        "admin-app-sql-history",
+        ["sql_write_mode", "sql_confirm_write", "sql_run", "sql_run", "sql_history"],
+        ["query_write_commit", "query_error_mid_batch"],
+    ),
+    ("admin-app-sql-tree", ["sql_open_table"], []),
+    ("admin-app-sql-suggest", ["sql_suggest"], []),
+)
 
 
 def web_scenes(root: Path) -> list[dict]:
@@ -578,6 +636,18 @@ def app_state_scenes(ids: list[str]) -> list[dict]:
                     "wait_for": WINDOW_READY,
                     "actions": [action],
                     "each": TABS,
+                }
+            )
+    if "sql" in ids:
+        for name, actions, cases in SQL_SCENES:
+            listing.append(
+                {
+                    "name": name,
+                    "url": f"{overview}#sql",
+                    "full_page": False,
+                    "wait_for": WINDOW_READY,
+                    "actions": actions,
+                    "replies": [["sql_api", case] for case in cases],
                 }
             )
     return listing

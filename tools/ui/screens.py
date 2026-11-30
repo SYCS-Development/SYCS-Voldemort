@@ -9,7 +9,8 @@
   静的ファイル        root の下のファイルをそのまま返す（webapp/static・webapp_admin/static）
   管理画面のページ    テンプレート（webapp_admin/templates）を Jinja2 で描いて返す
   API                 決めてある偽物の答えを返す（tools/ui/fixtures.py。貴金属サイトは作った相場、管理画面は
-                      Rust のテストの基準に入っている答え）。書き込みの要求は受けない（405）
+                      Rust のテストの基準に入っている答え）。書き込みの要求は受けない（405。押したあとの姿を撮る場面
+                      だけ、基準の中から名前で選んだ答えを、順に返す。fixtures.admin_replies）
   案内のページ        貴金属サイトの無い URL は nginx が返すファイル、配信（/dlaudio）は Rust のテストの基準の答え
   外（ほかのホスト）  出さない（止める。止めたものは report.json に残す）
 
@@ -65,6 +66,10 @@ ADMIN_HEADER_NAMES = ("content-security-policy", "referrer-policy", "x-content-t
 WEB_HEADER_SOURCE = Path("docker") / "nginx" / "sycs-web-security-headers.conf"
 NO_STORE = "no-store, no-cache, must-revalidate, max-age=0"
 NOT_FOUND = {"detail": "Not Found"}
+# いま撮っている場面で、書き込みの要求に順に返す答え（fixtures.admin_replies）。場面ごとに shoot() が入れ直し、
+# 答えた分だけ減る。空なら、書き込みの要求には 405 を返す（ふだんの場面）。場面の操作（sql_run）も、次に返す答えの
+# SQL を見る。
+REPLIES: list[dict] = []
 
 
 def web_headers(root: Path) -> dict[str, str]:
@@ -203,8 +208,16 @@ class Site:
         route.fulfill(status=page.get("status", 200), headers=headers, body=body)
 
     def admin_api_answer(self, route, request, path: str) -> None:
-        """管理画面の API（GET だけ。基準に無い道すじは 404 にして、report.json に残す）。"""
+        """管理画面の API（GET だけ。基準に無い道すじは 404 にして、report.json に残す）。
+
+        書き込みの要求は 405。ただし、場面が答えを決めてあれば（REPLIES）、その答えを順に返す。
+        """
         if request.method != "GET":
+            reply = REPLIES[0] if REPLIES else None
+            if reply and reply["method"] == request.method and reply["path"] == path:
+                REPLIES.pop(0)
+                route.fulfill(status=reply["status"], headers={"content-type": reply["kind"]}, body=reply["body"])
+                return
             send_json(route, 405, {"detail": "画面の確かめでは書き込みません。"}, {})
             return
         answer = self.admin_api.get(path)
@@ -595,6 +608,78 @@ def dev_errors(page) -> None:
     dev_press_through(page, pick_event=False)
 
 
+# SQL エディタの部品は、役割（エディタの名前・ボタンの名前・スイッチ）で探す。class は見た目の都合で変わる。
+SQL_WINDOW = '#window-layer [data-app-id="sql"]'
+
+
+def sql_run(page) -> None:
+    """SQL エディタで「実行」を押し、答えが描かれるまで待つ。
+
+    場面が答えを決めてあれば（REPLIES）、先にその答えの要求に書いてある SQL をエディタへ入れる（絵の中で、
+    エディタの SQL と結果が食い違わないように）。
+    """
+    window = page.locator(SQL_WINDOW)
+    editor = window.locator('textarea[aria-label="SQL"]')
+    editor.wait_for(timeout=10000)
+    if REPLIES and REPLIES[0].get("sql"):
+        editor.fill(REPLIES[0]["sql"] + "\n")
+    with page.expect_response(lambda response: "/admin/api/sql/query" in response.url, timeout=10000):
+        window.get_by_role("button", name="実行", exact=True).click()
+    page.wait_for_timeout(400)
+
+
+def sql_write_mode(page) -> None:
+    """読み取り専用のスイッチを押す（書き込みに切り替える前の、確かめのダイアログが出る）。"""
+    page.locator(SQL_WINDOW).get_by_role("switch").click()
+    page.wait_for_selector(f"{SQL_WINDOW} dialog[open]", timeout=5000)
+    page.wait_for_timeout(300)
+
+
+def sql_confirm_write(page) -> None:
+    """確かめのダイアログで「切り替える」を押し、スイッチが入るのを待つ。"""
+    page.locator(f"{SQL_WINDOW} dialog[open]").get_by_role("button", name="切り替える", exact=True).click()
+    page.wait_for_selector(f"{SQL_WINDOW} dialog:not([open])", state="attached", timeout=5000)
+    page.wait_for_function(
+        f"document.querySelector('{SQL_WINDOW} [role=\"switch\"]')?.checked === true", timeout=5000
+    )
+    page.wait_for_timeout(300)
+
+
+def sql_history(page) -> None:
+    """結果の上の「履歴」のタブを押す。"""
+    page.locator(SQL_WINDOW).get_by_role("button", name="履歴", exact=True).click()
+    page.wait_for_timeout(300)
+
+
+def sql_open_table(page) -> None:
+    """木で public の users を開いて列を出し、その表の定義（DDL）を出す。
+
+    木はウィンドウが狭いと畳むので（スマホ幅）、そのときは何もしない（畳んだ絵になる）。
+    """
+    window = page.locator(SQL_WINDOW)
+    table = window.get_by_role("button", name="users", exact=True)
+    if not table.is_visible():
+        return
+    table.click()
+    # 定義のボタンは、表の名前のボタンと同じ行（親）にある
+    with page.expect_response(lambda response: "/admin/api/sql/ddl" in response.url, timeout=10000):
+        table.locator("xpath=..").get_by_role("button", name="定義（DDL）", exact=True).click()
+    # 押した場所にポインタが残ると、その行の「上に乗っている」色と、行の操作のボタンが写るので、隅へ逃がす
+    page.mouse.move(0, 0)
+    page.wait_for_timeout(400)
+
+
+def sql_suggest(page) -> None:
+    """エディタに名前を打ちかけ（SELECT * FROM u）、Ctrl+Space で入力補完の候補を出す（木の表の名前と、キーワード）。"""
+    editor = page.locator(f'{SQL_WINDOW} textarea[aria-label="SQL"]')
+    editor.fill("SELECT *\n  FROM u")
+    editor.press("End")
+    editor.press("Control+Space")
+    # 候補は、選んでいる 1 つ目に data-active が付く
+    page.wait_for_selector(f"{SQL_WINDOW} button[data-active]", timeout=5000)
+    page.wait_for_timeout(300)
+
+
 ACTIONS = {
     "open_first_faq": open_first_faq,
     "calculate_gold": calculate_gold,
@@ -614,6 +699,12 @@ ACTIONS = {
     "type_guild_id": type_guild_id,
     "operate_dev": operate_dev,
     "dev_errors": dev_errors,
+    "sql_run": sql_run,
+    "sql_write_mode": sql_write_mode,
+    "sql_confirm_write": sql_confirm_write,
+    "sql_history": sql_history,
+    "sql_open_table": sql_open_table,
+    "sql_suggest": sql_suggest,
 }
 
 # ── 壁紙（利用者ごとに選ぶ。webapp_admin/static/js/wm/wallpaper.js）──────────────────────────────
@@ -845,6 +936,8 @@ def shoot(browser, site: Site, scene: dict, viewport: str, scheme: str, out: Pat
         if message.type in ("error", "warning"):
             result["console"].append(f"{message.type}: {message.text}")
 
+    # この場面で、書き込みの要求に返す答え（決めていない場面は空。前の場面の残りも、ここで捨てる）
+    REPLIES[:] = fixtures.admin_replies(site.root, scene.get("replies", []))
     try:
         context.route("**/*", site.handle)
         page = context.new_page()
