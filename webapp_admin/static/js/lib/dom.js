@@ -32,12 +32,24 @@ export function append(parent, children) {
 const SPRITE_URL = "/static/icons/sprite.svg";
 const SVG_NS = "http://www.w3.org/2000/svg";
 
+/* アイコンの既定の見た目。字と同じ色で塗り、並びの中で縮まない。
+   Tailwind の土台（preflight）は svg を block にするので、文の中に置いても行が割れないよう inline-block に戻す
+   （flex の中では、どちらでも同じ）。
+   大きさは、渡された class に大きさ（size-*・w-*・h-*。md: などの前置きつきも）が無いときだけ、字の大きさ（1em）
+   にして、字の並びの中で下がり過ぎないよう少し持ち上げる。大きさの class を 2 つ並べると、どちらが勝つかは
+   CSS の並び順しだいになるので、重ねない。 */
+const ICON_BASE = "inline-block shrink-0 fill-current";
+const ICON_TEXT_SIZE = "size-[1em] align-[-0.125em]";
+const ICON_SIZED = /(?:^|\s)(?:[\w-]+:)*(?:size|w|h)-/;
+
 /** アイコン。webfont ではなく、同梱した SVG スプライトを参照する。
-    名前は "bi-x-lg" でも "x-lg" でも受け付ける。 */
+    名前は "bi-x-lg" でも "x-lg" でも受け付ける。
+    extraClass は足す class（色・大きさなど）。大きさを書けば、既定の 1em の代わりにそれを使う。 */
 export function icon(name, extraClass = "") {
   const id = String(name || "app").replace(/^bi-/, "");
+  const extra = String(extraClass || "").trim();
   const svg = document.createElementNS(SVG_NS, "svg");
-  svg.setAttribute("class", `icon${extraClass ? " " + extraClass : ""}`);
+  svg.setAttribute("class", [ICON_BASE, ICON_SIZED.test(extra) ? "" : ICON_TEXT_SIZE, extra].filter(Boolean).join(" "));
   svg.setAttribute("aria-hidden", "true");
   svg.setAttribute("focusable", "false");
   const use = document.createElementNS(SVG_NS, "use");
@@ -51,8 +63,10 @@ export function clear(node) {
   return node;
 }
 
+/** 読み込み中の印（回る輪と文）。置いた場所の幅いっぱいに、真ん中へ寄せて出す。 */
 export function loading(message = "読み込み中…") {
-  return el("div", { class: "loading" }, el("span", { class: "spinner" }), message);
+  return el("div", { class: "flex items-center justify-center gap-3 p-8 text-sm text-base-content/70" },
+    el("span", { class: "loading loading-spinner loading-sm text-primary" }), message);
 }
 
 /* 入力欄1つぶんの枠。ラベル・入力欄・補足を縦に並べる。
@@ -68,14 +82,21 @@ let fieldSequence = 0;
 
 const CONTROLS = "input, select, textarea";
 
+/* 見た目は daisyUI の fieldset（見出し・入力欄・補足を縦に並べる）。要素は <fieldset> にせず <div> のまま
+   にする: <fieldset> は「まとまり」として読み上げられるが、ここは入力欄 1 つで、名前は <label for> が持つ。
+   補足は daisyUI の label（薄い字）。label は折り返さない作りなので、長い補足のために折り返しを戻す。 */
+const FIELD = "fieldset py-0";
+const FIELD_LABEL = "fieldset-legend mb-0 py-0 text-sm font-medium";
+const FIELD_HELP = "label whitespace-normal text-xs";
+
 export function field(label, control, help) {
-  const tail = help ? el("p", { class: "field-help", text: help }) : null;
+  const tail = help ? el("p", { class: FIELD_HELP, text: help }) : null;
 
   // 入力欄そのものを渡された場合。素直に <label for> で結ぶ。
   if (typeof control.matches === "function" && control.matches(CONTROLS)) {
     if (!control.id) control.id = `fld${++fieldSequence}`;
-    return el("div", { class: "field" },
-      el("label", { class: "field-label", for: control.id, text: label }),
+    return el("div", { class: FIELD },
+      el("label", { class: FIELD_LABEL, for: control.id, text: label }),
       control, tail);
   }
 
@@ -88,8 +109,8 @@ export function field(label, control, help) {
   for (const node of inner) {
     if (!node.getAttribute("aria-label")) node.setAttribute("aria-label", label);
   }
-  return el("div", { class: "field" },
-    el("span", { class: "field-label", text: label }),
+  return el("div", { class: FIELD },
+    el("span", { class: FIELD_LABEL, text: label }),
     control, tail);
 }
 
@@ -100,10 +121,11 @@ export function field(label, control, help) {
    ——保存バーは送り先の外にあるので幅いっぱいに伸びるが、中の設定項目は
    スクロールバーのぶん狭くなり、右端が 10px ずれる。
 
-   headless では 0px なので、検査では気づけなかった。値を1回測って CSS 変数に
-   渡し、外側の要素も同じだけ内側へ寄せる。 */
+   headless では 0px なので、検査では気づけなかった。値を1回測って CSS 変数
+   （--scrollbar）に渡す。送り先の外の要素は、Tailwind の mr-(--scrollbar) で
+   同じだけ内側へ寄せられる（送り先には [scrollbar-gutter:stable] を付けて、溝を常に確保しておく）。 */
 export function measureScrollbar() {
-  // 測る側も .panel-scroll と同じ条件にすること。scrollbar-gutter: stable を
+  // 測る側も送り先と同じ条件にすること。scrollbar-gutter: stable を
   // 付けずに測ると、中身に重ねて描く環境で 0px と出るのに、実際の送り先は
   // 溝を確保していて食い違う（headless がまさにそうだった）。
   const probe = el("div", {

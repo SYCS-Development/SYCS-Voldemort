@@ -1,18 +1,21 @@
-/* 行き先を測ってから動かすアニメーション。
+/* 出る・消える・行き先を測ってから動く、の動き（Web Animations API）。
 
-   CSS だけで書けるものは motion.css に置く。ここに来るのは、
-   「タスクバーのピルの位置」「最大化前の矩形」のように、
-   実際に測らないと終点が決まらない動きだけ。
+   色が変わる・地が付く、のような状態の移り変わりは、画面の側の class（transition-colors・duration-200）で書く。
+   ここに来るのは、要素が出てくる・消える動きと、「タスクバーのボタンの位置」「最大化前の矩形」のように、
+   実際に測らないと終点が決まらない動き。
 
-   動きを抑える設定では即座に終わったものとして扱う（CSS 側は base.css が潰すが、
+   拍と曲線は Material Design 3 の標準（standard）に寄せた、落ち着いたもの（跳ねない・行き過ぎない）。
+   動きを抑える設定では即座に終わったものとして扱う（CSS の側は motion-reduce: で止めるが、
    Web Animations API はメディアクエリを見ないため、ここで明示的に降りる）。 */
 
 const REDUCED = window.matchMedia("(prefers-reduced-motion: reduce)");
 
-/** tokens.css の --dur-* と揃える。片方だけ変えると拍がずれる。 */
-export const DUR = { fast: 120, base: 180, move: 260 };
-export const EASE_OUT = "cubic-bezier(.16, 1, .3, 1)";
-export const EASE_IN = "cubic-bezier(.4, 0, .9, .6)";
+/** 長さ（ミリ秒）。CSS の transition に書くときは duration-100・duration-200 と揃える。 */
+export const DUR = { fast: 100, base: 200, move: 250 };
+/** 出てくる・止まる側（減速）。M3 の standard decelerate に近いもの。 */
+export const EASE_OUT = "cubic-bezier(.2, 0, 0, 1)";
+/** 消える・出ていく側（加速）。M3 の standard accelerate。 */
+export const EASE_IN = "cubic-bezier(.3, 0, 1, 1)";
 
 export const reducedMotion = () => REDUCED.matches;
 

@@ -432,8 +432,8 @@ TABS = '[role="tab"]'
 OLD_BROWSER = "Object.defineProperty(window.CSS, 'supports', { value: function () { return false; } });"
 
 
-def scenes(root: Path) -> list[dict]:
-    """撮る場面の一覧（名前・開く URL・開いたあとにすること・ページ全体を撮るか）。"""
+def web_scenes(root: Path) -> list[dict]:
+    """貴金属サイトと、案内のページ（無い URL・配信）と、対応していないブラウザの場面。"""
     listing: list[dict] = [
         {"name": "web-home", "url": f"{WEB_ORIGIN}/", "full_page": True},
         {"name": "web-index-html", "url": f"{WEB_ORIGIN}/index.html", "full_page": False},
@@ -451,6 +451,12 @@ def scenes(root: Path) -> list[dict]:
     for status in CDN_STATUSES:
         if status in pages:
             listing.append({"name": f"cdn-{status}", "url": f"{ADMIN_ORIGIN}/dlaudio/ui/{status}", "full_page": True})
+    return listing
+
+
+def page_scenes() -> list[dict]:
+    """管理画面の、テンプレート 1 枚で成り立つページ（公開ページ・ログインまわり・エラー）の場面。"""
+    listing: list[dict] = []
     for route, page in ADMIN_PAGES.items():
         if page["template"] == "shell.html":
             continue
@@ -466,15 +472,48 @@ def scenes(root: Path) -> list[dict]:
             "actions": ["open_landing_menu"],
         }
     )
-    listing.append({"name": "admin-shell-start", "url": f"{ADMIN_ORIGIN}/admin/overview", "full_page": False})
-    for app_id in app_ids(admin_api_index(root)):
+    return listing
+
+
+def desktop_scenes(root: Path) -> list[dict]:
+    """管理画面のデスクトップ（スタート・ウィンドウ・タスクバー）と、アプリごとのウィンドウの場面。"""
+    overview = f"{ADMIN_ORIGIN}/admin/overview"
+    listing: list[dict] = [
+        {"name": "admin-shell-start", "url": overview, "full_page": False},
+        {"name": "admin-shell-user-menu", "url": overview, "full_page": False, "actions": ["open_user_menu"]},
+    ]
+    ids = app_ids(admin_api_index(root))
+    # デスクトップの操作のあとの姿（窓を最大化した・窓の上でスタートを開いた・動かす／開く／最小化／閉じるを
+    # ひととおりした・小さな部品の見本）。中身が動かない（定期的に描き直さない）設定のパネルの窓を使う。
+    if {"logging", "welcome", "vc-notify"} <= set(ids):
+        for name, action in (
+            ("admin-shell-maximized", "maximize_window"),
+            ("admin-shell-window-start", "open_start_menu"),
+            ("admin-shell-operate", "operate_windows"),
+            ("admin-shell-parts", "show_parts"),
+        ):
+            listing.append(
+                {
+                    "name": name,
+                    "url": f"{overview}#logging",
+                    "full_page": False,
+                    "wait_for": WINDOW_READY,
+                    "actions": [action],
+                }
+            )
+    for app_id in ids:
         listing.append(
             {
                 "name": f"admin-app-{app_id}",
-                "url": f"{ADMIN_ORIGIN}/admin/overview#{app_id}",
+                "url": f"{overview}#{app_id}",
                 "full_page": False,
                 "wait_for": WINDOW_READY,
                 "each": TABS,
             }
         )
     return listing
+
+
+def scenes(root: Path) -> list[dict]:
+    """撮る場面の一覧（名前・開く URL・開いたあとにすること・ページ全体を撮るか）。"""
+    return web_scenes(root) + page_scenes() + desktop_scenes(root)

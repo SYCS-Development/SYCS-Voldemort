@@ -296,10 +296,105 @@ def open_landing_menu(page) -> None:
     page.wait_for_timeout(300)
 
 
+def maximize_window(page) -> None:
+    """開いている窓を最大化する（狭い画面では最初から画面いっぱいで、ボタンも出ていないので、何もしない）。"""
+    button = page.locator('#window-layer button[aria-label="最大化"]').first
+    if button.is_visible():
+        button.click()
+    page.wait_for_timeout(400)
+
+
+def open_start_menu(page) -> None:
+    """スタートメニューを開く（窓を開いたあと。もう開いていれば、そのまま）。"""
+    start = page.locator("#start-button")
+    if start.get_attribute("aria-expanded") != "true":
+        start.click()
+    page.wait_for_selector("#start-menu:not([hidden])", timeout=5000)
+    page.wait_for_timeout(400)
+
+
+def open_user_menu(page) -> None:
+    """利用者のメニューを開く（窓が無いと起動のときにスタートメニューが開くので、Esc で閉じてから押す）。"""
+    page.keyboard.press("Escape")
+    page.wait_for_selector("#start-menu[hidden]", state="attached", timeout=5000)
+    page.locator("#user-button").click()
+    page.wait_for_selector("#user-menu:not([hidden])", timeout=5000)
+    page.wait_for_timeout(400)
+
+
+def operate_windows(page) -> None:
+    """デスクトップの操作をひととおりする（撮る絵で、操作のあとの姿が正しいかを見る）。
+
+    開いている窓（logging）を題の帯で動かし、スタートから 2 つ目（welcome）を開いて最小化し、3 つ目（vc-notify）を
+    開いて閉じる。終わりは: 動かした窓が手前・タスクバーに 2 つ（最小化した方は薄い）・閉じた窓のボタンは無い。
+    狭い画面では窓が画面いっぱいなので、動かす操作は効かない（それで正しい）。
+    """
+    titlebar = page.locator('#window-layer [data-app-id="logging"] > div').first
+    box = titlebar.bounding_box()
+    if box:
+        page.mouse.move(box["x"] + 160, box["y"] + box["height"] / 2)
+        page.mouse.down()
+        page.mouse.move(box["x"] + 520, box["y"] + box["height"] / 2 + 60, steps=8)
+        page.mouse.up()
+    for app_id in ("welcome", "vc-notify"):
+        page.locator("#start-button").click()
+        page.locator(f'#start-groups button[data-app-id="{app_id}"]').click()
+        page.wait_for_selector(f'#window-layer [data-app-id="{app_id}"]', timeout=5000)
+        quiet(page, 3000)
+    page.locator('#window-layer [data-app-id="vc-notify"] button[aria-label="閉じる"]').click()
+    page.wait_for_selector('#window-layer [data-app-id="vc-notify"]', state="detached", timeout=5000)
+    page.locator('#window-layer [data-app-id="welcome"] button[aria-label="最小化"]').click()
+    page.wait_for_selector('#window-layer [data-app-id="welcome"][data-minimized]', state="attached", timeout=5000)
+    # 押した場所にポインタが残ると、その下のボタンが「上に乗っている」色で写るので、隅へ逃がす
+    page.mouse.move(0, 0)
+    page.wait_for_timeout(400)
+
+
+# 管理画面の小さな部品（webapp_admin/static/js/lib/）を、開いた窓の中に並べ、トーストを 4 種類出す。部品の見た目を
+# 1 枚で確かめるための見本（中身は本物のアプリではない）。モジュールは、画面が読み込んだものと同じものを読む。
+SHOW_PARTS = """async () => {
+  const { el, field, loading, icon } = await import("/static/js/lib/dom.js");
+  const { createTabs } = await import("/static/js/lib/tabs.js");
+  const { toast } = await import("/static/js/lib/toast.js");
+  const { fillSelect } = await import("/static/js/lib/choices.js");
+  const body = document.querySelector("#window-layer > div").children[1];
+  const select = fillSelect(el("select", { class: "select w-full" }),
+    [{ value: "1", label: "#general" }, { value: "2", label: "#random" }], { placeholder: "未設定", value: "1" });
+  const input = el("input", { class: "input w-full", value: "こんにちは" });
+  const area = el("textarea", { class: "textarea w-full", text: "複数行の入力" });
+  const tabs = createTabs([
+    { title: "入力の行（field）", node: el("div", { class: "flex flex-col gap-4" },
+        field("名前", input, "補足の文です。長い補足は折り返して、入力欄の幅に収まります。"),
+        field("チャンネル", select),
+        field("入れ物を渡した欄", el("div", {}, area))) },
+    { title: "数の印", node: el("div", {}, "2 つ目のタブ"), badge: 3 },
+    { title: "読み込み中", node: loading() },
+  ]);
+  const note = el("p", {}, icon("bi-info-circle-fill"), " 字の大きさのアイコン（icon）");
+  body.replaceChildren(tabs.el, loading("読み込みの印（loading）"), note);
+  toast("お知らせ（info）", "info", { duration: 0 });
+  toast("保存しました（success）", "success", { duration: 0 });
+  toast("注意（warning）。長い文は折り返して、閉じるボタンは 1 行目に留まります。", "warning", { duration: 0 });
+  toast("保存に失敗しました（danger）", "danger", { duration: 0 });
+  return true;
+}"""
+
+
+def show_parts(page) -> None:
+    """開いた窓の中身を、小さな部品の見本に入れ替え、トーストを出す。"""
+    page.evaluate(SHOW_PARTS)
+    page.wait_for_timeout(400)
+
+
 ACTIONS = {
     "open_first_faq": open_first_faq,
     "calculate_gold": calculate_gold,
     "open_landing_menu": open_landing_menu,
+    "maximize_window": maximize_window,
+    "open_start_menu": open_start_menu,
+    "open_user_menu": open_user_menu,
+    "operate_windows": operate_windows,
+    "show_parts": show_parts,
 }
 
 # ページの下まで 1 画面ずつ送ってから、上に戻す（見えてから読み込む画像や、見えてから描くグラフを出し切る）。

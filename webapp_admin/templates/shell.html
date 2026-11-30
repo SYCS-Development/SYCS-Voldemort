@@ -15,66 +15,63 @@
   <link rel="icon" type="image/png"  href="{{ admin_asset_url('favicon.png') }}">
   <link rel="icon" type="image/webp" href="{{ admin_asset_url('admin-icon.webp') }}">
   <link rel="apple-touch-icon"       href="{{ admin_asset_url('favicon.png') }}">
-  <link rel="stylesheet" href="{{ admin_asset_url('css/tokens.css') }}">
-  <link rel="stylesheet" href="{{ admin_asset_url('css/base.css') }}">
-  <link rel="stylesheet" href="{{ admin_asset_url('css/components.css') }}">
-  <link rel="stylesheet" href="{{ admin_asset_url('css/desktop.css') }}">
-  <link rel="stylesheet" href="{{ admin_asset_url('css/motion.css') }}">
+  <link rel="stylesheet" href="{{ admin_asset_url('css/app.css') }}">
+  <script src="{{ admin_asset_url('js/browser-check.js') }}" data-ui-extra></script>
 </head>
-<body class="desktop-body">
+<body class="overflow-hidden bg-base-200 text-base-content">
 
 {# タイル一覧は /admin/api/apps から取得する。サーバがHTMLに埋め込むのはシェルの骨だけ。 #}
-<div class="desktop" id="desktop">
-  <div class="desktop-hint">
+<div class="group/desktop fixed inset-x-0 top-0 bottom-12 overflow-clip bg-linear-to-br from-secondary/70 via-base-200 to-primary/20" id="desktop">
+  <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 p-6 text-center text-sm leading-relaxed text-base-content/70 group-data-[has-windows]/desktop:hidden [&_strong]:font-semibold [&_strong]:text-base-content">
     <p>左下の <strong>スタート</strong> からアプリを開いてください。</p>
-    <p class="small">ウィンドウはタイトルバーで移動、右下の隅でリサイズできます。</p>
+    <p class="max-md:hidden">ウィンドウはタイトルバーで移動、右下の隅でリサイズできます。</p>
   </div>
-  <div id="window-layer"></div>
+  <div class="absolute inset-0" id="window-layer"></div>
 </div>
 
-<footer class="taskbar" data-specular>
-  <button class="start-button" id="start-button" type="button" aria-haspopup="true" aria-expanded="false">
+<footer class="fixed inset-x-0 bottom-0 z-30 flex h-12 items-center gap-1 border-t border-base-300 bg-base-100 px-2" data-specular>
+  <button class="btn btn-ghost shrink-0 gap-2 px-3 font-medium aria-expanded:bg-secondary aria-expanded:text-secondary-content [&>img]:rounded-md max-[430px]:w-10 max-[430px]:px-0 max-[430px]:[&>span]:sr-only" id="start-button" type="button" aria-haspopup="true" aria-expanded="false">
     <img src="{{ admin_asset_url('admin-icon.webp') }}" width="18" height="18" alt="">
     <span>スタート</span>
   </button>
 
-  <div class="taskbar-apps" id="taskbar-apps" aria-label="開いているウィンドウ"></div>
+  <div class="flex h-full min-w-0 flex-1 items-center gap-1 overflow-x-auto px-1 [scrollbar-width:none]" id="taskbar-apps" aria-label="開いているウィンドウ"></div>
 
-  <div class="taskbar-tray">
-    <a class="tray-button" href="{{ url_for('dashboard.guild_select') }}" title="サーバーを切り替え">
+  <div class="ml-auto flex shrink-0 items-center gap-1">
+    <a class="btn btn-ghost max-w-64 gap-2 px-2 font-normal" href="{{ url_for('dashboard.guild_select') }}" title="サーバーを切り替え">
       {% if session.guild_icon %}
-      <img class="tray-avatar" src="https://cdn.discordapp.com/icons/{{ session.guild_id }}/{{ session.guild_icon }}.webp?size=64" width="20" height="20" alt="">
+      <img class="size-6 shrink-0 rounded-full" src="https://cdn.discordapp.com/icons/{{ session.guild_id }}/{{ session.guild_icon }}.webp?size=64" width="20" height="20" alt="">
       {% else %}
-      <span class="tray-fallback">{{ session.guild_name[0] if session.guild_name else "S" }}</span>
+      <span class="grid size-6 shrink-0 place-items-center rounded-full bg-secondary text-xs font-medium text-secondary-content">{{ session.guild_name[0] if session.guild_name else "S" }}</span>
       {% endif %}
-      <span class="truncate">{{ session.guild_name }}</span>
+      <span class="truncate max-md:hidden">{{ session.guild_name }}</span>
     </a>
 
-    <button class="tray-button" id="user-button" type="button" aria-haspopup="true" aria-expanded="false"
+    <button class="btn btn-ghost btn-circle aria-expanded:bg-base-content/10" id="user-button" type="button" aria-haspopup="true" aria-expanded="false"
             title="{{ session.user.global_name or session.user.username }}">
       {% if session.user.avatar %}
-      <img class="tray-avatar" src="https://cdn.discordapp.com/avatars/{{ session.user.id }}/{{ session.user.avatar }}.webp?size=64" width="20" height="20" alt="">
+      <img class="size-7 rounded-full" src="https://cdn.discordapp.com/avatars/{{ session.user.id }}/{{ session.user.avatar }}.webp?size=64" width="20" height="20" alt="">
       {% else %}
-      <span class="tray-fallback">{{ (session.user.global_name or session.user.username or "U")[0] }}</span>
+      <span class="grid size-7 place-items-center rounded-full bg-primary text-xs font-medium text-primary-content">{{ (session.user.global_name or session.user.username or "U")[0] }}</span>
       {% endif %}
     </button>
 
-    <span class="taskbar-clock" id="taskbar-clock">--:--</span>
+    <span class="px-2 text-sm tabular-nums max-[430px]:hidden" id="taskbar-clock">--:--</span>
   </div>
 </footer>
 
-<div class="start-menu lens" id="start-menu" data-specular hidden>
-  <div class="start-search">
-    <input class="input" id="start-search" type="search" placeholder="アプリを検索…" autocomplete="off" aria-label="アプリを検索">
+<div class="fixed bottom-14 left-2 z-50 flex max-h-[min(36rem,calc(100dvh-4.5rem))] w-[min(32rem,calc(100vw-1rem))] origin-bottom-left flex-col gap-3 rounded-box border border-base-300 bg-base-100 p-3 shadow-xl max-md:right-0 max-md:bottom-12 max-md:left-0 max-md:w-auto max-md:origin-bottom max-md:rounded-b-none max-md:border-x-0 max-md:border-b-0" id="start-menu" data-specular hidden>
+  <div class="shrink-0">
+    <input class="input w-full border-transparent bg-base-200 focus:outline-primary" id="start-search" type="search" placeholder="アプリを検索…" autocomplete="off" aria-label="アプリを検索">
   </div>
-  <div class="start-groups" id="start-groups"></div>
+  <div class="-mx-1 flex min-h-0 flex-col gap-4 overflow-y-auto px-1 pb-1 [scrollbar-gutter:stable]" id="start-groups"></div>
 </div>
 
-<div class="menu lens" id="user-menu" hidden>
-  <p class="menu-header">{{ session.user.global_name or session.user.username }}</p>
-  <a class="menu-item" href="{{ url_for('guide') }}">{{ icon('book') }}使い方ガイド</a>
-  <a class="menu-item" href="{{ url_for('dashboard.guild_select') }}">{{ icon('arrow-left-right') }}サーバーを切り替え</a>
-  <a class="menu-item" href="{{ url_for('auth.logout') }}">{{ icon('box-arrow-right') }}ログアウト</a>
+<div class="fixed z-50 flex w-64 max-w-[calc(100vw-1rem)] origin-bottom-right flex-col rounded-box border border-base-300 bg-base-100 p-2 shadow-xl" id="user-menu" hidden>
+  <p class="truncate px-3 pt-1 pb-2 text-xs font-medium text-base-content/60">{{ session.user.global_name or session.user.username }}</p>
+  <a class="flex min-h-10 items-center gap-3 rounded-field px-3 text-sm text-base-content hover:bg-base-content/10 focus-visible:bg-base-content/10 focus-visible:outline-2 focus-visible:outline-primary" href="{{ url_for('guide') }}">{{ icon('book', 'size-4 shrink-0 fill-current opacity-70') }}使い方ガイド</a>
+  <a class="flex min-h-10 items-center gap-3 rounded-field px-3 text-sm text-base-content hover:bg-base-content/10 focus-visible:bg-base-content/10 focus-visible:outline-2 focus-visible:outline-primary" href="{{ url_for('dashboard.guild_select') }}">{{ icon('arrow-left-right', 'size-4 shrink-0 fill-current opacity-70') }}サーバーを切り替え</a>
+  <a class="flex min-h-10 items-center gap-3 rounded-field px-3 text-sm text-base-content hover:bg-base-content/10 focus-visible:bg-base-content/10 focus-visible:outline-2 focus-visible:outline-primary" href="{{ url_for('auth.logout') }}">{{ icon('box-arrow-right', 'size-4 shrink-0 fill-current opacity-70') }}ログアウト</a>
 </div>
 
 <script type="module" src="{{ admin_asset_url('js/main.js') }}"></script>
