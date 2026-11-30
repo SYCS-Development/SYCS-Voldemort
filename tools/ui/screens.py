@@ -277,6 +277,10 @@ class Site:
 
 
 # ── 開いたあとにすること ───────────────────────────────────────────────
+#
+# 何かが起きるのを待つときは、要素を探す待ち方（locator(...).wait_for）を使う。page.wait_for_function は使わない:
+# 条件がすぐに成り立たないと、ページの中で文字を JavaScript として動かして見張るので、本番と同じ CSP
+# （'unsafe-eval' を許していない）に止められて EvalError になる（すぐ成り立つときだけ通るので、気づきにくい）。
 
 
 def open_first_faq(page) -> None:
@@ -293,7 +297,7 @@ def calculate_gold(page) -> None:
     # 開いたときの計算の結果がもう出ているので、押したあとの答えが届くのを待つ（出ているかどうかでは見分けられない）。
     with page.expect_response(lambda response: "/api/prices/calculate" in response.url, timeout=10000):
         page.locator("#calcButton").click()
-    page.wait_for_function("document.querySelector('#calcResult')?.children.length > 0", timeout=10000)
+    page.locator("#calcResult > *").first.wait_for(state="attached", timeout=10000)
     page.wait_for_timeout(300)
 
 
@@ -306,11 +310,8 @@ def open_landing_menu(page) -> None:
     if not toggle.is_visible():
         return
     toggle.click()
-    page.wait_for_function(
-        "document.querySelector('button[aria-controls=\"landing-nav-mobile\"]')"
-        "?.getAttribute('aria-expanded') === 'true'",
-        timeout=5000,
-    )
+    opened = 'button[aria-controls="landing-nav-mobile"][aria-expanded="true"]'
+    page.locator(opened).wait_for(state="attached", timeout=5000)
     page.wait_for_timeout(300)
 
 
@@ -404,27 +405,27 @@ def show_parts(page) -> None:
     page.wait_for_timeout(400)
 
 
-def open_popover(page, button: str, menu: str) -> None:
-    """ボタンを押して、開くメニュー（popover）が開くのを待つ。"""
-    page.locator(button).click()
-    page.wait_for_function(f"document.querySelector({json.dumps(menu)})?.matches(':popover-open')", timeout=5000)
+def open_dropdown(page, menu: str) -> None:
+    """開くメニュー（<details class="dropdown">）のボタン（<summary>）を押して、開くのを待つ。"""
+    page.locator(f"{menu} > summary").click()
+    page.locator(f"{menu}[open]").wait_for(state="attached", timeout=5000)
     page.wait_for_timeout(400)
 
 
 def open_range_menu(page) -> None:
     """表示期間のメニューを開く（貴金属サイトの上の帯）。"""
-    open_popover(page, "#rangeDropdownButton", "#rangeDropdownMenu")
+    open_dropdown(page, "#rangeDropdown")
 
 
 def open_notify_menu(page) -> None:
     """通知のメニューを開く（貴金属サイトの上の帯）。"""
-    open_popover(page, 'button[popovertarget="notifyDropdownMenu"]', "#notifyDropdownMenu")
+    open_dropdown(page, "#notifyDropdown")
 
 
 def maximize_gold_chart(page) -> None:
     """金のグラフを全画面のダイアログで開く。"""
     page.locator('[data-chart="gold"][data-chart-action="maximize"]').click()
-    page.wait_for_function("document.querySelector('#chartMaximizeModal')?.open === true", timeout=5000)
+    page.locator("#chartMaximizeModal[open]").wait_for(state="attached", timeout=5000)
     # 押した所がそのままグラフの上に来るので、指（の位置）をグラフの外へ逃がす（十字線と吹き出しを写さない）。
     page.mouse.move(1, 1)
     page.wait_for_timeout(600)
@@ -438,7 +439,7 @@ def show_summary_view(page) -> None:
 
 def toggle_theme(page) -> None:
     """配色の切り替えボタンを押す（グラフが描けてから。描いたあとの色の付け直しを見るため）。"""
-    page.wait_for_function("document.querySelector('#goldChart canvas') !== null", timeout=10000)
+    page.locator("#goldChart canvas").first.wait_for(state="attached", timeout=10000)
     page.locator("#themeToggle").click()
     page.mouse.move(1, 1)
     page.wait_for_timeout(400)
@@ -644,7 +645,7 @@ def sql_confirm_write(page) -> None:
     """確かめのダイアログで「切り替える」を押し、スイッチが入るのを待つ。"""
     page.locator(f"{SQL_WINDOW} dialog[open]").get_by_role("button", name="切り替える", exact=True).click()
     page.wait_for_selector(f"{SQL_WINDOW} dialog:not([open])", state="attached", timeout=5000)
-    page.wait_for_function(f"document.querySelector('{SQL_WINDOW} [role=\"switch\"]')?.checked === true", timeout=5000)
+    page.locator(f'{SQL_WINDOW} [role="switch"]:checked').wait_for(state="attached", timeout=5000)
     page.wait_for_timeout(300)
 
 
