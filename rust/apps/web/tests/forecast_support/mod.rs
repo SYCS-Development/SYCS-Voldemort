@@ -186,7 +186,7 @@ pub fn apply_settings(config: &mut SignalsConfig, settings: &Value) {
 }
 
 /// テストの表（`migrations/versions/` の 0001・0003・0004・0005 を流したあとと同じ列・制約・索引。足した列は後ろ）。
-pub const DDL: [&str; 12] = [
+pub const DDL: [&str; 11] = [
     "CREATE TABLE metal_price_daily (id SERIAL NOT NULL, metal_key VARCHAR(32) NOT NULL, \
      metal_code VARCHAR(16) NOT NULL, snapshot_date DATE NOT NULL, price_per_gram NUMERIC(18, 4) NOT NULL, \
      delta_from_previous NUMERIC(18, 4), created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, \
