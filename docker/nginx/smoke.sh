@@ -6,6 +6,10 @@
 #
 # 管理画面と Web のアプリは立てない（上流が居ないときは nginx が 502 を返す。nginx が自分で返すものと、
 # 上流へ回すものの振り分けを、その 502 で見分ける）。
+#
+# 最後に、nginx が自分で返す Web の答えを、Python の Web から作った基準（rust/apps/web/tests/fixtures/static_files・
+# web_shell の expected.json）と 1 つ残らず突き合わせる（docker/nginx/web_golden.py。runner の python3 で回す）。
+# 許すホストは基準と同じ並び（web_harness.py の FIXTURE_ENV の ALLOWED_HOSTS）を nginx に渡す。
 set -eu
 
 NGINX_IMAGE=$1
@@ -14,6 +18,8 @@ NAME=sycs-smoke
 TOKEN=0123456789abcdef0123456789abcdef
 ADMIN=http://127.0.0.1:18501
 WEB=http://127.0.0.1:18502
+WEB_ALLOWED_HOSTS="testserver,localhost,127.0.0.1,::1"
+FIXTURES=rust/apps/web/tests/fixtures
 
 work=$(mktemp -d)
 
@@ -50,6 +56,7 @@ docker run -d --name "$NAME-nginx" --network "$NAME" --read-only --tmpfs /tmp \
     -e SYCS_CDN_UPSTREAM="$NAME-cdn:5002" \
     -e SYCS_ADMIN_UPSTREAM="$NAME-no-admin:5001" \
     -e SYCS_WEB_UPSTREAM="$NAME-no-web:8000" \
+    -e SYCS_WEB_ALLOWED_HOSTS="$WEB_ALLOWED_HOSTS" \
     -p 127.0.0.1:18501:5001 -p 127.0.0.1:18502:8000 "$NGINX_IMAGE" >/dev/null
 
 # 起きるまで待つ（配信の /dlaudio/health が nginx を通って 200 になるまで）。
@@ -147,7 +154,7 @@ header_is content-type "text/javascript; charset=utf-8" "管理画面の JS"
 fetch "$ADMIN/static/no-such-file.css"
 status_is 502 "無い静的ファイル"
 
-# 9. Web の静的ファイル: 版の無い URL は 5 分、版つきは 1 年。圧縮は 500 バイト以上。
+# 9. Web の静的ファイル: 版の無い URL は 5 分、版つきは 1 年。圧縮は大きさを問わない（Python と同じ）。
 fetch "$WEB/static/styles.css"
 status_is 200 "Web の静的ファイル"
 header_is content-type "text/css; charset=utf-8" "Web の静的ファイル"
@@ -155,6 +162,7 @@ header_is cache-control "public, max-age=300, must-revalidate" "Web の静的フ
 header_is permissions-policy "geolocation=(), microphone=(), camera=()" "Web の静的ファイル"
 header_is cross-origin-opener-policy "same-origin" "Web の静的ファイル"
 header_is strict-transport-security "max-age=31536000; includeSubDomains" "Web の静的ファイル"
+header_is vary "Accept-Encoding" "Web の静的ファイル"
 fetch "$WEB/static/styles.css?v=abc"
 header_is cache-control "public, max-age=31536000, immutable" "Web の版つきの静的ファイル"
 fetch "$WEB/static/styles.css?v="
@@ -162,8 +170,44 @@ header_is cache-control "public, max-age=300, must-revalidate" "Web の空の版
 fetch "$WEB/static/styles.css" -H 'Accept-Encoding: gzip'
 header_is content-encoding "gzip" "Web の静的ファイルの圧縮"
 
-# 10. Web のほかの経路は Web のアプリへ回す（居ないので 502）。
+# 10. Web の上流へ回すのは /api と /health だけ（居ないので 502）。ほかは nginx が自分で返す。
+fetch "$WEB/api/purity/options"
+status_is 502 "Web の /api"
+fetch "$WEB/health"
+status_is 502 "Web の /health"
+
+# 11. Web の / は、イメージを作るときに書き換えた index.html（no-store）。runner でも同じ script で書き換えて、
+#     バイトまで同じこと（script と Python の書き換えが同じことは tests/test_nginx_web.py が確かめる）。
+sh docker/nginx/web_assets.sh webapp/static "$work/shell" >/dev/null || fail "書き換えの script が runner で動かない"
 fetch "$WEB/"
-status_is 502 "Web の /"
+status_is 200 "Web の /"
+header_is content-type "text/html; charset=utf-8" "Web の /"
+header_is cache-control "no-store, no-cache, must-revalidate, max-age=0" "Web の /"
+cmp -s "$work/body" "$work/shell/index.html" || fail "Web の /: 書き換えた index.html と違う"
+fetch "$WEB/sw.js"
+status_is 200 "Web の /sw.js"
+header_is service-worker-allowed "/" "Web の /sw.js"
+cmp -s "$work/body" "$work/shell/sw.js" || fail "Web の /sw.js: 書き換えた sw.js と違う"
+fetch "$WEB/settings"
+status_is 200 "Web の受け皿"
+cmp -s "$work/body" "$work/shell/index.html" || fail "Web の受け皿: 書き換えた index.html と違う"
+
+# 12. 許さない Host は 400（Python の TrustedHostMiddleware と同じ文）。/docs は出さない（404）。
+fetch "$WEB/" -H 'Host: evil.example'
+status_is 400 "許さない Host"
+[ "$(cat "$work/body")" = "Invalid host header" ] || fail "許さない Host: 本文が違う"
+fetch "$WEB/docs"
+status_is 404 "Web の /docs"
+
+# 13. .. で置き場の外を読ませない（nginx は %2e%2e も .. として畳んでから場所を選ぶ）。
+fetch "$WEB/static/%2e%2e/%2e%2e/%2e%2e/%2e%2e/etc/passwd"
+if grep -q "root:" "$work/body"; then
+    fail "置き場の外のファイルが読めた"
+fi
+
+# 14. nginx が自分で返す Web の答えを、Python の基準と 1 つ残らず突き合わせる。
+python3 docker/nginx/web_golden.py "$WEB" "$WEB_ALLOWED_HOSTS" \
+    "$FIXTURES/static_files/expected.json" "$FIXTURES/web_shell/expected.json" \
+    || fail "nginx の Web の答えが、Python の基準と違う（上の一覧）"
 
 echo "nginx と配信: 全部思ったとおり"

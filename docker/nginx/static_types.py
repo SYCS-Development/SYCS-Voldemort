@@ -1,9 +1,11 @@
 """nginx が返す静的ファイルの Content-Type を、Python（starlette の StaticFiles）と同じにする設定を作る。
 
 starlette の StaticFiles は、標準ライブラリの mimetypes.guess_type でファイル名から型を決め、text/ で始まる型には
-「; charset=utf-8」を付け、分からなければ text/plain にする。nginx は自分の mime.types を持っていて、.js などの
-答えが違う（nginx は application/javascript、Python 3.13 は text/javascript）。そこで nginx のイメージを作るときに、
-焼き込むファイルの拡張子ごとに Python の答えを聞き、nginx の types の設定に書き出す。
+「; charset=utf-8」を付け、分からなければ application/octet-stream にする（starlette 1.10.0 の FileResponse。
+1.6 までは text/plain だった。Python 3.13 の mimetypes は .woff・.woff2 を知らないので、Web のフォントがこれに当たる）。
+nginx は自分の mime.types を持っていて、.js などの答えが違う（nginx は application/javascript、Python 3.13 は
+text/javascript）。そこで nginx のイメージを作るときに、焼き込むファイルの拡張子ごとに Python の答えを聞き、nginx の
+types の設定に書き出す。
 
 docker/nginx/Dockerfile の assets の段で、本番の Python のイメージと同じ python:3.13-slim の上で動かす:
 
@@ -13,6 +15,9 @@ docker/nginx/Dockerfile の assets の段で、本番の Python のイメージ�
 import mimetypes
 import os
 import sys
+
+# 型の分からない拡張子に、starlette の FileResponse が付ける型（1.10.0）。
+UNKNOWN_TYPE = "application/octet-stream"
 
 
 def extensions(roots):
@@ -41,8 +46,9 @@ def render(roots):
     for mime, exts in sorted(by_type.items()):
         lines.append(f"    {mime} {' '.join(exts)};")
     lines.append("}")
-    # 分からない拡張子は、starlette と同じく text/plain（に charset）。
-    lines.append("default_type text/plain;")
+    # 分からない拡張子は、starlette（FileResponse）と同じ型。入っている starlette の答えと、
+    # tests/test_nginx_web.py が比べる。
+    lines.append(f"default_type {UNKNOWN_TYPE};")
     text_types = sorted({mime for mime in by_type if mime.startswith("text/")} | {"text/plain"})
     lines.append("charset utf-8;")
     lines.append(f"charset_types {' '.join(text_types)};")
