@@ -25,7 +25,8 @@
 //!   読めない理由は同じ）
 //! - P2P地震情報の答えの `charset` は UTF-8・latin-1・ASCII の名前だけを読む（ほかは UTF-8 として読む。Python は
 //!   `codecs` が知っている文字の組を全部読む）
-//! - 答えに載せる地震の値の入れ子は 1000 段まで（Python は C の再帰の上限で `RecursionError`）
+//! - 答えに載せる地震の値の入れ子は 200 段まで（[`MAX_VALUE_DEPTH`]。超えたら Python と同じ `RecursionError` の 500。
+//!   Python は C の再帰の上限〔もっと深い〕で止まるので、境目が違う。本物の電文の入れ子は数段）
 //! - Discord の答えの `NaN` は読めない（A3 と同じ。Python は読んでから答えを書くところで 500）
 
 use std::error::Error as _;
@@ -91,7 +92,11 @@ pub const EMBED_COLOR: u32 = 0x34_98_DB;
 /// Discord の ID の時刻の起点（ミリ秒。2015-01-01）。
 pub const DISCORD_EPOCH_MS: u128 = 1_420_070_400_000;
 /// 答えに載せる地震の値の入れ子の上限（モジュールの説明）。
-pub const MAX_VALUE_DEPTH: usize = 1000;
+///
+/// 値を作るところ（[`py_value`]）も、答えを書くところも、入れ子の分だけ呼び出しが深くなる。要求を受けるスレッドの
+/// スタックは 2 MiB で、1000 段にしたら、最適化していないビルドではスタックを使い切ってプロセスごと落ちた
+/// （2026-11-30 の CI）。外から来た電文の形でプロセスが落ちないように、十分に浅くしてある。
+pub const MAX_VALUE_DEPTH: usize = 200;
 
 /// 震度の数 → 名前（`SCALE_LABELS`。Python の並び）。
 pub const SCALE_LABELS: &[(i64, &str)] = &[
@@ -1223,11 +1228,17 @@ mod tests {
             py_value(&loads("-Infinity"), 0).unwrap_err().message,
             "Out of range float values are not JSON compliant: -inf"
         );
-        let deep = format!("{}{}", "[".repeat(1100), "]".repeat(1100));
-        assert_eq!(
-            py_value(&loads(&deep), 0).unwrap_err().kind,
-            "RecursionError"
-        );
+        // 入れ子は上限ちょうどまで書ける（いちばん外が 0 段目）。1 段でも超えたら RecursionError。ずっと深い
+        // 電文でも、スタックを使い切らずに同じ答えになる。
+        let nested = |levels: usize| format!("{}{}", "[".repeat(levels), "]".repeat(levels));
+        assert!(py_value(&loads(&nested(MAX_VALUE_DEPTH + 1)), 0).is_ok());
+        for levels in [MAX_VALUE_DEPTH + 2, 5000] {
+            assert_eq!(
+                py_value(&loads(&nested(levels)), 0).unwrap_err().kind,
+                "RecursionError",
+                "{levels} 段"
+            );
+        }
         assert!(py_truthy(&loads("NaN")));
         assert!(!py_truthy(&loads("0")));
         assert!(!py_truthy(&loads("0.0")));
