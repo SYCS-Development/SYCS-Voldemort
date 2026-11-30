@@ -25,6 +25,9 @@
 
 撮れなかった場面が 1 つでもあれば、終わりの値は 1（絵と report.json は、撮れた分だけ残す）。
 
+--shard 1/2 のように渡すと、場面を分けて撮る（CI は、1 つの木を 2 つに分けて同時に撮る）。記録は
+report.1of2.json のように、分担ごとの名前で置く。
+
 ■ 手元の PC で回すとき
 
 --channel に msedge か chrome を渡すと、その PC に入っているブラウザを使う（Playwright のブラウザは取ってこない）。
@@ -38,6 +41,7 @@ import argparse
 import json
 import re
 import sys
+import time
 import traceback
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -938,6 +942,7 @@ def shoot(browser, site: Site, scene: dict, viewport: str, scheme: str, out: Pat
 
     # この場面で、書き込みの要求に返す答え（決めていない場面は空。前の場面の残りも、ここで捨てる）
     REPLIES[:] = fixtures.admin_replies(site.root, scene.get("replies", []))
+    started = time.monotonic()
     try:
         context.route("**/*", site.handle)
         page = context.new_page()
@@ -951,16 +956,27 @@ def shoot(browser, site: Site, scene: dict, viewport: str, scheme: str, out: Pat
         result["error"] = f"{type(error).__name__}: {error}".splitlines()[0][:400]
     finally:
         context.close()
+    # かかった秒数（どの場面が遅いかを、あとから report.json で見られるように）。
+    result["seconds"] = round(time.monotonic() - started, 1)
     return result
 
 
-def shoot_all(root: Path, out: Path, only: str, channel: str | None = None) -> dict:
+def chosen_scenes(root: Path, only: str, shard: str) -> list[dict]:
+    """撮る場面（--only で絞り、--shard の「何番目/いくつ」で分担する）。"""
+    wanted = [part for part in only.split(",") if part] or [""]
+    scenes = [scene for scene in fixtures.scenes(root) if any(part in scene["name"] for part in wanted)]
+    if not shard:
+        return scenes
+    index, _, count = shard.partition("/")
+    return scenes[int(index) - 1 :: int(count)]
+
+
+def shoot_all(root: Path, out: Path, only: str, channel: str | None = None, shard: str = "") -> dict:
     """全部の場面を撮って、結果（report.json の中身）を返す。"""
     from playwright.sync_api import sync_playwright
 
     site = Site(root)
-    wanted = [part for part in only.split(",") if part] or [""]
-    scenes = [scene for scene in fixtures.scenes(root) if any(part in scene["name"] for part in wanted)]
+    scenes = chosen_scenes(root, only, shard)
     shots: list[dict] = []
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel=channel) if channel else playwright.chromium.launch()
@@ -981,10 +997,15 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--out", type=Path, required=True, help="絵と report.json を置く場所")
     parser.add_argument("--only", default="", help="この文字を名前に含む場面だけ撮る（, で区切って複数）")
     parser.add_argument("--channel", default=None, help="その PC に入っているブラウザを使う（msedge・chrome）")
+    parser.add_argument("--shard", default="", help="場面を分担して撮る（「1/2」なら、2 つに分けた 1 つ目）")
     args = parser.parse_args(argv)
+    if args.shard and not re.fullmatch(r"[1-9]\d*/[1-9]\d*", args.shard):
+        parser.error("--shard は「何番目/いくつ」（例: 1/2）")
     args.out.mkdir(parents=True, exist_ok=True)
-    report = shoot_all(args.root.resolve(), args.out, args.only, args.channel)
-    (args.out / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    report = shoot_all(args.root.resolve(), args.out, args.only, args.channel, args.shard)
+    # 分担して撮るときは、記録を分担ごとの名前で置く（同じ置き場に、ほかの分担の記録と並ぶ。比べる道具が全部読む）。
+    name = f"report.{args.shard.replace('/', 'of')}.json" if args.shard else "report.json"
+    (args.out / name).write_text(json.dumps(report, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     failed = [shot["name"] for shot in report["shots"] if shot["error"]]
     noisy = [shot["name"] for shot in report["shots"] if shot["console"]]
     print(f"shots: {len(report['shots'])} / failed: {len(failed)} / with console messages: {len(noisy)}")
