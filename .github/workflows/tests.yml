@@ -11,7 +11,8 @@ name: Python
 #   tools/mutate/                      変異テストの道具と一覧（mutate.yml）
 #   docker/nginx/web_golden.py         nginx の答えと基準の突き合わせ（docker/nginx/smoke.sh）
 #   docker/nginx/static_types.py       nginx のイメージを作る途中で、型の表を作る
-#   scripts/minify_assets.py           イメージを作る途中で、CSS と JS を最小化する（rcssmin・rjsmin はイメージの中で入れる）
+#   scripts/minify_assets.py           イメージを作る途中で、JS を最小化する（rcssmin・rjsmin はイメージの中で入れる。
+#                                      Tailwind が作った CSS は、もう最小化してあるのでそのまま置く）
 #   tools/generate_admin_docs.py       管理画面の文書の設定の表を、宣言の JSON から作る（format.yml が回す）
 #   tools/web_goldens.py               nginx の答えの基準のうち、Web の静的ファイルの中身で決まる値を作り直す
 #                                      （format.yml が、CSS を作り直したあとに回す）

@@ -8,9 +8,10 @@
 #
 # ■ 焼き込むもの
 #
-#   webapp_admin/static → /srv/admin/static   CSS と JS を最小化してから（scripts/minify_assets.py。以前の Python のイメージと
+#   webapp_admin/static → /srv/admin/static   JS を最小化してから（scripts/minify_assets.py。以前の Python のイメージと
 #                                             同じ。版は docker/assets-requirements.txt の rcssmin・rjsmin。このビルドの段の
-#                                             写しにだけ当てる）
+#                                             写しにだけ当てる）。CSS は Tailwind が作って最小化した css/app.css の 1 本で、
+#                                             そのまま置く（minify_assets.py が、先頭の /*! tailwindcss を見て飛ばす）
 #   webapp/static       → /srv/web/static     最小化しないで、そのまま（以前の Python のイメージと同じ）
 #   webapp/static の index.html・sw.js を書き換えたもの → /srv/web/shell
 #                                             版（?v= と CACHE_NAME）を中身のハッシュにしたもの（docker/nginx/web_assets.sh。

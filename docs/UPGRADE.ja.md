@@ -64,7 +64,7 @@ nginx が立っています。本番のサーバーでは何も作りません�
 |---|---|---|
 | **起きている** | `docker ps` に `sycs-voldemort-nginx`（PORTS が 5001・8001）・`sycs-voldemort-cdn`・`sycs-voldemort-admin`・`sycs-voldemort-web`・`sycs-voldemort`・`sycs-voldemort-postgres-backup` がある。`/metrics` の `sycs_up` が `bot`・`admin`・`cdn`・`web-1` とも 1 | nginx が「address already in use」で起きないなら、ホストの 5001・8001 をほかのものが使っている。すぐ落ちるコンテナは `docker logs <名前>` と、`/app/data/logs/` の `admin.log`・`web.log`・`cdn.log` の最後の ERROR |
 | **管理画面: ログインが続いている** | 上げる前に開いていた管理画面を、そのまま読み込み直す。ログインし直さずに開く | ログイン画面に戻るなら、秘密鍵が変わっている（`ADMIN_FLASK_SECRET_KEY` を消していないか） |
-| 管理画面: 見た目 | 画面が崩れていない（CSS・JS・アイコンは nginx が返す）。開発者ツールで `/static/css/base.css` の見出しが `Cache-Control: no-cache, max-age=0, must-revalidate` | 崩れたら `docker logs sycs-voldemort-nginx` の `/static/` の行の状態 |
+| 管理画面: 見た目 | 画面が崩れていない（見た目は Tailwind CSS と daisyUI。CSS は `css/app.css` の 1 本で、CSS・JS・アイコンは nginx が返す）。OS をライトとダークに切り替えて、どちらでも読める。開発者ツールで `/static/css/app.css` の見出しが `Cache-Control: no-cache, max-age=0, must-revalidate` | 色も配置も付かず素の HTML のように出るなら、`/static/css/app.css` が届いていない（`docker logs sycs-voldemort-nginx` の `/static/` の行の状態）。「このブラウザでは使用できません」と出るなら、ブラウザが古い（`browser-check.js`。Chrome と Edge は 111・Safari は 16.4・Firefox は 128 から） |
 | 管理画面: 設定パネル | パネルを 1 つ開いて、値を変えて保存し、読み込み直して残っている。Bot がその設定で動く（例: 読み上げの声） | 保存できないなら、`admin.log` の ERROR（Postgres に届いているか） |
 | 管理画面: 利用者の状態・監視・SQL エディタ | 「利用者の状態」の一覧が出て、1 人を開いて履歴が出る。監視の画面に CPU・メモリ・インシデントが出る。SQL エディタで `SELECT 1` が返り、書き込みを選ばずに `CREATE TABLE …` を流すと、読み取り専用の誤りで断られる | |
 | 管理画面: 開発者パネル | ログが読める・キャッシュの一覧が出る・「地震リプレイ」で Bot に 1 件流れる | Bot に流れないなら、Bot と管理画面が同じ `USER_STATE_POSTGRES_DB` を見ているか |

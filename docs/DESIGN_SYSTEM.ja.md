@@ -13,6 +13,8 @@
 2. **CSS を書かない。** `<style>`・`style="…"`・新しい `.css`・`@apply`・部品用の独自の class は使わない。
    管理画面は CSP（`style-src 'self'`）でインラインのスタイルを止めているので、書いても効かない。
    実行時にしか決まらない値（ウィンドウの位置・進み具合の幅）だけは、JS から `element.style.setProperty()` で入れてよい。
+   対応していないブラウザへの案内（`browser-check.js`）だけは、CSS の class を使わず、JS から要素に直接スタイルを
+   入れる（その CSS が効かないブラウザのための案内なので）。
 3. **色は役割の名前で書く。** `bg-base-100`・`text-base-content`・`btn-primary` のように書けば、ライトでもダークでも
    成り立つ。`#0b57d0` のような生の色や、`red-500` のような Tailwind の既定の色は使わない（既定の色は消してある。
    書いても CSS に出ない）。
@@ -128,8 +130,11 @@ python tools/ui/screens.py --root . --out <置き場> --channel msedge --only <�
 
 - **Rust が描くテンプレート（`webapp_admin/templates/*.html`）は、要素の並びと文を変えない。** 変えてよいのは
   class 属性と、読み込むスタイルシートの `<link>` だけ。Rust のテストが、テンプレートを描いた結果を
-  「class とスタイルシートの指定を除いて」基準と比べている（`rust/apps/admin/tests/`）ので、要素を足したり
-  順番を変えたりすると落ちる。
+  「class とスタイルシートの指定を除いて」基準と比べている（`rust/apps/admin/tests/support/mod.rs` の
+  `without_styling`）ので、要素を足したり順番を変えたりすると落ちる。
+- ただ 1 つの例外: 見た目やブラウザの確かめのためだけに足す要素は、**1 行で完結させて `data-ui-extra` の印を付ける**
+  （いまは `<head>` の `<script src="{{ admin_asset_url('js/browser-check.js') }}" data-ui-extra></script>` だけ）。
+  Rust のテストは、この印を含む行を行ごと除いてから比べる。印の行に、ほかの要素や文を一緒に書かない。
 - JS が組み立てる画面（`static/js/`）は、要素の作りを変えてよい（`id`・`aria-*` と動きは保つ）。
 - デスクトップ（スタート・ウィンドウ・タスクバー）の操作は変えない。
 

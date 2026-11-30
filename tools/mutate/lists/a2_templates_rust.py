@@ -3,12 +3,21 @@
 テンプレートは Python と同じ HTML を書くこと（基準 rust/apps/admin/tests/fixtures/templates/。Jinja2・markupsafe と
 webapp_admin/templating.py から作った）を、rust/apps/admin/tests/templates_golden.rs とユニットテストが確かめている。
 下の壊れを、そのどちらかがそれぞれ捕まえること。
+
+画面を Tailwind CSS と daisyUI で作り直したので、HTML は class 属性・スタイルシートの <link>・data-ui-extra の行を
+除いてから基準と比べる（rust/apps/admin/tests/support/mod.rs の without_styling と compare_reply）。後ろの S の変異は、
+その比べ方が除きすぎない（基準と違う本文を「同じ」と言わない）・除き足りなくもないことを、
+rust/apps/admin/tests/support_compare.rs が捕まえることを確かめる。上の変異は、class を除いて比べるようにしてからも
+全部捕まること（どれも class の外に違いが出る）。
 """
 
 KIND = "rust"
 M = "rust/apps/admin/src/templates/markup.rs"
 G = "rust/apps/admin/src/templates/globals.rs"
 T = "rust/apps/admin/src/templates/mod.rs"
+S = "rust/apps/admin/tests/support/mod.rs"
+CONTENT_LENGTH = '    !(html && name == "content-length")'
+IS_HTML = "    let html = is_html(&python);"
 MUTS = [
     ("変異なし（通るはず）", M, """'"' => out.push_str("&#34;"),""", """'"' => out.push_str("&#34;"),"""),
     (
@@ -105,4 +114,66 @@ MUTS = [
         "client_id={client_id}&permissions=0",
     ),
     ("旧 URL の行き先に / を足す", T, '("/admin/terms", "/terms"),', '("/admin/terms", "/terms/"),'),
+    (
+        "HTML の class を除かない",
+        S,
+        "        if class_attribute && is_space(bytes[name_start - 1]) {",
+        "        if false && class_attribute && is_space(bytes[name_start - 1]) {",
+    ),
+    (
+        "class の前の空白を残す",
+        S,
+        "            kept.push_str(&text[copied..name_start - 1]);",
+        "            kept.push_str(&text[copied..name_start]);",
+    ),
+    (
+        "class でない属性も除く（ほかの属性の違いを「同じ」と言ってしまう）",
+        S,
+        r'let class_attribute = name == "class" && text[name_end..].starts_with("=\"") && closed;',
+        r'let class_attribute = text[name_end..].starts_with("=\"") && closed;',
+    ),
+    (
+        "引用符の中を値として飛ばさない（値の中の > でタグを閉じ、後ろの class が残る）",
+        S,
+        r"""Some(&quote @ (b'"' | b'\'')) => {""",
+        r"""Some(&quote @ b'\0') => {""",
+    ),
+    (
+        "スタイルシートの <link> を除かない",
+        S,
+        "        if !tag.stylesheet {\n            out.push_str(&tag.kept);",
+        "        if true {\n            out.push_str(&tag.kept);",
+    ),
+    (
+        "スタイルシートでない <link> も除く（rel を見ない）",
+        S,
+        '        if is_link\n            && name.eq_ignore_ascii_case("rel")',
+        '        if is_link\n            || name.eq_ignore_ascii_case("rel")',
+    ),
+    (
+        "スタイルシートの <link> の行の空白と改行を残す",
+        S,
+        "        if alone && text[at..].starts_with('\\n') {",
+        "        if false && alone && text[at..].starts_with('\\n') {",
+    ),
+    (
+        "data-ui-extra の行を除かない",
+        S,
+        "        .filter(|line| !line.contains(UI_EXTRA))",
+        "        .filter(|_| true)",
+    ),
+    ("HTML の答えでも content-length を比べる", S, CONTENT_LENGTH, "    true"),
+    (
+        "HTML でない答えの content-length も比べない（長さの違いを「同じ」と言ってしまう）",
+        S,
+        CONTENT_LENGTH,
+        '    name != "content-length"',
+    ),
+    (
+        "HTML でない答えからも class を除く（JSON などの違いを「同じ」と言ってしまう）",
+        S,
+        IS_HTML,
+        "    let html = true;",
+    ),
+    ("HTML の答えも 1 文字ずつ比べる", S, IS_HTML, "    let html = false;"),
 ]

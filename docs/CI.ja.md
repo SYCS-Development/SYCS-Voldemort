@@ -131,6 +131,11 @@ gh run download <run の ID> -n ui-screens -D <置き場>   # head/（この木�
   （`tests/test_nginx_web.py` が落ちます）。足すときは、同じ拡張子の `file:` の例を写して名前・`target`・印を変え、
   値は `tools/web_goldens.py` に入れさせます。消したファイルを指す印が残っていると、`tools/web_goldens.py` は
   作り直さずに例の名前を出して落ちます（例を残すか消すかは人が決める）
+- 管理画面の HTML（テンプレートを描いた答え）は、画面を Tailwind CSS と daisyUI で作り直したので、基準を直さずに、
+  比べ方のほうで違ってよいところを除いています。除くのは class 属性・スタイルシートの `<link>`・`data-ui-extra` の
+  印を付けた行で、HTML の答えの `content-length` も比べません（`rust/apps/admin/tests/support/mod.rs` の
+  `without_styling` と `compare_reply`）。ほかのバイトと、HTML でない答えは、これまでどおり全部を比べます。
+  テンプレートを直すときの決まりは `docs/DESIGN_SYSTEM.ja.md` の 7.
 
 **変異テストを回す。** プルリクエストが `tools/mutate/lists/` の一覧を足すか変えると、その一覧を自動で回します。
 捕まらない変異（`SURVIVED`）が 1 つでもあれば落ちます。結果は run の Summary に表で出ます。

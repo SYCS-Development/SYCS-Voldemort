@@ -329,11 +329,18 @@ mod tests {
     }
 
     /// 名前の形でなければ空、`bi-` は 1 回だけ落とし、末尾の改行 1 つは Python の `$` と同じく通すこと。
+    ///
+    /// class の値は画面の作り直しで変わってよいので、`<svg class="` の後ろは、class の値を飛ばして比べる（基準との
+    /// 比べ方〔`tests/support/mod.rs` の `without_styling`〕と同じ考え方）。
     #[test]
     fn icon_checks_the_name_like_python() {
-        assert_eq!(
-            icon_markup("bi-book", "icon"),
-            "<svg class=\"icon\" aria-hidden=\"true\" focusable=\"false\"><use href=\"/static/icons/sprite.svg#book\"></use></svg>"
+        let markup = icon_markup("bi-book", "icon");
+        assert!(markup.starts_with("<svg class=\""), "{markup}");
+        assert!(
+            markup.ends_with(
+                "\" aria-hidden=\"true\" focusable=\"false\"><use href=\"/static/icons/sprite.svg#book\"></use></svg>"
+            ),
+            "{markup}"
         );
         assert!(icon_markup("bi-bi-book", "icon").contains("#bi-book\""));
         assert_eq!(icon_markup("Book", "icon"), "");

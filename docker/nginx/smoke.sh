@@ -135,7 +135,9 @@ fetch "$ADMIN/dlaudio"
 status_is 502 "/dlaudio"
 
 # 7. 管理画面の静的ファイル: 焼き込んだもの（最小化済み）を、管理画面と同じ見出しで返す。
-fetch "$ADMIN/static/css/base.css"
+#    CSS は Tailwind が作って最小化した css/app.css の 1 本（scripts/minify_assets.py は通さず、そのまま置く。
+#    先頭はライセンスの注釈 /*! tailwindcss …）。JS は scripts/minify_assets.py が最小化する（先頭の注釈が消える）。
+fetch "$ADMIN/static/css/app.css"
 status_is 200 "管理画面の静的ファイル"
 header_is content-type "text/css; charset=utf-8" "管理画面の静的ファイル"
 header_is cache-control "no-cache, max-age=0, must-revalidate" "管理画面の静的ファイル"
@@ -146,10 +148,11 @@ header_is referrer-policy "strict-origin-when-cross-origin" "管理画面の静�
 header_has content-security-policy "管理画面の静的ファイル"
 header_is vary "Cookie" "管理画面の静的ファイル"
 header_absent content-encoding "管理画面の静的ファイル"
-[ "$(head -c 2 "$work/body")" != "/*" ] || fail "管理画面の静的ファイル: 最小化されていない（先頭に注釈が残っている）"
+[ "$(head -c 15 "$work/body")" = "/*! tailwindcss" ] || fail "管理画面の CSS: Tailwind が作ったもの（先頭が /*! tailwindcss）ではない"
 fetch "$ADMIN/static/js/main.js"
 status_is 200 "管理画面の JS"
 header_is content-type "text/javascript; charset=utf-8" "管理画面の JS"
+[ "$(head -c 2 "$work/body")" != "/*" ] || fail "管理画面の JS: 最小化されていない（先頭に注釈が残っている）"
 
 # 8. 無い静的ファイルは管理画面へ回す（404 のページを Python と同じにするため。管理画面は居ないので 502）。
 fetch "$ADMIN/static/no-such-file.css"

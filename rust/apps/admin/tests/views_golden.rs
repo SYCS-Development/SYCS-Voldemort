@@ -5,8 +5,9 @@
 //!
 //! - `fixtures/auth/expected.json`: 本物の管理画面を偽物の Discord に当てて、ログイン・認可・戻り・ログアウト・
 //!   `/admin/`・サーバー選択・シェル・`/`（サーバー数の 5 分の使い回し）を回した答え。要求ごとに、状態・見出しの
-//!   全部・本文（HTML もバイトまで）・偽物の Discord に届いた要求・設定のあるサーバーの数を聞いた回数を、例ごとに
-//!   足した数と `incidents.jsonl` の行を比べる。ここでも同じ答え方の偽物の Discord（`support::FakeDiscord`）を立て、
+//!   全部・本文（バイトまで。HTML は class とスタイルシートを除いて。`support::compare_reply`）・偽物の Discord に
+//!   届いた要求・設定のあるサーバーの数を聞いた回数を、例ごとに足した数と `incidents.jsonl` の行を比べる。
+//!   ここでも同じ答え方の偽物の Discord（`support::FakeDiscord`）を立て、
 //!   時刻・CSRF の印・認可の state・インシデントの ID を同じ並びにして、同じ要求を [`AdminApp::respond`] に渡す
 //! - `fixtures/admin_check/expected.json`: `user_still_admin` に Discord の答え方を与えた答え（真・偽・null・例外）と
 //!   届いた要求

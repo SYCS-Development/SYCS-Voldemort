@@ -7,7 +7,11 @@
 //!
 //! 比べるもの: 状態・見出し（名前の順。同じ名前の中は足した順）・本文（バイトまで。HTML のエラーのページも、本物の
 //! テンプレート〔A2〕で描いて比べる。資材の URL は Python と同じく static の置き場を無い場所にした `?v=admin` の形）、
-//! 例ごとに足した数と、`incidents.jsonl` に足された行。
+//! 例ごとに足した数と、`incidents.jsonl` に足された行。答えの比べ方は、ほかの経路のテストと同じ
+//! `support::compare_reply`（HTML は class とスタイルシートを除き、`content-length` を見ない。理由は
+//! `support::without_styling` の説明）。
+
+mod support;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -273,59 +277,6 @@ fn incoming(request: &Value) -> Incoming {
     }
 }
 
-fn pairs(headers: &[(String, String)]) -> Vec<(String, String)> {
-    let mut sorted = headers.to_vec();
-    // 名前の順（同じ名前の中は足した順のまま。Python の基準と同じ並べ方）。
-    sorted.sort_by(|a, b| a.0.cmp(&b.0));
-    sorted
-}
-
-fn sorted_allow(value: &str) -> String {
-    let mut words: Vec<&str> = value.split(',').map(str::trim).collect();
-    words.sort_unstable();
-    words.join(", ")
-}
-
-/// 1 つの答えを比べ、違うところを並べる。
-fn compare(want: &Value, got: &Reply, head: bool) -> Vec<String> {
-    let mut wrong = Vec::new();
-    let status = want["status"].as_u64().unwrap();
-    if u64::from(got.status) != status {
-        wrong.push(format!("状態: Python {status} / Rust {}", got.status));
-    }
-    let python: Vec<(String, String)> = want["headers"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|p| {
-            (
-                p[0].as_str().unwrap().to_string(),
-                p[1].as_str().unwrap().to_string(),
-            )
-        })
-        .collect();
-    let rust: Vec<(String, String)> = pairs(&got.headers)
-        .into_iter()
-        .map(|(n, v)| {
-            let v = if n == "allow" { sorted_allow(&v) } else { v };
-            (n, v)
-        })
-        .collect();
-    if python != rust {
-        wrong.push(format!(
-            "見出し:\n    Python {python:?}\n    Rust   {rust:?}"
-        ));
-    }
-    let body = want["body"].as_str().unwrap();
-    if !head && got.body != body.as_bytes() {
-        wrong.push(format!(
-            "本文:\n    Python {body:?}\n    Rust   {:?}",
-            String::from_utf8_lossy(&got.body)
-        ));
-    }
-    wrong
-}
-
 /// 本物のテンプレート（リポジトリの `webapp_admin/templates`。static は無い場所）と、経路の係が使うもの
 /// （Discord にはつながない。この基準の例は Discord を呼ぶ経路を踏まない）。
 fn shared_site() -> (Arc<Pages>, Arc<Site>) {
@@ -422,7 +373,7 @@ async fn the_skeleton_answers_like_python() {
             }
             requests += 1;
             let head = request.method == Method::HEAD;
-            for problem in compare(&step["response"], &reply, head) {
+            for problem in support::compare_reply(&step["response"], &reply, head) {
                 wrong.push(format!(
                     "「{name}」の {i} 番目（{} {}）: {problem}",
                     request.method, step["request"]["target"]

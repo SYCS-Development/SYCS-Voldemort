@@ -32,8 +32,8 @@
   `/admin/api/apps/{id}` の宣言から DOM を組み立てる。iframe は使わない。
 - テンプレートは起動のときに `webapp_admin/templates/` を読み、minijinja で描く（`src/templates/`）。
   書き方は Jinja2 のまま（エスケープ・未定義・改行の扱いを Jinja2 に合わせてある）。読めなければ起動で止まる。
-- `/static/` は **nginx が返す**（イメージに焼き込んだ `static/`。CSS と JS は最小化してある。
-  `docker/nginx/Dockerfile`）。管理画面のアプリは `/static/` の中身を返さないが、同じ中身の写しを
+- `/static/` は **nginx が返す**（イメージに焼き込んだ `static/`。JS は最小化してある。CSS は Tailwind が最小化して
+  作った `css/app.css` の 1 本。`docker/nginx/Dockerfile`）。管理画面のアプリは `/static/` の中身を返さないが、同じ中身の写しを
   イメージに持ち、ページに書く資産の URL の版（`admin_asset_url`）をそのファイルから決める
   （`src/templates/globals.rs`。置き場は `ADMIN_STATIC_DIR`、既定 `webapp_admin/static`）。
 - 設定の永続化は Postgres の `bot_settings_guild` 表（`USER_STATE_POSTGRES_DB`）。読み書きは Bot と同じ
@@ -56,7 +56,9 @@
 | 場所 | 役割 |
 |---|---|
 | `templates/` | シェル（`shell.html`）・ログイン・サーバー選択・ログアウトの確認・エラー・公開ページ（ランディング・ガイド・プライバシー・規約）と共通の足元 |
-| `static/css/` | tokens / base / components / desktop / motion / page / public / sql |
+| `tailwind.css` | CSS のもと（Tailwind への設定だけ。class を拾う先）。テーマは `tools/tailwind/theme.css`（貴金属サイトと共有） |
+| `static/css/app.css` | 画面が読む CSS の 1 本だけ。`tools/tailwind/build.py` が `tailwind.css` から作る（手で書かない。CI の Format が作り直す）。見た目は Tailwind CSS と daisyUI の class で付ける（決まりは [docs/DESIGN_SYSTEM.ja.md](../docs/DESIGN_SYSTEM.ja.md)） |
+| `static/js/browser-check.js` | 対応していないブラウザで開いたときに、「このブラウザでは使用できません」の案内だけを出す（全部のページが `<head>` で読む。古い書き方で書く。貴金属サイトの `webapp/static/browser-check.js` と同じ中身） |
 | `static/js/main.js` | シェルの起動 |
 | `static/js/wm/` | ウィンドウマネージャ（`desktop.js`・`window.js`）と光沢（`specular.js`） |
 | `static/js/lib/motion.js` | 位置を測ってから動かすアニメーション（最小化・最大化・開閉） |
@@ -125,21 +127,24 @@
 - **CSRF は `X-CSRFToken` ヘッダ**（`lib/api.js` がページの `<meta name="csrf-token">` から読んで付ける）。
   書き込み系 API はすべて検証する。
 - CSP は `script-src 'self'` / `style-src 'self'`（と Cloudflare の解析のスクリプト）。**インライン style / script は
-  使えない**。スタイルは CSS クラスに、イベントは `addEventListener` に書く。CSP の値は管理画面（`src/app.rs` の
+  使えない**。見た目は Tailwind CSS と daisyUI の class で付け（[docs/DESIGN_SYSTEM.ja.md](../docs/DESIGN_SYSTEM.ja.md)）、
+  イベントは `addEventListener` に書く。CSP の値は管理画面（`src/app.rs` の
   `CONTENT_SECURITY_POLICY`）と、nginx が `/static/` に付けるもの（`docker/nginx/sycs.conf.template`）の 2 か所にある。
   **変えるときは両方直す。**
+- **テンプレート（`templates/*.html`）は、要素の並びと文を変えない。** 変えてよいのは class 属性と、読み込む
+  スタイルシートの `<link>` だけ（例外は `data-ui-extra` を付けた 1 行の要素。いまは `browser-check.js` の読み込み）。
+  Rust のテストは、描いた HTML からその 3 つを除いて、Python のころの基準と比べている
+  （`rust/apps/admin/tests/support/mod.rs` の `without_styling`）
 - アイコンは同梱スプライト（`static/icons/sprite.svg`）を `<use>` で参照する。
   JS からは `lib/dom.js` の `icon()`、テンプレートからは `{{ icon('name') }}`。
-- **動きは transform と opacity だけ**。長さとイージングは `tokens.css` の `--dur-*` /
-  `--ease-*` に揃え、CSS で書けるものは `motion.css`、終点の座標を測る必要があるものだけ
-  `lib/motion.js` の `play()` に置く。`prefers-reduced-motion: reduce` では
-  base.css が CSS を潰し、`play()` は待たずに解決する（**両方直さないと片方だけ動く**）。
+- **動きは transform と opacity だけ**。class で書けるものは Tailwind の `transition-*`・`duration-*`・`animate-*`、
+  終点の座標を測る必要があるものだけ `lib/motion.js` の `play()` に置く。`prefers-reduced-motion: reduce` では、
+  class の側は `motion-reduce:` で止め、`play()` は待たずに解決する（**両方直さないと片方だけ動く**）。
 - **色は状態を表す**。固定色のバッジやメーターを置かない（例: 監視のメーターは
   `rust/apps/admin/src/monitor/dashboard.rs` の `load_tone()` がしきい値と同じ物差しで色を決める）。
-- **同じ列に並ぶ物は高さを1つに揃える**。役割の違いは高さではなく、色（primary /
-  danger / is-on）と字の大きさで出す。既定は `.btn` の 32px で、入力欄もこれに
-  合わせてある。小さくするのは行の中に埋め込むとき（`.btn-sm` 26px、一覧の行の
-  編集・削除など）だけ。
+- **同じ列に並ぶ物は高さを1つに揃える**。役割の違いは高さではなく、色（`btn-primary`・`btn-error` などの
+  役割の色）と字の大きさで出す。既定は daisyUI の `btn` の高さで、入力欄（`input`・`select`）も同じ高さになる。
+  小さくするのは行の中に埋め込むとき（`btn-sm`。一覧の行の編集・削除など）だけ。
 
 ## 6. 確認のしかた
 
@@ -147,13 +152,21 @@
 
 - Rust のテスト（`rust/apps/admin/tests/*_golden.rs` と、各モジュールの中のテスト）。答えは、もとの Python の
   管理画面に同じ要求を送って作った基準（`rust/apps/admin/tests/fixtures/`）と突き合わせる。Python を消したので、
-  基準はいまあるもので固定（直すときは手で。docs/DESIGN.ja.md の 15.）
+  基準はいまあるもので固定（直すときは手で。docs/DESIGN.ja.md の 15.）。HTML の答えだけは、class 属性・
+  スタイルシートの `<link>`・`data-ui-extra` の行を除いて比べ、`content-length` を見ない（画面を Tailwind CSS と
+  daisyUI で作り直したため。`tests/support/mod.rs` の `without_styling`。比べ方そのもののテストは
+  `tests/support_compare.rs`）
+- 静的ファイルの決めごと（`tests/test_admin_static_assets.py`）: CSS は `css/app.css` の 1 本だけ・インラインの
+  スタイルが無い・テンプレートの class が `app.css` にある・テーマの 2 つが揃っていて文字が読める明るさ・
+  `browser-check.js` を全部のページが読む
 - イメージの確かめ（本番の CPU のふりで起動し、本番の compose と同じ付け方で起こして、ログイン画面が返ること）
 - 全部を一緒に起こす確かめ（nginx を通して管理画面と `/static/` に届くこと。`docker/stack-smoke.sh`）
+- 画面のスクリーンショット（CI の `UI` のジョブ。`tools/ui/` が、ライトとダーク・スマホとパソコンの幅で撮り、
+  main の画面と比べた絵を出す。[docs/DESIGN_SYSTEM.ja.md](../docs/DESIGN_SYSTEM.ja.md) の 6.）
 
-ブラウザの中でしか起きないこと（描画・レイアウト・ウィンドウの動き）は、いまは機械で確かめる道具が無い
-（もとは Python の playwright の道具 `tools/check_admin_ui.py` があった）。画面を変えたら、本番に上げたあとに
-人が確かめる（[docs/UPGRADE.ja.md](../docs/UPGRADE.ja.md) の 3.）。
+ウィンドウの動きなどの操作は、機械では確かめていない（もとは Python の playwright の道具
+`tools/check_admin_ui.py` があった）。画面を変えたら、本番に上げたあとに人が確かめる
+（[docs/UPGRADE.ja.md](../docs/UPGRADE.ja.md) の 3.）。
 
 ## 7. 実装の履歴で知っておくと良いこと
 
@@ -174,6 +187,10 @@
   `admin.css` / `admin.js` / `base.html` などは存在しない。
 - サーバ（もとは Python の FastAPI）は 2026-11 に Rust へ置き換えた。ブラウザ側（`static/`・`templates/`）は
   そのまま使い、答え（JSON の鍵の並び・HTML のバイト・エラーの文）は Python と同じにしてある。
+- 見た目は 2026-12 に Tailwind CSS v4 と daisyUI 5 で作り直した。自前の CSS 8 本（tokens・base・components・
+  desktop・motion・page・public・sql）を消し、`css/app.css` の 1 本にした。テンプレートは class と、読み込む
+  スタイルシートの `<link>` だけを変え（と、`data-ui-extra` の印を付けた `browser-check.js` の 1 行を足し）、HTML の
+  ほかのバイトは Python のころのまま。
 
 ## 8. 運用時に確認する環境変数
 
