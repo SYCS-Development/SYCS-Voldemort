@@ -23,6 +23,19 @@ SHARED_WEB_LIB = ROOT / "rust" / "crates" / "sycs-web" / "src" / "lib.rs"
 # イメージが自分に尋ねて確かめたときに書く文（Dockerfile の cpu-check の段が grep する）。
 SELF_CHECK_LINE = "Web の確かめ: 応答を受け取りました"
 
+# Rust の Web が環境変数を読むコードのある場所（Web そのものと、共有の土台）。
+RUST_SOURCES = (
+    ROOT / "rust" / "apps" / "web" / "src",
+    ROOT / "rust" / "crates" / "sycs-core" / "src",
+    ROOT / "rust" / "crates" / "sycs-web" / "src",
+)
+# compose が Web に渡すが、Rust の Web のコードには名前が出てこないもの（理由つき）。ここに足すときは、
+# UPGRADE の 8. の「切り替えると変わること」にも「読まない」と書くこと（TZ のほかは、下のテストが確かめる）。
+NOT_READ_BY_RUST = {
+    "TZ": "コードは読まない。時刻のライブラリが読む（イメージに tzdata を入れてある）",
+    "WEB_WORKERS": "1 プロセスで動く（tokio のスレッドで足りる）",
+}
+
 
 def read(path: Path) -> str:
     return path.read_text(encoding="utf-8")
@@ -128,6 +141,19 @@ class WebCutoverWiringTests(unittest.TestCase):
             "`WEB_DOCKERFILE=docker/web-rs.Dockerfile`",
         ):
             self.assertIn(line, guide)
+
+    def test_every_variable_compose_passes_is_read_or_named_as_unread(self):
+        """compose が Web に渡す環境変数は、Rust の Web が読むか、「読まない」と文書に書いてあるかのどちらか。
+
+        Portainer で値を変えたのに Rust の Web が黙って読んでいない、を作らない（Python のときは効いていた設定が、
+        切り替えたら効かなくなる）。読んでいるかは、Rust のソースにその名前の文字があるかで見る。
+        """
+        sources = "".join(read(path) for root in RUST_SOURCES for path in sorted(root.rglob("*.rs")))
+        unread = sorted(name for name in compose_environment(web_service()) if f'"{name}"' not in sources)
+        self.assertEqual(unread, sorted(NOT_READ_BY_RUST))
+        section = read(UPGRADE).split("## 8. Rust の Web に切り替える", 1)[1].split("## 付録 A.", 1)[0]
+        for name in sorted(set(NOT_READ_BY_RUST) - {"TZ"}):
+            self.assertIn(f"`{name}` は読まない", section)
 
 
 if __name__ == "__main__":
