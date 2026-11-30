@@ -331,6 +331,21 @@ def quiet(page, timeout: int) -> bool:
     return True
 
 
+def capture_each(page, scene: dict, path: Path) -> int:
+    """場面の "each" に当たる要素（タブなど）を 1 つずつ押して、そのたびに撮る（<名前>~<番号>.png）。撮った数を返す。"""
+    taken = 0
+    for index, target in enumerate(page.locator(scene["each"]).all(), start=1):
+        if not target.is_visible():
+            continue
+        target.click()
+        page.wait_for_timeout(300)
+        quiet(page, 3000)
+        page.evaluate(SETTLE)
+        capture(page, path.with_name(f"{path.stem}~{index}.png"), scene["full_page"])
+        taken += 1
+    return taken
+
+
 def visit(page, scene: dict, path: Path) -> list[str]:
     """場面を開き、決めた操作をして、撮る。気づいたこと（静まらなかった、など）を返す。"""
     notes: list[str] = []
@@ -351,6 +366,8 @@ def visit(page, scene: dict, path: Path) -> list[str]:
         notes.append(f"絵が落ち着かなかった（{attempts} 回撮った）")
     elif attempts > 2:
         notes.append(f"{attempts} 回撮った")
+    if scene.get("each"):
+        notes.append(f"each: {capture_each(page, scene, path)} 枚")
     return notes
 
 

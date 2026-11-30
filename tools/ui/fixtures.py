@@ -419,6 +419,8 @@ VIEWPORTS = {"desktop": (1440, 900), "mobile": (390, 844)}
 # ウィンドウが開いたことの目印（閉じるボタン）。class は見た目の都合で変わるので、役割を書いた属性で探す。
 WINDOW_READY = 'button[aria-label="閉じる"]'
 SCHEMES = ("light", "dark")
+# ウィンドウの中のタブ。1 つずつ押して、そのたびに撮る（タブの中身も絵に残すため）。
+TABS = '[role="tab"]'
 
 
 def scenes(root: Path) -> list[dict]:
@@ -448,6 +450,7 @@ def scenes(root: Path) -> list[dict]:
                 "url": f"{ADMIN_ORIGIN}/admin/overview#{app_id}",
                 "full_page": False,
                 "wait_for": WINDOW_READY,
+                "each": TABS,
             }
         )
     return listing
