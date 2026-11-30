@@ -77,9 +77,11 @@
    {"method": "GET", "target": "/admin/api/dev/earthquakes", "session": "dev", "fake": {"GET /v2/history?codes=551&limit=5": {"content_type": "application/json", "body": "{"}}, "expect_status": 200},
    {"method": "GET", "target": "/admin/api/dev/earthquakes", "session": "dev", "fake": {"GET /v2/history?codes=551&limit=5": {"content_type": "application/json", "body": "[1,]"}}, "expect_status": 200},
    {"method": "GET", "target": "/admin/api/dev/earthquakes", "session": "dev", "fake": {"GET /v2/history?codes=551&limit=5": {"content_type": "application/json", "body": " \n "}}, "expect_status": 200},
-   {"method": "GET", "target": "/admin/api/dev/earthquakes", "session": "dev", "fake": {"GET /v2/history?codes=551&limit=5": {"content_type": "application/json", "body": "{\"a\": 1}"}}, "expect_status": 200},
-   {"method": "GET", "target": "/admin/api/dev/earthquakes", "session": "dev", "at": 61, "fake": {"GET /v2/history?codes=551&limit=5": {"content_type": "application/json; charset=latin-1", "body": "[{\"earthquake\": {\"hypocenter\": {\"name\": \"é\"}}}]"}}, "expect_status": 200},
-   {"method": "GET", "target": "/admin/api/dev/earthquakes", "session": "dev", "at": 61, "fake": {"GET /v2/history?codes=551&limit=5": {"content_type": "application/json; charset=\"us-ascii\"", "body": "[\"é\"]"}}, "expect_status": 200}
+   {"method": "GET", "target": "/admin/api/dev/earthquakes", "session": "dev", "fake": {"GET /v2/history?codes=551&limit=5": {"content_type": "application/json", "body": "{\"a\": 1}"}}, "expect_status": 200}
+  ]},
+  {"name": "earthquakes_fetch_charsets", "steps": [
+   {"method": "GET", "target": "/admin/api/dev/earthquakes", "session": "dev", "fake": {"GET /v2/history?codes=551&limit=5": {"content_type": "application/json; charset=latin-1", "body": "[{\"earthquake\": {\"hypocenter\": {\"name\": \"é\"}}}]"}}, "expect_status": 200},
+   {"method": "GET", "target": "/admin/api/dev/earthquakes", "session": "dev", "fake": {"GET /v2/history?codes=551&limit=5": {"content_type": "application/json; charset=\"us-ascii\"", "body": "[\"é\"]"}}, "expect_status": 200}
   ]},
   {"name": "earthquakes_crashes", "steps": [
    {"method": "GET", "target": "/admin/api/dev/earthquakes", "session": "dev", "fake": {"GET /v2/history?codes=551&limit=5": {"content_type": "application/json", "body": "[1]"}}, "expect_status": 500},
