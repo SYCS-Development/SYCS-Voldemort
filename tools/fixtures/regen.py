@@ -80,6 +80,10 @@ GENERATORS = [
     ("web_push_store_pg", ".", ["rust/apps/web/tests/fixtures/push_store_pg/generate.py"], None, True),
     # Web の予測の計算（純粋な関数。W3-4）: forecast_for_metal・部品・Python の数の振る舞い・libm の控え。
     ("web_forecast_pure", ".", ["rust/apps/web/tests/fixtures/forecast_pure/generate.py"], None, False),
+    # W3-5: 値段のまとめ取り（偽物の MetalpriceAPI に本物の metal_service を当てる）と、定期の仕事の時刻
+    # （本物の APScheduler と webapp/app.py の _build_scheduler）。どちらも道具が自分の隣に書き出す。
+    ("core_metalprice", ".", ["rust/crates/sycs-core/tests/fixtures/metalprice/generate.py"], None, False),
+    ("web_scheduler", ".", ["rust/apps/web/tests/fixtures/scheduler/generate.py"], None, False),
     # 管理画面のテンプレート（minijinja が Jinja2・markupsafe と同じ HTML を書くか。A2）。道具が自分の隣に書き出す。
     ("admin_templates", ".", ["rust/apps/admin/tests/fixtures/templates/generate.py"], None, False),
     # 管理画面の利用者の状態の読み出し（A4）。空の Postgres に行を入れて作る。道具が自分の隣に書き出す。

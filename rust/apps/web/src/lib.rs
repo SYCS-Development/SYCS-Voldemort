@@ -28,8 +28,14 @@
 //! - [`history`] `/api/prices/history`（範囲の計算・date の検証）
 //! - [`push`] VAPID の鍵と `/api/push/*`（購読の表・本文の JSON の読み方・送り先の確かめ。W3-7）
 //! - [`forecast`] 予測の計算（純粋な関数。Python の `forecast_series`・`forecast_models`。DB も外も使わない）
+//! - [`ingest`] 日次の取り込み（Python の `store_snapshot`。値段の API は `sycs_core::metal` のまとめ取り）
+//! - [`repair`] 相場の表の修復（Python の `repair_metalprice_integrity`）
+//! - [`scheduler`] 定期の仕事の時計（APScheduler 3.11.3 の CronTrigger・IntervalTrigger・取りこぼし・同時 1 つの写し）
+//! - [`jobs`] 定期の仕事の中身と表・起動時の仕事の順・DB の誤りでの 1 回の再試行・予測と Web Push の口
+//! - [`background`] 定期の仕事の担当（advisory lock・見張り・引き継ぎ）と、起動と終わりの順
 
 pub mod app;
+pub mod background;
 pub mod cache;
 pub mod clock;
 pub mod config;
@@ -40,12 +46,16 @@ pub mod errors;
 pub mod forecast;
 pub mod history;
 pub mod hosts;
+pub mod ingest;
+pub mod jobs;
 pub mod metals;
 pub mod params;
 pub mod prices;
 pub mod push;
 pub mod ratelimit;
+pub mod repair;
 pub mod routes;
+pub mod scheduler;
 pub mod security;
 pub mod shared;
 pub mod store;

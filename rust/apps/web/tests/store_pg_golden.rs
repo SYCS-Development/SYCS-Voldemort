@@ -1,24 +1,32 @@
-//! 値段の置き場の Postgres の読み方（`sycs_webapp::store_pg`）が、本物の Python の `webapp/snapshot_service.py` と同じ
-//! 答えを返すこと。表の版の確かめ（`sycs_webapp::db::check_schema`）が `alembic_version` を読み分けること。
+//! 値段の置き場の Postgres の読み書き（`sycs_webapp::store_pg`・`ingest`・`repair`）が、本物の Python の
+//! `webapp/snapshot_service.py`・`webapp/repair_service.py` と同じ答えを返し、同じ表を残すこと。表の版の確かめ
+//! （`sycs_webapp::db::check_schema`）が `alembic_version` を読み分けること。
 //!
 //! 基準は `fixtures/store_pg/expected.json`（generate.py が、空の Postgres に本物の `init_db` で Alembic の移行を
-//! 流して表を作り、cases.json の行を入れて、`load_latest_rows`・`load_history`・`load_earliest_snapshot_date` を
-//! 呼んだ答え）。ここでは、空のスキーマに同じ形の表（0001 の移行と同じ列。[`DDL`]）を作り、**列の形が Alembic の
-//! 作ったものと同じことを先に確かめてから**、同じ行を同じ文で入れ、同じ順に呼んで、答えを同じ書き方（Python の
-//! `json.dumps`。鍵の並びと小数の書き方まで）で比べる。
+//! 流して表を作り、cases.json の行を入れて、読む 3 つ〔W3-3〕と `store_snapshot`・`repair_metalprice_integrity`
+//! 〔W3-5〕を呼んだ答え）。ここでは、空のスキーマに同じ形の表（0001 の移行と同じ列。[`DDL`]）を作り、**列の形が
+//! Alembic の作ったものと同じことを先に確かめてから**、同じ行を同じ文で入れ、同じ順に呼んで、答えを同じ書き方
+//! （Python の `json.dumps`。鍵の並びと小数の書き方まで）で比べる。書く 2 つは、偽物に届いた呼び出しと、呼んだ
+//! あとの表（id の順）も比べる（値段の API・保存済みの予測・作り直しは例の step が決める偽物。時計は step の now）。
 //!
 //! - 本物の Postgres が要るので `SYCS_TEST_DATABASE_URL` を使う。手元では飛ばし（`#[ignore]`）、CI は Postgres 16 を
 //!   立てて `--include-ignored` で必ず回す
 //! - テスト同士がぶつからないよう、テストごとに別のスキーマを使う（search_path をそのスキーマだけにする）
 
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use chrono::NaiveDate;
+use chrono::{DateTime, NaiveDate, Utc};
 use serde_json::{Map, Value, json};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::{AssertSqlSafe, PgPool};
+use sycs_core::metal::{MetalError, PricesByCode};
 use sycs_core::python_json::{COMPACT, dumps};
+use sycs_webapp::clock::FixedClock;
 use sycs_webapp::db::{EXPECTED_REVISION, SchemaCheck, check_schema, startup_schema_check};
+use sycs_webapp::ingest::{PriceFuture, PriceSource, SnapshotRow, store_snapshot};
+use sycs_webapp::jobs::{Forecasts, JobError, JobFuture};
+use sycs_webapp::repair::Repairer;
 use sycs_webapp::store::{History, LatestRows, PriceStore};
 use sycs_webapp::store_pg::PgPriceStore;
 
@@ -46,6 +54,9 @@ const COLUMNS_SQL: &str = "SELECT column_name::text, data_type::text, \
 const INSERT_SQL: &str = "INSERT INTO metal_price_daily \
     (metal_key, metal_code, snapshot_date, price_per_gram, delta_from_previous) \
     VALUES ($1, $2, ($3)::text::date, ($4)::text::numeric, ($5)::text::numeric)";
+/// generate.py の `TABLE_SQL` と同じ文（書いたあとの表）。
+const TABLE_SQL: &str = "SELECT id, metal_key, metal_code, to_char(snapshot_date, 'YYYY-MM-DD'), \
+    price_per_gram::text, delta_from_previous::text FROM metal_price_daily ORDER BY id";
 
 /// 表の形の 1 列（名前・型・文字の長さ・数の桁・小数の桁・null を許すか）。
 type Column = (
@@ -56,6 +67,8 @@ type Column = (
     Option<i32>,
     String,
 );
+/// 表の 1 行（id・金属・コード・日付・値段・前日差）。
+type TableRow = (i32, String, String, String, String, Option<String>);
 
 fn read(name: &str) -> Value {
     let path = format!("{DIR}/{name}");
@@ -127,6 +140,16 @@ async fn insert_rows(pool: &PgPool, rows: &[Value]) {
     }
 }
 
+/// 書いたあとの表（generate.py の `_read_rows` と同じ形）。
+async fn table(pool: &PgPool) -> Value {
+    let rows: Vec<TableRow> = sqlx::query_as(TABLE_SQL).fetch_all(pool).await.unwrap();
+    Value::Array(
+        rows.into_iter()
+            .map(|(id, key, code, date, price, delta)| json!([id, key, code, date, price, delta]))
+            .collect(),
+    )
+}
+
 fn iso(date: NaiveDate) -> String {
     date.format("%Y-%m-%d").to_string()
 }
@@ -164,13 +187,164 @@ fn history_json(history: &History) -> Value {
     Value::Object(map)
 }
 
+/// generate.py の `encode_records` と同じ形。
+fn records_json(records: &[SnapshotRow]) -> Value {
+    Value::Array(
+        records
+            .iter()
+            .map(|row| {
+                json!({
+                    "metal_key": row.metal_key,
+                    "snapshot_date": iso(row.snapshot_date),
+                    "price_per_gram": row.price_per_gram,
+                    "delta_from_previous": row.delta_from_previous,
+                })
+            })
+            .collect(),
+    )
+}
+
+/// generate.py の `encode_error` と同じ形。
+fn error_json(error: &JobError) -> Value {
+    json!({"error": {"type": error.kind, "message": error.message}})
+}
+
+/// 例の step が決める偽物（値段の API・保存済みの予測・作り直し）。届いた呼び出しを generate.py と同じ形で控える。
+struct StepFakes {
+    step: Value,
+    calls: Mutex<Vec<Value>>,
+}
+
+impl StepFakes {
+    fn new(step: &Value) -> Self {
+        Self {
+            step: step.clone(),
+            calls: Mutex::new(Vec::new()),
+        }
+    }
+
+    fn note(&self, call: Value) {
+        self.calls.lock().unwrap().push(call);
+    }
+
+    fn calls(&self) -> Value {
+        Value::Array(self.calls.lock().unwrap().clone())
+    }
+}
+
+impl PriceSource for StepFakes {
+    fn fetch_prices<'a>(&'a self, codes: &'a [&'a str]) -> PriceFuture<'a> {
+        self.note(json!({"fn": "fetch_metal_prices_per_gram", "codes": codes}));
+        let answer = match self.step.get("prices_raise") {
+            Some(spec) => Err(MetalError::Other(
+                spec["message"].as_str().unwrap_or_default().to_string(),
+            )),
+            None => {
+                let mut prices = PricesByCode::new();
+                if let Some(given) = self.step["prices"].as_object() {
+                    for (code, value) in given {
+                        prices.insert(code.clone(), value.as_f64().unwrap());
+                    }
+                }
+                Ok(prices)
+            }
+        };
+        Box::pin(async move { answer })
+    }
+}
+
+impl Forecasts for StepFakes {
+    fn load_stored(&self, days: u32) -> JobFuture<'_, Option<Value>> {
+        self.note(json!({"fn": "load_stored_weekly_forecast", "days": days}));
+        let stored = match self.step.get("stored_forecast") {
+            None | Some(Value::Null) => None,
+            Some(payload) => Some(payload.clone()),
+        };
+        Box::pin(async move { Ok(stored) })
+    }
+
+    fn refresh(&self, horizon_days: u32) -> JobFuture<'_, ()> {
+        self.note(json!({"fn": "refresh_weekly_forecast_cache", "horizon_days": horizon_days}));
+        let answer = match self.step.get("refresh_raise") {
+            Some(spec) => Err(JobError::new(
+                spec["$raise"].as_str().unwrap(),
+                spec["message"].as_str().unwrap_or_default(),
+            )),
+            None => Ok(()),
+        };
+        Box::pin(async move { answer })
+    }
+
+    fn reconcile(&self) -> JobFuture<'_, ()> {
+        Box::pin(async {
+            Err(JobError::new("RuntimeError", "修復は答え合わせを呼ばない"))
+        })
+    }
+}
+
+/// step の now に止めた時計。
+fn clock_at(step: &Value) -> FixedClock {
+    let now = step["now"].as_str().expect("修復の step には now が要る");
+    FixedClock {
+        now: DateTime::parse_from_rfc3339(now)
+            .unwrap()
+            .with_timezone(&Utc),
+        monotonic: 0.0,
+    }
+}
+
+/// 書く関数の step を回して、（答え・呼び出し）を返す。
+async fn run_writer(pool: &PgPool, repairer: &Repairer, step: &Value) -> (Value, Value) {
+    let fakes = StepFakes::new(step);
+    let result = match step["fn"].as_str().unwrap() {
+        "store_snapshot" => {
+            let day =
+                NaiveDate::parse_from_str(step["snapshot_date"].as_str().unwrap(), "%Y-%m-%d")
+                    .unwrap();
+            let skip = step["skip_if_exists"].as_bool().unwrap();
+            match store_snapshot(pool, &fakes, day, skip).await {
+                Ok(records) => records_json(&records),
+                Err(error) => error_json(&error),
+            }
+        }
+        "repair_metalprice_integrity" => {
+            let force = step["force_forecast_refresh"].as_bool().unwrap_or(false);
+            let clock = clock_at(step);
+            match repairer
+                .repair(pool, &fakes, Some(&fakes), &clock, force)
+                .await
+            {
+                Ok(stats) => stats.to_json(),
+                Err(error) => error_json(&error),
+            }
+        }
+        other => panic!("知らない書く関数: {other}"),
+    };
+    (result, fakes.calls())
+}
+
 /// 例の文書の step を順に回し、Python と違うところを並べる。
 async fn run_steps(pool: &PgPool, cases: &Value, expected: &Value) -> Vec<String> {
     let store = PgPriceStore::new(pool.clone());
+    // クールダウンの「前に取り直しを試みた時刻」は、Python と同じく step をまたいで持ち越す（6 時間。基準の env）。
+    let cooldown = expected["env"]["METAL_REPAIR_RETRY_COOLDOWN_HOURS"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    let repairer = Repairer::new(cooldown);
     let steps = cases["steps"].as_array().unwrap();
     let results = expected["steps"].as_array().unwrap();
     assert_eq!(steps.len(), results.len(), "基準が例の文書と食い違う");
     let mut wrong = Vec::new();
+    let mut differ = |name: &str, what: &str, python: &Value, rust: &Value| {
+        let (python, rust) = (dumps(python, COMPACT), dumps(rust, COMPACT));
+        if python != rust {
+            wrong.push(format!(
+                "「{name}」の{what}:\n    Python {python}\n    Rust   {rust}"
+            ));
+        }
+    };
     for (step, want) in steps.iter().zip(results) {
         let name = step["name"].as_str().unwrap();
         assert_eq!(want["name"], step["name"], "基準の並びが例の文書と違う");
@@ -197,23 +371,23 @@ async fn run_steps(pool: &PgPool, cases: &Value, expected: &Value) -> Vec<String
                 let earliest = store.load_earliest_snapshot_date().await.unwrap();
                 earliest.map_or(Value::Null, |date| Value::String(iso(date)))
             }
+            "store_snapshot" | "repair_metalprice_integrity" => {
+                let (result, calls) = run_writer(pool, &repairer, step).await;
+                differ(name, "呼び出し", &want["calls"], &calls);
+                differ(name, "あとの表", &want["table"], &table(pool).await);
+                result
+            }
             other => panic!("知らない fn: {other}"),
         };
-        let python = dumps(&want["result"], COMPACT);
-        let rust = dumps(&got, COMPACT);
-        if python != rust {
-            wrong.push(format!(
-                "「{name}」:\n    Python {python}\n    Rust   {rust}"
-            ));
-        }
+        differ(name, "答え", &want["result"], &got);
     }
     wrong
 }
 
-/// 同じ形の表に同じ行を入れて、Python の 3 つの関数と同じ答えを返すこと（列の形も Alembic の作ったものと同じ）。
+/// 同じ形の表に同じ行を入れて、Python の 5 つの関数と同じ答えを返し、同じ表を残すこと（列の形も Alembic と同じ）。
 #[tokio::test]
 #[ignore = "本物の Postgres が要る（SYCS_TEST_DATABASE_URL）"]
-async fn reads_match_python_in_postgres() {
+async fn reads_and_writes_match_python_in_postgres() {
     let cases = read("cases.json");
     let expected = read("expected.json");
     let pool = isolated_pool("store").await;
