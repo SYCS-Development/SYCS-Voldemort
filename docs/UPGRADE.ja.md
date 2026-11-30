@@ -24,6 +24,7 @@
 | compose から、Rust のどのサービスも読まない環境変数を外した（Bot の `OPENAI_API_KEY`・`POSTGRES_DB`・`SETTINGS_BACKEND`・`SETTINGS_LOCK_STALE_SECONDS`・`DB_POOL_*`、管理画面の `ADMIN_LIMITER_STORAGE_URI`・`ADMIN_WORKERS`・`SETTINGS_BACKEND`・`SETTINGS_LOCK_STALE_SECONDS`、Web の `WEB_WORKERS`）。管理画面と Web は、ホストに口を出さなくなった（外からは nginx を通してだけ届く） | Portainer にこれらを書いていても、読まれないだけで害は無い。`ADMIN_HOST_PORT`・`WEB_HOST_PORT`・`COMPOSE_PROFILES`・`*_DOCKERFILE` も読まれない | なし（Portainer から消してよい。2. の「上げる前に」） |
 | Bot（Rust）が貴金属の値段を取るところ（`/metal` が使う MetalpriceAPI の呼び方）を、Rust の Web と共有する土台（`sycs-core`）へ移した（0d2ef9f）。Bot の振る舞いは移す前と同じ（同じテストと、Python の答えから作った基準が通っている） | 再デプロイすると、この版の Bot になる。値段の取り方・覚えておく時間・ログのカテゴリ（`metal`）は変わらない | なし。上げたあと `/metal` を 1 回打つ（3.） |
 | Bot（Rust）が Groq を呼ぶところ（AI の会話・セキュリティの判定などが使う）を、Rust の Web と共有する土台（`sycs-core`）へ移した。Bot の振る舞いは移す前と同じ（Groq へ名乗る名前 `sycs-bot (groq)`・送る本文・待ち方・やり直し方は変えていない。同じテストが通っている） | 再デプロイすると、この版の Bot になる。ログのカテゴリは、いままでどおり `ai` | なし。上げたあと、応答チャンネルで AI に 1 回話しかける（3.） |
+| **Bot のステータス欄（「〜をプレイ中」）に、Python の Bot と同じ `Ping: 123ms \| CPU: 4.2% \| MEM: 37.1%` が出る**ようにした。2026-11-28 に Bot を Rust に替えたときに移し忘れていて、欄が空だった。20 秒おきに測り、変わったときだけ書き換える。CPU とメモリの測り方（psutil と同じ）は、管理画面と共有する土台（`sycs-core`）へ移した。管理画面の振る舞いは変わらない（同じテストと基準が通っている） | 再デプロイすると、この版の Bot になる。間隔は Python と同じ `BOT_STATUS_INTERVAL_SECONDS`（既定 20 秒・下限 5 秒。compose に足した）。`BOT_BACKGROUND_WORKER` に関係なく出る。`BOT_ONLY_GUILD_ID`（確かめ用の柵）を設定したプロセスは、欄を書き換えない | なし。上げたあとステータス欄を見る（3.） |
 | CI が Bot のイメージを作るときに、前に GHCR に置いたイメージの層を使い回すようにした（中身は変えていない。これまでは、ビルドのたびに層の印が全部変わり、再デプロイのたびに 334 MiB を取り直していた） | この変更が入ったあとの最初の再デプロイは、これまでどおり Bot のイメージを全部取り直す。その次からは、変わった層だけを取る（Bot のコードが変わっていれば実行ファイルの 15 MiB ほど、変わっていなければ 0。2026-11-30 に、同じコミットを別の runner で作り直して、5 つの層の印が全部同じになることを確かめた）。週に 1 回と、土台が新しくなったときは、apt の層（240 MiB）も取り直す | なし |
 
 ## 2. 手順
@@ -82,6 +83,7 @@
 |---|---|---|
 | **起きている** | `docker ps` に `sycs-voldemort-nginx`（PORTS が 5001・8001）・`sycs-voldemort-cdn`・`sycs-voldemort-admin`・`sycs-voldemort-web`・`sycs-voldemort`・`sycs-voldemort-postgres-backup` がある。`/metrics` の `sycs_up` が `bot`・`admin`・`cdn`・`web-1` とも 1 | nginx が「address already in use」で起きないなら、ホストの 5001・8001 をほかのものが使っている。すぐ落ちるコンテナは `docker logs <名前>` と、`/app/data/logs/` の `admin.log`・`web.log`・`cdn.log` の最後の ERROR |
 | **管理画面: ログインが続いている** | 上げる前に開いていた管理画面を、そのまま読み込み直す。ログインし直さずに開く | ログイン画面に戻るなら、秘密鍵が変わっている（`ADMIN_FLASK_SECRET_KEY` を消していないか） |
+| **管理画面: 新しくログインできる** | 別のブラウザかシークレットウィンドウで管理画面を開き、「Discord でログイン」からサーバーの一覧まで進む（Discord とのやり取りは、偽物の Discord でしか確かめていない。本物で通るのは、ここが初めて） | ログイン画面に戻って知らせが出るなら、その文で分かる。`不正なリクエストです（state 不一致）。` は、行きに書いた Cookie が戻りに届いていない（`FLASK_SECURE_COOKIES` が、開いている URL の http・https と合っているか）。`Discord 認証に失敗しました。` は、`DISCORD_CLIENT_SECRET`・`DISCORD_REDIRECT_URI`（Discord の開発者ポータルに登録したものと同じか。この失敗はログに残らない）。`管理者権限を持つサーバーが見つかりませんでした。…` は、`admin.log` の `Bot ギルド一覧取得失敗` の行（`DISCORD_BOT_TOKEN`）。**通らなければ、開いたままのログイン済みの画面は閉じずに、5. の手順で戻す** |
 | 管理画面: 見た目 | 画面が崩れていない（CSS・JS・アイコンは nginx が返す）。開発者ツールで `/static/css/base.css` の見出しが `Cache-Control: no-cache, max-age=0, must-revalidate` | 崩れたら `docker logs sycs-voldemort-nginx` の `/static/` の行の状態 |
 | 管理画面: 設定パネル | パネルを 1 つ開いて、値を変えて保存し、読み込み直して残っている。Bot がその設定で動く（例: 読み上げの声） | 保存できないなら、`admin.log` の ERROR（Postgres に届いているか） |
 | 管理画面: 利用者の状態・監視・SQL エディタ | 「利用者の状態」の一覧が出て、1 人を開いて履歴が出る。監視の画面に CPU・メモリ・インシデントが出る。SQL エディタで `SELECT 1` が返り、書き込みを選ばずに `CREATE TABLE …` を流すと、読み取り専用の誤りで断られる | |
@@ -98,6 +100,7 @@
 | **`/metrics` が外から読めない** | 外（Cloudflare を通る、いつもの管理画面の URL）で `https://<管理画面>/metrics` を開く。`Forbidden`（403）が返る（CI も、nginx を通して外の IP を名乗る要求が 403 になることを毎回確かめている） | 数が読めてしまったら、`TRUSTED_PROXY_CIDRS` か `METRICS_ALLOWED_CIDRS` を外の帯域まで広げていないかを見る（既定はどちらも `127.0.0.1/32,::1/128,172.16.0.0/12`）。既定のままで読めるなら、5. の手順で戻して知らせる |
 | バックアップ | `sycs_backup_status` が 1 のまま。`docker logs sycs-voldemort-postgres-backup` に `次のバックアップまで … 秒待つ` が出ている | `パスワードファイルが空か存在しない` なら、`shared_secrets` が付いていない |
 | ログが続いている | `admin.log`・`web.log`（と `.jsonl`）に、Python の行のあとから Rust の行が続く（同じファイル名）。配信のログは `cdn.log` に出る | |
+| **Bot のステータス欄に Ping・CPU・MEM が出る** | 再デプロイして 1 分ほど待ち、Discord のメンバー一覧で Bot の「プレイ中」に `Ping: …ms \| CPU: …% \| MEM: …%` が出て、20 秒ほどで数字が変わる（Ping は、起きた直後だけ `N/A`） | 出ないなら、開発者パネルのログ（カテゴリ `bot`）で `ステータス更新エラー` を探す（`/proc` が読めない）。何も出ていないのに空なら、Discord が書き換えを受けていない見込み（Bot を前の版に戻すのは 5.。`BOT_IMAGE` を `:sha-…` に） |
 | Bot の `/metal` が値段を返す（値段を取るところを移しても） | Discord で `/metal gold` を打ち、値段が出る | 出ないなら、開発者パネルのログで `metal` のカテゴリの行を見る（`METALPRICE_API_KEY`・回数の上限） |
 | Bot の AI が答える（Groq を呼ぶところを移しても） | 応答チャンネルに 1 通書き、AI が答える | 答えないなら、開発者パネルのログで `ai` のカテゴリの行を見る（`GROQ_API_KEY`・回数の上限） |
 
