@@ -3522,6 +3522,69 @@
    ]
   },
   {
+   "name": "live_client_timeout_cancels_the_backend",
+   "steps": [
+    {
+     "status": 200,
+     "headers": [
+      [
+       "host",
+       "testserver"
+      ],
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "user-agent",
+       "testclient"
+      ],
+      [
+       "x-csrftoken",
+       "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+      ],
+      [
+       "cookie",
+       "admin_session=eyJ1c2VyIjogeyJpZCI6ICI0MjQyIiwgInVzZXJuYW1lIjogInRlc3RlciIsICJnbG9iYWxfbmFtZSI6ICJUZXN0ZXIiLCAiYXZhdGFyIjogbnVsbH0sICJfY3NyZl90b2tlbiI6ICJ0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0dHR0In0=.azbsgA.oap6SlhQ6BHmxeTvcYkeCidgxzc"
+      ],
+      [
+       "content-type",
+       "application/json"
+      ]
+     ],
+     "view": {
+      "results": [
+       {
+        "columns": [],
+        "rows": [],
+        "rowCount": 0,
+        "truncated": false,
+        "status": "SET",
+        "sql": "SET LOCAL statement_timeout = 0"
+       }
+      ],
+      "error": {
+       "message": "1 秒で打ち切りました。",
+       "sqlstate": "57014",
+       "detail": null,
+       "hint": "上限を延ばすか、条件を絞ってください。",
+       "position": null,
+       "statementIndex": 1
+      },
+      "committed": false
+     }
+    }
+   ]
+  },
+  {
    "name": "live_limit_truncates",
    "steps": [
     {
