@@ -161,19 +161,32 @@ jobs:
           SHARD: ${{ matrix.shard }}
         run: python3 ../tools/ci/rust_tests.py --shard "$SHARD"
 
-      - name: Trim the cargo cache down to dependencies (main only)
-        # テストの実行ファイル（70 個）とワークスペースの成果物は、commit ごとに変わるので入れない。
-        # deps/ の下で拡張子の無いファイルは、ワークスペースの実行ファイルだけ（依存は .rlib・.rmeta・.so・.d）。
-        # 書くのは 1 台目だけ（3 台とも同じものをビルドしているので、1 つあれば足りる）。
-        if: github.ref == 'refs/heads/main' && matrix.shard == '0/3' && steps.cache.outputs.cache-hit != 'true'
+      - name: Trim the build directory down to dependencies (what the cache keeps)
+        # キャッシュに入れるのは依存のビルドだけ。ワークスペースの crate の成果物（テストの実行ファイルを含む）は
+        # commit ごとに変わるので消す。cargo は成果物を target/debug/build/<パッケージ>/<ハッシュ>/ に置く
+        # （Rust 1.100 の並び。以前の target/debug/deps は無い）ので、ワークスペースのパッケージの名前の下を消す。
+        #
+        # **プルリクエストでも動かす**（1 台目だけ。テストのあとなので、消しても検査には響かない）。main でしか
+        # 動かない段は、main で初めて落ちる。2026-11-30 に、ここが main で初めて動いて落ち（置き場の見立て違い）、
+        # GHCR への配置が止まった。
+        #
+        # キャッシュは速くするためのもので、検査ではない。失敗しても検査は落とさない（continue-on-error）。
+        if: matrix.shard == '0/3'
+        continue-on-error: true
         run: |
-          find target/debug/deps -maxdepth 1 -type f ! -name '*.*' -delete
+          packages=$(cargo metadata --locked --no-deps --format-version 1 \
+            | python3 -c 'import json, sys; print(" ".join(p["name"] for p in json.load(sys.stdin)["packages"]))')
+          for package in $packages; do
+            rm -rf "target/debug/build/$package"
+          done
           find target/debug -maxdepth 1 -type f -delete
           rm -rf target/debug/incremental target/tmp
           du -sh target /usr/local/cargo/registry
 
       - name: Save the cargo cache (main only)
+        # 書くのは main の 1 台目だけ（3 台とも同じものをビルドしているので、1 つあれば足りる）。
         if: github.ref == 'refs/heads/main' && matrix.shard == '0/3' && steps.cache.outputs.cache-hit != 'true'
+        continue-on-error: true
         uses: actions/cache/save@v6
         with:
           path: |
