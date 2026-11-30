@@ -160,29 +160,10 @@ impl PushStore for PgPushStore {
 mod tests {
     use super::*;
 
-    /// 文が Python のモデルと同じ表・同じ列を使い、書き換えで updated_at を今にすること。
+    /// 文が本番の DB の表（`push_subscription`。Python の頃の models.py と同じ）を使い、書き換えで updated_at を今に
+    /// すること。
     #[test]
     fn the_statements_follow_the_model() {
-        let models = include_str!("../../../../../webapp/models.py");
-        for line in [
-            "__tablename__ = \"push_subscription\"",
-            "endpoint: Mapped[str] = mapped_column(String(1024), nullable=False)",
-            "p256dh_key: Mapped[str] = mapped_column(String(512), nullable=False)",
-            "auth_key: Mapped[str] = mapped_column(String(512), nullable=False)",
-            "user_agent: Mapped[str | None] = mapped_column(String(512), nullable=True)",
-            "onupdate=func.now(),",
-        ] {
-            assert!(models.contains(line), "{line}");
-        }
-        let python = include_str!("../../../../../webapp/app.py");
-        for line in [
-            "select(PushSubscription).where(PushSubscription.endpoint == endpoint)",
-            "select(func.count(PushSubscription.id))",
-            "delete(PushSubscription).where(PushSubscription.endpoint == payload.endpoint.strip())",
-            "except IntegrityError:",
-        ] {
-            assert!(python.contains(line), "{line}");
-        }
         assert!(UPDATE_SQL.contains("updated_at = now()"));
         assert!(COUNT_SQL.contains("count(id)"));
         for sql in [FIND_SQL, UPDATE_SQL, INSERT_SQL, DELETE_SQL] {

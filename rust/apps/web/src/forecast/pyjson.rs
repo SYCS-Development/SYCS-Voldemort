@@ -928,18 +928,4 @@ mod tests {
             "'list' object has no attribute 'get'"
         );
     }
-
-    /// forecast_utils.py の json_dumps・json_loads・extract_first_json_object の書き方がそのままであること。
-    #[test]
-    fn the_python_source_still_reads_this_way() {
-        let python = include_str!("../../../../../webapp/forecast_utils.py");
-        for line in [
-            "return json.dumps(data, ensure_ascii=False, separators=(\",\", \":\"))",
-            "    if not text:\n        return default",
-            "    except json.JSONDecodeError:\n        return default",
-            "    start = raw.find(\"{\")\n    end = raw.rfind(\"}\")\n    if start < 0 or end <= start:",
-        ] {
-            assert!(python.contains(line), "{line}");
-        }
-    }
 }

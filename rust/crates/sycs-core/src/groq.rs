@@ -826,16 +826,6 @@ mod tests {
         let bare = request(Some(""), None).preferred_body();
         assert!(bare.get("reasoning_effort").is_none());
         assert!(bare.get("temperature").is_none());
-        let python = include_str!("../../../../services/groq_client.py");
-        for line in [
-            "preferred_kwargs[\"response_format\"] = JSON_RESPONSE_FORMAT",
-            "preferred_kwargs[\"reasoning_format\"] = \"hidden\"",
-            "    if reasoning_effort:",
-            "    except BadRequestError as exc:",
-            "content = getattr(message, \"content\", None) or \"\"",
-        ] {
-            assert!(python.contains(line), "{line}");
-        }
     }
 
     /// 答えの取り出し: 空の choices は空の文字、content が無い・null は空、文字でなければ str()。

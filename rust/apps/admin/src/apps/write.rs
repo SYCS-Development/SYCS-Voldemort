@@ -458,36 +458,6 @@ mod tests {
 
     use super::*;
 
-    /// 断る文が Python のソース（`api/apps.py`）と同じであること。
-    #[test]
-    fn messages_match_python() {
-        let source = include_str!("../../../../../webapp_admin/api/apps.py");
-        for message in [
-            UNREADABLE_JSON,
-            NOT_AN_OBJECT,
-            NO_VALUES,
-            CANNOT_ADD,
-            CANNOT_UPDATE,
-            CANNOT_REMOVE,
-            CONFIRM_GUILD_ID,
-            NOT_ADMIN,
-        ] {
-            assert!(
-                source.contains(&format!("detail=\"{message}\"")),
-                "{message}"
-            );
-        }
-        for format in [
-            "f\"登録できるのは {collection.max_items} 件までです。\"",
-            "f\"保存できませんでした（{exc}）\"",
-            "f\"追加できませんでした（{exc}）\"",
-            "f\"更新できませんでした（{exc}）\"",
-            "f\"削除できませんでした（{exc}）\"",
-        ] {
-            assert!(source.contains(format), "{format}");
-        }
-    }
-
     /// 削除する人の ID は `(user or {}).get("id") or 0` を `int()` したもの（偽の ID は 0。辞書でなければ AttributeError）。
     #[test]
     fn the_deleting_user_is_read_like_python() {

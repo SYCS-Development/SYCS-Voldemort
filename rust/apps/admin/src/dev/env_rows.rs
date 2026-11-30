@@ -276,61 +276,27 @@ mod tests {
 
     use super::*;
 
-    const DEV_PY: &str = include_str!("../../../../../webapp_admin/api/dev.py");
-    const CONFIG_PY: &str = include_str!("../../../../../config.py");
-
-    /// Python のソースの `head`（`name: 型 = [` など）のあとから、最初の閉じ括弧の前までを切り出す。
-    fn block<'a>(source: &'a str, head: &str, close: char) -> &'a str {
-        let start = source.find(head).unwrap_or_else(|| panic!("{head} が無い"));
-        let body = &source[start + head.len()..];
-        &body[..body.find(close).unwrap_or(body.len())]
-    }
-
-    /// 表が Python の `_ENV_DISPLAY`・`_ENV_ALIASES`・`_CONFIG_ENV_ATTRS` と同じ並び・同じ中身であること。
-    ///
-    /// Python に環境変数を足して Rust が知らなければ、画面の一覧から黙って欠ける。
+    /// 環境変数が 1 つも無いときの値（Python の頃の `config.py` の既定と同じ。本番の画面の一覧にこのまま出る）と、
+    /// 起動のときに決めた値を見る名前が [`CONFIG_ENV_ATTRS`] のとおりであること。
     #[test]
-    fn the_tables_match_python() {
-        let display = block(DEV_PY, "_ENV_DISPLAY: list[tuple[str, bool]] = [", ']');
-        let lines: Vec<&str> = display
-            .lines()
-            .map(str::trim)
-            .filter(|line| !line.is_empty())
-            .collect();
-        let want: Vec<String> = ENV_DISPLAY
-            .iter()
-            .map(|(key, secret)| {
-                let flag = if *secret { "True" } else { "False" };
-                format!("(\"{key}\", {flag}),")
-            })
-            .collect();
-        assert_eq!(lines, want);
-        let aliases = block(DEV_PY, "_ENV_ALIASES: dict[str, tuple[str, ...]] = {", '}');
-        assert!(aliases.contains("\"ADMIN_FLASK_SECRET_KEY\": (\"FLASK_SECRET_KEY\",),"));
-        assert_eq!(aliases.matches(": (").count(), ENV_ALIASES.len());
-        let attrs = block(DEV_PY, "_CONFIG_ENV_ATTRS: dict[str, str] = {", '}');
-        for key in CONFIG_ENV_ATTRS {
-            assert!(attrs.contains(&format!("\"{key}\": \"{key}\",")), "{key}");
-        }
-        assert_eq!(attrs.matches("\": \"").count(), CONFIG_ENV_ATTRS.len());
-    }
-
-    /// config.py の既定が Python のソースと同じこと。
-    #[test]
-    fn the_defaults_match_config_py() {
-        let base = format!("(env_raw(\"DJAUDIO_BASE_URL\") or \"{DEFAULT_DJAUDIO_BASE_URL}\")");
-        assert!(CONFIG_PY.contains(&base));
-        let metals = format!("(env_raw(\"METALS_SITE_URL\") or \"{DEFAULT_METALS_SITE_URL}\")");
-        assert!(CONFIG_PY.contains(&metals));
-        let admin = format!("env_raw(\"ADMIN_SITE_URL\") or \"{DEFAULT_ADMIN_SITE_URL}\"");
-        assert!(CONFIG_PY.contains(&admin));
-        let ttl = format!(
-            "env_int(\"DJAUDIO_CACHE_TTL_SECONDS\", {DEFAULT_DJAUDIO_CACHE_TTL}, minimum=0)"
+    fn the_defaults_without_any_variable() {
+        let config = ConfigValues::from_lookup(&|_: &str| None);
+        let names: Vec<&str> = config.attrs.iter().map(|(name, _)| *name).collect();
+        assert_eq!(names, CONFIG_ENV_ATTRS);
+        assert_eq!(
+            config.attr("DJAUDIO_BASE_URL"),
+            Some("http://localhost:5001")
         );
-        assert!(CONFIG_PY.contains(&ttl));
-        assert!(
-            CONFIG_PY.contains("Path(__file__).resolve().parent / \"data\" / \"djaudio_cache\"")
+        assert_eq!(
+            config.attr("METALS_SITE_URL"),
+            Some("https://metals.kawasaki-n3t.f5.si/")
         );
+        assert_eq!(
+            config.attr("ADMIN_SITE_URL"),
+            Some("https://vol.kawasaki-n3t.f5.si/admin/login")
+        );
+        assert_eq!(config.default_of("DJAUDIO_CACHE_TTL_SECONDS"), Some("600"));
+        assert_eq!(config.attr("DISCORD_BOT_TOKEN"), None);
     }
 
     /// pathlib の書き方（重なった `/`・`.`・末尾の `/`・頭の `//`）。

@@ -1602,18 +1602,24 @@ async fn report_metrics_forever(state: Arc<AppState>, cache: Arc<Cache>) {
 mod tests {
     use super::*;
 
-    /// 数値の名前が Python の Bot と同じであること。
+    /// 数値の名前と並びが、これまで出してきたものと同じであること（Python の Bot のころから同じ名前）。
     ///
-    /// 名前が違うと、切り替えた瞬間に Netdata の系列が途切れ、閾値のアラートも外れる。
+    /// 名前が変わると、Netdata の系列が途切れ、閾値のアラートも外れる。
     #[test]
-    fn gauge_names_match_the_python_bot() {
-        let python = include_str!("../../../../events/background_tasks.py");
-        for (name, _) in gauges(1, 2, 3, Some(0.1)) {
-            assert!(
-                python.contains(&format!("\"{name}\"")),
-                "Python の Bot に無い名前: {name}"
-            );
-        }
+    fn gauge_names_stay_the_same() {
+        let names: Vec<&str> = gauges(1, 2, 3, Some(0.1))
+            .iter()
+            .map(|(name, _)| *name)
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "bot_guilds",
+                "bot_members_visible",
+                "bot_voice_clients",
+                "bot_gateway_latency_seconds"
+            ]
+        );
     }
 
     /// 往復時間がまだ無いときは、その数値を出さないこと（0 として出さない）。

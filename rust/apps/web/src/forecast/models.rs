@@ -769,7 +769,7 @@ fn confidence_score(
     clamp(confidence, 0.1, 0.95)
 }
 
-/// 根拠の見出しと決まった文（Python の文字のまま。`tests` の `texts_match_the_python_source` が Python のソースと突き合わせる）。
+/// 根拠の見出しと決まった文（Python の文字のまま。基準 `forecast_pure`・`forecast_e2e` の答えに出るので、そこで確かめている）。
 mod text {
     pub const CENTER_LABEL: &str = "現在価格(レンジの中心)";
     pub const CENTER_DETAIL: &str = "7日先の価格は現在価格を中心に置くのが実測で最も誤差が小さいため、中心は現在価格に固定し、幅で不確実性を示しています";
@@ -1217,58 +1217,5 @@ mod tests {
         assert_eq!(python_tail(&[1.0, 2.0, 3.0], 0), [1.0, 2.0, 3.0]);
         assert_eq!(python_tail(&[1.0, 2.0, 3.0], 2), [2.0, 3.0]);
         assert_eq!(python_tail(&[1.0, 2.0, 3.0], -1), [2.0, 3.0]);
-    }
-
-    /// 根拠の決まった文が、Python のソースにそのまま書いてあること（写し間違いを、基準を作らずに見つける）。
-    #[test]
-    fn texts_match_the_python_source() {
-        let python = include_str!("../../../../../webapp/forecast_models.py");
-        for fragment in [
-            text::CENTER_LABEL,
-            "7日先の価格は現在価格を中心に置くのが実測で最も誤差が小さいため、",
-            "中心は現在価格に固定し、幅で不確実性を示しています",
-            text::RANGE_LABEL_HEAD,
-            text::FX_LABEL,
-            text::NEWS_LABEL,
-            text::LLM_LABEL,
-            text::TILT_CAP_LABEL,
-            text::GAPS_LABEL,
-            text::COVERAGE_LABEL,
-            text::MAE_LABEL,
-            text::NO_RECORD_LABEL,
-            text::TILT_EFFECT_LABEL,
-            text::RATIONALE_LABEL,
-            "% \u{301c} {",
-            "(過去の7日変動{",
-            "(データ不足のため日次ボラ{",
-            "%\u{d7}\u{221a}7で近似",
-            " / 幅補正\u{d7}{",
-            "\u{3b2}={",
-            "日の実データから推定)",
-            "(既定値。推定に必要なデータが不足)",
-            "見出しスコア {",
-            "件\"",
-            "確信度 {",
-            "シグナル合計 {",
-            "%/日 は上限",
-            "\u{b1}{",
-            "%/日 に丸めています",
-            "箇所の欠損あり。該当区間は1日あたりへ正規化して扱っています",
-            "(名目 {",
-            "信頼度を {",
-            " 補正)",
-            "まだ無し(信頼度の上限を {",
-            " に制限)",
-            "件で誤差 {",
-            "% \u{2192} ",
-            "% {verdict})",
-            "\"改善\"",
-            "\"悪化\"",
-            "\"変化なし\"",
-            "%/日 \" if value is not None",
-            "{row['label']}: {prefix}({row['detail']})",
-        ] {
-            assert!(python.contains(fragment), "{fragment:?}");
-        }
     }
 }

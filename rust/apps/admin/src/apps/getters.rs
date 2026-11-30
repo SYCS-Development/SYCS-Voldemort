@@ -946,21 +946,20 @@ mod tests {
         assert_eq!(names, sorted, "表は名前の順に並べる");
     }
 
-    /// 地震の通知の種類の鍵が、Python の `_NOTIFY_TYPE_KEYS` と同じ並びであること（画面が固定の順で読む）。
+    /// 地震の通知の種類の鍵とその並び（画面が固定の順で読む）。本番の DB に残っている設定の `notify_types` の鍵と
+    /// 同じでなければならない（Python の頃の `_NOTIFY_TYPE_KEYS` と同じ値）。
     #[test]
-    fn notify_type_keys_match_python() {
-        let source = include_str!("../../../../../services/settings_store.py");
-        let start = source
-            .find("_NOTIFY_TYPE_KEYS: tuple[str, ...] = (")
-            .unwrap();
-        let end = start + source[start..].find(')').unwrap();
-        let keys: Vec<&str> = source[start..end]
-            .lines()
-            .skip(1)
-            .map(|line| line.trim().trim_end_matches(',').trim_matches('"'))
-            .filter(|line| !line.is_empty())
-            .collect();
-        assert_eq!(keys, NOTIFY_TYPE_KEYS);
+    fn notify_type_keys_keep_the_stored_names() {
+        assert_eq!(
+            NOTIFY_TYPE_KEYS,
+            [
+                "eew_forecast",
+                "eew_warning",
+                "tsunami",
+                "quake_info",
+                "bot_news",
+            ]
+        );
     }
 
     /// `dict()` の読み方（辞書・組の並び・空の文字・例外の型と文）。

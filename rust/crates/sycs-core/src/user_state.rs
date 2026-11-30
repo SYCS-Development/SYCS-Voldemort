@@ -72,14 +72,14 @@ pub fn is_repairable(error: &sqlx::Error) -> bool {
 mod tests {
     use super::*;
 
-    /// 表を作る文が、Python の列の名前を全部持っていること（形そのものは Postgres のテストで比べる）。
+    /// 表を作る文が、本番の DB にある表・制約・索引の名前（Python の頃の models.py と同じ）を全部持っていること
+    /// （形そのものは Postgres のテストで比べる）。
     #[test]
     fn the_ddl_names_the_python_tables() {
-        let python = include_str!("../../../../webapp/models.py");
-        assert!(python.contains("__tablename__ = \"user_state_current\""));
-        assert!(python.contains("__tablename__ = \"user_state_event\""));
         let ddl = DDL.join("\n");
         for name in [
+            "CREATE TABLE IF NOT EXISTS user_state_current (",
+            "CREATE TABLE IF NOT EXISTS user_state_event (",
             "uq_user_state_current_guild_user",
             "ix_user_state_current_guild_status",
             "ix_user_state_current_guild_last_event_at",
@@ -87,7 +87,7 @@ mod tests {
             "ix_user_state_event_guild_event_type_event_at",
             "ix_user_state_event_event_at",
         ] {
-            assert!(python.contains(name) && ddl.contains(name), "{name}");
+            assert!(ddl.contains(name), "{name}");
         }
         assert!(DDL.iter().all(|d| d.contains("IF NOT EXISTS")));
     }

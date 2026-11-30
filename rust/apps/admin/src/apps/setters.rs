@@ -1086,18 +1086,13 @@ mod tests {
         assert_eq!(missing("x").kind, "NotImplementedError");
     }
 
-    /// ログの重さ・リアクションロールの区切り・読み上げの上限を読む関数の名前が、Python のソースと宣言に合うこと。
+    /// ログの重さ（軽い順）とリアクションロールの区切りが、本番の DB に残っている設定・画面が送り返す項目の ID と同じで
+    /// （Python の頃の `_LEVEL_PRIORITY`・`_ID_SEPARATOR` と同じ値。変えると、保存済みの設定や開いたままの画面と合わなく
+    /// なる）、読み上げの上限を読む関数の名前が宣言に合うこと。
     #[test]
-    fn constants_match_python() {
-        let logging = include_str!("../../../../../services/logging_service.py");
-        for (i, level) in LOG_LEVELS.iter().enumerate() {
-            assert!(
-                logging.contains(&format!("    \"{level}\": {i},\n")),
-                "{level}"
-            );
-        }
-        let reaction = include_str!("../../../../../webapp_admin/schema/panels/reaction_roles.py");
-        assert!(reaction.contains(&format!("_ID_SEPARATOR = \"{ID_SEPARATOR}\"")));
+    fn constants_keep_the_stored_values() {
+        assert_eq!(LOG_LEVELS, ["NONE", "ERROR", "INFO", "DEBUG"]);
+        assert_eq!(ID_SEPARATOR, ':');
         assert!(getters::find(TTS_MAX_LENGTH).is_some());
         assert!(getters::find(TTS_SPEAK_MAX_LENGTH).is_some());
         let types = panel_notify_types().unwrap();

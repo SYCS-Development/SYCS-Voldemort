@@ -1403,21 +1403,6 @@ mod tests {
         assert_eq!(pause.guild_pause, Duration::from_millis(250));
     }
 
-    /// 開発者パネルからの修復が、Python の `_signal_user_state_repair` と同じ出どころ・同じ履歴の書き方・修復つき・
-    /// 同じ錠で回ること（Python のソースと突き合わせる。中身の振る舞いは user_state_sync_golden.rs が Postgres で確かめる）。
-    #[test]
-    fn the_manual_repair_is_the_python_signal() {
-        let python = include_str!("../../../../events/background_tasks.py");
-        let start = python
-            .find("async def _signal_user_state_repair(")
-            .expect("_signal_user_state_repair が見つからない");
-        let body = &python[start..start + python[start..].find("\n\n\n").unwrap()];
-        assert!(body.contains(&format!("source=\"{MANUAL_SIGNAL_SOURCE}\",")));
-        assert!(body.contains("write_events_on_sync=_USER_STATE_AUTO_REPAIR_WRITE_EVENTS,"));
-        assert!(body.contains("run_integrity_repair=True,"));
-        assert!(body.contains("lock=state.user_state_sync_lock,"));
-    }
-
     fn update<'a>(event_type: &'a str, status: &'a str, now: DateTime<Utc>) -> Update<'a> {
         Update {
             event_type,

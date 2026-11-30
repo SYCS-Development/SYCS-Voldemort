@@ -169,14 +169,9 @@ mod tests {
         assert!(voice_names(&Value::Null).is_empty());
     }
 
-    /// 待つ時間が Python の `_VOICES_TIMEOUT`（3.0 秒）と同じで、どこにも問い合わせない口は空を返すこと。
+    /// 待つ時間が 3.0 秒（Python の頃の `_VOICES_TIMEOUT` と同じ）で、どこにも問い合わせない口は空を返すこと。
     #[tokio::test]
-    async fn the_timeout_matches_python_and_disabled_is_empty() {
-        let source = include_str!("../../../../../webapp_admin/schema/choices.py");
-        assert!(
-            source.contains("_VOICES_TIMEOUT = 3.0"),
-            "choices.py の _VOICES_TIMEOUT が違う"
-        );
+    async fn the_timeout_is_three_seconds_and_disabled_is_empty() {
         assert_eq!(VOICES_TIMEOUT, Duration::from_secs_f64(3.0));
         assert_eq!(Voices::disabled().choices().await, Ok(Vec::new()));
     }

@@ -80,9 +80,9 @@ mod tests {
         PushSettings::from_lookup(move |key| map.get(key).cloned())
     }
 
-    /// 既定・下限・上限が Python の webapp/app.py と同じこと。
+    /// 既定・下限・上限（Python の頃の webapp/app.py と同じ値）。
     #[test]
-    fn defaults_and_bounds_match_python() {
+    fn defaults_and_bounds_are_fixed() {
         let defaults = PushSettings::default();
         assert_eq!(defaults.public_key_cache_seconds, 3600);
         assert_eq!(defaults.notify_time_jst(), "11:00");
@@ -105,16 +105,6 @@ mod tests {
             .notify_time_jst(),
             "07:05"
         );
-        let python = include_str!("../../../../../webapp/app.py");
-        for line in [
-            "env_int(\"PUSH_PUBLIC_KEY_CACHE_SECONDS\", 3600, minimum=300)",
-            "env_int(\"PUSH_NOTIFY_HOUR_JST\", 11, minimum=0, maximum=23)",
-            "env_int(\"PUSH_NOTIFY_MINUTE_JST\", 0, minimum=0, maximum=59)",
-            "env_int(\"PUSH_MAX_SUBSCRIPTIONS\", 50000, minimum=100)",
-            "part.strip().lower() for part in os.getenv(\"PUSH_ALLOWED_ENDPOINT_SUFFIXES\", \"\").split(\",\")",
-        ] {
-            assert!(python.contains(line), "{line}");
-        }
     }
 
     /// 許すホストの末尾は、`,` で割って strip と lower をし、空のものを捨てる。

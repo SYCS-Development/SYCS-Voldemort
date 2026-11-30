@@ -335,23 +335,6 @@ pub async fn metrics_endpoint(app: Arc<AdminApp>, req: Req) -> Result<Reply, Fai
 mod tests {
     use super::*;
 
-    /// 説明の文と既定の値が Python のファイルと同じこと（基準の本文でも確かめるが、ここで先に気づく）。
-    #[test]
-    fn help_texts_match_python() {
-        let view = include_str!("../../../../../webapp_admin/prometheus_view.py");
-        let registry = include_str!("../../../../../services/metrics_registry.py");
-        for text in [TPS_HELP, UPTIME_HELP, BACKUP_AGE_HELP, BACKUP_STATUS_HELP] {
-            assert!(view.contains(&format!("\"{text}\"")), "{text}");
-        }
-        for text in [UP_HELP, AGE_HELP, SHARED_CACHE_HELP] {
-            assert!(registry.contains(&format!("\"{text}\"")), "{text}");
-        }
-        assert!(view.contains(&format!(
-            "DEFAULT_ALLOWED_CIDRS = \"{DEFAULT_ALLOWED_CIDRS}\""
-        )));
-        assert!(view.contains(&format!("CONTENT_TYPE = \"{CONTENT_TYPE}\"")));
-    }
-
     /// 直したあとの接続元で判定し、読めない接続元と、読めない帯域は使わないこと。
     #[test]
     fn clients_are_checked_against_the_allowed_networks() {

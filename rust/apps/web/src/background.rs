@@ -359,15 +359,13 @@ mod tests {
 
     use super::*;
 
-    /// 鍵が Python と同じこと（違うと、切り替えの間に Python と Rust の両方が定期の仕事を走らせる）。
+    /// 鍵と取り方（session の advisory lock）が、本番の Postgres で使っているものと同じこと（Python の頃の
+    /// `SCHEDULER_ADVISORY_LOCK_KEY` と同じ値。違うと、入れ替えの間に古い Web と新しい Web の両方が定期の仕事を走らせる）。
     #[test]
-    fn the_lock_key_is_pythons() {
-        let app = include_str!("../../../../webapp/app.py");
-        assert!(app.contains(&format!(
-            "SCHEDULER_ADVISORY_LOCK_KEY = {SCHEDULER_ADVISORY_LOCK_KEY}\n"
-        )));
-        assert!(app.contains("text(\"SELECT pg_try_advisory_lock(:key)\")"));
-        assert!(app.contains("text(\"SELECT pg_advisory_unlock(:key)\")"));
+    fn the_lock_key_is_fixed() {
+        assert_eq!(SCHEDULER_ADVISORY_LOCK_KEY, 721_045_501);
+        assert_eq!(TRY_LOCK_SQL, "SELECT pg_try_advisory_lock($1)");
+        assert_eq!(UNLOCK_SQL, "SELECT pg_advisory_unlock($1)");
     }
 
     /// Postgres に届かなくても、見張りは落ちずに「担当ではない」のまま（次の見張りでまた試す）。

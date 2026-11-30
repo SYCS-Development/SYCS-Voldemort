@@ -1422,50 +1422,15 @@ mod tests {
         assert_eq!(custom.llm_timeout_seconds, 8);
     }
 
-    /// プロンプトと語の一覧が、Python のソースにそのまま書いてあること（写し間違いを基準を作らずに見つける）。
+    /// 外の API の場所（為替は Frankfurter、ニュースは Google ニュースの RSS。Python の頃の `forecast_utils.py` と
+    /// 同じ）。基準は偽物の配信元に当てるので、本番の場所はここで値として固定する。プロンプトと語の一覧は、基準
+    /// （`tests/fixtures/forecast_signals/`・`forecast_e2e/`）が Groq へ送る本文と答えで確かめる。
     #[test]
-    fn texts_match_the_python_source() {
-        let python = include_str!("../../../../../webapp/forecast_signals.py");
-        fn escaped(part: &str) -> String {
-            part.replace('\n', "\\n")
-        }
-        for part in LLM_SYSTEM_PARTS.into_iter().chain(SUMMARY_SYSTEM_PARTS) {
-            assert!(
-                python.contains(&format!("\"{}\"", escaped(part))),
-                "{part:?}"
-            );
-        }
-        for part in &LLM_SCHEMA_PARTS[1..6] {
-            assert!(python.contains(&format!("'{part}'")), "{part:?}");
-        }
-        assert!(python.contains(&format!("'{}'", escaped(SUMMARY_SCHEMA))));
-        assert!(python.contains(&format!("\"{SUMMARY_TAIL}\"")));
-        for token in POSITIVE_TOKENS.iter().chain(NEGATIVE_TOKENS.iter()) {
-            assert!(python.contains(&format!("    \"{token}\",\n")), "{token}");
-        }
-        for word in UP_WORDS.iter().chain(DOWN_WORDS.iter()) {
-            assert!(python.contains(&format!("    \"{word}\",\n")), "{word}");
-        }
-        for (metal, query) in NEWS_QUERY_BY_METAL {
-            assert!(
-                python.contains(&format!("\"{metal}\": \"{query}\",")),
-                "{metal}"
-            );
-        }
-        for line in [
-            "anchor = closes[-6] if len(closes) >= 6 else closes[0]",
-            "normalized_score = math.tanh(raw_score / max(2.0, len(titles) * 1.4))",
-            "temperature=0.15,",
-            "temperature=0.3,",
-            "start = today - timedelta(days=45)",
-            "if lower_pct > FORECAST_FLAT_THRESHOLD_PCT:",
-        ] {
-            assert!(python.contains(line), "{line}");
-        }
-        let utils = include_str!("../../../../../webapp/forecast_utils.py");
-        assert!(utils.contains(&format!(
-            "USDJPY_TIMESERIES_BASE_URL = \"{USDJPY_TIMESERIES_BASE_URL}\""
-        )));
-        assert!(utils.contains(&format!("GOOGLE_NEWS_RSS_URL = \"{GOOGLE_NEWS_RSS_URL}\"")));
+    fn the_external_endpoints_are_fixed() {
+        assert_eq!(USDJPY_TIMESERIES_BASE_URL, "https://api.frankfurter.dev/v1");
+        assert_eq!(
+            GOOGLE_NEWS_RSS_URL,
+            "https://news.google.com/rss/search?q={query}&hl=en-US&gl=US&ceid=US:en"
+        );
     }
 }

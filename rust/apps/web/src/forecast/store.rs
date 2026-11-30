@@ -1579,38 +1579,15 @@ mod tests {
         assert!(!broken.sample_headlines.truthy());
     }
 
-    /// 書く文と読む文が、Python の models.py の表と列の名前・制約の名前を使っていること。
+    /// 書く文が、本番の DB の表と制約の名前（Python の頃の models.py と同じ。空の DB には `crate::schema` が作る）を
+    /// 使っていること。
     #[test]
-    fn the_statements_follow_the_models() {
-        let models = include_str!("../../../../../webapp/models.py");
-        for name in [
-            "__tablename__ = \"weekly_forecast_meta\"",
-            "__tablename__ = \"weekly_forecast_daily\"",
-            "__tablename__ = \"forecast_accuracy_log\"",
-            "name=\"uq_forecast_accuracy_key_asof_date\",",
-        ] {
-            assert!(models.contains(name), "{name}");
-        }
+    fn the_statements_use_the_production_tables() {
+        assert!(META_INSERT_SQL.starts_with("INSERT INTO weekly_forecast_meta ("));
+        assert!(DAILY_INSERT_SQL.starts_with("INSERT INTO weekly_forecast_daily ("));
+        assert!(RECORD_SQL.starts_with("INSERT INTO forecast_accuracy_log ("));
         assert!(
             RECORD_SQL.contains("ON CONFLICT ON CONSTRAINT uq_forecast_accuracy_key_asof_date")
         );
-        let accuracy = include_str!("../../../../../webapp/forecast_accuracy_service.py");
-        for line in [
-            "async def reconcile_forecast_accuracy(session: AsyncSession, *, max_rows: int = 500)",
-            "async def load_recent_forecast_error(session: AsyncSession, *, lookback_days: int = 14)",
-            "row.within_interval = bool(lower <= actual_f <= upper)",
-            "\"improvement_pct\": (1.0 - float(mae) / float(base)) * 100.0,",
-        ] {
-            assert!(accuracy.contains(line), "{line}");
-        }
-        let service = include_str!("../../../../../webapp/forecast_service.py");
-        for line in [
-            "horizon = max(1, min(horizon_days, int(payload.get(\"horizon_days\", horizon_days))))",
-            "raise RuntimeError(\"保存可能な予測データがありません。\")",
-            "raise RuntimeError(\"as_of_date が予測payloadに存在しません。\")",
-            "return round((bound - start_price) / start_price * 100, 3)",
-        ] {
-            assert!(service.contains(line), "{line}");
-        }
     }
 }

@@ -9,7 +9,7 @@ use serenity::all::{Cache, CreateMessage, GuildId, Http};
 
 use crate::log_channel;
 
-/// 既定の歓迎の文面。Python の `DEFAULT_WELCOME`（テストで Python のソースと突き合わせる）。
+/// 既定の歓迎の文面。Python の `DEFAULT_WELCOME` と同じ文（テストが文字のまま確かめている）。
 pub const DEFAULT_WELCOME: &str = "新たなる者よ、{user} がこの地に降り立った。**{server}** へようこそ… 余の治める場所へ。（現在 {count} 名）";
 /// 既定のお別れの文面。Python の `DEFAULT_GOODBYE`。
 pub const DEFAULT_GOODBYE: &str =
@@ -117,17 +117,13 @@ mod tests {
         }
     }
 
-    /// 既定の文面が Python のソースと同じであること。
+    /// 既定のお別れの文面（Python の頃の `DEFAULT_GOODBYE` と同じ）。既定の歓迎の文面は
+    /// `placeholders_are_filled_in` が文字で確かめる。
     #[test]
-    fn the_default_texts_match_python() {
-        let python = include_str!("../../../../services/welcome_service.py");
-        assert!(
-            python.contains(&format!("\"{DEFAULT_GOODBYE}\"")),
-            "お別れの既定が違う"
-        );
-        assert!(
-            python.contains(&format!("\"{DEFAULT_WELCOME}\"")),
-            "歓迎の既定が違う"
+    fn the_default_goodbye_text_is_fixed() {
+        assert_eq!(
+            render_template(DEFAULT_GOODBYE, &values()),
+            "nelly が去っていった。余の名を知りながら逃げるとは… 嘆かわしい。"
         );
     }
 

@@ -568,11 +568,6 @@ mod tests {
         assert!(bot.contains(&format!(
             "pub const SUMMARY_SYSTEM_PROMPT: &str = \"{SUMMARY_SYSTEM_PROMPT}\";"
         )));
-        let python = include_str!("../../../../../services/news_service.py");
-        assert!(python.contains("_NEWS_SUMMARY_CACHE_TTL_SEC = 6 * 3600"));
-        assert!(python.contains("max_entries=1000"));
-        assert!(python.contains("timeout=aiohttp.ClientTimeout(total=15)"));
-        assert!(python.contains("get_groq_client(timeout=20.0, bucket=_GROQ_BUCKET)"));
     }
 
     /// 時刻帯の書いていない日付は、渡した時差の時刻として読むこと（本番は日本時間）。

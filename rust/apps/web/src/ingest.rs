@@ -345,35 +345,19 @@ mod tests {
         }
     }
 
-    /// 記録する金属の鍵とコードが Python の config.py と同じこと（並びも）。
+    /// 記録する金属の鍵とコード（並びも）。鍵は本番の DB の `metal_key` に残っている値、コードは相場の API の銘柄
+    /// （Python の頃の config.py と同じ）。値段の表（`crate::metals::METALS`）と同じ並びであること。
     #[test]
-    fn the_tracked_metals_match_config_py() {
-        let config = include_str!("../../../../config.py");
-        let mut last = 0;
-        for (key, code) in TRACKED {
-            let spec = format!(
-                "    \"{key}\": MetalSpec(\n        key=\"{key}\",\n        code=\"{code}\","
-            );
-            let at = config
-                .find(&spec)
-                .unwrap_or_else(|| panic!("{spec:?} が config.py に無い"));
-            assert!(at > last, "{key} の並びが config.py と違う");
-            last = at;
-        }
+    fn the_tracked_metals_are_fixed() {
+        assert_eq!(
+            TRACKED,
+            [("gold", "XAU"), ("silver", "XAG"), ("platinum", "XPT")]
+        );
         let keys: Vec<&str> = crate::metals::METALS
             .iter()
             .map(|metal| metal.key)
             .collect();
         let tracked: Vec<&str> = TRACKED.iter().map(|(key, _)| *key).collect();
         assert_eq!(keys, tracked);
-        let python = include_str!("../../../../webapp/snapshot_service.py");
-        for line in [
-            "return Decimal(str(value)).quantize(PRICE_SCALE, rounding=ROUND_HALF_UP)",
-            "if skip_if_exists and len(existing_rows) >= len(TRACKED_METALS):",
-            "raise RuntimeError(\"すべての金属価格の取得に失敗した。\")",
-            ".where(MetalPriceDaily.snapshot_date < snapshot_date)",
-        ] {
-            assert!(python.contains(line), "{line}");
-        }
     }
 }

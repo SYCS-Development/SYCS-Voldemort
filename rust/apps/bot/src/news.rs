@@ -930,14 +930,11 @@ mod tests {
         }
     }
 
-    /// フッターのアイコンが Python の設定と同じであること。
+    /// フッターのアイコンが、地震の通知と同じ Bot のアイコンであること（Python の頃は `config.BOT_ICON_URL` の 1 つを
+    /// 両方が読んでいた。片方だけ直すと、通知ごとにアイコンが割れる）。
     #[test]
-    fn the_footer_icon_matches_python() {
-        let config = include_str!("../../../../config.py").replace("\" \"", "");
-        assert!(
-            config.contains(BOT_ICON_URL),
-            "config.py の BOT_ICON_URL と違う"
-        );
+    fn the_footer_icon_is_the_same_as_the_earthquake_notice() {
+        assert_eq!(BOT_ICON_URL, crate::earthquake::BOT_ICON_URL);
     }
 
     /// 行き先: quote() と同じ符号化で、aiohttp が戻す文字は戻した形。
@@ -1113,22 +1110,17 @@ mod tests {
         assert_eq!(summary_key(&other), key);
     }
 
-    /// 問いの形（モデル・temperature・システムへの指示）。
+    /// 問いの形（モデル・temperature・システムへの指示。指示の文は Python の頃と同じ）。
     #[test]
-    fn the_summary_request_matches_python() {
-        let python = include_str!("../../../../services/news_service.py");
+    fn the_summary_request_has_the_fixed_shape() {
         for part in [
             "あなたはニュース要約アシスタントです。",
             "事実のみを簡潔に日本語で要約してください。",
             "推測・断定・誇張表現は避け、400文字以内で出力してください。",
             "前置きや箇条書き記号は不要です。",
         ] {
-            assert!(
-                python.contains(part) && SUMMARY_SYSTEM_PROMPT.contains(part),
-                "{part}"
-            );
+            assert!(SUMMARY_SYSTEM_PROMPT.contains(part), "{part}");
         }
-        assert!(python.contains(&format!("\"{DEFAULT_SUMMARY_MODEL}\"")));
         let body = summary_request("m", "本文");
         assert_eq!(body["model"], "m");
         assert_eq!(body["temperature"], 0.2);
@@ -1258,9 +1250,9 @@ mod tests {
         );
     }
 
-    /// 既定値が Python と同じであること。
+    /// 既定値（Python の頃と同じ値。覚える印の数 300 は、Python の頃の `settings_store.NEWS_SEEN_HASHES_KEEP` と同じ）。
     #[test]
-    fn the_defaults_match_python() {
+    fn the_defaults_are_fixed() {
         let c = NewsConfig::from_env(&Env::from_fn(|_| None));
         assert_eq!(c.summary_model, "openai/gpt-oss-120b");
         assert_eq!(c.rss_base, "https://news.google.com");
@@ -1273,13 +1265,6 @@ mod tests {
         assert_eq!(
             (INTERVAL, MAX_PER_RUN, SEEN_KEEP),
             (Duration::from_secs(300), 5, 300)
-        );
-        // 覚える印の数は、Python の settings_store の値そのものと比べる（片方だけ変えると、送り直しの直しが
-        // 片方にしか効かない）。
-        let python = include_str!("../../../../services/settings_store.py");
-        assert!(
-            python.contains(&format!("\nNEWS_SEEN_HASHES_KEEP = {SEEN_KEEP}\n")),
-            "Python の NEWS_SEEN_HASHES_KEEP と SEEN_KEEP が違う"
         );
         assert_eq!(
             (DESC_MAX_CHARS, SUMMARY_MAX_CHARS, BLUE),

@@ -267,37 +267,40 @@ mod tests {
         assert!(cache.is_empty());
     }
 
-    /// 4 つのキャッシュの名前空間・上限とゲージの名前が Python と同じこと。
+    /// 4 つのキャッシュの名前空間（本番の Valkey に残っている鍵の頭）・期限・上限と、Netdata へ出すゲージの名前が
+    /// 決まった値であること（Python の頃の `webapp/app.py` と同じ値）。
     #[test]
-    fn the_four_caches_match_webapp() {
+    fn the_four_caches_are_fixed() {
         let shared = Arc::new(SharedCache::disabled());
         let clock: Arc<dyn Clock> = Arc::new(Ticking(AtomicU64::new(0)));
         let caches = Caches::new(20, 1800, &shared, &clock);
-        let python = include_str!("../../../../webapp/app.py");
-        for (cache, name) in [
-            (&caches.history, "history_cache"),
-            (&caches.latest, "latest_prices_cache"),
-            (&caches.calculate, "calculate_cache"),
-            (&caches.forecast, "forecast_cache"),
-        ] {
-            let ttl = if name == "forecast_cache" {
-                "FORECAST_CACHE_SECONDS"
-            } else {
-                "API_RESPONSE_CACHE_SECONDS"
-            };
-            let line = format!(
-                "default_ttl_seconds={ttl}, max_items={}, namespace=\"{}\"",
-                cache.max_items,
-                cache.namespace()
-            );
-            assert!(python.contains(&line), "{name}: {line}");
-        }
+        let got: Vec<(&str, u64, usize)> = [
+            &caches.history,
+            &caches.latest,
+            &caches.calculate,
+            &caches.forecast,
+        ]
+        .iter()
+        .map(|cache| (cache.namespace(), cache.default_ttl, cache.max_items))
+        .collect();
+        assert_eq!(
+            got,
+            [
+                ("web:history", 20, 64),
+                ("web:latest", 20, 8),
+                ("web:calculate", 20, 1024),
+                ("web:forecast", 1800, 32),
+            ]
+        );
         let names: Vec<&str> = caches.gauges().iter().map(|(name, _)| *name).collect();
-        for name in names {
-            assert!(
-                python.contains(&format!("\"{name}\": float(len(")),
-                "{name}"
-            );
-        }
+        assert_eq!(
+            names,
+            [
+                "web_cache_items_history",
+                "web_cache_items_latest",
+                "web_cache_items_calculate",
+                "web_cache_items_forecast",
+            ]
+        );
     }
 }

@@ -984,14 +984,11 @@ mod tests {
     use super::*;
     use crate::routes::{LEGACY_PANELS, default_routes};
 
-    const DEV_PY: &str = include_str!("../../../../../webapp_admin/api/dev.py");
-    const TEST_NOTIFY_PY: &str = include_str!("../../../../../services/dev_test_notify.py");
-
-    /// 経路が Python の登録の順（api/users の後ろ、旧 URL の前。dev の中は Python の並び）に入り、既定の回数の制限が
-    /// 掛からず、405 の `Allow` が Python と同じこと。`/cache/purge` は `/cache/{token}` の後ろ（GET すると
+    /// 経路が決まった順（api/users の後ろ、旧 URL の前。dev の中は下の並び。Python のころと同じ）に入り、既定の回数の制限が
+    /// 掛からず、405 の `Allow` が下のとおりであること。`/cache/purge` は `/cache/{token}` の後ろ（GET すると
     /// `Allow: DELETE`、DELETE すると印の `purge` を消しにいく。Python と同じ）。
     #[test]
-    fn the_routes_follow_the_python_order() {
+    fn the_routes_keep_their_order() {
         let routes = default_routes(&crate::views::tests::test_site());
         let position = |path: &str| {
             routes
@@ -1028,129 +1025,6 @@ mod tests {
             .map(|(path, allow)| (*path, (*allow).to_string(), false))
             .collect();
         assert_eq!(ours, want);
-        // Python の宣言も同じ並び（`/cache/{token}` が `/cache/purge` より前）。
-        let mut from = 0;
-        for declared in [
-            "@router.get(\"/overview\")",
-            "@router.get(\"/earthquakes\")",
-            "@router.post(\"/send-message\")",
-            "@router.post(\"/forward-message\")",
-            "@router.post(\"/news-send\")",
-            "@router.post(\"/signal/{task_name}\")",
-            "@router.post(\"/test-notify/{kind}\")",
-            "@router.post(\"/earthquake-replay\")",
-            "@router.get(\"/channels\")",
-            "@router.get(\"/user\")",
-            "@router.get(\"/logs\")",
-            "@router.get(\"/settings/{guild_id}\")",
-            "@router.post(\"/settings/{guild_id}/import\")",
-            "@router.delete(\"/cache/{token}\")",
-            "@router.post(\"/cache/purge\")",
-        ] {
-            let at = DEV_PY[from..]
-                .find(declared)
-                .unwrap_or_else(|| panic!("{declared}"));
-            from += at;
-        }
-    }
-
-    /// 経路ごとの回数の制限が、Python のデコレータと同じ数であること（デコレータは経路の宣言のすぐ下）。
-    #[test]
-    fn the_limits_match_the_python_decorators() {
-        for (route, limit) in [
-            ("@router.post(\"/signal/{task_name}\")", SIGNAL_PER_MINUTE),
-            ("@router.post(\"/test-notify/{kind}\")", SIGNAL_PER_MINUTE),
-            ("@router.post(\"/earthquake-replay\")", HEAVY_PER_MINUTE),
-            ("@router.get(\"/logs\")", READ_PER_MINUTE),
-            ("@router.get(\"/settings/{guild_id}\")", READ_PER_MINUTE),
-            (
-                "@router.post(\"/settings/{guild_id}/import\")",
-                HEAVY_PER_MINUTE,
-            ),
-            ("@router.delete(\"/cache/{token}\")", READ_PER_MINUTE),
-            ("@router.post(\"/cache/purge\")", HEAVY_PER_MINUTE),
-        ] {
-            let decorated = format!("{route}\n@limiter.limit(\"{limit}/minute\")");
-            assert!(DEV_PY.contains(&decorated), "{decorated}");
-        }
-        let overview = "@router.get(\"/overview\")\nasync def overview(";
-        assert!(DEV_PY.contains(overview), "overview に制限が付いた");
-        assert!(DEV_PY.contains(&format!(
-            "_MAX_IMPORT_BYTES = {} * 1024",
-            MAX_IMPORT_BYTES / 1024
-        )));
-        assert!(DEV_PY.contains(&format!("sanitize(value or \"\", {ID_LENGTH})")));
-        assert!(DEV_PY.contains(&format!(
-            "sanitize(body.get(\"event_json\", \"\"), {EVENT_LENGTH})"
-        )));
-    }
-
-    /// 表（定期の処理・通知のテストの種類）が Python と同じ並び・同じ文であること。
-    #[test]
-    fn the_tables_match_python() {
-        let mut from = 0;
-        for (name, label) in VALID_TASKS {
-            let line = format!("\"{name}\": \"{label}\",");
-            let at = DEV_PY[from..]
-                .find(&line)
-                .unwrap_or_else(|| panic!("{line}"));
-            from += at;
-        }
-        let mut from = 0;
-        for (name, label) in TEST_KINDS {
-            let line = format!("\"{name}\": \"{label}\",");
-            let at = TEST_NOTIFY_PY[from..]
-                .find(&line)
-                .unwrap_or_else(|| panic!("{line}"));
-            from += at;
-        }
-        let kinds = TEST_NOTIFY_PY
-            .find("_TEST_KINDS: dict[str, str] = {")
-            .unwrap();
-        let block = &TEST_NOTIFY_PY[kinds..];
-        let block = &block[..block.find('}').unwrap()];
-        assert_eq!(block.matches("\": \"").count(), TEST_KINDS.len());
-    }
-
-    /// 断る文・知らせる文が Python のソースと同じであること（打ち間違いで画面の文が変わらないように）。
-    #[test]
-    fn the_messages_match_python() {
-        for text in [
-            UNREADABLE_JSON,
-            NOT_AN_OBJECT,
-            ID_SUFFIX,
-            GUILD_LABEL,
-            CHANNEL_LABEL,
-            NO_BOT_TOKEN,
-            GUILDS_UNAVAILABLE,
-            SIGNAL_UNSAVED,
-            UNKNOWN_TASK,
-            UNKNOWN_TEST,
-            NO_EVENT,
-            INVALID_EVENT,
-            NO_HYPOCENTER,
-            CHANNEL_NEEDS_GUILD,
-            NO_SETTINGS,
-            NO_SETTINGS_OBJECT,
-            INVALID_TOKEN,
-            CACHE_DELETED,
-            CACHE_PURGED,
-            SOURCE_PATTERN,
-            LEVEL_PATTERN,
-            CATEGORY_PATTERN,
-            GUILDS_PATH,
-            "をキューに追加しました。数十秒以内に実行されます。",
-            "」のテストをキューに追加しました。（送信先: {target}）",
-            "のチャンネル {channel_id}（設定は無視）",
-            "のチャンネル {channel_id}（地震アラート設定は無視）",
-            "地震速報をリプレイキューに追加しました（送信先: {target}）。数十秒以内に通知が送信されます。",
-            "\"全サーバー\"",
-            "の設定をインポートしました。",
-            "設定の保存に失敗しました（{exc}）",
-            "設定が上限（{_MAX_IMPORT_BYTES // 1024} KB）を超えています。",
-        ] {
-            assert!(DEV_PY.contains(text), "{text}");
-        }
     }
 
     /// ID の読み方（`_require_id`）: 全角などの 10 進の数字も通し、前後の空白を落とし、20 文字で切ってから見る。

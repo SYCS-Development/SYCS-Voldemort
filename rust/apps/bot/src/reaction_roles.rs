@@ -25,10 +25,11 @@ pub fn emoji_key_text(text: &str) -> String {
     custom_emoji_id(text).unwrap_or(text).to_string()
 }
 
-/// Python の `_CUSTOM_EMOJI` と同じ正規表現。**書き換えるときは Python と同時に。**
+/// Python の `_CUSTOM_EMOJI` と同じ正規表現。**保存済みのリアクションロールの鍵と照らすので、書き換えないこと**
+/// （テストが文字のまま固定している）。
 ///
 /// regex の `\d` は Python と同じく Unicode の数字（全角も）を含む。手で書いた比べ方では
-/// 全角の数字だけ答えが違ったので、同じ式をそのまま使う（テストで Python のソースと突き合わせる）。
+/// 全角の数字だけ答えが違ったので、同じ式をそのまま使う。
 const CUSTOM_EMOJI: &str = r"^<a?:[^:]+:(\d+)>$|^[^:]+:(\d+)$|^(\d+)$";
 
 /// 当てはまったら ID の部分を返す（Python と同じく、最初に値の入ったグループ）。
@@ -217,14 +218,11 @@ mod tests {
         }
     }
 
-    /// 正規表現が Python のソースと同じであること（片方だけ直すと、照合が言語で食い違う）。
+    /// 正規表現が Python の頃の `_CUSTOM_EMOJI` と同じであること（本番の DB に残っているリアクションロールの鍵との
+    /// 照合に使う。変えると、保存済みの鍵に当たらなくなる）。
     #[test]
-    fn the_pattern_matches_python() {
-        let python = include_str!("../../../../services/reaction_role_service.py");
-        assert!(
-            python.contains(&format!("re.compile(r\"{CUSTOM_EMOJI}\")")),
-            "services/reaction_role_service.py の _CUSTOM_EMOJI と違う"
-        );
+    fn the_pattern_is_fixed() {
+        assert_eq!(CUSTOM_EMOJI, r"^<a?:[^:]+:(\d+)>$|^[^:]+:(\d+)$|^(\d+)$");
         // 全角の数字も Python と同じく ID とみなす。
         assert_eq!(emoji_key_text("<:name:１２３>"), "１２３");
     }
