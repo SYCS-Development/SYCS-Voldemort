@@ -30,6 +30,9 @@ members = [
 # crate ごとに版を書いていると、Bot と道具と土台で serenity や sqlx の版が食い違い、
 # 1 つだけ上げ忘れる。版は = で固定する（冒頭の方針）。features は各 crate が足す。
 [workspace.dependencies]
+# Web Push の本文の暗号（RFC 8291 の aes128gcm の AES-128-GCM。W3-8）。ロックに既にある版（Bot の音声の暗号
+# 〔songbird・openmls〕が使っている）。features は Web の crate が足す。
+aes-gcm = { version = "=0.10.3", default-features = false }
 # Rust の web のアプリ（配信・管理画面・公開サイト）の HTTP の受け口（tokio と hyper の上。serenity と同じ下回り）。
 # 前に nginx が立つので HTTP/1.1 だけを使う（features は各 crate が足す）。
 axum = { version = "=0.8.4", default-features = false }
@@ -43,6 +46,8 @@ harfrust = { version = "=0.16.2", default-features = false }
 getrandom = { version = "=0.3.4" }
 # ハッシュの 16 進表記（既にロックにある版）。
 hex = { version = "=0.4.3" }
+# Web Push の鍵の組み立て（RFC 8291 の HKDF-SHA256。W3-8）。ロックに既にある版（p256 の ecdh と openmls が使っている）。
+hkdf = { version = "=0.12.4" }
 # 管理画面のセッションの Cookie の署名（itsdangerous と同じ HMAC-SHA1）。sqlx が既に使っている版（sha1 も）。
 hmac = { version = "=0.12.1" }
 # URL の安全確認で、ASCII 以外のホスト名を reqwest と同じ変換（UTS46）にする。

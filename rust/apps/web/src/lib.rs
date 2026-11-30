@@ -33,6 +33,7 @@
 //! - [`scheduler`] 定期の仕事の時計（APScheduler 3.11.3 の CronTrigger・IntervalTrigger・取りこぼし・同時 1 つの写し）
 //! - [`jobs`] 定期の仕事の中身と表・起動時の仕事の順・DB の誤りでの 1 回の再試行・予測と Web Push の口
 //! - [`background`] 定期の仕事の担当（advisory lock・見張り・引き継ぎ）と、起動と終わりの順
+//! - [`webpush`] Web Push の送り方（RFC 8291 の暗号・RFC 8292 の署名）と日次の配信・起動時のテスト（W3-8）
 
 pub mod app;
 pub mod background;
@@ -60,6 +61,7 @@ pub mod security;
 pub mod shared;
 pub mod store;
 pub mod store_pg;
+pub mod webpush;
 
 /// ログの名前（`web.log`・`web.jsonl`。Python の `web_main.py` と同じ）。
 pub const APP_NAME: &str = "web";
