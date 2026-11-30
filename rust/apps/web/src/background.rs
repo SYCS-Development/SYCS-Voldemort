@@ -333,9 +333,7 @@ async fn watch(duty: Arc<Mutex<Duty>>, interval: Duration) {
     loop {
         tokio::time::sleep(interval).await;
         let duty = Arc::clone(&duty);
-        let mut check = AbortOnDrop(tokio::spawn(
-            async move { duty.lock().await.check().await },
-        ));
+        let mut check = AbortOnDrop(tokio::spawn(async move { duty.lock().await.check().await }));
         let checked = (&mut check.0).await;
         if let Err(e) = checked
             && e.is_panic()
@@ -416,7 +414,9 @@ mod tests {
             .await
             .expect("止めるのに 5 秒より長くかかった（走りかけの確かめを待っている）");
         // 確かめは止まっている（錠が空いている）。担当にはなっていない。
-        let duty = duty.try_lock().expect("止めたあとも、確かめが錠を持っている");
+        let duty = duty
+            .try_lock()
+            .expect("止めたあとも、確かめが錠を持っている");
         assert!(!duty.holds_lock());
         assert!(!duty.scheduler_running());
     }
