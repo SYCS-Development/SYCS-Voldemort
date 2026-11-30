@@ -27,10 +27,12 @@ export function createTabs(items) {
     return el(
       "button",
       {
-        // 選んでいるタブは字を primary に（下線は字の色を使うので、下線も primary になる）
+        // 選んでいるタブは字を primary に（下線は字の色を使うので、下線も primary になる）。
+        // shrink-0: タブが多くて帯からあふれるとき（スマホ幅の開発者パネルなど）、縮ませずに横へ送る。縮むと、
+        // 数の印が題の下の行へ落ちる。
         class: index === 0
-          ? "tab tab-active whitespace-nowrap aria-selected:text-primary"
-          : "tab whitespace-nowrap aria-selected:text-primary",
+          ? "tab tab-active shrink-0 whitespace-nowrap aria-selected:text-primary"
+          : "tab shrink-0 whitespace-nowrap aria-selected:text-primary",
         type: "button",
         role: "tab",
         "aria-selected": index === 0 ? "true" : "false",

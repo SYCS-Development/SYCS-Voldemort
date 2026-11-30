@@ -544,8 +544,14 @@ def desktop_scenes(root: Path) -> list[dict]:
                 "each": TABS,
             }
         )
-    # アプリの中で押したあとの姿（利用者 1 人の詳細を開いた・消す前の確かめのサーバー ID を打った）。押すのは、
-    # 書き込みの手前まで（消すボタンは押さない）。
+    return listing + app_state_scenes(ids)
+
+
+def app_state_scenes(ids: list[str]) -> list[dict]:
+    """アプリの中で押したあとの姿の場面（書き込みの手前まで。消すボタンや実行のボタンの先は撮らない）。"""
+    overview = f"{ADMIN_ORIGIN}/admin/overview"
+    listing: list[dict] = []
+    # 利用者 1 人の詳細を開いた・消す前の確かめのサーバー ID を打った。
     for app_id, name, action in (
         ("user-state", "admin-app-user-state-detail", "open_user_detail"),
         ("guild-data", "admin-app-guild-data-confirm", "type_guild_id"),
@@ -558,6 +564,20 @@ def desktop_scenes(root: Path) -> list[dict]:
                     "full_page": False,
                     "wait_for": WINDOW_READY,
                     "actions": [action],
+                }
+            )
+    # 開発者パネルの、押したあとの姿（ギルドを選んだ・地震の一覧から選んだ・設定を表示した・ユーザーを調べた・
+    # ログがテキストへ倒れた・書き込みが 405 で断られた）と、誤りと空の姿。どちらもタブを 1 つずつ押して撮る。
+    if "dev" in ids:
+        for name, action in (("admin-app-dev-operated", "operate_dev"), ("admin-app-dev-errors", "dev_errors")):
+            listing.append(
+                {
+                    "name": name,
+                    "url": f"{overview}#dev",
+                    "full_page": False,
+                    "wait_for": WINDOW_READY,
+                    "actions": [action],
+                    "each": TABS,
                 }
             )
     return listing

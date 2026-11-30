@@ -466,6 +466,135 @@ def type_guild_id(page) -> None:
     page.wait_for_timeout(400)
 
 
+# ── 開発者パネル（webapp_admin/static/js/apps/dev.js）を押したあとの姿 ─────────────────────
+#
+# 開発者パネルは、押して初めて中身が出る面が多い（地震の一覧・設定の表示・ユーザーの調査）。押したあとの姿と、
+# 誤りと空の姿を撮る。答えを変えたい要求は、このページだけの route で先に答える（ページの route は、Site.handle を
+# つないだ context の route より先に効く）。書き込み（POST）は Site が 405 で断るので、押すと誤りのトーストが出る。
+# 誤りの答え（4xx・5xx）は、ブラウザのコンソールに「Failed to load resource」を残す（わざと出したもの）。
+
+DEV_GUILD = "900000000000000001"
+DEV_USER_ID = "123456789012345678"
+# 調べたユーザーのアイコン（本物は cdn.discordapp.com。外へは出さないので、ここで小さな絵を返す）。
+DEV_AVATAR = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8" fill="#5865f2"/>'
+    '<circle cx="4" cy="3.2" r="1.6" fill="#fff"/><path d="M1.5 8a2.5 2.5 0 0 1 5 0z" fill="#fff"/></svg>'
+)
+# JSONL がまだ無いプロセスのログ（テキストへ倒れたとき）。重大度ごとの色・例外の行が前の行の色を引き継ぐ・
+# 長い行は折り返さずに横へ送る・絞り込みの欄が押せなくなる、を見る。
+DEV_TEXT_LOG = {
+    "source": "bot",
+    "path": "/app/logs/bot.log",
+    "structured": False,
+    "lines": [
+        "2026-11-30 11:58:00 [INFO] [system] main: 起動しました",
+        "2026-11-30 11:58:01 [DEBUG] [voice] voice_check: 接続を確かめます",
+        "2026-11-30 11:58:02 [WARNING] [tts] services.tts_queue: 読み上げが遅れています",
+        "2026-11-30 11:58:03 [ERROR] [earthquake] services.earthquake_service: 受信に失敗しました",
+        "Traceback (most recent call last):",
+        '  File "/app/services/earthquake_service.py", line 120, in receive',
+        "TimeoutError: 30 秒待っても答えがありませんでした",
+        "2026-11-30 11:58:04 [INFO] [bot] main: " + "長い行は折り返さずに、横へ送って読みます。" * 6,
+        "",
+        "2026-11-30 11:58:05 [CRITICAL] [system] main: 停止しました",
+    ],
+}
+DEV_ERROR = "画面の確かめ用の誤りです。"
+
+
+def json_answer(status: int, payload: object):
+    """route に渡す、決めた JSON を返す答え。"""
+    body = json.dumps(payload, ensure_ascii=False)
+    return lambda route: route.fulfill(status=status, content_type="application/json", body=body)
+
+
+def dev_tab(page, name: str) -> None:
+    """開発者パネルのタブを押す（名前で探す。class は見た目の都合で変わる）。"""
+    page.get_by_role("tab", name=name, exact=True).click()
+    page.wait_for_timeout(250)
+
+
+def dev_settle(page) -> None:
+    """押したあとの要求が答えられ、描き直されるのを待つ。"""
+    quiet(page, 3000)
+    page.wait_for_timeout(250)
+
+
+def dev_press_through(page, *, pick_event: bool) -> None:
+    """開発者パネルの、押すと中身が出るところを順に押す。
+
+    送信: ギルドを選ぶ（3 つのチャンネルの欄に一覧が入る）。地震: 直近の地震を取得し（pick_event なら 1 件目を
+    選び）、送信先のギルドを選ぶ（チャンネルの欄とリプレイのボタンが押せるようになる）。設定: 1 つ目の「表示」が
+    404 になるギルド（ID が 12）なので、2 つ目を表示する。調査: ユーザーを調べる。最後に送信のタブで「転送」を
+    押す（確かめの無い書き込み。405 で断られ、誤りのトーストが出る）。
+    """
+    page.get_by_label("ギルド", exact=True).select_option(DEV_GUILD)
+    dev_settle(page)
+    dev_tab(page, "地震")
+    page.get_by_role("button", name="直近の地震を取得", exact=True).click()
+    dev_settle(page)
+    if pick_event:
+        page.get_by_role("button", name="選ぶ", exact=True).first.click()
+    page.get_by_label("送信先", exact=True).select_option(DEV_GUILD)
+    dev_settle(page)
+    dev_tab(page, "設定")
+    page.get_by_role("button", name="表示", exact=True).nth(1).click()
+    dev_settle(page)
+    dev_tab(page, "調査")
+    page.get_by_placeholder("ユーザーID").fill(DEV_USER_ID)
+    page.get_by_role("button", name="調べる", exact=True).click()
+    dev_settle(page)
+    dev_tab(page, "送信")
+    page.get_by_role("button", name="転送", exact=True).click()
+    page.get_by_text("画面の確かめでは書き込みません。").wait_for(timeout=5000)
+    # 押した場所にポインタが残ると、その下のボタンが「上に乗っている」色で写るので、隅へ逃がす
+    page.mouse.move(0, 0)
+    page.wait_for_timeout(300)
+
+
+def operate_dev(page) -> None:
+    """開発者パネルを、押して中身を出した姿にする（各タブは、そのあと 1 つずつ撮る）。
+
+    ログはテキストへ倒れた答えを返す（JSONL の姿は admin-app-dev で撮れる）。
+    """
+    page.route(
+        "https://cdn.discordapp.com/**",
+        lambda route: route.fulfill(status=200, content_type="image/svg+xml", body=DEV_AVATAR),
+    )
+    page.route(re.compile(r"/admin/api/dev/logs\?"), json_answer(200, DEV_TEXT_LOG))
+    dev_press_through(page, pick_event=True)
+
+
+def dev_errors(page) -> None:
+    """開発者パネルを、誤りと空の姿にする（各タブは、そのあと 1 つずつ撮る）。
+
+    開き直す前に答えを差し替える: 一覧（overview）は、待機中のシグナル・キャッシュ・スティッキーを空にし、
+    Discord に繋がらなかった理由（discord_error）を付ける。チャンネルの一覧・設定の表示・ログは 500、ユーザーは
+    404、地震は「200 で、理由つきの空」（サーバーが取得の失敗を返す形）。そのうえで operate_dev と同じところを
+    押す（チャンネルの欄が手入力に切り替わる・その場の誤りが出る）。
+    """
+    overview = page.evaluate("() => fetch('/admin/api/dev/overview').then((response) => response.json())")
+    overview.update(
+        pending_signals=[],
+        stickies=[],
+        cache={"entries": [], "expired": 0},
+        discord_error="Discord API からギルドの一覧を取得できませんでした（画面の確かめ用の誤りです）。",
+    )
+    page.route(re.compile(r"/admin/api/dev/overview$"), json_answer(200, overview))
+    page.route(re.compile(r"/admin/api/dev/channels\?"), json_answer(500, {"detail": DEV_ERROR}))
+    page.route(
+        re.compile(r"/admin/api/dev/earthquakes$"),
+        json_answer(200, {"events": [], "error": "P2PQuake の API が 503 を返しました"}),
+    )
+    page.route(re.compile(r"/admin/api/dev/settings/"), json_answer(500, {"detail": DEV_ERROR}))
+    page.route(re.compile(r"/admin/api/dev/user\?"), json_answer(404, {"detail": "ユーザーが見つかりません。"}))
+    page.route(re.compile(r"/admin/api/dev/logs\?"), json_answer(500, {"detail": DEV_ERROR}))
+    page.reload(wait_until="load")
+    page.wait_for_selector('[role="tab"]', timeout=15000)
+    quiet(page, 5000)
+    dev_press_through(page, pick_event=False)
+
+
 ACTIONS = {
     "open_first_faq": open_first_faq,
     "calculate_gold": calculate_gold,
@@ -483,6 +612,8 @@ ACTIONS = {
     "open_forecast_details": open_forecast_details,
     "open_user_detail": open_user_detail,
     "type_guild_id": type_guild_id,
+    "operate_dev": operate_dev,
+    "dev_errors": dev_errors,
 }
 
 # ── 壁紙（利用者ごとに選ぶ。webapp_admin/static/js/wm/wallpaper.js）──────────────────────────────
