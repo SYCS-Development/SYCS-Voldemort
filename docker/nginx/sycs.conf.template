@@ -1,9 +1,11 @@
 # 管理画面（5001）と Web（8000）の受け口。公式イメージの入口が envsubst で SYCS_ で始まる環境変数を埋め、
 # /tmp/nginx/sycs.conf に書く（NGINX_ENVSUBST_FILTER=^SYCS_。nginx 自身の $変数 は埋めない）。
 #
-#   SYCS_ADMIN_UPSTREAM     管理画面のアプリ（既定 sycs-voldemort-admin:5001。Python。Rust の管理画面ができたら切り替える）
-#   SYCS_WEB_UPSTREAM       Web のアプリ（既定 sycs-voldemort-web:8000。Python）。回すのは /api・/api/…・/health だけ
-#                           （ほかは nginx が自分で返す。下の「■ Web」）。Rust の Web に切り替えるときはここを替える
+#   SYCS_ADMIN_UPSTREAM     管理画面のアプリ（既定 sycs-voldemort-admin:5001。Python でも Rust でも同じ名前のコンテナ。
+#                           compose の ADMIN_IMAGE で選ぶので、ここは替えない）
+#   SYCS_WEB_UPSTREAM       Web のアプリ（既定 sycs-voldemort-web:8000。Python でも Rust でも同じ名前のコンテナ。
+#                           compose の WEB_IMAGE で選ぶので、ここは替えない）。回すのは /api・/api/…・/health だけ
+#                           （ほかは nginx が自分で返す。下の「■ Web」）
 #   SYCS_CDN_UPSTREAM       配信（既定 sycs-voldemort-cdn:5002。Rust の apps/cdn。Python の管理画面へ戻すなら
 #                           sycs-voldemort-admin:5001 にする。Python はファイルを自分で送る）
 #   SYCS_DJAUDIO_CACHE_DIR  配信のファイルの置き場（既定 /app/data/djaudio_cache。Bot と同じボリュームを読み取り専用で）

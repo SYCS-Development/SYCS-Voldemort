@@ -440,10 +440,29 @@ services:
     mem_limit: 768m
 
   sycs-voldemort-web:
+    # 公開サイトの API の実装を選ぶ。**既定は Python**（このサーバーで Dockerfile から作る）。Rust の Web は CI が作って
+    # GHCR に置いたイメージを取ってくる（このサーバーでは Rust をコンパイルしない）。切り替えるときは 3 つ（Bot・管理画面と
+    # 同じ形）:
+    #   WEB_IMAGE=ghcr.io/sukun-inu/sycs-voldemort-web-rs:main   取ってくるイメージ
+    #   WEB_PULL_POLICY=always                                   作らずに取ってくる
+    #   WEB_DOCKERFILE=docker/web-rs.Dockerfile                  「作り直す」を選んでも Rust の Web を作るように
+    # 環境変数の名前と意味は Python と同じなので、ほかは変えなくてよい（Rust が読まないものは UPGRADE の 8. に書いた）。
+    # 同じ名前のコンテナを入れ替えるので、Python と Rust が同時には動かない。nginx の上流（sycs-voldemort-web:8000）も
+    # 変えなくてよい。
+    #
+    # **Rust の Web は画面（index.html・sw.js）と /static を自分で返さない。先に nginx に切り替えてあること**
+    # （下の profile nginx。docs/UPGRADE.ja.md の 6.）。切り替え・確かめ方・戻し方は docs/UPGRADE.ja.md の 8.。
+    #
+    # 既定の pull_policy は build（Bot・管理画面と同じ。立ち上げのたびにこのサーバーで作る）。
+    image: ${WEB_IMAGE:-sycs-voldemort-web:local}
+    pull_policy: ${WEB_PULL_POLICY:-build}
     build:
       context: .
+      dockerfile: ${WEB_DOCKERFILE:-Dockerfile}
     container_name: sycs-voldemort-web
     restart: unless-stopped
+    # Python のイメージのための command。Rust のイメージでは sycs-webapp の引数として渡り、読まれない
+    # （docker/web-rs.Dockerfile の先頭。CI がこの command を付けて起こして確かめている）。変えなくてよい。
     command: python web_main.py
     depends_on:
       postgres:
@@ -609,8 +628,8 @@ services:
       - "${NGINX_WEB_HOST_PORT:-8001}:8000"
     environment:
       - TZ=Asia/Tokyo
-      # 上流。管理画面は、Python でも Rust でも同じ名前のコンテナ（sycs-voldemort-admin。上の ADMIN_IMAGE で選ぶ）なので、
-      # ここは変えない。Web は、Rust の Web ができたら切り替える。配信を Python の管理画面へ戻すなら
+      # 上流。管理画面も Web も、Python でも Rust でも同じ名前のコンテナ（sycs-voldemort-admin・sycs-voldemort-web。
+      # 上の ADMIN_IMAGE・WEB_IMAGE で選ぶ）なので、ここは変えない。配信を Python の管理画面へ戻すなら
       # NGINX_CDN_UPSTREAM=sycs-voldemort-admin:5001（Python はファイルを自分で送る。**管理画面が Rust のときは使えない**。
       # Rust の管理画面は /dlaudio/ を持たない）。
       # Web の上流が受けるのは /api と /health だけ（index.html・sw.js・/static などは nginx が自分で返す）。
