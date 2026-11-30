@@ -33,8 +33,8 @@ use std::collections::{HashMap, HashSet};
 use chrono::{DateTime, FixedOffset};
 use serde_json::{Map, Value};
 use serenity::all::{
-    Cache, ChannelId, CreateAllowedMentions, CreateEmbed, CreateEmbedFooter, CreateMessage, GuildId,
-    Http, MessageId, ReactionType, UserId,
+    Cache, ChannelId, CreateAllowedMentions, CreateEmbed, CreateEmbedFooter, CreateMessage,
+    GuildId, Http, MessageId, ReactionType, UserId,
 };
 use sycs_core::settings::SettingsCache;
 use tracing::{info, warn};
