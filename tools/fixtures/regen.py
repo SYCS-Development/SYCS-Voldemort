@@ -1,8 +1,8 @@
 """Rust のテストが読む基準（fixtures）を、本番と同じ Python で作り直す。
 
-CI の「基準」（.github/workflows/fixtures.yml）が回す。作り直したあとに git の差分が出たら、
+CI の Fixtures（.github/workflows/fixtures.yml）が回す。作り直したあとに git の差分が出たら、
 基準がリポジトリの Python と食い違っている（Python を直したのに基準を作り直していない、など）。
-作り直したものは CI の成果物（fixtures）として置かれるので、取ってきてコミットする。
+作り直したものは、CI の Autofix がそのままブランチに積む（docs/CI.ja.md の 3.）。
 
 **手元の PC では回さない**（重いので。本人の指示 2026-11-28）。CI の中では、リポジトリの直下が
 /app にある前提で動く（生成の道具が sys.path に /app を足すため。CI はリンクを張る）。

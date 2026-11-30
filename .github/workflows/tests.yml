@@ -1,39 +1,22 @@
-name: テスト
+name: Python
 
-# main への push と、すべての pull request で実行する。手で回すこともできる。
+# Python の検査（unittest と、リポジトリ自作のチェッカー）。CI（ci.yml）から呼ばれる。
+# main への push と、すべての pull request で回る。手で回すときは ci.yml を回す
+# （gh workflow run ci.yml --ref main。手で回す口が要る理由は ci.yml に書いてある）。
+#
 # pytest は入っていない前提のリポジトリなので、テストは必ず unittest で回す。
 on:
-  push:
-    branches:
-      - main
-  pull_request:
-  # 手で回せるようにしてある（gh workflow run テスト --ref main）。
-  #
-  # **なぜ要るか。** push が通ったのに CI が走らないことが実際に起きた。
-  # push が ref のロック確認と競合し（`remote rejected ... is at <その commit>
-  # but expected <一つ前>`）、**ref の更新は通ったが GitHub が push イベントを
-  # 発火しなかった。** 結果、main の先頭に check run が0件の commit が残った。
-  #
-  # そうなると gh からは手が無い。`gh run rerun` は既存の run を回し直す
-  # コマンドなので、run が存在しない commit には使えない。空コミットを積んで
-  # 履歴を汚すか、次の push まで未検証のまま放置するかしか選べなくなる。
-  #
-  # 未検証のまま main の先頭に残せる状態にしておかない。
-  #
-  # （かつては「手元 3.13 / CI 3.11」の食い違いがこの検査の主な値打ちだった。
-  #  3.13 へ揃えたのでその食い違いは無くなったが、CI で通っていない commit を
-  #  残さないという理由は変わらない。）
-  workflow_dispatch:
+  workflow_call:
 
 jobs:
   test:
-    name: unittest とリポジトリ自作チェッカー
+    name: tests and checkers
     runs-on: ubuntu-latest
     steps:
-      - name: リポジトリを取得
+      - name: Check out
         uses: actions/checkout@v7
 
-      - name: Python 3.13 をセットアップ
+      - name: Set up Python 3.13
         # Dockerfile（python:3.13-slim）とバージョンを揃える。ここがずれると
         # 「ローカル・CI では通るのに本番だけ壊れる」が起きうる。
         # .python-version と pyproject.toml も同じ版を指していること。
@@ -45,25 +28,25 @@ jobs:
             requirements.txt
             requirements-dev.txt
 
-      - name: 依存関係をインストール
+      - name: Install dependencies
         run: pip install -r requirements.txt -r requirements-dev.txt
 
-      - name: lint（ruff）
+      - name: Lint (ruff)
         # 設定は pyproject.toml。複雑度の上限は「今より悪くしない」ための
         # 天井であって目標値ではない（詳細はそちらのコメント）。
         run: python -m ruff check .
 
-      - name: 整形の確認（black）
+      - name: Check formatting (black)
         # 整形し直す差分が出たら落とす。手元では python -m black . を実行する。
         run: python -m black --check --diff .
 
-      - name: 型検査（mypy）
+      - name: Type check (mypy)
         # 本体5パッケージすべてが対象になった（147ファイル）。新しく
         # パッケージを足すときは、そのパッケージの指摘を 0 にしてから
         # ここへ加えること。「入れたが素通り」は作らない。
         run: python -m mypy -p webapp -p events -p services -p webapp_admin -p commands
 
-      - name: Python 3.13 で構文が通るか確認（全ファイル）
+      - name: Compile every file with Python 3.13
         # **なぜ要るか。** tools/backtest_forecast.py が
         # `f"{url.rstrip("/")}"`（PEP 701、Python 3.12 以降の構文）を含んでいて、
         # 当時の対象だった 3.11 では import した時点で SyntaxError になっていた。
@@ -83,7 +66,7 @@ jobs:
         # 対象の Python を将来また動かしたときにも、同じ事故を捕まえる。
         run: python -m compileall -q .
 
-      - name: シェルスクリプトの構文検査
+      - name: Check shell script syntax
         # バックアップのスクリプトを compose の YAML の中ではなくファイルに
         # 置いたのは、ここで検査に掛けられるようにするためでもある（YAML の中の
         # シェルは構文検査に掛けられない）。検査できる形にしたなら、必ず検査する。
@@ -94,10 +77,10 @@ jobs:
             sh -n "$f"
           done
 
-      - name: 依存の固定が Docker と同じ条件で解けるか確認
+      - name: Check that the pinned requirements resolve as in Docker
         run: python tools/check_requirements.py
 
-      - name: 本番の CPU（Sandy Bridge）で依存が動くか確認
+      - name: Check that the dependencies run on the production CPU (Sandy Bridge)
         # 本番の VM は Sandy Bridge（AVX2 無し）。この runner は新しい CPU なので、
         # 上のテストが全部通っても、依存が AVX2 前提で出てきたら本番だけで落ちる。
         # QEMU で Sandy Bridge のふりをして import・計算・描画まで動かす。
@@ -118,7 +101,7 @@ jobs:
             pip install -q -r requirements.txt
             python tools/check_cpu_baseline.py'
 
-      - name: 依存に既知の脆弱性が無いか確認（pip-audit）
+      - name: Audit dependencies for known vulnerabilities (pip-audit)
         # requirements.txt を全部 == で固定しているのと対で要る。固定は「勝手に
         # 動かない」ことしか保証せず、固定したまま古くなったものが放置される側の
         # 危険は増える。入れた初回で Pillow 12.2.0 の勧告11件を見つけた。
@@ -152,22 +135,22 @@ jobs:
           python -m pip_audit -r requirements.txt --strict \
             --ignore-vuln PYSEC-2026-3002
 
-      - name: 管理UIの設定スキーマを検証
+      - name: Validate the admin settings schema
         run: python tools/check_admin_schema.py
 
-      - name: 管理UIのドキュメントがスキーマと一致しているか確認
+      - name: Check that the admin docs match the schema
         run: python tools/generate_admin_docs.py --check
 
-      - name: docstring の充足率が下限を割っていないか確認
+      - name: Check docstring coverage
         # 下限は 100。この検査が守れるのは「書く場所が空でない」ことだけで、
         # 中身の良し悪しは見られない（スクリプトの docstring 参照）。数を
         # 保つための歯止めであって、質はここでは担保できていない。
         run: python tools/check_docstrings.py
 
-      - name: テストをカバレッジ付きで実行
+      - name: Run the tests with coverage
         run: python -m coverage run -m unittest discover -s tests -t .
 
-      - name: カバレッジレポートを作成（下限を割ったらここで落とす）
+      - name: Coverage report (fails below the floor)
         if: always()
         # set -o pipefail が要る。GitHub Actions の既定シェルは bash -e だが
         # pipefail は入っておらず、`coverage report | tee` だとパイプ全体の
@@ -177,7 +160,7 @@ jobs:
           set -o pipefail
           python -m coverage report -m | tee coverage-report.txt
 
-      - name: カバレッジレポートをサマリへ書き出す
+      - name: Write the coverage report to the summary
         if: always()
         run: |
           {

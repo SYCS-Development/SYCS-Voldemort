@@ -75,10 +75,10 @@ python tools/generate_admin_docs.py         # docs/ADMIN.ja.md の設定表を�
 
 いずれも一時ディレクトリを `SETTINGS_DIR` にして動くため、本物の `settings.json` は変更しません。
 
-`main` への push と pull request では、`.github/workflows/tests.yml` がこのうち
+`main` への push と pull request では、CI（`.github/workflows/ci.yml` が呼ぶ `tests.yml`）がこのうち
 `python -m unittest`・`check_admin_schema.py`・`check_requirements.py`・
 `generate_admin_docs.py --check` を自動で実行します（`check_admin_ui.py` は
-実ブラウザが要るため CI には含めていません）。
+実ブラウザが要るため CI には含めていません）。CI の全体は [docs/CI.ja.md](docs/CI.ja.md) にあります。
 
 ### カバレッジを測る
 
@@ -110,4 +110,5 @@ python -m coverage html && start htmlcov/index.html   # 行単位で見たいと
 | [docs/UPGRADE.ja.md](docs/UPGRADE.ja.md) | 本番を上げるとき。今どの版で動いているか、何が変わるか、上げたあとの確認、戻し方 |
 | [docs/MONITORING.ja.md](docs/MONITORING.ja.md) | Netdata から何が見えるか、立てるべきアラーム、読めないときの切り分け |
 | [docs/TROUBLESHOOTING.ja.md](docs/TROUBLESHOOTING.ja.md) | よくある詰まりどころ、ディレクトリ概要 |
+| [docs/CI.ja.md](docs/CI.ja.md) | CI（GitHub Actions）のしくみ。何がいつ回り、何が自動で、落ちたら何を見るか |
 | [CONTRIBUTING.ja.md](CONTRIBUTING.ja.md) | 手を入れるときの約束ごと。コミットの書き方、テストの検証の仕方、型検査で防御を外さないこと |

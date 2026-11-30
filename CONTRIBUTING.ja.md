@@ -281,18 +281,20 @@ return discord.Color.dark_grey()
 
 ## 8. CI が落とす12個の条件
 
-`.github/workflows/tests.yml`。`main` への push と、すべての pull request で
-走ります。手で回すこともできます。
+`.github/workflows/tests.yml`（画面では `Python / tests and checkers`）。入口の
+`.github/workflows/ci.yml` から呼ばれて、`main` への push と、すべての pull request で
+走ります。手で回すこともできます。CI の全体（ほかの検査・自動でやること・落ちたときに
+見るところ）は [docs/CI.ja.md](docs/CI.ja.md) にあります。
 
 ```bash
-gh workflow run テスト --ref main
+gh workflow run ci.yml --ref main
 ```
 
 手で回す口を用意してあるのは、**push が通ったのに CI が走らないことが実際に
 起きた**からです。push が ref のロック確認と競合して、ref の更新は通ったのに
 GitHub が push イベントを発火せず、`main` の先頭に検査結果ゼロの commit が
 残りました。`gh run rerun` は既存の run を回し直すコマンドなので、run が無い
-commit には使えません。理由の詳細はワークフローの `workflow_dispatch` の
+commit には使えません。理由の詳細は `ci.yml` の `workflow_dispatch` の
 コメントにあります。
 
 1. `python -m unittest discover -s tests -t .`
@@ -358,11 +360,11 @@ AVX2 を本当に弾くかの対照実験を先にやり、弾かなければ落
 
 discord.py をやめて serenity へ移すため、`rust/` に cargo のワークスペースを
 置いています（2026-11-25〜）。検査は `.github/workflows/rust.yml` で、Python の
-「テスト」とは別の workflow です。
+検査（`tests.yml`）とは別のファイルです（どちらも `ci.yml` から呼ばれます）。
 
 1. `cargo fmt --all --check`
 2. `cargo clippy --locked --all-targets -- -D warnings`（警告も落とす）
-3. `cargo test --locked`
+3. `cargo test --locked` と同じテスト全部（`tools/ci/rust_tests.py` が、テストの組を並べて動かす）
 4. `sh -n rust/tools/*/*.sh`
 
 版の固定は Python と同じ方針です。Rust 本体は `rust/rust-toolchain.toml`、
