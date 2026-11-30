@@ -1835,6 +1835,91 @@
    }
   },
   {
+   "name": "type_names",
+   "result": {
+    "columns": [
+     {
+      "name": "a",
+      "type": "point[]"
+     },
+     {
+      "name": "b",
+      "type": "point"
+     },
+     {
+      "name": "c",
+      "type": "lseg"
+     },
+     {
+      "name": "d",
+      "type": "box"
+     },
+     {
+      "name": "e",
+      "type": "line"
+     },
+     {
+      "name": "f",
+      "type": "name"
+     },
+     {
+      "name": "g",
+      "type": "oidvector[]"
+     },
+     {
+      "name": "h",
+      "type": "int2vector[]"
+     },
+     {
+      "name": "i",
+      "type": "bit[]"
+     },
+     {
+      "name": "j",
+      "type": "int4range[]"
+     },
+     {
+      "name": "k",
+      "type": "text[]"
+     },
+     {
+      "name": "l",
+      "type": "oid[]"
+     },
+     {
+      "name": "m",
+      "type": "path"
+     },
+     {
+      "name": "n",
+      "type": "circle[]"
+     }
+    ],
+    "rows": [
+     [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+     ]
+    ],
+    "rowCount": 1,
+    "truncated": false,
+    "status": "SELECT",
+    "sql": "SELECT NULL::point[] AS a, NULL::point AS b, NULL::lseg AS c, NULL::box AS d, NULL::line AS e, NULL::name AS f, NULL::oidvector AS g, NULL::int2vector[] AS h, NULL::bit[] AS i, NULL::int4range[] AS j, NULL::text[] AS k, NULL::oid[] AS l, NULL::path AS m, NULL::circle[] AS n"
+   }
+  },
+  {
    "name": "no_rows",
    "result": {
     "columns": [
