@@ -268,7 +268,8 @@ Cloudflare のトンネルも変えません。
 同じ形で、**足すのは Web の実装を選ぶ環境変数 3 つだけ**です。同じ名前のコンテナを入れ替えるので、nginx の設定も
 Cloudflare のトンネルも変えません。
 
-答えは Python と同じです（JSON・見出し・エラーの文まで、Python に答えさせた基準と突き合わせてあります）。相場・
+答えは Python と同じです（JSON・見出し・エラーの文まで、Python に答えさせた基準と突き合わせてあります。予測の数は
+小数の最後の桁まで、通知の本文の暗号は同じ乱数なら同じバイトになることまで比べてあります）。相場・
 予測・通知の購読は同じ表を、VAPID の鍵は同じファイルを、キャッシュとレート制限は同じ Valkey の鍵を、そのまま使います。
 **通知の購読は切れません**（配る公開鍵が同じなので、ブラウザは登録し直しません）。
 
@@ -305,10 +306,11 @@ Cloudflare のトンネルも変えません。
 | 表の形が合っている | `web.log` に `DB の表の版は 0005 です（Alembic）。定期の仕事を動かせます。` | `DB の表の版が … です` か `alembic_version がありません` なら、Python の Web に戻して 1 回起動する（表が今の形になる）。API は答えるが、取り込み・予測・通知の配信が動かない |
 | 定期の仕事の担当になった | `web.log` に `background scheduler started (advisory lock acquired)`（起動時の取り込みと予測が済んでから出る） | `他プロセスが定期ジョブのadvisory lockを保持している` が出たら、Python の Web がまだ動いている（同じ名前のコンテナなら起きない）。60 秒ごとに取り直しに行く |
 | 公開サイト | いつもの URL で開き、相場・グラフ・予測が出る。計算（グラム数を入れる）が動く | 相場が出ないなら `web.log` の ERROR（Postgres に届いているか）。`Invalid host header` なら `ALLOWED_HOSTS` |
+| 予測が作り直される | 6:05・12:05・18:05（JST）と 0:00 過ぎに、`web.log` に `7日予測データを更新し、DBに保存した。` が出て、画面の予測が新しくなる（AI の要約も出る）。起動の直後は、その日の予測がもうあれば `7日予測データは最新のため更新をスキップした。` が出る | `7日予測データの更新保存に失敗した。` が出ていれば、その文。要約が出ないだけなら、`web.log` の Groq の行（`GROQ_API_KEY`・回数の上限）。Groq に届かなくても、予測そのもの（数）は作られる |
 | 通知 | `/api/push/public-key` の `public_key` が、切り替える前に控えた値と同じ。通知を登録し直せる（画面の通知のボタン） | 値が変わっていたら、鍵のファイル（`shared_secrets` の `/shared/vapid`）を読めていない。**そのまま使い続けない**（登録済みの端末に届かなくなる）。Python に戻して調べる |
 | 監視 | `/metrics` に `sycs_up{app="web-1"}` が 1 で出る。Python のワーカーの行（`sycs_up{app="web-<ほかの数字>"}`）が 0 のまま残るので消す（下の「古い心拍を消す」） | 消さないと、`sycs_up == 0` のアラームが鳴り続ける |
 | ログが続いている | `web.log`・`web.jsonl` に、Python の行のあとから Rust の行が続く（同じファイル名） | |
-| 翌日 | 0:00（JST）を過ぎたら、その日の相場が増えている（グラフの右端）。11:00 の通知が届く | 増えていなければ `web.log` の 0:00 過ぎの行（MetalpriceAPI の鍵・回数の上限） |
+| 翌日 | 0:00（JST）を過ぎたら、その日の相場が増えている（グラフの右端）。11:00 の通知が届き、`web.log` に `日次Push通知を送信した。snapshot=… success=… stale_removed=…` が 1 行だけ出る | 相場が増えていなければ `web.log` の 0:00 過ぎの行（MetalpriceAPI の鍵・回数の上限）。通知が届かず `WebPush送信エラー`・`WebPush VAPID設定エラー` が出ていれば、その文。`別インスタンスで処理中/送信済みのためスキップ` は、その日の分をもう送ってある（Python が送った日に切り替えたときなど） |
 
 **古い心拍を消す。** Web の死活は、プロセスごとの名前（`web-<PID>`）で Valkey に残ります。Python はワーカーごとに
 別の名前（`web-7`・`web-8` など）、Rust は 1 プロセスでいつも `web-1` です。止めた側の名前は 0 のまま残るので、
@@ -335,7 +337,14 @@ docker exec sycs-voldemort-valkey valkey-cli del sycs:metrics:hb:web-7 sycs:metr
   いた）。ホストの `127.0.0.1:18001` から確かめるときは `/health` か `/api/…` で
 - `APP_PUBLIC_PATH` が `/` 以外・`APP_ROOT_PATH` が空でない・VAPID の鍵が P-256 でない・予測の時刻
   （`FORECAST_REFRESH_EXTRA_HOURS_JST`・`FORECAST_REFRESH_MINUTE_JST`）が読めないときは、理由をログに書いて起動しない
-- MetalpriceAPI などへ名乗る名前（User-Agent）が変わる（相手には害が無い）
+- 外のサービスへ名乗る名前（User-Agent）が変わる（相手には害が無い）: Groq へは `sycs-web (groq)`（Python は groq の
+  SDK の名前。Bot は `sycs-bot (groq)` なので、Groq の利用の記録で見分けられる）、MetalpriceAPI と Push サービスへは
+  付けない（Python は aiohttp・`python-requests` の名前）。為替（Frankfurter）とニュース（Google News）へは Python と同じ
+- 予測の材料の取り方の細部: 為替とニュースの取得で、1 回の読み取りごとの上限（Python は 20 秒から）は付けていない
+  （全体の上限と接続の上限は同じ。止まったときは Python と同じく「材料なし」で予測を作る）。AI の答えの JSON が
+  200 段より深ければ読まない（Python はもっと深くまで読む。読めないときは、どちらも「AI の判定なし」で予測を作る）
+- 通知の署名（VAPID の JWT）は、同じ中身なら毎回同じ値になる（Python は毎回違う値。どちらも同じ公開鍵で確かめられ、
+  Push サービスから見て違いは無い）。送るときの失敗のログは、文だけになる（Python は呼び出しの跡〔traceback〕つき）
 - uvicorn が書いていた 1 要求ごとの行（`docker logs` の `"GET /api/… HTTP/1.1" 200`）は出なくなる。要求の行は
   nginx のログ（`docker logs sycs-voldemort-nginx`）にある
 
