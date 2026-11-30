@@ -141,25 +141,12 @@ mod tests {
         assert!(CLAIM_SQL.ends_with("RETURNING id, task, payload"));
     }
 
-    /// 置く文が Python の表の定義・置き方と同じ形であること（列・一意制約・畳む鍵・差し替えの条件）。
+    /// 表を作る文と、置く・差し替える・並べる文の形（列・一意制約・畳む鍵・差し替えの条件）。
     ///
-    /// 表の形がずれると、Python の Bot と Rust の管理画面（またはその逆）が並んだときに、片方が畳めない・落ちる。
+    /// 本番の DB には、この形の表がもうある（Python のころに作られた）。形を変えると、表のある DB では作り直されず、
+    /// 置く文だけが食い違って落ちる。Bot と管理画面は、同じこの文を使う。
     #[test]
-    fn the_write_statements_follow_the_python_table() {
-        let python = include_str!("../../../../services/dev_signals.py");
-        assert!(python.contains("Column(\"task\", Text(), nullable=False)"));
-        assert!(python.contains("Column(\"dedupe_key\", Text(), nullable=True, unique=True)"));
-        assert!(python.contains("Column(\"payload\", Text(), nullable=False)"));
-        assert!(python.contains(
-            "update(dev_signal).where(dev_signal.c.dedupe_key == name).values(payload=text)"
-        ));
-        assert!(
-            python.contains("insert(dev_signal).values(task=name, dedupe_key=None, payload=text)")
-        );
-        assert!(
-            python.contains("insert(dev_signal).values(task=name, dedupe_key=name, payload=text)")
-        );
-        assert!(python.contains("sorted(str(row[0]) for row in rows)"));
+    fn the_statements_keep_the_table_shape() {
         assert!(CREATE_TABLE_SQL.starts_with("CREATE TABLE IF NOT EXISTS dev_signal ("));
         assert!(CREATE_TABLE_SQL.contains("id bigserial PRIMARY KEY"));
         assert!(CREATE_TABLE_SQL.contains("task text NOT NULL"));
@@ -175,12 +162,5 @@ mod tests {
             "INSERT INTO dev_signal (task, dedupe_key, payload) VALUES ($1, $2, $3)"
         );
         assert_eq!(PENDING_SQL, "SELECT task FROM dev_signal ORDER BY id");
-    }
-
-    /// 上限が Python と同じであること。
-    #[test]
-    fn the_batch_size_matches_python() {
-        let python = include_str!("../../../../services/dev_signals.py");
-        assert!(python.contains(&format!("CLAIM_BATCH = {CLAIM_BATCH}")));
     }
 }

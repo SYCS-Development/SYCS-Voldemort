@@ -717,20 +717,47 @@ mod tests {
         assert_eq!(category_for("something_new"), DEFAULT_CATEGORY);
     }
 
-    /// Rust で使うカテゴリの名前が、すべて Python の表にもあること。
+    /// カテゴリの名前が、決まった一覧の中のものであること。
     ///
-    /// 管理画面のカテゴリの選択肢は、ログに出てきた名前から作られる。Rust だけが
-    /// 違う綴り（"discord_gateway" など）を使うと、同じ種類のログが 2 つの棚に分かれる。
+    /// 管理画面のカテゴリの選択肢は、ログに出てきた名前から作られる。規則を足すときに違う綴り
+    /// （"discord_gateway" など）を使うと、同じ種類のログが 2 つの棚に分かれる。新しい棚を作るときは、ここにも足す
+    /// （docs/ADMIN.ja.md のカテゴリの表にも）。
     #[test]
-    fn every_category_name_exists_in_the_python_table() {
-        let source = include_str!("../../../../services/log_setup.py");
-        for (_, category) in CATEGORY_RULES {
+    fn every_category_name_is_a_known_shelf() {
+        const SHELVES: &[&str] = &[
+            "admin",
+            "ai",
+            "auditlog",
+            "bot",
+            "cdn",
+            "command",
+            "dev",
+            "discord",
+            "djaudio",
+            "earthquake",
+            "http",
+            "metal",
+            "metrics",
+            "news",
+            "reactionrole",
+            "security",
+            "settings",
+            "sticky",
+            "system",
+            "tts",
+            "userstate",
+            "voice",
+            "web",
+            "welcome",
+        ];
+        for (target, category) in CATEGORY_RULES {
             assert!(
-                source.contains(&format!("\"{category}\")")),
-                "Python の CATEGORY_RULES に無いカテゴリ: {category}"
+                SHELVES.contains(category),
+                "{target} のカテゴリ {category} が、決まった一覧に無い"
             );
         }
-        assert!(source.contains(&format!("DEFAULT_CATEGORY = \"{DEFAULT_CATEGORY}\"")));
+        assert_eq!(DEFAULT_CATEGORY, "other");
+        assert!(!SHELVES.contains(&DEFAULT_CATEGORY), "当たらなかったものの棚は、ほかと混ぜない");
     }
 
     /// 日付が変わったら、前の日のファイルを <name>.<日付>.gz に畳み、新しいファイルへ書くこと。

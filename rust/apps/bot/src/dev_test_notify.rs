@@ -686,27 +686,28 @@ mod tests {
 
     use super::*;
 
-    /// 種類の名前と人が読む名前が、Python の `_TEST_KINDS` と同じで、同じ並び・同じ数であること。
+    /// 種類の名前（管理画面が置く用途名 `test_<名前>` の後ろ）と、人が読む名前。並びと数も固定する。
     ///
-    /// 管理画面は Python の `KINDS` にある種類だけを置く。Rust に無い種類は「未知の通知テスト」として捨てられる。
+    /// 管理画面（`sycs_admin::dev::TEST_KINDS`）は、この種類だけを置く。Bot に無い種類は「未知の通知テスト」として
+    /// 捨てられる（管理画面と並びが同じことは、signals.rs のテストが管理画面のソースと突き合わせる）。
     #[test]
-    fn the_kinds_match_python() {
-        let python = include_str!("../../../../services/dev_test_notify.py");
-        let start = python
-            .find("_TEST_KINDS: dict[str, str] = {")
-            .expect("_TEST_KINDS が見つからない");
-        let block = &python[start..start + python[start..].find('}').unwrap()];
-        let entries: Vec<&str> = block
-            .lines()
-            .skip(1)
-            .map(str::trim)
-            .filter(|l| !l.is_empty())
-            .collect();
-        let ours: Vec<String> = Kind::ALL
+    fn the_kinds_are_the_seven_the_admin_panel_places() {
+        let ours: Vec<(&str, &str)> = Kind::ALL
             .iter()
-            .map(|k| format!("\"{}\": \"{}\",", k.name(), k.label()))
+            .map(|kind| (kind.name(), kind.label()))
             .collect();
-        assert_eq!(entries, ours);
+        assert_eq!(
+            ours,
+            [
+                ("welcome", "ウェルカム"),
+                ("goodbye", "お別れ"),
+                ("vc", "VC通知"),
+                ("logging", "ログ出力"),
+                ("sticky", "スティッキー"),
+                ("reaction_roles", "リアクションロール"),
+                ("tts", "読み上げ"),
+            ]
+        );
         for kind in Kind::ALL {
             assert_eq!(Kind::from_name(kind.name()), Some(*kind));
         }

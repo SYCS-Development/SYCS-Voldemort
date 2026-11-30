@@ -241,28 +241,41 @@ mod tests {
         assert_eq!(route("mystery"), Outcome::Unknown);
     }
 
-    /// 管理画面の用途名の一覧が、Python 側と揃っていること。
+    /// 管理画面（Rust の `sycs_admin::dev`）が置く用途名を、Bot が全部実行できること。通知テストの種類も同じ並びで
+    /// あること。
     ///
-    /// 管理画面に用途を足して Rust に足し忘れると、その依頼は「未知」として捨てられる。
+    /// 管理画面に用途を足して Bot に足し忘れると、その依頼は「未知」として捨てられる（画面には「キューに追加しました」と
+    /// 出るのに、何も起きない）。2 つの crate は互いに頼らないので、管理画面のソースを読んで確かめる。
     #[test]
     fn the_task_list_matches_the_admin_panel() {
-        let admin = include_str!("../../../../webapp_admin/api/dev.py");
-        let start = admin
-            .find("VALID_TASKS: dict[str, str] = {")
-            .expect("VALID_TASKS が見つからない");
-        let block = &admin[start..start + admin[start..].find('}').unwrap()];
-        for line in block.lines().skip(1) {
-            if let Some(name) = line
-                .trim()
-                .strip_prefix('"')
-                .and_then(|l| l.split('"').next())
-            {
-                assert!(
-                    KNOWN_TASKS.contains(&name),
-                    "Rust の KNOWN_TASKS に無い: {name}"
-                );
-            }
+        let admin = include_str!("../../admin/src/dev/mod.rs");
+        let tasks = table_names(admin, "pub const VALID_TASKS: &[(&str, &str)] = &[");
+        assert!(!tasks.is_empty(), "管理画面の VALID_TASKS を読めない");
+        for name in &tasks {
+            assert!(
+                KNOWN_TASKS.contains(&name.as_str()),
+                "Bot の KNOWN_TASKS に無い: {name}"
+            );
+            assert!(matches!(route(name), Outcome::Run(_)), "{name}");
         }
+        let kinds = table_names(admin, "pub const TEST_KINDS: &[(&str, &str)] = &[");
+        let ours: Vec<&str> = Kind::ALL.iter().map(|kind| kind.name()).collect();
+        assert_eq!(kinds, ours, "通知テストの種類が、管理画面と Bot で違う");
+    }
+
+    /// 管理画面のソースの `&[("名前", "文"), …];` の表から、名前を並びのまま取り出す。
+    fn table_names(source: &str, opening: &str) -> Vec<String> {
+        let start = source
+            .find(opening)
+            .unwrap_or_else(|| panic!("{opening} が見つからない"))
+            + opening.len();
+        let block = &source[start..start + source[start..].find("];").unwrap()];
+        block
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("(\""))
+            .filter_map(|rest| rest.split('"').next())
+            .map(str::to_string)
+            .collect()
     }
 
     /// 1 件ずつ扱い、件数ぶんの結果が返ること。
