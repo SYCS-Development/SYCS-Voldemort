@@ -379,10 +379,15 @@ SHOW_PARTS = """async () => {
   const { toast } = await import("/static/js/lib/toast.js");
   const { fillSelect } = await import("/static/js/lib/choices.js");
   const body = document.querySelector("#window-layer > div").children[1];
+  // 借りている窓（設定のパネル）は、中身の余白を自分で持つ印（data-plain・data-fill）を窓の中身の入れ物に付けて
+  // いる。付けたままだと、見本の部品が窓の端にぴったり付いて撮れる（本物の、余白のある窓の姿にならない）。
+  delete body.dataset.plain;
+  delete body.dataset.fill;
   const select = fillSelect(el("select", { class: "select w-full" }),
     [{ value: "1", label: "#general" }, { value: "2", label: "#random" }], { placeholder: "未設定", value: "1" });
   const input = el("input", { class: "input w-full", value: "こんにちは" });
-  const area = el("textarea", { class: "textarea w-full", text: "複数行の入力" });
+  // 複数行の欄は、決まり（docs/DESIGN_SYSTEM.ja.md の 4.）どおり rounded-box を付ける（付けないと丸薬の形になる）。
+  const area = el("textarea", { class: "textarea w-full rounded-box", text: "複数行の入力" });
   const tabs = createTabs([
     { title: "入力の行（field）", node: el("div", { class: "flex flex-col gap-4" },
         field("名前", input, "補足の文です。長い補足は折り返して、入力欄の幅に収まります。"),
@@ -616,7 +621,7 @@ def dev_errors(page) -> None:
     dev_press_through(page, pick_event=False)
 
 
-# SQL エディタの部品は、役割（エディタの名前・ボタンの名前・スイッチ）で探す。class は見た目の都合で変わる。
+# SQL エディタの部品は、役割（エディタの名前・ボタンの名前）で探す。class は見た目の都合で変わる。
 SQL_WINDOW = '#window-layer [data-app-id="sql"]'
 
 
@@ -637,17 +642,17 @@ def sql_run(page) -> None:
 
 
 def sql_write_mode(page) -> None:
-    """読み取り専用のスイッチを押す（書き込みに切り替える前の、確かめのダイアログが出る）。"""
-    page.locator(SQL_WINDOW).get_by_role("switch").click()
-    page.wait_for_selector(f"{SQL_WINDOW} dialog[open]", timeout=5000)
+    """切り替えのボタン（いまの状態の「読み取り専用」）を押す（書き込みにする前の、確かめのダイアログが出る）。"""
+    page.locator(SQL_WINDOW).get_by_role("button", name="読み取り専用", exact=True).click()
+    page.locator(f"{SQL_WINDOW} dialog[open]").wait_for(timeout=5000)
     page.wait_for_timeout(300)
 
 
 def sql_confirm_write(page) -> None:
-    """確かめのダイアログで「切り替える」を押し、スイッチが入るのを待つ。"""
+    """確かめのダイアログで「切り替える」を押し、切り替えのボタンの字が「書き込み」になるのを待つ。"""
     page.locator(f"{SQL_WINDOW} dialog[open]").get_by_role("button", name="切り替える", exact=True).click()
-    page.wait_for_selector(f"{SQL_WINDOW} dialog:not([open])", state="attached", timeout=5000)
-    page.locator(f'{SQL_WINDOW} [role="switch"]:checked').wait_for(state="attached", timeout=5000)
+    page.locator(f"{SQL_WINDOW} dialog:not([open])").wait_for(state="attached", timeout=5000)
+    page.locator(SQL_WINDOW).get_by_role("button", name="書き込み", exact=True).wait_for(timeout=5000)
     page.wait_for_timeout(300)
 
 
@@ -660,7 +665,7 @@ def sql_history(page) -> None:
 def sql_open_table(page) -> None:
     """木で public の users を開いて列を出し、その表の定義（DDL）を出す。
 
-    木はウィンドウが狭いと畳むので（スマホ幅）、そのときは何もしない（畳んだ絵になる）。
+    木は画面が狭いと畳むので（スマホ幅。窓の幅ではなく画面の幅で決まる）、そのときは何もしない（畳んだ絵になる）。
     """
     window = page.locator(SQL_WINDOW)
     table = window.get_by_role("button", name="users", exact=True)

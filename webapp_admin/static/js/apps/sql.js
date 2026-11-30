@@ -8,7 +8,8 @@
 
    見た目は Tailwind と daisyUI の class だけで付ける（この画面だけの CSS は持たない）。
    ウィンドウの中身いっぱいに広げ（win.body の data-plain で余白を無くす）、木・エディタ・結果がそれぞれの中で
-   送る。狭いウィンドウ（@3xl 未満。スマホではウィンドウが画面いっぱい）では、木を畳んでエディタと結果だけにする。 */
+   送る。狭い画面（md 未満。スマホではウィンドウが画面いっぱい）では、木を畳んでエディタと結果だけにする。
+   境目は窓の幅ではなく画面の幅で決める（パソコンで窓を狭くしても木は出したまま。畳むと出し直す手段が無いため）。 */
 
 import * as api from "../lib/api.js";
 import { el, icon, clear, loading } from "../lib/dom.js";
@@ -50,12 +51,13 @@ const FOCUS_RING = "focus-visible:outline-2 focus-visible:-outline-offset-2 focu
 const CODE_FONT = "font-mono text-sm/5 [tab-size:2]";
 const CODE_LAYER = `${CODE_FONT} m-0 px-2.5 py-1.5 whitespace-pre`;
 
-/* SQL の色分け（字の種類 → 色）。キーワードは主な色の太字、文字列は success、数は warning、注釈は薄い斜体。 */
+/* SQL の色分け（字の種類 → 色）。キーワードは主な色の太字、文字列は success、数は warning、注釈は弱めの斜体
+   （補足の字と同じ 70%。1 行目の注釈が、キー操作のただ 1 つの案内なので、読める濃さにする）。 */
 const TOKEN_CLASS = {
   k: "font-semibold text-primary",
   s: "text-success",
   n: "text-warning",
-  c: "italic text-base-content/50",
+  c: "italic text-base-content/70",
   o: "text-base-content/60",
 };
 
@@ -69,12 +71,22 @@ const ROWNUM = "sticky left-0 z-1 bg-base-200 text-right tabular-nums text-base-
 const RESULT_TAB = `tab gap-1.5 whitespace-nowrap [&.tab-active]:text-primary ${TAB_IDLE}`;
 const ERROR_TAB = "tab gap-1.5 whitespace-nowrap text-error";
 
+/* 読み取り専用と書き込みの切り替えのボタン（いまの状態を書く）。読み取り専用は地の無いボタン、書き込みは
+   危ない側（error の薄い地に赤い字）。スマホ幅では 40px。
+   aria-pressed は付けない: 字が状態で変わるボタンに付けると、読み上げが「読み取り専用、オフ」のように、逆の意味に
+   聞こえる（スイッチにしたときと同じ取り違え）。作り直す前も付けていなかった。いまの状態は、ボタンの字が言う。 */
+const MODE_READ = "btn btn-sm btn-ghost max-md:btn-md";
+const MODE_WRITE = "btn btn-sm btn-error btn-soft max-md:btn-md";
+
+/* 上の帯の数の欄の、名前と欄を包む label（名前は補足の字と同じ 70%）。 */
+const NUMBER_LABEL = "flex items-center gap-1.5 text-xs whitespace-nowrap text-base-content/70";
+
 /* 結果・履歴・メッセージの上の細い帯（件数や状態と、CSV・消すのボタン）。 */
 const RESULT_HEAD =
   "flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-b border-base-300 px-3 py-1.5 " +
   "text-xs text-base-content/70 tabular-nums";
-/* 何も無いときの文。 */
-const EMPTY = "px-4 py-8 text-center text-sm text-base-content/60";
+/* 何も無いときの文（案内なので、補足の字と同じ 70%）。 */
+const EMPTY = "px-4 py-8 text-center text-sm text-base-content/70";
 
 /* ── SQL の色分け ────────────────────────────────────────── */
 
@@ -157,9 +169,11 @@ function ident(name) {
   return /^[a-z_][a-z0-9_]*$/.test(name) && !KEYWORDS.has(name) ? name : `"${name.replace(/"/g, '""')}"`;
 }
 
-/** 結果の帯に置く、控えめなボタン（CSV・消す）。 */
+/** 結果の帯に置く、控えめなボタン（CSV・消す）。スマホ幅では押しやすい 40px にし、帯の高さ（44px）は
+    変えないよう、上下にはみ出させる。 */
 function toolButton(label, iconName, onclick) {
-  return el("button", { class: "btn btn-sm btn-ghost", type: "button", onclick }, icon(iconName), label);
+  return el("button", { class: "btn btn-sm btn-ghost max-md:btn-md max-md:-my-1", type: "button", onclick },
+            icon(iconName), label);
 }
 
 /* ── 本体 ───────────────────────────────────────────────── */
@@ -206,83 +220,84 @@ export async function mount(win) {
 
 function buildLayout(win, state) {
   /* ── 上部の操作列 ─────────────────────────────────────── */
+  /* 押す所はパソコンでは小さい段（*-sm）、スマホ幅（md 未満）では 40px の中の段にする。
+     選択の幅は中身に合わせる（最小 7rem・最大 11rem）。スマホでは 1 段目の幅に合わせて伸び縮みする
+     （入らない名前は … で切る）。 */
   const serverSelect = el(
     "select",
-    { class: "select select-sm w-auto max-w-44 min-w-28", onchange: () => selectServer(serverSelect.value) },
+    {
+      class: "select select-sm w-auto max-w-44 min-w-28 max-md:select-md max-md:min-w-0 max-md:grow",
+      onchange: () => selectServer(serverSelect.value),
+    },
     state.servers.map((server) =>
       el("option", { value: server.id, text: server.label, selected: server.id === state.server.id })
     )
   );
   const databaseSelect = el("select", {
-    class: "select select-sm w-auto max-w-44 min-w-28", onchange: () => selectDatabase(databaseSelect.value),
+    class: "select select-sm w-auto max-w-44 min-w-28 max-md:select-md max-md:min-w-0 max-md:grow",
+    onchange: () => selectDatabase(databaseSelect.value),
   });
+  /* 数の欄は、名前を欄の前に置く（作り直す前と同じ）。幅は桁数（上限は 4 桁・秒は 3 桁）と、上下の矢印の分。
+     字の色は、名前（70%）を継がないよう、欄で戻す。 */
   const limitInput = el("input", {
-    class: "tabular-nums", type: "number", min: "1", max: "5000", value: String(state.limit),
+    class: "input input-sm w-16 px-2 text-base-content tabular-nums max-md:input-md",
+    type: "number", min: "1", max: "5000", value: String(state.limit),
     title: "取り出す行の上限",
     onchange: () => { state.limit = clampNumber(limitInput, 1, 5000, 500); savePrefs(); },
   });
   const timeoutInput = el("input", {
-    class: "tabular-nums", type: "number", min: "1", max: "120", value: String(state.timeout),
+    class: "input input-sm w-14 px-2 text-base-content tabular-nums max-md:input-md",
+    type: "number", min: "1", max: "120", value: String(state.timeout),
     title: "1文あたりの制限時間（秒）",
     onchange: () => { state.timeout = clampNumber(timeoutInput, 1, 120, 15); savePrefs(); },
   });
 
-  /* 読み取り専用と書き込みの切り替え。オンにすると COMMIT するので、危ない側（error）の色のスイッチにし、
-     オンの間はエディタの上に注意の帯を出す。オンにするときだけ、毎回確かめのダイアログを挟む（toggleMode）。 */
-  const modeToggle = el("input", {
-    class: "toggle toggle-sm toggle-error", type: "checkbox", role: "switch", onclick: toggleMode,
-    // 作り直す前はボタンで、Enter でも切り替えられた。チェックボックスは Space でしか切り替わらないので、
-    // Enter も同じに受ける（押したことにして、確かめのダイアログを含む同じ道を通す）。
-    onkeydown: (event) => {
-      if (event.key !== "Enter") return;
-      event.preventDefault();
-      modeToggle.click();
-    },
-  });
-  const modeText = el("span", { class: "flex items-center gap-1.5" });
-  const modeLabel = el(
-    "label",
-    {
-      class: "flex h-8 cursor-pointer items-center gap-2 rounded-field px-2 text-sm whitespace-nowrap " +
-             "hover:bg-base-200 data-[write]:font-semibold data-[write]:text-error",
-    },
-    modeToggle,
-    modeText
-  );
+  /* 読み取り専用と書き込みの切り替え。いまの状態を書いたボタン（作り直す前と同じ）。書き込みのあいだは
+     COMMIT するので、危ない側（error）の色にし、エディタの上に注意の帯を出す。書き込みにするときだけ、
+     毎回確かめのダイアログを挟む（toggleMode）。見た目と字は renderMode が入れる。 */
+  const modeButton = el("button", { class: MODE_READ, type: "button", onclick: toggleMode });
   const writeNotice = el(
     "div",
-    { class: "alert alert-soft alert-warning shrink-0 rounded-none border-x-0 border-t-0 px-3 py-2 text-sm",
+    { class: "alert alert-soft alert-warning shrink-0 items-start rounded-none border-x-0 border-t-0 px-3 py-2 " +
+             "text-sm",
       hidden: true },
-    icon("bi-exclamation-triangle-fill", "size-4"),
+    // 文が 2 行になっても（スマホ幅）、印は 1 行目の高さに置く
+    icon("bi-exclamation-triangle-fill", "mt-0.5 size-4"),
     // alert は 2 つ目の子を広げる作りなので、見出しと文は 1 つにまとめる（分けると文が右端へ寄る）
     el("span", {},
        el("span", { class: "me-2 font-semibold", text: "書き込みモード" }),
        "実行した SQL はコミットされ、元に戻せません。")
   );
 
-  const runButton = el("button", { class: "btn btn-sm btn-primary", type: "button", onclick: run },
+  const runButton = el("button", { class: "btn btn-sm btn-primary max-md:btn-md", type: "button", onclick: run },
                        icon("bi-play-fill"), "実行");
-  const cancelButton = el("button", { class: "btn btn-sm btn-error btn-soft", type: "button", hidden: true,
-                                      onclick: cancel },
+  const cancelButton = el("button", { class: "btn btn-sm btn-error btn-soft max-md:btn-md", type: "button",
+                                      hidden: true, onclick: cancel },
                           icon("bi-slash-circle-fill"), "中止");
-  const status = el("span", { class: "ms-auto text-xs whitespace-nowrap text-base-content/70 tabular-nums" });
+  /* 状態の字は、残りの幅に収める（段を増やさない）。入らない分は … で切り、全文は title に入れる（setStatus）。 */
+  const status = el("span", {
+    class: "min-w-0 flex-1 truncate text-right text-xs text-base-content/70 tabular-nums",
+  });
 
+  /* 接続先と実行の組（スマホでは、この組だけで 1 段目にし、選択を縮めて 1 段に収める）と、実行のしかた・状態
+     （2 段目）。パソコンの窓の幅では、全部が 1 段に並ぶ。 */
   const bar = el(
     "div",
     { class: "flex shrink-0 flex-wrap items-center gap-2 border-b border-base-300 px-3 py-2" },
-    serverSelect,
-    databaseSelect,
-    el("button", {
-      class: "btn btn-sm btn-ghost btn-circle", type: "button", title: "オブジェクトを読み直す",
-      "aria-label": "オブジェクトを読み直す", onclick: () => loadObjects(true),
-    }, icon("bi-arrow-clockwise", "size-4")),
-    el("span", { class: "h-5 w-px bg-base-300", "aria-hidden": "true" }),
-    runButton,
-    cancelButton,
-    modeLabel,
-    // 入力欄の前に名前を置く（daisyUI の input の中の label）。数の欄には上下の矢印の場所も要るので、幅は桁数より広め
-    el("label", { class: "input input-sm w-32" }, el("span", { class: "label", text: "上限" }), limitInput),
-    el("label", { class: "input input-sm w-28" }, el("span", { class: "label", text: "秒" }), timeoutInput),
+    el("div", { class: "flex flex-wrap items-center gap-2 max-md:w-full max-md:flex-nowrap" },
+       serverSelect,
+       databaseSelect,
+       el("button", {
+         class: "btn btn-sm btn-ghost btn-circle max-md:size-10", type: "button", title: "オブジェクトを読み直す",
+         "aria-label": "オブジェクトを読み直す", onclick: () => loadObjects(true),
+       }, icon("bi-arrow-clockwise", "size-4")),
+       // 区切りの線（スマホでは幅を詰めるために出さない）
+       el("span", { class: "h-5 w-px bg-base-300 max-md:hidden", "aria-hidden": "true" }),
+       runButton,
+       cancelButton),
+    modeButton,
+    el("label", { class: NUMBER_LABEL }, "上限", limitInput),
+    el("label", { class: NUMBER_LABEL }, "秒", timeoutInput),
     status
   );
 
@@ -292,9 +307,10 @@ function buildLayout(win, state) {
     oninput: () => renderTree(),
   });
   const tree = el("div", { class: "min-h-0 flex-1 overflow-auto px-1.5 pt-1 pb-3" });
+  // スマホ（画面の幅が md 未満）では畳む。パソコンでは、窓を狭くしても出したまま（root の列も同じ境目）
   const side = el(
     "div",
-    { class: "hidden min-h-0 flex-col border-r border-base-300 @3xl:flex" },
+    { class: "hidden min-h-0 flex-col border-r border-base-300 md:flex" },
     el("div", { class: "shrink-0 border-b border-base-300 p-2" },
        el("label", { class: "input input-sm w-full" }, icon("bi-search", "size-3.5 opacity-60"), filter)),
     tree
@@ -326,9 +342,10 @@ function buildLayout(win, state) {
     oncompositionstart: () => { code.dataset.composing = ""; },
     oncompositionend: () => { delete code.dataset.composing; sync(); },
   });
+  // 地はエディタと同じなので、縁は字の色の 20% にして、ダークでも箱の形が見えるようにする
   const suggest = el("div", {
-    class: "absolute z-10 max-h-52 min-w-40 overflow-auto rounded-box border border-base-300 bg-base-100 p-1 " +
-           "shadow-lg",
+    class: "absolute z-10 max-h-52 min-w-40 overflow-auto rounded-box border border-base-content/20 bg-base-100 " +
+           "p-1 shadow-lg",
     hidden: true,
   });
   /* エディタの枠。フォーカスがあるあいだは、内側に細い primary の線を引く（入力欄が透明で輪が見えないため）。 */
@@ -344,23 +361,25 @@ function buildLayout(win, state) {
   );
 
   /* ── 右下: 結果 ───────────────────────────────────────── */
+  // スマホ幅では、タブの高さを 40px に（中の段）
   const resultTabs = el("div", {
     class: "tabs tabs-border tabs-sm shrink-0 flex-nowrap overflow-x-auto border-b border-base-300 px-1.5 " +
-           "[scrollbar-width:none] empty:hidden",
+           "[scrollbar-width:none] empty:hidden max-md:tabs-md",
   });
   const resultBody = el("div", { class: "min-h-0 flex-1 overflow-hidden" });
   const results = el("div", { class: "flex min-h-0 flex-1 flex-col" }, resultTabs, resultBody);
 
   const splitter = el("div", {
     class: "relative h-2 shrink-0 cursor-row-resize touch-none border-y border-base-300 bg-base-200 " +
-           "transition-colors duration-100 hover:bg-primary/20 @max-3xl:h-4 " +
+           "transition-colors duration-100 hover:bg-primary/20 max-md:h-4 " +
            "after:absolute after:top-1/2 after:left-1/2 after:h-1 after:w-8 after:-translate-1/2 " +
            "after:rounded-full after:bg-base-content/20",
     title: "ドラッグで高さを変える",
   });
   const main = el("div", { class: "flex min-h-0 min-w-0 flex-col" }, bar, writeNotice, code, splitter, results);
 
-  /* 書き込みに切り替える前の確かめ（ダイアログは最上層に出るので、ウィンドウに閉じ込められない）。 */
+  /* 書き込みに切り替える前の確かめ（ダイアログは最上層に出るので、ウィンドウに閉じ込められない）。
+     最初のフォーカスは「切り替える」（作り直す前の window.confirm() と同じく、Enter で OK になる）。 */
   const confirmDialog = el(
     "dialog",
     { class: "modal" },
@@ -369,17 +388,18 @@ function buildLayout(win, state) {
           icon("bi-exclamation-triangle-fill", "size-5 text-error"), "書き込みモードに切り替えます。"),
        el("p", { class: "pt-3 text-sm text-base-content/80", text: "実行した SQL はコミットされ、元に戻せません。よろしいですか？" }),
        el("div", { class: "modal-action" },
-          el("button", { class: "btn btn-sm btn-ghost", type: "button", autofocus: true,
+          el("button", { class: "btn btn-sm max-md:btn-md", type: "button",
                          onclick: () => confirmDialog.close("cancel") }, "キャンセル"),
-          el("button", { class: "btn btn-sm btn-error", type: "button",
+          el("button", { class: "btn btn-sm btn-error max-md:btn-md", type: "button", autofocus: true,
                          onclick: () => confirmDialog.close("ok") }, "切り替える"))),
-    // 幕を押したら閉じる（切り替えない）
-    el("form", { class: "modal-backdrop", method: "dialog" }, el("button", { type: "submit" }, "閉じる"))
+    // 幕を押したら閉じる（切り替えない）。Tab では止まらない（閉じるのは Esc とキャンセルで足りる）
+    el("form", { class: "modal-backdrop", method: "dialog" },
+       el("button", { type: "submit", tabindex: "-1" }, "閉じる"))
   );
 
   const root = el(
     "div",
-    { class: "grid h-full min-h-0 grid-cols-1 bg-base-100 text-sm @3xl:grid-cols-[16rem_minmax(0,1fr)]" },
+    { class: "grid h-full min-h-0 grid-cols-1 bg-base-100 text-sm md:grid-cols-[16rem_minmax(0,1fr)]" },
     side,
     main,
     confirmDialog
@@ -689,9 +709,9 @@ function buildLayout(win, state) {
     clear(suggest).append(
       ...suggestItems.map((name, index) =>
         el("button", {
-          // 選んでいる候補は data-active（矢印キーで動かす）
+          // 選んでいる候補は data-active（矢印キーで動かす）。地は primary の 20%（ダークでも、ほかの候補と見分ける）
           class: "block w-full rounded-field px-2 py-1 text-left font-mono text-sm hover:bg-base-200 " +
-                 "data-[active]:bg-primary/10 data-[active]:text-primary",
+                 "data-[active]:bg-primary/20 data-[active]:text-primary",
           type: "button",
           "data-active": index === 0 ? "" : null,
           onclick: () => acceptSuggest(index),
@@ -766,13 +786,12 @@ function buildLayout(win, state) {
   /* ── 実行 ─────────────────────────────────────────────── */
 
   function renderMode() {
-    modeToggle.checked = state.write;
-    clear(modeText).append(
+    clear(modeButton).append(
       icon(state.write ? "bi-pencil" : "bi-shield-check"),
       state.write ? "書き込み" : "読み取り専用"
     );
-    modeLabel.toggleAttribute("data-write", state.write);
-    modeLabel.title = state.write
+    modeButton.className = state.write ? MODE_WRITE : MODE_READ;
+    modeButton.title = state.write
       ? "COMMIT します。切り替えると読み取り専用に戻ります。"
       : "READ ONLY トランザクションで実行し、必ずロールバックします。";
     writeNotice.hidden = !state.write;
@@ -787,10 +806,9 @@ function buildLayout(win, state) {
     });
   }
 
-  async function toggleMode(event) {
+  /** 書き込みにするときだけ確かめる。読み取り専用に戻すときは、確かめずに戻す（作り直す前と同じ）。 */
+  async function toggleMode() {
     if (!state.write) {
-      // 確かめが済むまでスイッチを動かさない（押した時点で入る印を、ブラウザに戻させる）
-      event.preventDefault();
       const ok = await confirmWrite();
       if (!ok) return;
     }
@@ -819,7 +837,7 @@ function buildLayout(win, state) {
     runButton.disabled = true;
     cancelButton.hidden = false;
     const startedAt = performance.now();
-    status.textContent = "実行中…";
+    status.textContent = status.title = "実行中…";
 
     try {
       const payload = await api.post(`${BASE}/query`, {
@@ -861,9 +879,10 @@ function buildLayout(win, state) {
     }
   }
 
+  /** 上の帯の状態の字。幅が足りないと … で切れるので、全文を title にも入れる。 */
   function setStatus(text) {
     state.lastStatus = text;
-    status.textContent = text;
+    status.textContent = status.title = text;
   }
 
   /* ── 結果 ─────────────────────────────────────────────── */
@@ -952,7 +971,7 @@ function buildLayout(win, state) {
         ...result.columns.map((column) =>
           el("th", { class: CELL },
              el("span", { class: "block font-semibold text-base-content", text: column.name }),
-             el("span", { class: "block font-normal text-base-content/50", text: column.type }))
+             el("span", { class: "block font-normal text-base-content/70", text: column.type }))
         )
       )),
       el("tbody", {}, result.rows.map((row, index) =>
@@ -1001,7 +1020,7 @@ function buildLayout(win, state) {
   function pair(label, value) {
     if (!value) return [];
     return [
-      el("dt", { class: "text-base-content/60", text: label }),
+      el("dt", { class: "text-base-content/70", text: label }),
       el("dd", { class: "font-mono text-xs/5 wrap-anywhere", text: String(value) }),
     ];
   }
@@ -1062,15 +1081,16 @@ function buildLayout(win, state) {
     return el(
       "button",
       {
+        // スマホ幅では、行の高さを 40px に（py-3）
         class: "flex w-full items-center gap-3 border-b border-base-300 px-3 py-2 text-left hover:bg-base-200 " +
-               FOCUS_RING,
+               `max-md:py-3 ${FOCUS_RING}`,
         type: "button",
         onclick: () => { editor.value = entry.sql; sync(); editor.focus(); },
       },
       // 成功は success、失敗は error の丸（daisyUI の status）
       el("span", { class: entry.ok ? "status status-success shrink-0" : "status status-error shrink-0" }),
       el("code", { class: "min-w-0 flex-1 truncate font-mono text-xs", text: entry.sql.replace(/\s+/g, " ").slice(0, 160) }),
-      el("span", { class: "shrink-0 text-xs whitespace-nowrap text-base-content/60 tabular-nums",
+      el("span", { class: "shrink-0 text-xs whitespace-nowrap text-base-content/70 tabular-nums",
                    text: `${new Date(entry.at).toLocaleString("ja-JP")}・${entry.rows} 行・${entry.ms} ms` })
     );
   }
