@@ -274,9 +274,12 @@ function buildLayout(win, state) {
   const cancelButton = el("button", { class: "btn btn-sm btn-error btn-soft max-md:btn-md", type: "button",
                                       hidden: true, onclick: cancel },
                           icon("bi-slash-circle-fill"), "中止");
-  /* 状態の字は、残りの幅に収める（段を増やさない）。入らない分は … で切り、全文は title に入れる（setStatus）。 */
+  /* 状態の字は、残りの幅に収める（段を増やさない）。入らない分は … で切り、全文は title に入れる（setStatus）。
+     スマホの幅では残りが 40px ほどしか無く、「0 文・…」としか出ない（title も、指では見られない）。そこだけは
+     作り直す前と同じく、下の段に回して全文を出す（まだ何も流していないあいだは、段を作らない）。 */
   const status = el("span", {
-    class: "min-w-0 flex-1 truncate text-right text-xs text-base-content/70 tabular-nums",
+    class: "min-w-0 flex-1 truncate text-right text-xs text-base-content/70 tabular-nums " +
+           "empty:hidden max-md:basis-full max-md:text-left",
   });
 
   /* 接続先と実行の組（スマホでは、この組だけで 1 段目にし、選択を縮めて 1 段に収める）と、実行のしかた・状態
