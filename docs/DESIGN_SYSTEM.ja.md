@@ -45,7 +45,7 @@
 | `base-200` | ページの地 |
 | `base-100` | 手前の面（カード・ウィンドウ・入力欄） |
 | `base-300` | 区切りの線・押した面・控えめな地 |
-| `base-content` | 文字。弱めるときは `text-base-content/70`（補足）・`/50`（さらに弱い） |
+| `base-content` | 文字。弱めるときは `text-base-content/70`（補足・案内・選んでいないタブ）。**読ませる字は 70% より薄くしない**（`/60`・`/50` は、白い下地との差が 4.5:1 に届かない。測った）。`/50` は、飾り（区切りの記号・印）にだけ |
 | `primary`（＋`primary-content`） | 主な操作・選んでいる印・リンク |
 | `secondary`（＋`secondary-content`） | 控えめな強調（選んでいる行・トーナルなボタン） |
 | `neutral`（＋`neutral-content`） | 反転した面（ツールチップ・スナックバー） |
@@ -75,11 +75,12 @@
 | 切り替え（オン・オフ） | `toggle toggle-primary` |
 | ラジオ | `radio radio-primary` |
 | スライダー | `range range-primary` |
-| 入力のまとまり | `fieldset`（見出しは `fieldset-legend`、補足は `label`） |
-| タブ | `tabs tabs-border` の中に `tab`。選んでいる側に `tab-active` |
+| 入力のまとまり | `fieldset`（見出しは `fieldset-legend`、補足は `label text-base-content/70`。`label` のままだと 60% で薄い） |
+| タブ | `tabs tabs-border border-b border-base-300` の中に `tab`。選んでいる側に `tab-active`。選んでいないタブの字は 70% にする（daisyUI のままだと 50% で読みにくい。管理画面は `lib/tabs.js` の `TAB_IDLE`） |
 | メニュー・一覧から選ぶ | `menu`。選んでいる行は `menu-active` |
 | 開くメニュー | `<details class="dropdown">`（`<summary>` がボタン、中身が `dropdown-content`）。`popover` 属性は使わない（8.） |
 | ダイアログ | `<dialog class="modal">` の中に `modal-box`、操作は `modal-action` |
+| 確かめのダイアログ | 上と同じ。最初のフォーカスは実行のボタン（`autofocus`。`window.confirm()` で Enter が OK になるのと同じ操作にする）。「キャンセル」は `btn`、実行は `btn btn-error`。幕（`modal-backdrop`）の中の「閉じる」には `tabindex="-1"` |
 | 開閉する節 | `<details class="collapse collapse-arrow">`（`collapse-title`・`collapse-content`） |
 | 表 | `table`（縞は `table-zebra`、詰めるなら `table-sm`）。横にあふれるなら `overflow-x-auto` で包む |
 | 知らせ（その場に出す） | `alert` ＋ `alert-info`・`alert-success`・`alert-warning`・`alert-error`（薄くするなら `alert-soft`） |
@@ -147,6 +148,11 @@ python tools/ui/screens.py --root . --out <置き場> --channel msedge --only <�
   Rust のテストは、この印を含む行を行ごと除いてから比べる。印の行に、ほかの要素や文を一緒に書かない。
 - JS が組み立てる画面（`static/js/`）は、要素の作りを変えてよい（`id`・`aria-*` と動きは保つ）。
 - デスクトップ（スタート・ウィンドウ・タスクバー）の操作は変えない。
+- **ウィンドウの中の部品の大きさ**: パソコンでは小さい段（`btn-sm`・`input-sm`・`select-sm`・`textarea-sm`）で詰める。
+  **画面の幅が md 未満（スマホ。ウィンドウが画面いっぱいになり、指で押す）では、中の段にして 40px を取る**:
+  `btn btn-sm max-md:btn-md`・`input input-sm max-md:input-md`・`select select-sm max-md:select-md`。アイコンだけの
+  丸いボタンは `max-md:size-10`、切り替えとチェックの行は `max-md:min-h-10 max-md:items-center`。境目は、窓の幅
+  （`@max-…`）ではなく画面の幅（`max-md:`）で決める（`wm/window.js` がウィンドウを画面いっぱいにする境目と同じ）。
 - **壁紙は利用者ごとに選べる**（利用者のメニューの「壁紙を変える」。`static/js/wm/wallpaper.js`）。用意した壁紙は、
   テーマの色だけで作った class の組み（ライトでもダークでも成り立つ）。自分の画像は、ブラウザの中で縮めて `data:` の
   URL にする（CSP の `img-src` が許している形）。覚える場所は、そのブラウザの `localStorage`
