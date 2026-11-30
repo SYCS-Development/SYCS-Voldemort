@@ -7,11 +7,15 @@
 ## 9. よくある詰まりどころ
 
 ### DJAudio が動かない
-- `DJAUDIO_AUTO_INSTALL_FFMPEG=false` にしていないか
-- `DJAUDIO_FFMPEG_PATH` が不正なパスになっていないか
-- `yt-dlp` が実行できるか
-- `DJAUDIO_BASE_URL` が外部アクセス可能な URL か
 - `/djaudio channel` で監視チャンネルを設定済みか
+- `DJAUDIO_BASE_URL` が外部アクセス可能な URL か（返ってくるリンクの頭になる）
+- `DJAUDIO_FFMPEG_PATH` を設定しているなら、不正なパスになっていないか（イメージには ffmpeg・yt-dlp・deno が
+  入っているので、ふつうは設定しない）
+- Bot のコンテナの `/tmp` が `exec` つきで付いているか（compose の `tmpfs: - /tmp:exec`）。yt-dlp は起動のたびに
+  中の部品を `/tmp` に書き出して読み込むので、`noexec` だと `libz.so.1: failed to map segment from shared object` で
+  全部失敗する（2026-11-29 に本番で起きた）
+- リンクは開けるのに落とせないなら、配信（`sycs-voldemort-cdn`）と nginx のログ（`cdn.log`・
+  `docker logs sycs-voldemort-nginx`）
 
 ### TTS が動かない
 - `TTS_BASE_URL` が TTS API サーバーの正しい URL を指しているか
@@ -31,7 +35,8 @@
 - `data/` ディレクトリ（`SETTINGS_DIR`）が書き込み可能か確認（Docker では `app_data` ボリュームのマウントを確認）
 
 ### コマンドが見えない
-- Bot 再起動後に `bot.tree.sync()` が完了しているか
+- Bot は、起動のたびにスラッシュコマンドの定義を Discord に登録し直す（`BOT_SYNC_COMMANDS`。既定は真）。偽に
+  していないか。失敗していれば、Bot のログに `スラッシュコマンドを登録できませんでした` が出る
 - 古いコマンド名（旧命名）を使っていないか
 
 ---
@@ -67,17 +72,19 @@ tools/         # 検証・生成コマンド（check_admin_*.py / generate_admin
 | `/sw.js` | 同上 | Service Worker 自体が古いまま固定されるのを防ぐ |
 | `/static/*?v=...` | `public, max-age=31536000, immutable` | 内容ハッシュ付きURLなので永久キャッシュしてよい |
 | `/static/*`（クエリ無し） | `public, max-age=300, must-revalidate` | sw.js のプリキャッシュ等が使う素のURL |
-| `/api/*` | `no-store, no-cache, must-revalidate, max-age=0` | 価格・予測データは常に最新 |
+| `/api/prices/history`・`/api/prices/calculate` | `public, max-age=20, s-maxage=20, stale-while-revalidate=20` | 20 秒（`API_RESPONSE_CACHE_SECONDS`）だけ、ブラウザと Cloudflare に持たせる |
+| `/api/purity/options`・`/api/push/public-key` | 同じ形で 3600 秒 | めったに変わらない（`PURITY_OPTIONS_CACHE_SECONDS`・`PUSH_PUBLIC_KEY_CACHE_SECONDS`） |
+| `/api/prices/forecast-weekly` | `no-store, no-cache, must-revalidate, max-age=0` | 予測は作り直した直後から新しいものを見せる |
 
 ### バージョンは自動生成される（手動更新は不要）
 
-`webapp/asset_version.py` が `static/app.js` と `static/styles.css` の内容から
-SHA-256 の短縮ハッシュを計算し、配信時に以下を差し込む。
+nginx のイメージを作るときに、`docker/nginx/web_assets.sh` が `static/app.js` と `static/styles.css` の内容から
+SHA-256 の短縮ハッシュを計算し、以下を差し込む（返すのは nginx）。
 
 - `index.html` 内の `static/app.js?v=...` / `static/styles.css?v=...`
 - `sw.js` 内の `CACHE_NAME`
 
-**ソースファイル自体は書き換えず、レスポンスを組み立てるときだけ差し替える。**
+**リポジトリのソースファイル自体は書き換えず、イメージに焼き込む写しだけを書き換える。**
 中身が1バイトでも変われば必ず URL とキャッシュ名が変わるため、「コードは新しいのに
 配信は古いまま」という事故が構造的に起きない。逆に中身が同じならバージョンも変わらず、
 不要な再ダウンロードも発生しない。
