@@ -450,10 +450,7 @@ mod tests {
             Some(Number::Float(f64::INFINITY)),
             Some(Number::Float(f64::NAN)),
         ] {
-            assert_eq!(
-                text(latency).unwrap(),
-                "Ping: N/A | CPU: 1.0% | MEM: 2.0%"
-            );
+            assert_eq!(text(latency).unwrap(), "Ping: N/A | CPU: 1.0% | MEM: 2.0%");
         }
         assert_eq!(text(Some(Number::Float(1e306))), Err(Overflow));
     }
@@ -498,8 +495,7 @@ mod tests {
                 r#""timestamps":{},"platform":null,"assets":{}}],"afk":false,"since":0.0,"status":"online"}}"#
             )
         );
-        let parsed: serde_json::Value =
-            serde_json::from_str(&presence_payload("a\"b\\c")).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&presence_payload("a\"b\\c")).unwrap();
         assert_eq!(parsed["d"]["activities"][0]["name"], "a\"b\\c");
     }
 

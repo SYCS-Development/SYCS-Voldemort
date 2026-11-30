@@ -321,8 +321,7 @@ pub async fn start_fake_gateway(bot_id: &str) -> FakeGateway {
                         continue;
                     };
                     let text = text.as_str().to_string();
-                    let identify =
-                        serde_json::from_str::<Value>(&text).is_ok_and(|v| v["op"] == 2);
+                    let identify = serde_json::from_str::<Value>(&text).is_ok_and(|v| v["op"] == 2);
                     frames.lock().unwrap().push(text);
                     if identify && ws.send(Message::text(ready.clone())).await.is_err() {
                         return;
