@@ -1612,9 +1612,6 @@ mod tests {
         let begin = code.split("fn start_status(&self) {").nth(1).unwrap();
         let guard = begin.find("if !self.config.writes_status() {").unwrap();
         let spawn = begin.find("tokio::spawn(crate::status::run_forever(").unwrap();
-        assert!(
-            guard < spawn,
-            "BOT_ONLY_GUILD_ID の柵は、書き換えを始める前に見る"
-        );
+        assert!(guard < spawn, "BOT_ONLY_GUILD_ID の柵は、書き換えを始める前に見る");
     }
 }

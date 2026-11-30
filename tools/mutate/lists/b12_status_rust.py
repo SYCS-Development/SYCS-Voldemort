@@ -13,9 +13,19 @@ S = "rust/apps/bot/src/status.rs"
 H = "rust/apps/bot/src/handler.rs"
 C = "rust/apps/bot/src/config.rs"
 MUTS = [
-    ("変異なし（通るはず）", S, "pub const DEFAULT_INTERVAL_SECONDS: i64 = 20;", "pub const DEFAULT_INTERVAL_SECONDS: i64 = 20;"),
+    (
+        "変異なし（通るはず）",
+        S,
+        "pub const DEFAULT_INTERVAL_SECONDS: i64 = 20;",
+        "pub const DEFAULT_INTERVAL_SECONDS: i64 = 20;",
+    ),
     ("間隔の下限（5 秒）を外す", S, "        Some(MIN_INTERVAL_SECONDS),", "        None,"),
-    ("Ping を偶数への丸めでなく四捨五入にする", S, "    let rounded = millis.round_ties_even();", "    let rounded = millis.round();"),
+    (
+        "Ping を偶数への丸めでなく四捨五入にする",
+        S,
+        "    let rounded = millis.round_ties_even();",
+        "    let rounded = millis.round();",
+    ),
     (
         "無限大の往復時間を N/A にしない",
         S,
@@ -24,7 +34,12 @@ MUTS = [
     ),
     ("整数の秒を 1000 倍しない", S, "i128::from(seconds) * 1000", "i128::from(seconds)"),
     ("-0.4 ms を -0 と書く", S, "    if rounded == 0.0 {", "    if rounded == 0.0 && rounded.is_sign_positive() {"),
-    ("CPU と MEM を repr でなく Rust の書き方にする", S, "            Self::Float(x) => repr_float(x),", "            Self::Float(x) => x.to_string(),"),
+    (
+        "CPU と MEM を repr でなく Rust の書き方にする",
+        S,
+        "            Self::Float(x) => repr_float(x),",
+        "            Self::Float(x) => x.to_string(),",
+    ),
     (
         "op 3 の since を 0.0 でなく 0 で送る",
         S,
@@ -58,6 +73,11 @@ MUTS = [
         "    let mut ticks = tokio::time::interval_at(tokio::time::Instant::now() + interval, interval);",
     ),
     ("ステータス欄の書き換えを始めない", H, "    state.start_status();\n", ""),
-    ("BOT_ONLY_GUILD_ID の柵を見ずに書き換えを始める", H, "        if !self.config.writes_status() {", "        if false {"),
+    (
+        "BOT_ONLY_GUILD_ID の柵を見ずに書き換えを始める",
+        H,
+        "        if !self.config.writes_status() {",
+        "        if false {",
+    ),
     ("BOT_ONLY_GUILD_ID でも書き換えると答える", C, "        self.only_guild_id.is_none()\n", "        true\n"),
 ]
