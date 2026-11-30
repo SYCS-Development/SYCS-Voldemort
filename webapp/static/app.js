@@ -1,8 +1,10 @@
-const CURRENT_URL = new URL(window.location.href);
-const APP_BASE = new URL(
-  CURRENT_URL.pathname.endsWith("/") ? CURRENT_URL.pathname : `${CURRENT_URL.pathname}/`,
-  CURRENT_URL.origin
-);
+// アプリの置き場（api/・sw.js・static/ の 1 つ上）。このスクリプト自身の URL（<置き場>/static/app.js）から決める。
+//
+// 以前は「いま開いているページの URL」を置き場と見なしていた。/index.html や、存在しない URL（/fdfsdfd など）で
+// 開くと、API を /index.html/api/… や /fdfsdfd/api/… へ取りに行き、返ってきた画面の HTML を JSON として読もうと
+// して「Unexpected token '<', "<!doctype "... is not valid JSON」が画面に出ていた。
+const APP_SCRIPT_URL = document.currentScript ? document.currentScript.src : "";
+const APP_BASE = APP_SCRIPT_URL ? new URL("../", APP_SCRIPT_URL) : new URL("./", document.baseURI);
 
 const METALS = {
   gold: {
@@ -58,6 +60,18 @@ function appUrl(path) {
 
 function appScopePath() {
   return new URL("./", APP_BASE).pathname;
+}
+
+// API の答えを JSON として読む。JSON でない答え（途中の機器が返す HTML の誤りのページなど）のときは、ブラウザの
+// 読み取りの誤り（Unexpected token '<' …）ではなく、failureMessage で失敗させる。誤りの文はそのまま画面に出るので、
+// 人が読める文だけを投げる（元の誤りはコンソールに残す）。
+async function readJson(response, failureMessage) {
+  try {
+    return await response.json();
+  } catch (error) {
+    console.error(error);
+    throw new Error(failureMessage);
+  }
 }
 
 function loadExternalScript(src) {
@@ -816,7 +830,7 @@ async function loadWeeklyForecast() {
     } catch (_) {}
     throw new Error(message);
   }
-  return await response.json();
+  return await readJson(response, "1週間予測データの取得に失敗しました。");
 }
 
 async function refreshForecastSnapshot({ forceApply = false } = {}) {
@@ -890,7 +904,7 @@ async function loadPurityOptions() {
   if (!response.ok) {
     throw new Error("純度情報の取得に失敗しました。");
   }
-  const payload = await response.json();
+  const payload = await readJson(response, "純度情報の取得に失敗しました。");
   purityOptions = payload.metals || {};
   fillMetalSelector();
 }
@@ -936,7 +950,7 @@ async function calculatePurityPrice() {
     throw new Error(message);
   }
 
-  const payload = await response.json();
+  const payload = await readJson(response, "純度計算に失敗しました。");
   result?.setAttribute("aria-busy", "false");
   meta.textContent = `基準価格日: ${payload.snapshot_date} / 単価: ${formatYen(payload.price_per_gram)} / グラム: ${payload.grams}g`;
   renderPurityResult(payload);
@@ -1489,7 +1503,7 @@ async function loadDashboard() {
       throw new Error("データ取得に失敗しました。");
     }
 
-    const payload = await response.json();
+    const payload = await readJson(response, "データ取得に失敗しました。");
     latestHistoryPayload = payload;
     renderDashboardFromPayload(payload, null);
     setChartLoadingState(false);
@@ -1664,7 +1678,7 @@ async function initializePwaAndPush() {
     if (!response.ok) {
       throw new Error("Push設定の取得に失敗しました。");
     }
-    const payload = await response.json();
+    const payload = await readJson(response, "Push設定の取得に失敗しました。");
     pushEnabledByServer = !!payload.enabled;
     pushPublicKey = payload.public_key || null;
     pushNotifyTimeJst = payload.notify_time_jst || "11:00";

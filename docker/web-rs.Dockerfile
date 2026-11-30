@@ -14,7 +14,7 @@
 #
 # ■ nginx の後ろでだけ使う
 #
-# このイメージが答えるのは `/api/…` と `/health` だけ。`/`・`/index.html`・SPA の経路・`/sw.js`・
+# このイメージが答えるのは `/api/…` と `/health` だけ。`/`・`/index.html`・`/sw.js`・
 # `/manifest.webmanifest`・`/static/…` は 404 を返す（返すのは nginx。docker/nginx/。index.html と sw.js は、nginx の
 # イメージを作るときに、以前の Python が返していたのと同じ形に書き換えてある）。compose では、nginx がいつも前に立つ。
 #

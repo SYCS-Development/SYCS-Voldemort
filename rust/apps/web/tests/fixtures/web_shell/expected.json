@@ -96,7 +96,7 @@
       ],
       "json": null,
       "body_length": 29471,
-      "body_sha256": "4159dd6812454f187ddba0d48d4ac36860f0391bec9320d264ef7247ac390662"
+      "body_sha256": "a223a0edf2828c1a200367af0a250f1c52cf45b10b51b0cd1f0ca6ff3655aa0c"
      }
     }
    ]
@@ -176,7 +176,7 @@
       ],
       "json": null,
       "body_length": 29471,
-      "body_sha256": "4159dd6812454f187ddba0d48d4ac36860f0391bec9320d264ef7247ac390662"
+      "body_sha256": "a223a0edf2828c1a200367af0a250f1c52cf45b10b51b0cd1f0ca6ff3655aa0c"
      }
     }
    ]
@@ -256,7 +256,7 @@
       ],
       "json": null,
       "body_length": 29471,
-      "body_sha256": "4159dd6812454f187ddba0d48d4ac36860f0391bec9320d264ef7247ac390662"
+      "body_sha256": "a223a0edf2828c1a200367af0a250f1c52cf45b10b51b0cd1f0ca6ff3655aa0c"
      }
     }
    ]
@@ -336,7 +336,7 @@
       ],
       "json": null,
       "body_length": 29471,
-      "body_sha256": "4159dd6812454f187ddba0d48d4ac36860f0391bec9320d264ef7247ac390662"
+      "body_sha256": "a223a0edf2828c1a200367af0a250f1c52cf45b10b51b0cd1f0ca6ff3655aa0c"
      }
     }
    ]
@@ -421,7 +421,7 @@
       ],
       "json": null,
       "body_length": 29471,
-      "body_sha256": "4159dd6812454f187ddba0d48d4ac36860f0391bec9320d264ef7247ac390662"
+      "body_sha256": "a223a0edf2828c1a200367af0a250f1c52cf45b10b51b0cd1f0ca6ff3655aa0c"
      }
     }
    ]
@@ -672,10 +672,14 @@
       ],
       "json": null,
       "body_length": 29471,
-      "body_sha256": "4159dd6812454f187ddba0d48d4ac36860f0391bec9320d264ef7247ac390662"
+      "body_sha256": "a223a0edf2828c1a200367af0a250f1c52cf45b10b51b0cd1f0ca6ff3655aa0c"
      }
     }
-   ]
+   ],
+   "nginx": {
+    "status": 404,
+    "why": "無い URL には画面を返さず、404 と案内のページを返すと決めた（2026-11-30）。画面には経路の切り替えが無く、無い URL で開くと、画面のスクリプトが API の場所を取り違えて、JSON の読み取りの誤りが画面に出ていた"
+   }
   },
   {
    "name": "spa_nested_page",
@@ -752,10 +756,14 @@
       ],
       "json": null,
       "body_length": 29471,
-      "body_sha256": "4159dd6812454f187ddba0d48d4ac36860f0391bec9320d264ef7247ac390662"
+      "body_sha256": "a223a0edf2828c1a200367af0a250f1c52cf45b10b51b0cd1f0ca6ff3655aa0c"
      }
     }
-   ]
+   ],
+   "nginx": {
+    "status": 404,
+    "why": "無い URL には画面を返さず、404 と案内のページを返すと決めた（2026-11-30）。画面には経路の切り替えが無く、無い URL で開くと、画面のスクリプトが API の場所を取り違えて、JSON の読み取りの誤りが画面に出ていた"
+   }
   },
   {
    "name": "spa_page_with_trailing_slash",
@@ -832,10 +840,14 @@
       ],
       "json": null,
       "body_length": 29471,
-      "body_sha256": "4159dd6812454f187ddba0d48d4ac36860f0391bec9320d264ef7247ac390662"
+      "body_sha256": "a223a0edf2828c1a200367af0a250f1c52cf45b10b51b0cd1f0ca6ff3655aa0c"
      }
     }
-   ]
+   ],
+   "nginx": {
+    "status": 404,
+    "why": "無い URL には画面を返さず、404 と案内のページを返すと決めた（2026-11-30）。画面には経路の切り替えが無く、無い URL で開くと、画面のスクリプトが API の場所を取り違えて、JSON の読み取りの誤りが画面に出ていた"
+   }
   },
   {
    "name": "spa_under_index_html",
@@ -913,10 +925,14 @@
       ],
       "json": null,
       "body_length": 29471,
-      "body_sha256": "4159dd6812454f187ddba0d48d4ac36860f0391bec9320d264ef7247ac390662"
+      "body_sha256": "a223a0edf2828c1a200367af0a250f1c52cf45b10b51b0cd1f0ca6ff3655aa0c"
      }
     }
-   ]
+   ],
+   "nginx": {
+    "status": 404,
+    "why": "無い URL には画面を返さず、404 と案内のページを返すと決めた（2026-11-30）。画面には経路の切り替えが無く、無い URL で開くと、画面のスクリプトが API の場所を取り違えて、JSON の読み取りの誤りが画面に出ていた"
+   }
   },
   {
    "name": "spa_prefix_is_not_reserved",
@@ -994,7 +1010,7 @@
       ],
       "json": null,
       "body_length": 29471,
-      "body_sha256": "4159dd6812454f187ddba0d48d4ac36860f0391bec9320d264ef7247ac390662"
+      "body_sha256": "a223a0edf2828c1a200367af0a250f1c52cf45b10b51b0cd1f0ca6ff3655aa0c"
      }
     },
     {
@@ -1068,7 +1084,7 @@
       ],
       "json": null,
       "body_length": 29471,
-      "body_sha256": "4159dd6812454f187ddba0d48d4ac36860f0391bec9320d264ef7247ac390662"
+      "body_sha256": "a223a0edf2828c1a200367af0a250f1c52cf45b10b51b0cd1f0ca6ff3655aa0c"
      }
     },
     {
@@ -1142,10 +1158,14 @@
       ],
       "json": null,
       "body_length": 29471,
-      "body_sha256": "4159dd6812454f187ddba0d48d4ac36860f0391bec9320d264ef7247ac390662"
+      "body_sha256": "a223a0edf2828c1a200367af0a250f1c52cf45b10b51b0cd1f0ca6ff3655aa0c"
      }
     }
-   ]
+   ],
+   "nginx": {
+    "status": 404,
+    "why": "無い URL には画面を返さず、404 と案内のページを返すと決めた（2026-11-30）。画面には経路の切り替えが無く、無い URL で開くと、画面のスクリプトが API の場所を取り違えて、JSON の読み取りの誤りが画面に出ていた"
+   }
   },
   {
    "name": "spa_reserved_is_case_sensitive",
@@ -1223,7 +1243,7 @@
       ],
       "json": null,
       "body_length": 29471,
-      "body_sha256": "4159dd6812454f187ddba0d48d4ac36860f0391bec9320d264ef7247ac390662"
+      "body_sha256": "a223a0edf2828c1a200367af0a250f1c52cf45b10b51b0cd1f0ca6ff3655aa0c"
      }
     },
     {
@@ -1297,10 +1317,14 @@
       ],
       "json": null,
       "body_length": 29471,
-      "body_sha256": "4159dd6812454f187ddba0d48d4ac36860f0391bec9320d264ef7247ac390662"
+      "body_sha256": "a223a0edf2828c1a200367af0a250f1c52cf45b10b51b0cd1f0ca6ff3655aa0c"
      }
     }
-   ]
+   ],
+   "nginx": {
+    "status": 404,
+    "why": "無い URL には画面を返さず、404 と案内のページを返すと決めた（2026-11-30）。画面には経路の切り替えが無く、無い URL で開くと、画面のスクリプトが API の場所を取り違えて、JSON の読み取りの誤りが画面に出ていた"
+   }
   },
   {
    "name": "spa_post",
@@ -1465,7 +1489,7 @@
       ],
       "json": null,
       "body_length": 4559,
-      "body_sha256": "84d8d94266074ac66d28734f55fbfddb33dea2e018aefd4a511deeb2b7f99607"
+      "body_sha256": "18c25aef0ff26d3b0ac1ca8e7a774404f365bdc2a9c5a6ea087e016e0265eb3e"
      }
     }
    ]
@@ -1549,7 +1573,7 @@
       ],
       "json": null,
       "body_length": 4559,
-      "body_sha256": "84d8d94266074ac66d28734f55fbfddb33dea2e018aefd4a511deeb2b7f99607"
+      "body_sha256": "18c25aef0ff26d3b0ac1ca8e7a774404f365bdc2a9c5a6ea087e016e0265eb3e"
      }
     }
    ]
@@ -1634,7 +1658,7 @@
       ],
       "json": null,
       "body_length": 4559,
-      "body_sha256": "84d8d94266074ac66d28734f55fbfddb33dea2e018aefd4a511deeb2b7f99607"
+      "body_sha256": "18c25aef0ff26d3b0ac1ca8e7a774404f365bdc2a9c5a6ea087e016e0265eb3e"
      }
     }
    ]
@@ -4244,7 +4268,7 @@
       ],
       "json": null,
       "body_length": 29471,
-      "body_sha256": "4159dd6812454f187ddba0d48d4ac36860f0391bec9320d264ef7247ac390662"
+      "body_sha256": "a223a0edf2828c1a200367af0a250f1c52cf45b10b51b0cd1f0ca6ff3655aa0c"
      }
     },
     {
@@ -4322,7 +4346,7 @@
       ],
       "json": null,
       "body_length": 29471,
-      "body_sha256": "4159dd6812454f187ddba0d48d4ac36860f0391bec9320d264ef7247ac390662"
+      "body_sha256": "a223a0edf2828c1a200367af0a250f1c52cf45b10b51b0cd1f0ca6ff3655aa0c"
      }
     },
     {
@@ -4400,7 +4424,7 @@
       ],
       "json": null,
       "body_length": 29471,
-      "body_sha256": "4159dd6812454f187ddba0d48d4ac36860f0391bec9320d264ef7247ac390662"
+      "body_sha256": "a223a0edf2828c1a200367af0a250f1c52cf45b10b51b0cd1f0ca6ff3655aa0c"
      }
     },
     {
@@ -4478,7 +4502,7 @@
       ],
       "json": null,
       "body_length": 29471,
-      "body_sha256": "4159dd6812454f187ddba0d48d4ac36860f0391bec9320d264ef7247ac390662"
+      "body_sha256": "a223a0edf2828c1a200367af0a250f1c52cf45b10b51b0cd1f0ca6ff3655aa0c"
      }
     },
     {
@@ -4556,7 +4580,7 @@
       ],
       "json": null,
       "body_length": 29471,
-      "body_sha256": "4159dd6812454f187ddba0d48d4ac36860f0391bec9320d264ef7247ac390662"
+      "body_sha256": "a223a0edf2828c1a200367af0a250f1c52cf45b10b51b0cd1f0ca6ff3655aa0c"
      }
     },
     {

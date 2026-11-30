@@ -144,7 +144,10 @@ grep -E -q '"enabled":true,"public_key":"[A-Za-z0-9_-]{87}"' "$work/body" \
     || fail "/api/push/public-key: 公開鍵が配られていない（$(cat "$work/body")）"
 fetch "$WEB/docs"
 status_is 404 "Web の /docs"
-echo "3. Web: 画面・静的ファイル・/health・API・通知の公開鍵が返る（/docs は 404）"
+fetch "$WEB/fdfsdfd"
+status_is 404 "Web の無い URL"
+grep -q 'ページが見つかりません' "$work/body" || fail "Web の無い URL: 案内のページが返っていない"
+echo "3. Web: 画面・静的ファイル・/health・API・通知の公開鍵が返る（/docs と、無い URL は 404）"
 
 # 4. 配信（置き場のファイルを、Rust の配信がリンクを確かめて、nginx が送る）。置き場は Bot と同じボリューム。
 expires=$(($(date +%s) + 3600))

@@ -16,6 +16,8 @@
 #                                             版（?v= と CACHE_NAME）を中身のハッシュにしたもの（docker/nginx/web_assets.sh。
 #                                             以前の Python〔webapp/asset_version.py〕が返すたびに作っていたものと同じバイト）。
 #                                             /srv/web/static と同じ中身から作るので、版と中身がいつも同じイメージから来る
+#   docker/nginx/web-not-found.html → /srv/web/shell/404.html
+#                                             無い URL に返す案内のページ（404）。画面を返すのは / と /index.html だけ
 #   static-types.conf   → /etc/nginx/          拡張子ごとの Content-Type を Python の mimetypes に聞いて作る（static_types.py）
 #   sycs-web-*.conf     → /etc/nginx/          Web の見出し・圧縮・ホストと 405 の確かめ（sycs.conf.template が include する）
 #
@@ -42,13 +44,16 @@ FROM nginx:1.28.0-alpine AS runtime
 RUN rm -f /etc/nginx/conf.d/default.conf
 COPY docker/nginx/nginx.conf /etc/nginx/nginx.conf
 COPY docker/nginx/sycs.conf.template /etc/nginx/templates/sycs.conf.template
-COPY docker/nginx/sycs-web-security-headers.conf docker/nginx/sycs-web-gzip.conf docker/nginx/sycs-web-guard.conf docker/nginx/sycs-web-shell.conf /etc/nginx/
+COPY docker/nginx/sycs-web-security-headers.conf docker/nginx/sycs-web-gzip.conf docker/nginx/sycs-web-guard.conf docker/nginx/sycs-web-shell.conf docker/nginx/sycs-web-index.conf /etc/nginx/
 COPY --chmod=0755 docker/nginx/05-sycs-tmp-dirs.sh /docker-entrypoint.d/05-sycs-tmp-dirs.sh
 COPY --chmod=0755 docker/nginx/25-sycs-web-hosts.sh /docker-entrypoint.d/25-sycs-web-hosts.sh
 COPY --from=assets /app/static-types.conf /etc/nginx/sycs-static-types.conf
 COPY --from=assets /app/webapp_admin/static /srv/admin/static
 COPY --from=assets /app/webapp/static /srv/web/static
 COPY --from=assets /app/web-shell /srv/web/shell
+# 無い URL に返す案内のページ（404）。index.html・sw.js と同じ置き場に置くが、/404.html という URL では開けない
+# （画面を返すのは / と /index.html だけ。sycs.conf.template）。
+COPY docker/nginx/web-not-found.html /srv/web/shell/404.html
 # 設定のテンプレートの埋め方（公式イメージの入口が読む）と、上流などの既定。compose の環境変数で上書きする。
 # SYCS_WEB_ALLOWED_HOSTS は書かない（無ければ 25-sycs-web-hosts.sh が、以前の Python と同じ既定を使う）。
 ENV NGINX_ENVSUBST_OUTPUT_DIR=/tmp/nginx \

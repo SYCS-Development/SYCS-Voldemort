@@ -50,7 +50,12 @@ map "${SYCS_SECURE_COOKIES}" $sycs_admin_hsts {
 # わざと違えたところは、基準の例の "nginx" に理由つきで書いてある。
 #
 #   /static/…               焼き込んだ webapp/static（VersionedStaticFiles の型・Cache-Control・404・405）
-#   /・/index.html・受け皿    イメージを作るときに書き換えた index.html（docker/nginx/web_assets.sh。render_index_html）
+#   /・/index.html          イメージを作るときに書き換えた index.html（docker/nginx/web_assets.sh。render_index_html）
+#   そのほか（無い URL）    404 と、案内のページ（docker/nginx/web-not-found.html）。Python は、どんな URL にも画面
+#                           （index.html）を返していた（受け皿）。画面のスクリプトは「いまの URL の下に API がある」と
+#                           見なしていたので、/fdfsdfd のような無い URL で開くと、/fdfsdfd/api/… を取りに行って
+#                           返ってきた画面の HTML を JSON として読み、誤りの文（Unexpected token '<' …）を画面に
+#                           出していた。画面には経路の切り替えが無く（1 枚だけ）、受け皿は要らないので、やめた
 #   /sw.js                  同じく書き換えた sw.js（render_service_worker）。Service-Worker-Allowed は / だけ（計画 11. の 9）
 #   /manifest.webmanifest   webapp/static のまま
 #   予約の先頭で経路の無いもの  404 {"detail":"Not Found"}。/docs・/redoc・/openapi.json も（計画 11. の 1。Python は 200）
@@ -194,12 +199,12 @@ server {
 server {
     listen 8000;
     server_name _;
-    # Python（uvicorn と starlette）は // を 1 つに畳まずに経路を選ぶ（//static/x は /static の下ではなく受け皿）。nginx も畳まない。
+    # Python（uvicorn と starlette）は // を 1 つに畳まずに経路を選ぶ（//static/x は /static の下ではない）。nginx も畳まない。
     merge_slashes off;
 
     set $sycs_web_upstream "http://${SYCS_WEB_UPSTREAM}";
 
-    # ── 上流へ回すもの（/api・/api/… と /health。/apix は受け皿）。見出しは上流が付ける。圧縮だけ nginx がする。
+    # ── 上流へ回すもの（/api・/api/… と /health。/apix は回さない〔無い URL〕）。見出しは上流が付ける。圧縮だけ nginx がする。
     location ~ ^/api(/|$) {
         include /etc/nginx/sycs-web-gzip.conf;
         proxy_pass $sycs_web_upstream;
@@ -265,7 +270,8 @@ server {
         add_header Vary $sycs_web_file_vary always;
     }
 
-    # ── 予約の先頭（webapp/app.py の RESERVED_TOP_LEVEL_PATHS）で、上の場所に当たらなかったもの。受け皿にせず 404。
+    # ── 予約の先頭（webapp/app.py の RESERVED_TOP_LEVEL_PATHS）で、上の場所に当たらなかったもの。JSON の 404
+    # （API を呼ぶ側が道すじを書き間違えたときに、案内のページ〔HTML〕ではなく、API と同じ形の答えを受け取る）。
     # /docs・/redoc・/openapi.json（FastAPI が自動で出していた文書）もここ（出さないと決めた。計画 11. の 1）。
     # 正規表現は書いた順に見るので、/api の場所より後ろに置く。
     location ~ ^/(api|static|health|docs|redoc|openapi\.json|sw\.js|manifest\.webmanifest)(/|$) {
@@ -276,18 +282,21 @@ server {
         return 404 '{"detail":"Not Found"}';
     }
 
-    # ── 受け皿（/・/index.html・SPA の経路）。書き換えた index.html（HTMLResponse。text/html・no-store）。
+    # ── 画面（/ と /index.html だけ）。書き換えた index.html（HTMLResponse。text/html・no-store）。
+    location = / {
+        include /etc/nginx/sycs-web-index.conf;
+    }
+
+    location = /index.html {
+        include /etc/nginx/sycs-web-index.conf;
+    }
+
+    # ── そのほか（無い URL）。画面は返さない。404 と、案内のページ（@sycs_web_page_not_found）。
+    # 先に見るものは、ほかの経路と同じ（許すホスト → GET と HEAD だけ。sycs-web-guard.conf）。
     location / {
-        root /srv/web/shell;
-        include /etc/nginx/sycs-web-shell.conf;
-        # 型は text/html、charset は nginx に付けさせる（答えは Python と同じ「text/html; charset=utf-8」）。
-        # default_type に charset まで書くと、nginx の圧縮が型を「text/html; charset=utf-8」という 1 つの名前として
-        # 比べ、text/html と見なさずに圧縮しない（最初の CI で、gzip を受ける要求の答えが圧縮されずに分かった）。
-        default_type text/html;
-        charset utf-8;
-        add_header Cache-Control "no-store, no-cache, must-revalidate, max-age=0" always;
-        add_header Vary $sycs_web_vary always;
-        try_files /index.html =404;
+        include /etc/nginx/sycs-web-guard.conf;
+        error_page 404 @sycs_web_page_not_found;
+        return 404;
     }
 
     # ── 名前つきの場所（error_page から移る。外からは開けない）。型は default_type だけで決める（元の URI の拡張子で引かない）。
@@ -309,6 +318,22 @@ server {
         include /etc/nginx/sycs-web-security-headers.conf;
         add_header Vary $sycs_web_vary always;
         return 404 '{"detail":"Not Found"}';
+    }
+
+    # 無い URL の答え（404 のまま、案内のページを返す。error_page に = を付けないので、状態は 404 のまま）。
+    location @sycs_web_page_not_found {
+        root /srv/web/shell;
+        types { }
+        default_type text/html;
+        charset utf-8;
+        etag off;
+        if_modified_since off;
+        max_ranges 0;
+        include /etc/nginx/sycs-web-gzip.conf;
+        include /etc/nginx/sycs-web-security-headers.conf;
+        add_header Cache-Control "no-store, no-cache, must-revalidate, max-age=0" always;
+        add_header Vary $sycs_web_vary always;
+        try_files /404.html =404;
     }
 
     location @sycs_web_get_only {

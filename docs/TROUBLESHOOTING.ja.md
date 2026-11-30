@@ -79,6 +79,7 @@ docs/               # 文書
 | 対象 | origin が返す Cache-Control | 意図 |
 |---|---|---|
 | `/`, `/index.html` | `no-store, no-cache, must-revalidate, max-age=0` | 常に最新を配り、中の `?v=` で他アセットを制御する |
+| 存在しない URL（`/fdfsdfd` など） | `no-store, no-cache, must-revalidate, max-age=0` | 404 と案内のページ（画面は返さない。`/api/` などの予約の先頭の下は、JSON の 404） |
 | `/sw.js` | 同上 | Service Worker 自体が古いまま固定されるのを防ぐ |
 | `/static/*?v=...` | `public, max-age=31536000, immutable` | 内容ハッシュ付きURLなので永久キャッシュしてよい |
 | `/static/*`（クエリ無し） | `public, max-age=300, must-revalidate` | sw.js のプリキャッシュ等が使う素のURL |

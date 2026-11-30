@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex" />
+  <meta name="theme-color" content="#2a3f54" />
+  <title>ページが見つかりません | Metal Daily</title>
+  <link rel="icon" type="image/svg+xml" href="/static/icons/metal-logo.svg" />
+  <style>
+    :root {
+      color-scheme: light dark;
+      --page: #f4f7f2;
+      --ink: #10212a;
+      --muted: #55656e;
+      --line: #d5ddd6;
+      --accent: #8a6a00;
+      --accent-ink: #ffffff;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --page: #10212a;
+        --ink: #f4f7f2;
+        --muted: #a9b8bf;
+        --line: #2a3f54;
+        --accent: #e0b93a;
+        --accent-ink: #10212a;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: var(--page);
+      color: var(--ink);
+      font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif;
+      line-height: 1.7;
+    }
+    main {
+      width: min(100%, 32rem);
+      padding: 32px 28px;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      text-align: center;
+    }
+    .status {
+      margin: 0;
+      font-size: 0.875rem;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+    }
+    h1 {
+      margin: 8px 0 12px;
+      font-size: 1.5rem;
+      line-height: 1.4;
+    }
+    p { margin: 0 0 20px; color: var(--muted); }
+    a {
+      display: inline-block;
+      padding: 10px 20px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: var(--accent-ink);
+      font-weight: 600;
+      text-decoration: none;
+    }
+    a:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+  </style>
+</head>
+<body>
+  <main>
+    <p class="status">404 Not Found</p>
+    <h1>ページが見つかりません</h1>
+    <p>お探しのページは、移動または削除されたか、URL が間違っている可能性があります。</p>
+    <a href="/">金・銀・プラチナの価格を見る</a>
+  </main>
+</body>
+</html>
