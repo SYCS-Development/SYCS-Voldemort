@@ -254,7 +254,7 @@ mod tests {
     fn tokens_are_signed_like_py_vapid() {
         assert_eq!(
             claims_json("https://例え.jp", 1_764_500_000, "mailto:a\"b@example.com"),
-            r#"{"aud":"https://例え.jp","exp":1764500000,"sub":"mailto:a\"b@example.com"}"#
+            r#"{"aud":"https://\u4f8b\u3048.jp","exp":1764500000,"sub":"mailto:a\"b@example.com"}"#
         );
         let vapid = keys("mailto:push-test@example.com");
         let jwt = token(&vapid, "https://fcm.googleapis.com", 1_764_500_000).unwrap();
