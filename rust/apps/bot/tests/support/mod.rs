@@ -23,8 +23,8 @@ use tokio_tungstenite::tungstenite::Message;
 
 static COUNTER: AtomicU32 = AtomicU32::new(0);
 
-/// 空のスキーマに設定の表を作り、このサーバーの設定を 1 行入れる。`SYCS_TEST_DATABASE_URL` が要る
-/// （CI では必須。無ければ落とす。素通りさせない）。
+/// 空のスキーマに設定の表を作り（本番と同じ文 `sycs_core::settings::DDL`）、このサーバーの設定を 1 行入れる。
+/// `SYCS_TEST_DATABASE_URL` が要る（CI では必須。無ければ落とす。素通りさせない）。
 pub async fn settings_pool(guild_id: &str, guild_settings: &Value) -> PgPool {
     let url = std::env::var("SYCS_TEST_DATABASE_URL")
         .expect("SYCS_TEST_DATABASE_URL が無い（CI では必須。手元では Postgres を立てて渡す）");
@@ -51,13 +51,13 @@ pub async fn settings_pool(guild_id: &str, guild_settings: &Value) -> PgPool {
         .connect_with(options)
         .await
         .unwrap();
-    for ddl in [
-        "CREATE TABLE bot_settings_guild (guild_key text PRIMARY KEY, data jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())",
-        "CREATE TABLE bot_settings_state (id smallint PRIMARY KEY, version bigint NOT NULL, root jsonb NOT NULL, imported_from text, imported_at timestamptz, updated_at timestamptz NOT NULL DEFAULT now())",
-        "INSERT INTO bot_settings_state (id, version, root) VALUES (1, 1, '{}')",
-    ] {
-        sqlx::query(ddl).execute(&pool).await.unwrap();
+    for ddl in sycs_core::settings::DDL {
+        sqlx::query(*ddl).execute(&pool).await.unwrap();
     }
+    sqlx::query("INSERT INTO bot_settings_state (id, version, root) VALUES (1, 1, '{}')")
+        .execute(&pool)
+        .await
+        .unwrap();
     sqlx::query("INSERT INTO bot_settings_guild (guild_key, data) VALUES ($1, $2::jsonb)")
         .bind(guild_id)
         .bind(guild_settings.to_string())

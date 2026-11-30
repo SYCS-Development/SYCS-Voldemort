@@ -31,7 +31,13 @@
 //! 4. 変わったギルドの行だけを書き、消えたギルドの行を消し、版番号を上げて通知する。
 //!    何も変わらなければ書かない（版番号も上げず、通知も出さない）
 //!
-//! 表を作るのは今は Python 側（最初に使ったときに作る）。Rust は表がある前提で読み書きする。
+//! # 表を作る
+//!
+//! 表が無ければ、[`SettingsCache::start_with`] が最初の読み込みの前に作る（[`ensure_tables`]。Python の
+//! `_bootstrap_forever` の「表を作る → 空なら取り込む → 読む」の順。Python を破棄するので、Bot と管理画面の Rust が
+//! 作る）。表の形は Python の `metadata.create_all` と同じ（[`DDL`]）。版の行が無ければ、Python が `settings.json` の
+//! 無いときに入れるのと同じ行（版 1・空の `root`）を入れる。`settings.json` からは取り込まない（6c61884 から上げる
+//! ときだけのもの）。表も版の行もある DB（いまの本番）では、読むだけで何も書かない。
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -61,6 +67,87 @@ pub const TOUCHED_AT_KEY: &str = "_updated_at";
 
 /// 書き込みの待ち時間の既定。Python の `SETTINGS_LOCK_TIMEOUT_SECONDS` の既定と同じ。
 pub const DEFAULT_WRITE_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// 設定の 2 つの表を作る文。Python の `settings_pg.metadata.create_all(checkfirst=True)`（SQLAlchemy 2.1.9）が作る
+/// ものと同じ形。`bot_settings_state.id` は `SMALLSERIAL`（SQLAlchemy は、整数 1 つの主キーを自動の番号にする。
+/// Python は `id` に 1 を書いて使うので、番号は使われない）。形が同じことは、基準 `tests/fixtures/settings_schema/` と
+/// `tests/settings_schema_golden.rs` が比べている。テストの表も、この文で作る。
+pub const DDL: &[&str] = &[
+    "CREATE TABLE IF NOT EXISTS bot_settings_guild (\
+        guild_key TEXT NOT NULL, \
+        data JSONB NOT NULL, \
+        updated_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, \
+        PRIMARY KEY (guild_key))",
+    "CREATE TABLE IF NOT EXISTS bot_settings_state (\
+        id SMALLSERIAL NOT NULL, \
+        version BIGINT NOT NULL, \
+        root JSONB NOT NULL, \
+        imported_from TEXT, \
+        imported_at TIMESTAMP WITH TIME ZONE, \
+        updated_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, \
+        PRIMARY KEY (id))",
+];
+
+/// 空から始めたときに、版の行の `imported_from` に書く文。Python は
+/// `<SETTINGS_DIR>/settings.json（無かったので空から始めた）` と書くが、Rust は `settings.json` を読まない（取り込みは
+/// 移していない）ので、読んでいないことが分かる文にする。
+pub const EMPTY_START_LABEL: &str = "sycs-core（Rust）が空から始めた（settings.json は読まない）";
+
+/// 設定の 2 つの表のうち、search_path から見えるものの数。
+const TABLES_PRESENT_SQL: &str = "SELECT count(*) FROM pg_catalog.pg_class c \
+    WHERE c.relname::text IN ('bot_settings_guild', 'bot_settings_state') \
+    AND c.relkind IN ('r', 'p') AND pg_catalog.pg_table_is_visible(c.oid)";
+
+/// 版の行があるか（Python の `_import_if_empty` の確かめ）。
+const STARTED_SQL: &str = "SELECT EXISTS (SELECT 1 FROM bot_settings_state WHERE id = 1)";
+
+/// 空から始めた版の行（Python の `_import_if_empty` が、`settings.json` の無いときに入れる行と同じ: `id` 1・`version` 1・
+/// 空の `root`・取り込み元の記録〔`$1`〕・その時刻）。もうあれば入れない。
+const EMPTY_START_SQL: &str = "INSERT INTO bot_settings_state \
+    (id, version, root, imported_from, imported_at) VALUES (1, 1, '{}'::jsonb, $1, now()) \
+    ON CONFLICT (id) DO NOTHING";
+
+/// 設定の表を、無ければ作り、版の行が無ければ空から始める（Python の `_bootstrap_forever` の「表を作る → 空なら
+/// 取り込む」。`settings.json` は読まない）。空から始めたら真。
+///
+/// - 表も版の行もあれば（いまの本番）、読むだけで返る。排他も取らず、DDL も流さない（止まった書き手が排他を持った
+///   ままでも、起動を待たせない）
+/// - どちらかが無ければ、書き込みと同じ排他（[`LOCK_KEY`]。Python の取り込みも同じ鍵）を取ってから、表を
+///   `IF NOT EXISTS` で作り、版の行が無ければ空から始めた行を入れる（1 つのトランザクション）。Bot と管理画面が
+///   同時に起動しても、片方が待ってから「もうある」になる。書き込みより先に版の行ができるので、Python が後から
+///   起動しても `settings.json` を取り込み直さない
+/// - 排他を待つのは `lock_timeout` まで（過ぎたら誤り。何も書かない。呼ぶ側がやり直す）
+pub async fn ensure_tables(pool: &PgPool, lock_timeout: Duration) -> Result<bool, sqlx::Error> {
+    let tables: i64 = sqlx::query_scalar(TABLES_PRESENT_SQL)
+        .fetch_one(pool)
+        .await?;
+    if tables == 2 {
+        let started: bool = sqlx::query_scalar(STARTED_SQL).fetch_one(pool).await?;
+        if started {
+            return Ok(false);
+        }
+    }
+    let mut tx = pool.begin().await?;
+    let limit = format!("{}ms", lock_timeout.as_millis().max(1));
+    sqlx::query("SELECT set_config('lock_timeout', $1, true)")
+        .bind(limit)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("SELECT pg_advisory_xact_lock($1)")
+        .bind(LOCK_KEY)
+        .execute(&mut *tx)
+        .await?;
+    for ddl in DDL {
+        sqlx::query(*ddl).execute(&mut *tx).await?;
+    }
+    let inserted = sqlx::query(EMPTY_START_SQL)
+        .bind(EMPTY_START_LABEL)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+    tx.commit().await?;
+    Ok(inserted == 1)
+}
 
 /// ある時点の設定の全体。
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -173,7 +260,8 @@ pub struct SettingsCache {
 }
 
 impl SettingsCache {
-    /// 最初の読み込みをして、通知の受け取りと版番号の確認を動かし始める。
+    /// 最初の読み込みをして（表が無ければ先に作る。[`SettingsCache::start_with`]）、通知の受け取りと版番号の確認を
+    /// 動かし始める。
     ///
     /// **最初に読めなければエラーを返す。** 空の設定で動き出すと、セキュリティ機能が全部
     /// 切れたように振る舞い、誰も気づかない（Python も空では動かない）。読めないときに
@@ -183,7 +271,15 @@ impl SettingsCache {
     }
 
     /// [`SettingsCache::start`] と同じだが、動かし方を細かく決める。
+    ///
+    /// 最初の読み込みの前に、表が無ければ作り、版の行が無ければ空の設定（版 1）から始める（[`ensure_tables`]。排他を
+    /// 待つのは `write_timeout` まで）。表も版の行もあれば、読むだけ。
     pub async fn start_with(pool: PgPool, options: CacheOptions) -> Result<Arc<Self>, sqlx::Error> {
+        if ensure_tables(&pool, options.write_timeout).await? {
+            info!(
+                "設定の表に版の行が無かったので、空の設定（版 1）から始めました（settings.json は読みません）"
+            );
+        }
         let initial = load(&pool).await?;
         info!(
             guilds = initial.guilds.len(),

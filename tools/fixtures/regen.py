@@ -127,6 +127,11 @@ GENERATORS = [
     # チャンネルと利用者の参照（Discord・P2P地震情報・RSS・Groq は 1 つの偽物が兼ねる）。
     # 道具が自分の隣に書き出す。
     ("admin_dev_remote", ".", ["rust/apps/admin/tests/fixtures/dev_remote/generate.py"], None, False),
+    # R2-schema（表を作る役を Rust へ）: 相場の DB の表の形（空の Postgres に本物の Alembic で作る）と、
+    # 設定の 2 つの表の形と空から始めた行・読み書き（空の Postgres に本物の settings_pg で作る）。
+    # どちらも道具が自分の隣に書き出す。
+    ("web_schema", ".", ["rust/apps/web/tests/fixtures/schema/generate.py"], None, True),
+    ("core_settings_schema", ".", ["rust/crates/sycs-core/tests/fixtures/settings_schema/generate.py"], None, True),
 ]
 
 

@@ -2,8 +2,8 @@
 //! `dispatch_top_delta_notification`・`_run_startup_test_jobs` と同じ要求を送り、同じ表を残すこと。
 //!
 //! 基準は `fixtures/push_dispatch_pg/expected.json`（generate.py が、空の Postgres に本物の `init_db` で表を作り、偽物の
-//! Push サービスを立てて、例ごとに Python を回した前後）。ここでは、空のスキーマに同じ形の表（0001 の移行と同じ列。
-//! [`DDL`]）を作り、**notification_dispatch の列の形が Alembic の作ったものと同じことを先に確かめてから**、同じ文で
+//! Push サービスを立てて、例ごとに Python を回した前後）。ここでは、空のスキーマに本番の Web と同じ表の文
+//! （`sycs_webapp::schema::DDL`）で表を作り、**notification_dispatch の列の形が Alembic の作ったものと同じことを先に確かめてから**、同じ文で
 //! 表を空にして値段と購読を入れ、同じ step を同じ順に回し、step ごとに比べる:
 //!
 //! - 答え（Python が例外を出したか。型は比べない）
@@ -37,6 +37,7 @@ use sycs_webapp::push::pybase64::urlsafe_b64encode_unpadded;
 use sycs_webapp::push::store_pg::PgPushStore;
 use sycs_webapp::push::vapid::{DEFAULT_VAPID_SUBJECT, VapidConfig, public_key_b64url};
 use sycs_webapp::push::{Push, PushSettings};
+use sycs_webapp::schema;
 use sycs_webapp::shared::SharedCache;
 use sycs_webapp::store_pg::PgPriceStore;
 use sycs_webapp::webpush::ece;
@@ -52,26 +53,6 @@ const DIR: &str = concat!(
     "/tests/fixtures/push_dispatch_pg"
 );
 
-/// テストの表（`migrations/versions/0001_initial_schema.py` の 3 つの表と同じ列・制約・索引）。
-const DDL: [&str; 6] = [
-    "CREATE TABLE metal_price_daily (id SERIAL NOT NULL, \
-     metal_key VARCHAR(32) NOT NULL, metal_code VARCHAR(16) NOT NULL, snapshot_date DATE NOT NULL, \
-     price_per_gram NUMERIC(18, 4) NOT NULL, delta_from_previous NUMERIC(18, 4), \
-     created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, PRIMARY KEY (id), \
-     CONSTRAINT uq_metal_price_daily_key_date UNIQUE (metal_key, snapshot_date))",
-    "CREATE TABLE push_subscription (id SERIAL NOT NULL, \
-     endpoint VARCHAR(1024) NOT NULL, p256dh_key VARCHAR(512) NOT NULL, auth_key VARCHAR(512) NOT NULL, \
-     user_agent VARCHAR(512), created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, \
-     updated_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, PRIMARY KEY (id), \
-     CONSTRAINT uq_push_subscription_endpoint UNIQUE (endpoint))",
-    "CREATE TABLE notification_dispatch (id SERIAL NOT NULL, \
-     notification_type VARCHAR(64) NOT NULL, snapshot_date DATE NOT NULL, detail VARCHAR(255), \
-     created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, PRIMARY KEY (id), \
-     CONSTRAINT uq_notification_dispatch_type_date UNIQUE (notification_type, snapshot_date))",
-    "CREATE INDEX ix_metal_price_daily_snapshot_date ON metal_price_daily (snapshot_date)",
-    "CREATE INDEX ix_push_subscription_created_at ON push_subscription (created_at)",
-    "CREATE INDEX ix_notification_dispatch_created_at ON notification_dispatch (created_at)",
-];
 /// generate.py の `COLUMNS_SQL` と同じ文（notification_dispatch の形）。
 const COLUMNS_SQL: &str = "SELECT column_name::text, data_type::text, \
     character_maximum_length::int, numeric_precision::int, numeric_scale::int, is_nullable::text \
@@ -157,10 +138,10 @@ async fn isolated_pool(name: &str) -> PgPool {
         .unwrap()
 }
 
-/// 表を作り、notification_dispatch の形（information_schema）を generate.py と同じ形で返す。
+/// 表を作り（本番の Web と同じ文）、notification_dispatch の形（information_schema）を generate.py と同じ形で返す。
 async fn create_tables(pool: &PgPool) -> Value {
-    for ddl in DDL {
-        sqlx::query(ddl).execute(pool).await.unwrap();
+    for ddl in schema::DDL {
+        sqlx::query(*ddl).execute(pool).await.unwrap();
     }
     let columns: Vec<Column> = sqlx::query_as(COLUMNS_SQL).fetch_all(pool).await.unwrap();
     let rows: Vec<Value> = columns

@@ -18,6 +18,8 @@
 #   - /metrics: サーバーの中（Netdata の立場）からは読めて、全部のプロセスの死活が 1。**外から来た要求
 #     （X-Forwarded-For に外の IP）は 403**（内部の数を外に出さない）
 #   - バックアップ: 同じ Postgres・同じパスワードのファイルで、1 本取れている
+#   - 空の DB から立てても、表ができている（相場の DB は Rust の Web が、設定の表は Rust の管理画面が作る。Python は
+#     無い）。DB を読む API が答える
 #
 # Bot は立てない（Discord のトークンが要る）。外のサービスへは出ない（定期の仕事を止め、鍵は空）。
 # イメージは、同じ run で作ったもの（`*_IMAGE` と `*_PULL_POLICY=never`。GHCR へは取りに行かない）。
@@ -184,5 +186,26 @@ docker exec sycs-voldemort-postgres-backup cat /backups/status.json | grep -q '"
 docker exec sycs-voldemort-postgres-backup sh -c 'ls /backups/user_state_audit-*.dump >/dev/null' \
     || fail "利用者の状態の DB のバックアップが無い"
 echo "6. バックアップが 1 本取れている（DB 2 つ）"
+
+# 7. 空の DB から立てても、表ができている（Python は無い。相場の DB は Rust の Web が、設定の表は Rust の管理画面が、
+#    起動のときに作る）。定期の仕事を止めた Web（WEB_SCHEDULER_ENABLED=false）でも作ること。
+query() {
+    docker exec sycs-voldemort-postgres psql -U metal_user -d "$1" -tA -c "$2" 2>/dev/null || true
+}
+tries=0
+until [ "$(query metal_prices 'SELECT version_num FROM alembic_version')" = "0005" ] \
+    && [ "$(query user_state_audit 'SELECT version FROM bot_settings_state WHERE id = 1')" = "1" ]; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 60 ] || fail "60 秒待っても、空の DB に表ができない（相場の版: $(query metal_prices 'SELECT version_num FROM alembic_version')・設定の版: $(query user_state_audit 'SELECT version FROM bot_settings_state WHERE id = 1')）"
+    sleep 1
+done
+docker exec sycs-voldemort-web sh -c 'grep -q "空の DB だったので、表を作って版を 0005 にしました" /app/data/logs/web.log' \
+    || fail "web.log に、表を作った行が無い"
+# DB を読む API が答える（表が無ければ 500）。行はまだ無いので、どの金属も空。
+fetch "$WEB/api/prices/history"
+status_is 200 "/api/prices/history（空の表）"
+grep -q '"metals":{"gold":\[\],"silver":\[\],"platinum":\[\]}' "$work/body" \
+    || fail "/api/prices/history: 空の表の答えでない: $(head -c 300 "$work/body")"
+echo "7. 空の DB に表ができていて（相場は 0005・設定は版 1）、DB を読む API が答える"
 
 echo "OK: compose のファイルのとおりに全部を一緒に起こして、nginx を通して届く"

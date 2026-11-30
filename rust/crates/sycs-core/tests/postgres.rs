@@ -4,9 +4,8 @@
 //! Postgres 16 を立てて `--include-ignored` で必ず回す。**CI で接続先が無ければ落とす**
 //! （素通りさせると、何も確かめずに緑になる。CONTRIBUTING 8.）。
 //!
-//! 表は Python（services/settings_pg.py・services/dev_signals.py）と同じ形でここで作る。
-//! 今は表を作るのが Python 側なので、形が揃っていることは、Python が作った表を Rust が
-//! 読む確認（変更のコミットに記録）で別に確かめている。
+//! 設定の表は、本番と同じ文（`sycs_core::settings::DDL`）で作る（形が Python と同じことは
+//! `settings_schema_golden.rs` が比べる）。`dev_signal` は Python（services/dev_signals.py）と同じ形でここで作る。
 //!
 //! テスト同士がぶつからないよう、テストごとに別のスキーマを使う。通知（NOTIFY）は
 //! データベース全体に届くので、他のテストの通知も来るが、版番号を見て読み直すだけなので害は無い。
@@ -51,13 +50,15 @@ async fn isolated_pool(name: &str) -> PgPool {
         .connect_with(options)
         .await
         .unwrap();
-    for ddl in [
-        "CREATE TABLE bot_settings_guild (guild_key text PRIMARY KEY, data jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())",
-        "CREATE TABLE bot_settings_state (id smallint PRIMARY KEY, version bigint NOT NULL, root jsonb NOT NULL, imported_from text, imported_at timestamptz, updated_at timestamptz NOT NULL DEFAULT now())",
-        "CREATE TABLE dev_signal (id bigserial PRIMARY KEY, task text NOT NULL, dedupe_key text UNIQUE, payload text NOT NULL, created_at timestamptz NOT NULL DEFAULT now())",
-    ] {
-        sqlx::query(ddl).execute(&pool).await.unwrap();
+    for ddl in settings::DDL {
+        sqlx::query(*ddl).execute(&pool).await.unwrap();
     }
+    sqlx::query(
+        "CREATE TABLE dev_signal (id bigserial PRIMARY KEY, task text NOT NULL, dedupe_key text UNIQUE, payload text NOT NULL, created_at timestamptz NOT NULL DEFAULT now())",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     pool
 }
 
@@ -540,8 +541,12 @@ async fn a_stuck_writer_makes_others_give_up_instead_of_waiting_forever() {
     );
     assert_eq!(stored_version(&pool).await, 1);
 
-    // 排他が空けば書ける。
-    cache
+    // 排他が空けば書ける。待ちは既定（10 秒）の置き場で書く（同じ鍵を一瞬だけ持つほかのテスト〔表を作る口の
+    // settings_schema_golden.rs〕と重なっても、300 ms で諦めて落ちないように）。
+    let relaxed = SettingsCache::start_with(pool.clone(), quiet(Duration::from_secs(3600)))
+        .await
+        .unwrap();
+    relaxed
         .transact(|s| s.guilds.get_mut("111").unwrap()["n"] = json!(2))
         .await
         .unwrap();

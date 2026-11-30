@@ -2,8 +2,8 @@
 //! `unsubscribe_core`）が、本物の Python の `push_subscribe`・`push_unsubscribe` と同じ答えと同じ表になること。
 //!
 //! 基準は `fixtures/push_store_pg/expected.json`（generate.py が、空の Postgres に本物の `init_db` で Alembic の移行を
-//! 流して表を作り、Python の 2 つの関数を本物のセッションで呼んだ前後の表）。ここでは、空のスキーマに同じ形の表
-//! （0001 の移行と同じ列。[`DDL`]）を作り、**列の形が Alembic の作ったものと同じことを先に確かめてから**、同じ step を
+//! 流して表を作り、Python の 2 つの関数を本物のセッションで呼んだ前後の表）。ここでは、空のスキーマに本番の Web と
+//! 同じ表の文（`sycs_webapp::schema::DDL`）で表を作り、**列の形が Alembic の作ったものと同じことを先に確かめてから**、同じ step を
 //! 同じ順に回し、答え（状態と JSON・文）と、そのあとの表（書き換えた行か〔updated_at〕まで）と行の数を比べる。
 //! 500 は Python の例外の型を比べない（Rust は拾えなかった例外として 500 にする）。
 //!
@@ -29,20 +29,12 @@ use sycs_webapp::push::endpoint::{ResolveFuture, Resolver};
 use sycs_webapp::push::store_pg::PgPushStore;
 use sycs_webapp::push::vapid::{DEFAULT_VAPID_SUBJECT, VapidConfig};
 use sycs_webapp::push::{Push, PushSettings};
+use sycs_webapp::schema;
 
 static COUNTER: AtomicU32 = AtomicU32::new(0);
 
 const DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/push_store_pg");
 
-/// テストの表（`migrations/versions/0001_initial_schema.py` の `push_subscription` と同じ列・制約・索引）。
-const DDL: [&str; 2] = [
-    "CREATE TABLE push_subscription (id SERIAL NOT NULL, \
-     endpoint VARCHAR(1024) NOT NULL, p256dh_key VARCHAR(512) NOT NULL, auth_key VARCHAR(512) NOT NULL, \
-     user_agent VARCHAR(512), created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, \
-     updated_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, PRIMARY KEY (id), \
-     CONSTRAINT uq_push_subscription_endpoint UNIQUE (endpoint))",
-    "CREATE INDEX ix_push_subscription_created_at ON push_subscription (created_at)",
-];
 /// generate.py の `COLUMNS_SQL` と同じ文（表の形）。
 const COLUMNS_SQL: &str = "SELECT column_name::text, data_type::text, \
     character_maximum_length::int, numeric_precision::int, numeric_scale::int, is_nullable::text \
@@ -117,10 +109,11 @@ async fn isolated_pool(name: &str) -> PgPool {
         .unwrap()
 }
 
-/// 表を作り、形（information_schema）を JSON の並び（generate.py と同じ形）で返す。
+/// 表を作り（本番の Web と同じ文。ほかの表もできる）、`push_subscription` の形（information_schema）を JSON の並び
+/// （generate.py と同じ形）で返す。
 async fn create_table(pool: &PgPool) -> Value {
-    for ddl in DDL {
-        sqlx::query(ddl).execute(pool).await.unwrap();
+    for ddl in schema::DDL {
+        sqlx::query(*ddl).execute(pool).await.unwrap();
     }
     let columns: Vec<Column> = sqlx::query_as(COLUMNS_SQL).fetch_all(pool).await.unwrap();
     let rows: Vec<Value> = columns

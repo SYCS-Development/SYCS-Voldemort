@@ -1,5 +1,5 @@
-//! 公開サイトの Postgres（`metal_prices`）への接続の束と、表の版（Alembic）の確かめ。Python の `webapp/db.py`
-//! （`_build_database_url`・`create_async_engine(…)`・`init_db`）。計画の 1.7 と 11. の 3。
+//! 公開サイトの Postgres（`metal_prices`）への接続の束と、表の版（Alembic の印）の確かめ。Python の `webapp/db.py`
+//! （`_build_database_url`・`create_async_engine(…)`・`init_db`）。計画の 1.7。
 //!
 //! 接続先（[`database_url`]）は Python の `_build_database_url` と同じ順:
 //!
@@ -14,9 +14,10 @@
 //! （`test_before_acquire`）と同じ。つなぐのは最初に使うとき（起動のときに Postgres が落ちていても、Web は立ち上がって
 //! `/health` に答える）。
 //!
-//! **移行はしない**（計画 11. の 3。Alembic は Python に残す）。起動のときに `alembic_version` が
-//! [`EXPECTED_REVISION`] であることを確かめ（[`check_schema`]）、違えば定期の仕事を動かさずにログに残す
-//! （[`startup_schema_check`]。定期の仕事は W3-5 が足し、これが真のときだけ始める）。API は版にかかわらず答える。
+//! 起動のときに表を揃える（[`startup_schema_check`]。Python の `init_db`）。表を作るのは [`crate::schema::ensure`]
+//! （空の DB にだけ、Alembic の `0005` と同じ形の表を作る。Python を破棄するので、Alembic は使わない）。ここは
+//! `alembic_version` を読む（[`check_schema`]）。[`EXPECTED_REVISION`] でなければ（作れない DB も）、定期の仕事を
+//! 動かさずにログに残す（定期の仕事は、これが真のときだけ始める）。API は版にかかわらず答える。
 //!
 //! Python と違うところ:
 //!
@@ -28,11 +29,13 @@
 
 use std::time::Duration;
 
-use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
+use sqlx::{PgConnection, PgPool};
 use sycs_core::db::{read_secret_file, userinfo, without_driver};
 use sycs_core::env::Env;
 use tracing::{error, info};
+
+use crate::schema::{self, Setup};
 
 /// Rust の Web が知っている表の版（Alembic の head。`migrations/versions/0005_forecast_baseline.py`）。
 pub const EXPECTED_REVISION: &str = "0005";
@@ -129,16 +132,22 @@ impl SchemaCheck {
     }
 }
 
-/// `alembic_version` を読む（Python の `init_db` の代わり。移行はしない）。
+/// `alembic_version` を読む（読むだけ。表は作らない）。
 pub async fn check_schema(pool: &PgPool) -> Result<SchemaCheck, sqlx::Error> {
+    let mut conn = pool.acquire().await?;
+    check_schema_on(&mut conn).await
+}
+
+/// 渡された接続で `alembic_version` を読む（表を作るときは、ロックを取ったトランザクションの中で読み直すため）。
+pub(crate) async fn check_schema_on(conn: &mut PgConnection) -> Result<SchemaCheck, sqlx::Error> {
     let exists: bool = sqlx::query_scalar(ALEMBIC_TABLE_SQL)
-        .fetch_one(pool)
+        .fetch_one(&mut *conn)
         .await?;
     if !exists {
         return Ok(SchemaCheck::Missing);
     }
     let versions: Vec<String> = sqlx::query_scalar(ALEMBIC_VERSION_SQL)
-        .fetch_all(pool)
+        .fetch_all(&mut *conn)
         .await?;
     if versions == [EXPECTED_REVISION] {
         Ok(SchemaCheck::Current)
@@ -147,30 +156,37 @@ pub async fn check_schema(pool: &PgPool) -> Result<SchemaCheck, sqlx::Error> {
     }
 }
 
-/// 起動のときの確かめ。版を読んでログに残し、定期の仕事を動かしてよいかを返す（読めなければ動かさない）。
+/// 起動のときの確かめ（Python の `init_db`）。表を揃え（[`schema::ensure`]。空の DB なら作る）、版をログに残し、
+/// 定期の仕事を動かしてよいかを返す（読めなければ動かさない）。
 pub async fn startup_schema_check(pool: &PgPool) -> bool {
-    match check_schema(pool).await {
-        Ok(SchemaCheck::Current) => {
+    let setup = match schema::ensure(pool).await {
+        Ok(setup) => setup,
+        Err(e) => {
+            error!("DB の表の版を確かめられませんでした（{e}）。定期の仕事を動かしません。");
+            return false;
+        }
+    };
+    match &setup {
+        Setup::Current => {
             info!("DB の表の版は {EXPECTED_REVISION} です（Alembic）。定期の仕事を動かせます。");
-            true
         }
-        Ok(SchemaCheck::Missing) => {
-            error!(
-                "DB に alembic_version がありません（移行が流れていない）。Rust の Web は移行をしないので、定期の仕事を動かしません。Python の Web を 1 回起動するか、移行だけを流してください。"
+        Setup::Created => {
+            info!(
+                "空の DB だったので、表を作って版を {EXPECTED_REVISION} にしました。定期の仕事を動かせます。"
             );
-            false
         }
-        Ok(SchemaCheck::Other(found)) => {
+        Setup::Other(found) => {
             error!(
                 "DB の表の版が {found:?} です（Rust の Web が知っているのは {EXPECTED_REVISION}）。定期の仕事を動かしません。"
             );
-            false
         }
-        Err(e) => {
-            error!("DB の表の版を確かめられませんでした（{e}）。定期の仕事を動かしません。");
-            false
+        Setup::Partial(found) => {
+            error!(
+                "DB に alembic_version がありません（移行が流れていない）が、相場の表の一部（{found:?}）があります。形の分からない表には触らないので、定期の仕事を動かしません。表を確かめてください（docs/UPGRADE.ja.md の 8.）。"
+            );
         }
     }
+    setup.allows_jobs()
 }
 
 #[cfg(test)]

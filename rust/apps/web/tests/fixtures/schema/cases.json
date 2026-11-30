@@ -1,0 +1,15 @@
+{
+ "note": "相場の DB（metal_prices）の表の形（R2-schema）。generate.py が、空の Postgres に本物の webapp.db.init_db（Alembic の 0001〜0005）で表を作り、queries と version_query を流した答えを expected.json に書く。Rust のテスト（rust/apps/web/tests/schema_golden.rs）は、expected.json の queries を Rust の口（sycs_webapp::schema::ensure）で作った表に同じまま流して比べる。どの query も、どの列も ::text にし、1 列目を表の名前にする（excluded の表の行を落とすため）。文に % と ? を書かない（ドライバが置き換えの印に読みうる）。",
+ "excluded": {
+  "user_state_current": "Alembic の 0002 が相場の DB にも作るが、どのアプリもこの DB のものを使っていない（利用者の状態は user_state_audit の DB に書く。Python の services/user_state_service.py は services/user_state_db の接続を使い、Rust の Bot と管理画面は sycs_core::db::user_state_url の接続を使う。Rust の Web は触らない）。Rust の Web は作らない（AUDIT の ③-11。本人が決めた 2026-11-30）",
+  "user_state_event": "user_state_current と同じ（0002 が作る監査の履歴。相場の DB のものは誰も使っていない）。Rust の Web は作らない"
+ },
+ "queries": {
+  "tables": "SELECT c.relname::text, c.relkind::text FROM pg_catalog.pg_class c WHERE c.relnamespace = current_schema()::regnamespace AND c.relkind IN ('r', 'p', 'v', 'm', 'f') ORDER BY c.relname",
+  "columns": "SELECT table_name::text, ordinal_position::text, column_name::text, data_type::text, character_maximum_length::text, numeric_precision::text, numeric_scale::text, datetime_precision::text, is_nullable::text, column_default::text FROM information_schema.columns WHERE table_schema = current_schema() ORDER BY table_name, ordinal_position",
+  "indexes": "SELECT tablename::text, indexname::text, replace(indexdef, schemaname || '.', '')::text FROM pg_catalog.pg_indexes WHERE schemaname = current_schema() ORDER BY tablename, indexname",
+  "constraints": "SELECT rel.relname::text, con.conname::text, con.contype::text, pg_catalog.pg_get_constraintdef(con.oid)::text FROM pg_catalog.pg_constraint con JOIN pg_catalog.pg_class rel ON rel.oid = con.conrelid WHERE rel.relnamespace = current_schema()::regnamespace AND con.contype IN ('p', 'u', 'f', 'c', 'x') ORDER BY rel.relname, con.conname",
+  "sequences": "SELECT tab.relname::text, att.attname::text, seq.relname::text, dep.deptype::text, pg_catalog.format_type(s.seqtypid, NULL)::text, s.seqstart::text, s.seqincrement::text, s.seqmin::text, s.seqmax::text, s.seqcache::text, s.seqcycle::text FROM pg_catalog.pg_sequence s JOIN pg_catalog.pg_class seq ON seq.oid = s.seqrelid LEFT JOIN pg_catalog.pg_depend dep ON dep.classid = 'pg_catalog.pg_class'::regclass AND dep.objid = seq.oid AND dep.refclassid = 'pg_catalog.pg_class'::regclass AND dep.deptype IN ('a', 'i') LEFT JOIN pg_catalog.pg_class tab ON tab.oid = dep.refobjid LEFT JOIN pg_catalog.pg_attribute att ON att.attrelid = dep.refobjid AND att.attnum = dep.refobjsubid WHERE seq.relnamespace = current_schema()::regnamespace ORDER BY seq.relname"
+ },
+ "version_query": "SELECT version_num::text FROM alembic_version ORDER BY version_num"
+}

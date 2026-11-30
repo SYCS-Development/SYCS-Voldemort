@@ -152,7 +152,7 @@ CSP の全文は `webapp/security.py` のとおり（基準の応答にも全文
   `notification_dispatch`（種類・日付で一意）・`weekly_forecast_meta`・`weekly_forecast_daily`・`forecast_accuracy_log`
   （ほかに 0002 の user_state_* もあるが Web は使わない）。`updated_at` は SQLAlchemy の `onupdate=func.now()`
   （**ORM が UPDATE に足している**。Rust の UPDATE は `updated_at = now()` を自分で書く）
-- 移行は Alembic（0001〜0005。head は `0005`）。Rust は移行をしない（11. の 3）
+- 移行は Alembic（0001〜0005。head は `0005`）だった。**2026-11-30 に、表の持ち主を Rust の Web に替えた**（`src/schema.rs`。空の DB にだけ `0005` と同じ形の表を作り、`alembic_version` に `0005` を入れる。`0005` の DB には何も書かない。11. の 3）
 - numeric は SQL で `::text` にして読む（Postgres の numeric の文字列は桁を保つ。asyncpg の Decimal を str にした
   ものと同じ `21345.6789`・`7123.0000`）
 
@@ -563,8 +563,8 @@ nginx を触らずに済むため。Python と Rust は同時には動かない�
   定期の仕事は片方だけ**、キャッシュは互いに読める、購読はそのまま届く
 - 切り替え: Rust を起動 → nginx の上流を Rust へ → Python の Web を止める（lock が外れ、Rust が 60 秒以内に
   引き継ぐ。引き継いだときは起動時の仕事を走らせない）。戻し: 上流を Python へ → Rust を止める
-- 移行（Alembic）は Python に残す。切り替えの前に DB が `0005` であること（本番は Python の Web が動いているので
-  そうなっている）。新しく建てるときは Python の Web を 1 回起動するか、移行だけを流す
+- 表は Rust の Web が作る（空の DB のときだけ。2026-11-30 に替えた。11. の 3）。切り替えの前の DB は `0005` か空で
+  あること（本番は Python の Web が動いているので `0005`）。新しく建てるときは、Rust の Web を起動すれば表ができる
 
 ---
 
@@ -577,7 +577,10 @@ nginx を触らずに済むため。Python と Rust は同時には動かない�
    推す。公開サイトに API の文書を出す意図はコードに見当たらず、`/docs` は CSP で外の JS が止まって画面が出ない。
    出すなら OpenAPI の JSON を手で写すことになる。**いまは 200 を返しているので、振る舞いが変わる**
 2. **index.html・sw.js の書き換えをどこでするか** → nginx のイメージを作るとき（7.）を推す
-3. **移行（Alembic）** → Python に残し、Rust は版を確かめるだけ（推す）。Rust で DDL を書くと、2 つの定義が食い違う
+3. **移行（Alembic）** → ~~Python に残し、Rust は版を確かめるだけ~~ **2026-11-30 に取り消し**（本人が Python を
+   破棄すると決めた）。Rust の Web が `0005` の形の DDL を持ち、空の DB にだけ作る（`src/schema.rs`）。2 つの定義が
+   食い違わないよう、本物の Alembic で作った表の形を基準（`tests/fixtures/schema/`）にして比べ、テストの表も同じ
+   DDL で作る。これからの表の変更は、`schema.rs` に版つきの変更の並び（`0006` 以降）を足して流す（まだ作っていない）
 4. **gzip** → nginx に任せる（推す）。Rust の応答は圧縮しない。Python の GZipMiddleware の細部（小さい本文は
    圧縮しない・Vary）は nginx の設定で近づける
 5. **レート制限の時計** → CLOCK_MONOTONIC を rustix で読む（推す。1.6）

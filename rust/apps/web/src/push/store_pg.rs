@@ -2,7 +2,7 @@
 //! `webapp/app.py` の `push_subscribe`・`push_unsubscribe` が SQLAlchemy で出している文の写し。計画の 6.2。
 //!
 //! - 表は Alembic の `0001`（endpoint varchar(1024) 一意・p256dh_key・auth_key varchar(512)・user_agent varchar(512)
-//!   null・created_at・updated_at）。Rust は表を作らない
+//!   null・created_at・updated_at）。表を作るのは [`crate::schema`]（空の DB のときだけ。形は Alembic と同じ）
 //! - 書き換えは `updated_at = now()` を自分で書く（Python は SQLAlchemy の `onupdate=func.now()` が足している）。
 //!   書く列は鍵と User-Agent の 3 つ（Python は変わった列だけを書く。書く値は同じなので、結果の行は同じ）
 //! - 足すときに整合性の誤り（SQLSTATE の 23。同じ endpoint が先に入った）が返れば [`Inserted::Duplicate`]（Python の

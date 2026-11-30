@@ -90,4 +90,7 @@ Python と Rust のプロセスが本番で共存します。進め方と順番�
 - **Postgres を使うテストは `#[ignore]` を付け、CI が `--include-ignored` で必ず回す。**
   手元では `SYCS_TEST_DATABASE_URL` に Postgres を渡して回す。SQLite での代用はしない
   （LISTEN/NOTIFY と FOR UPDATE SKIP LOCKED が無く、効いているかを確かめられない）。
-- 表を作るのは今は Python 側。Python を外すときに、表の作り方（マイグレーション）を Rust へ移す。
+- 表は Rust が作る（空の DB のときだけ。表のある DB には書かない）。相場の DB は Web の `src/schema.rs`（Alembic の
+  `0005` と同じ形で作り、版の印 `alembic_version` に `0005` を入れる）、設定の 2 つの表は `sycs-core` の
+  `settings::ensure_tables`（Bot と管理画面が、読む前に無ければ作る）、利用者の状態と依頼の表は従来どおり
+  `sycs-core`。形は、本物の Python（Alembic・SQLAlchemy）が作った表と基準で比べている。
