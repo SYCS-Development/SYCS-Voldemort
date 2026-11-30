@@ -15,6 +15,22 @@
 # 「chore(deps): bump X」で埋まる。このリポジトリでいちばん価値があるのは原因まで
 # 書いてある履歴なので、そこを薄めたくない。まとめて受け取って、上げるときは
 # requirements.txt のコメントに理由を書いた1コミットにする（CONTRIBUTING 3.）。
+#
+# ■ 上げた版が、間接の依存の固定（constraints.txt）と合わないとき
+#
+# requirements.txt が連れてくるパッケージの版は、constraints.txt に固定してある（2026-11-30〜）。
+# Dependabot は 1 行の版を上げるだけで、その版が連れてくるパッケージまでは解き直さない。上げた版が
+# constraints.txt の版と合わないと、pip install が「conflicting dependencies」で止まり、その PR の検査は
+# ほぼ全部落ちる。
+#
+# 合わない行だけを解き直すのは CI の Format だが、**Dependabot が起こした run はブランチに書き込めない**ので、
+# 直しは自動では積まれない。人が回し直す:
+#
+#     gh workflow run ci.yml --ref <その PR のブランチ>
+#
+# 人が起こした run なら、Autofix が直した constraints.txt をブランチに積み、検査を回し直す。
+# （この手順は、まだ実際の Dependabot の PR では使っていない。最初に使ったときに、この注を事実に合わせること。
+# constraints.txt の行そのものを Dependabot が上げてくるかも、最初の PR を見るまで分からない。）
 version: 2
 
 updates:

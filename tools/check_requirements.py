@@ -89,7 +89,9 @@ def parse_requirements() -> list[Requirement]:
     out: list[Requirement] = []
     for raw in REQUIREMENTS.read_text(encoding="utf-8").splitlines():
         line = raw.split("#")[0].strip()
-        if line:
+        # `-c constraints.txt`（間接の依存の版を pip に守らせる行）は、パッケージの行ではない。
+        # 間接の依存の版が解けるかは、tools/lock_requirements.py が本番と同じイメージの中の pip で確かめる。
+        if line and not line.startswith("-"):
             out.append(Requirement(line))
     return out
 

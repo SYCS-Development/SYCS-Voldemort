@@ -279,7 +279,7 @@ return discord.Color.dark_grey()
 
 ---
 
-## 8. CI が落とす12個の条件
+## 8. CI が落とす13個の条件
 
 `.github/workflows/tests.yml`（画面では `Python / tests and checkers`）。入口の
 `.github/workflows/ci.yml` から呼ばれて、`main` への push と、すべての pull request で
@@ -309,6 +309,8 @@ commit には使えません。理由の詳細は `ci.yml` の `workflow_dispatc
 10. `sh -n docker/*.sh`（シェルスクリプトの構文）
 11. `pip-audit -r requirements.txt --strict`（依存に既知の脆弱性が無いか）
 12. `tools/check_cpu_baseline.py`（本番の CPU（Sandy Bridge）で依存が動くか）
+13. 本番の `Dockerfile` がビルドでき、入った版が固定どおりか（画面では `Python / image`。
+    `tools/lock_requirements.py --check-installed` と `pip check`）
 
 9. は `tools/backtest_forecast.py` が **当時の対象だった Python 3.11 では
 SyntaxError になる状態で main に入っていた**ために足しました（f-string の中で外側と同じ引用符を使う
@@ -346,6 +348,19 @@ AVX2 を本当に弾くかの対照実験を先にやり、弾かなければ落
 どちらも **runner の上ではなく、本番と同じイメージのコンテナの中で回します。** runner
 （Ubuntu 26.04）の glibc 自体が x86-64-v3 を要求し、Sandy Bridge のふりでは起動すら
 しないためです。同じ理由で、本番のイメージを Ubuntu 26.04 系にしてはいけません。
+
+13. は、依存の版を **2 つのファイルで全部固定している**のと対です。直接の依存は `requirements.txt` に
+`==` で書き、それが連れてくるパッケージ（pydantic・anyio など）の版は `constraints.txt` にあります
+（`requirements.txt` の中の `-c constraints.txt` の 1 行で、pip が守る）。以前は連れてくるパッケージに固定が無く、
+イメージを作った日の最新が入っていたので、同じ commit でも作った日で中身が違いました（starlette が CI と手元で
+違う版になり、Rust へ写した部分が基準と食い違って分かりました）。
+
+- `constraints.txt` は **CI が作ります**（`Format` が、本番と同じイメージの中の pip に解かせる。差分は Autofix が
+  ブランチに積む）。手で版を書き足さないこと。上げ方は `constraints.txt` の先頭にあります
+- 直接の依存を上げるときは、これまでどおり `requirements.txt` を書き換えて push するだけです。いまの固定と
+  合わなくなった行だけを、CI が解き直します
+- `-c constraints.txt` の行が消えても `pip install` は何も言わずに通り、固定の無い版が入ります。だから 13. は、
+  作ったイメージに入っている版を、固定と 1 つずつ比べます
 
 8. は**数しか見ていません。** 空でない文字列が書いてあれば通るので、「読めば
 分かることを書き写しただけの docstring」は素通りします。緑であることは、4. を

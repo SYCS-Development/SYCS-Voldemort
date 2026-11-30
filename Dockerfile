@@ -29,8 +29,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
-# Python の依存関係
-COPY requirements.txt .
+# Python の依存関係。constraints.txt は、requirements.txt が `-c` で読む（間接の依存の版）。
+# 写し忘れると、pip が「constraints.txt を開けない」で止まる（固定なしで黙って入ることは無い）。
+# 入った版が固定どおりかは、CI がこのイメージを作って確かめる（tests.yml の image）。
+COPY requirements.txt constraints.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
 # yt-dlp は PyPI より GitHub バイナリの方が更新が速いため上書き
