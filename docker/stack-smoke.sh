@@ -20,6 +20,10 @@
 #   - バックアップ: 同じ Postgres・同じパスワードのファイルで、1 本取れている
 #   - 空の DB から立てても、表ができている（相場の DB は Rust の Web が、設定の表は Rust の管理画面が作る。Python は
 #     無い）。DB を読む API が答える
+#   - **復元の通し稽古**: 印を入れてバックアップを取り、環境をボリュームごと消し、docs/BACKUP.ja.md の 3.3
+#     （まっさらなホストへ全部戻す）を書いてあるとおりに通して、相場・設定・通知の鍵・管理画面の秘密鍵が元どおりに
+#     なる。**手順を変えたら、文書と、ここの 8.・9. を一緒に変えること**（tests/test_compose_images.py が、同じ文を
+#     流しているかを見る）
 #
 # Bot は立てない（Discord のトークンが要る）。外のサービスへは出ない（定期の仕事を止め、鍵は空）。
 # イメージは、同じ run で作ったもの（`*_IMAGE` と `*_PULL_POLICY=never`。GHCR へは取りに行かない）。
@@ -81,15 +85,18 @@ status_is() {
     [ "$(cat "$work/status")" = "$1" ] || fail "$2: 状態が $(cat "$work/status")（$1 のはず）: $(head -c 300 "$work/body")"
 }
 
-compose up -d $SERVICES || fail "compose up が失敗した"
-
 # 起きるのを待つ（nginx を通して、管理画面のログイン画面と Web の /health が返るまで。90 秒まで）。
-tries=0
-until curl -fsS -o /dev/null "$ADMIN/admin/login" 2>/dev/null && curl -fsS -o /dev/null "$WEB/health" 2>/dev/null; do
-    tries=$((tries + 1))
-    [ "$tries" -lt 90 ] || fail "90 秒待っても、nginx を通して管理画面と Web に届かない"
-    sleep 1
-done
+wait_until_up() {
+    tries=0
+    until curl -fsS -o /dev/null "$ADMIN/admin/login" 2>/dev/null && curl -fsS -o /dev/null "$WEB/health" 2>/dev/null; do
+        tries=$((tries + 1))
+        [ "$tries" -lt 90 ] || fail "90 秒待っても、nginx を通して管理画面と Web に届かない"
+        sleep 1
+    done
+}
+
+compose up -d $SERVICES || fail "compose up が失敗した"
+wait_until_up
 
 # 1. 初期化のコンテナは終わり（終了コード 0）、ほかは全部起きたまま。
 for name in sycs-voldemort-postgres-secret-init sycs-voldemort-postgres-user-state-init; do
@@ -207,5 +214,121 @@ status_is 200 "/api/prices/history（空の表）"
 grep -q '"metals":{"gold":\[\],"silver":\[\],"platinum":\[\]}' "$work/body" \
     || fail "/api/prices/history: 空の表の答えでない: $(head -c 300 "$work/body")"
 echo "7. 空の DB に表ができていて（相場は 0005・設定は版 1）、DB を読む API が答える"
+
+# 8. 復元の通し稽古の前半（docs/BACKUP.ja.md）。戻せたかを見分ける印を入れ、鍵を控え、バックアップを取り直して、
+#    ホストの外へ持ち出す（同 5.）。そのあと、この環境をボリュームごと消す（ディスクが死んだ、のつもり）。
+change() {
+    docker exec sycs-voldemort-postgres psql -U metal_user -d "$1" -v ON_ERROR_STOP=1 -q -c "$2" >/dev/null \
+        || fail "印を入れられない（$1）: $2"
+}
+# 相場の DB には、きのうの金の値段を 1 行。設定の DB には、サーバー 1 つぶんの設定と、進んだ版（空から始めた 1 と区別する）。
+change metal_prices "INSERT INTO metal_price_daily (metal_key, metal_code, snapshot_date, price_per_gram) VALUES ('gold', 'XAU', (now() AT TIME ZONE 'Asia/Tokyo')::date - 1, 12345.6789)"
+change user_state_audit "INSERT INTO bot_settings_guild (guild_key, data) VALUES ('999', '{\"drill\": true}')"
+change user_state_audit "UPDATE bot_settings_state SET version = 7 WHERE id = 1"
+key_before=$(curl -fsS "$WEB/api/push/public-key") || fail "通知の公開鍵を控えられない"
+secret_before=$(docker exec sycs-voldemort-admin cat /app/data/.admin_session_secret) || fail "管理画面の秘密鍵を控えられない"
+
+# バックアップを取り直す（コンテナを起こし直すと、BACKUP_RUN_ON_START=always で 1 本取る）。
+backup_count() {
+    docker exec sycs-voldemort-postgres-backup sh -c 'ls /backups/files-*.tar.gz 2>/dev/null | wc -l' 2>/dev/null || echo 0
+}
+newest_backup() {
+    docker exec sycs-voldemort-postgres-backup sh -c 'ls -t /backups/files-*.tar.gz 2>/dev/null | head -n 1' 2>/dev/null || true
+}
+count_before=$(backup_count)
+compose restart postgres-backup >/dev/null 2>&1 || fail "バックアップのコンテナを起こし直せない"
+tries=0
+until [ "$(backup_count)" -gt "$count_before" ] \
+    && docker exec sycs-voldemort-postgres-backup grep -q "$(basename "$(newest_backup)")" /backups/status.json 2>/dev/null; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 60 ] || fail "60 秒待っても、取り直したバックアップができない"
+    sleep 1
+done
+docker exec sycs-voldemort-postgres-backup grep -q '"result": "ok"' /backups/status.json \
+    || fail "取り直したバックアップの result が ok でない"
+listing=$(docker exec sycs-voldemort-postgres-backup tar tzf "$(newest_backup)")
+for wanted in ./secrets/private_key.pem ./secrets/public_key.txt ./data/.admin_session_secret; do
+    echo "$listing" | grep -q "^$wanted\$" || fail "取り直したバックアップに $wanted が入っていない: $listing"
+done
+# 持ち出す（文書の 5. と同じ。ボリュームの名前の頭は、compose のプロジェクトの名前）。
+docker run --rm -v "${PROJECT}_postgres_backups:/backups:ro" -v "$work:/out" alpine:3.21 \
+    tar czf /out/sycs-backups.tar.gz -C /backups . || fail "バックアップを持ち出せない"
+compose down -v --remove-orphans >/dev/null 2>&1 || fail "古い環境を消せない"
+echo "8. 印を入れてバックアップを取り直し、持ち出して、環境をボリュームごと消した"
+
+# 9. 復元の通し稽古の後半（docs/BACKUP.ja.md の 3.3「まっさらなホストへ全部戻す」を、書いてあるとおりに）。
+# 9-1. DB とバックアップのコンテナだけを先に起こす。**起動のときのバックアップは止める**（空の DB のバックアップが
+#      「いちばん新しい」ものになり、下の手順がそれを戻してしまう）。
+export BACKUP_RUN_ON_START=never
+compose up -d postgres postgres-backup || fail "新しい環境の Postgres を起こせない"
+# 9-2. 持ち出した tar を、新しい postgres_backups のボリュームへ戻す。
+docker run --rm -v "${PROJECT}_postgres_backups:/backups" -v "$work:/in:ro" alpine:3.21 \
+    tar xzf /in/sycs-backups.tar.gz -C /backups || fail "持ち出した tar を戻せない"
+# 9-3. ロール（足しているときだけ要る手順）。metal_user の行は落とす（流すと、新しいクラスタのパスワードが、古い環境の
+#      ものに書き換わって、新しいパスワードのファイルで入れなくなる）。
+compose exec -T postgres-backup sh -c '
+    export PGPASSWORD="$(cat /shared/postgres_password)"
+    grep -v "^ALTER ROLE metal_user " "$(ls -t /backups/globals-*.sql | head -n 1)" \
+        | psql -h postgres -U metal_user -d postgres -q' >/dev/null 2>&1 || fail "ロールを戻せない"
+# 9-4. 中身を戻す（新しいパスワードで、ネットワーク越しに入れること。9-3 のあとでも入れる）。
+compose exec -T postgres-backup sh -c '
+    set -eu
+    export PGPASSWORD="$(cat /shared/postgres_password)"
+    for db in metal_prices user_state_audit; do
+        f="$(ls -t /backups/$db-*.dump | head -n 1)"
+        echo "戻す: $f"
+        pg_restore -h postgres -U metal_user -d "$db" --clean --if-exists --no-owner --single-transaction "$f"
+    done' || fail "DB を戻せない"
+# 9-5. VAPID の鍵と、管理画面の秘密鍵を戻す（同 3.2。使い捨てのコンテナで、ボリュームへ直に入れる）。
+docker run --rm \
+    -v "${PROJECT}_postgres_backups:/backups:ro" \
+    -v "${PROJECT}_shared_secrets:/shared" \
+    -v "${PROJECT}_app_data:/app/data" \
+    alpine:3.21 sh -c '
+        set -eu
+        mkdir -p /tmp/restore /shared/vapid
+        tar xzf "$(ls -t /backups/files-*.tar.gz | head -n 1)" -C /tmp/restore
+        cp -p /tmp/restore/secrets/private_key.pem /tmp/restore/secrets/public_key.txt /shared/vapid/
+        cp -p /tmp/restore/data/.admin_session_secret /app/data/' || fail "鍵を戻せない"
+# 9-6. 残りを起こす（バックアップのコンテナも、既定の if-stale に戻って作り直される）。
+unset BACKUP_RUN_ON_START
+compose up -d $SERVICES || fail "戻したあとの compose up が失敗した"
+wait_until_up
+
+# 戻ったことを確かめる。相場は、nginx を通して API に出る。設定は、版が進んだまま（空から始めた 1 ではない）。
+fetch "$WEB/api/prices/history"
+status_is 200 "/api/prices/history（戻したあと）"
+grep -q '"price_per_gram":12345.6789' "$work/body" \
+    || fail "戻したあとの /api/prices/history に、印の値段が無い: $(head -c 400 "$work/body")"
+[ "$(query user_state_audit 'SELECT version FROM bot_settings_state WHERE id = 1')" = "7" ] \
+    || fail "設定の版が戻っていない（$(query user_state_audit 'SELECT version FROM bot_settings_state WHERE id = 1')）"
+[ "$(query user_state_audit "SELECT data::text FROM bot_settings_guild WHERE guild_key = '999'")" = '{"drill": true}' ] \
+    || fail "サーバーの設定が戻っていない"
+[ "$(curl -fsS "$WEB/api/push/public-key")" = "$key_before" ] || fail "通知の公開鍵が、戻す前と違う（登録済みの端末に届かなくなる）"
+[ "$(docker exec sycs-voldemort-admin cat /app/data/.admin_session_secret)" = "$secret_before" ] \
+    || fail "管理画面の秘密鍵が、戻す前と違う"
+# Web は、戻した表をそのまま使う（作り直さない）。
+docker exec sycs-voldemort-web sh -c 'grep -q "DB の表の版は 0005 です" /app/data/logs/web.log' \
+    || fail "戻したあとの web.log に、版を読んだ行が無い"
+if docker exec sycs-voldemort-web sh -c 'grep -q "空の DB だったので" /app/data/logs/web.log'; then
+    fail "戻した DB を、Web が空と見て作り直した"
+fi
+echo "9. まっさらな環境へ、文書の手順のとおりに戻せる（相場・設定・通知の鍵・管理画面の秘密鍵）"
+
+# 10. 文書の注意書きが本当であること（最後に見る。ここから先、この環境の DB には入れなくなる）。
+#     ロールのファイルを、metal_user の行を落とさずにそのまま流すと、metal_user のパスワードが古い環境のものに
+#     書き換わり、新しいパスワードのファイルでは入れなくなる。これが起きなくなったら（pg_dumpall がパスワードを
+#     書かなくなった、など）、9-3 の grep と文書の注意は要らなくなるので、ここが落ちて知らせる。
+login() {
+    compose exec -T postgres-backup sh -c '
+        export PGPASSWORD="$(cat /shared/postgres_password)"
+        psql -h postgres -U metal_user -d postgres -tA -c "SELECT 1"' 2>/dev/null || true
+}
+[ "$(login)" = "1" ] || fail "戻したあと、新しいパスワードで入れない（9-3 で書き換わった？）"
+compose exec -T postgres-backup sh -c '
+    export PGPASSWORD="$(cat /shared/postgres_password)"
+    psql -h postgres -U metal_user -d postgres -q -f "$(ls -t /backups/globals-*.sql | head -n 1)"' >/dev/null 2>&1 || true
+[ "$(login)" != "1" ] || fail "ロールをそのまま流しても、新しいパスワードで入れた（文書の注意と 9-3 の grep が要らなくなった？）"
+echo "10. ロールをそのまま流すと、新しいパスワードで入れなくなる（文書の注意のとおり。だから metal_user の行を落とす）"
 
 echo "OK: compose のファイルのとおりに全部を一緒に起こして、nginx を通して届く"

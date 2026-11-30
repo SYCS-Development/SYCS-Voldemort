@@ -6,8 +6,10 @@
 [`docker/postgres-backup.sh`](../docker/postgres-backup.sh) で、なぜその作りに
 したかはスクリプトのコメントに書いてあります。
 
-**戻したことがない手順は、戻せる手順ではありません。** 4. の復元リハーサルを
-一度通してから、この文書を信用してください。
+**戻したことがない手順は、戻せる手順ではありません。** 3.3（まっさらなホストへ全部戻す）は、CI が本番と同じ
+`docker-compose.yml` で毎回通しています（`docker/stack-smoke.sh` の 8.・9.。印を入れてバックアップを取り、環境を
+ボリュームごと消し、ここに書いてあるとおりに戻して、相場・設定・通知の鍵が元どおりかを見る）。それでも、
+**本番のバックアップで** 4. の復元リハーサルを一度通してから、この文書を信用してください。
 
 ---
 
@@ -18,18 +20,17 @@
 | ファイル | 中身 | 無いと何が困るか |
 |---|---|---|
 | `metal_prices-<日時>.dump` | 本体 DB（金属価格・予測・Push 購読） | 価格履歴と予測を作り直せない。購読者一覧が消える |
-| `user_state_audit-<日時>.dump` | 利用者状態の監査 DB | 参加履歴・ロール変遷の記録が消える |
-| `globals-<日時>.sql` | ロール（利用者と権限） | 空のクラスタへ戻すときに所有者を復元できない |
-| `files-<日時>.tar.gz` | `settings.json` と VAPID の鍵 | **サーバーごとの設定が全部消える。Push は購読者全員に取り直してもらう以外に戻す道が無い** |
+| `user_state_audit-<日時>.dump` | **サーバーごとの設定**（`bot_settings_guild`）・利用者の状態と履歴・管理画面から Bot への依頼 | **サーバーごとの設定が全部消える。** 参加履歴・ロール変遷の記録が消える |
+| `globals-<日時>.sql` | ロール（利用者と権限） | ロールを足しているとき、空のクラスタへ戻すと所有者を復元できない（足していなければ要らない。3.3） |
+| `files-<日時>.tar.gz` | VAPID の鍵と、置き場（`/app/data`）のファイル（管理画面のセッションの秘密鍵・インシデントの記録など） | **Push は購読者全員に取り直してもらう以外に戻す道が無い。** 管理画面は全員がログインし直しになり、インシデントの履歴が消える |
 
-4 番目が要る理由は、VAPID の鍵が `shared_secrets` ボリュームに置かれているから
-です。DB だけ戻しても運用は再開できません。
+4 番目が要る理由は、VAPID の鍵が Postgres ではなく `shared_secrets` ボリュームに置かれているから
+です。DB だけ戻しても、通知は元どおりになりません。
 
-ギルドごとの設定は、`SETTINGS_BACKEND=postgres`（本番の既定、2026-11-25〜）なら
-`user_state_audit-<日時>.dump` の `bot_settings_guild` 表に入っています。そのとき
-`files-<日時>.tar.gz` の `settings.json` は取り込み元として残っているだけで、
-**切り替えたあとの変更は入っていません。** 設定を戻すときは DB のダンプから
-戻してください。`SETTINGS_BACKEND=file` のときは、これまでどおり `settings.json` が正です。
+サーバーごとの設定は、2026-11-25 から `user_state_audit` の `bot_settings_guild` 表に入っています
+（それより前は `settings.json`）。`files-<日時>.tar.gz` の中に `data/settings.json` があっても、
+それは移す前の名残で、**移したあとの変更は入っていません**（いまの Bot と管理画面は、この
+ファイルを読みません）。設定を戻すときは、DB のダンプから戻してください。
 
 **入っていないもの**（意図的に外しています）
 
@@ -39,8 +40,9 @@
 | `djaudio_cache/` | 再取得できる |
 | `postgres_password` | 空のクラスタへ戻すときは新しいものを振るので要らない。持ち出す tar に秘密を増やすだけになる |
 
-> **`files-*.tar.gz` には VAPID の秘密鍵が入ります。** ホストの外へ持ち出すときは、
-> それを踏まえた置き場所にしてください。
+> **`files-*.tar.gz` には VAPID の秘密鍵と、管理画面のセッションの秘密鍵が入ります。** `globals-*.sql` には、
+> DB のパスワードのハッシュ（SCRAM）が入ります。ホストの外へ持ち出すときは、それを踏まえた置き場所に
+> してください。
 
 ---
 
@@ -98,47 +100,51 @@ docker compose start sycs-voldemort sycs-voldemort-admin sycs-voldemort-web
 `--single-transaction` と `-j`（並列復元）は同時に使えません。速さより「失敗して
 も壊れない」を取っています。
 
-### 3.2 `settings.json` と VAPID の鍵を戻す
+### 3.2 VAPID の鍵と、置き場のファイルを戻す
+
+使い捨てのコンテナで、バックアップのボリュームから取り出して、鍵のボリュームへ直に入れます。
+アプリのコンテナが止まっていても・まだ作られていなくても（3.3 のまっさらなホスト）同じ手順で、
+秘密鍵をホストのディレクトリに出しません。ボリュームの名前の頭（`sycs-voldemort_`）は compose の
+プロジェクトの名前です（`docker volume ls | grep shared_secrets` で確かめる）。
 
 ```bash
 # 中身を確認してから
 docker compose exec postgres-backup tar tzf /backups/files-20260904-040000.tar.gz
 
-# 取り出す（コンテナ内の /tmp へ展開して、必要なものだけ写す）
-docker compose stop sycs-voldemort sycs-voldemort-admin sycs-voldemort-web
-docker compose exec postgres-backup sh -c '
-  rm -rf /tmp/restore && mkdir -p /tmp/restore
-  tar xzf /backups/files-20260904-040000.tar.gz -C /tmp/restore
-  ls -R /tmp/restore'
+# 読む側を止める（まだ起こしていなければ、この行は要らない）
+docker compose stop sycs-voldemort-web sycs-voldemort-admin
+
+docker run --rm \
+  -v sycs-voldemort_postgres_backups:/backups:ro \
+  -v sycs-voldemort_shared_secrets:/shared \
+  -v sycs-voldemort_app_data:/app/data \
+  alpine:3.21 sh -c '
+    set -eu
+    mkdir -p /tmp/restore /shared/vapid
+    tar xzf /backups/files-20260904-040000.tar.gz -C /tmp/restore
+    # VAPID の鍵（戻さないと、Web が新しい鍵を作り、登録済みの端末に通知が届かなくなる）
+    cp -p /tmp/restore/secrets/private_key.pem /tmp/restore/secrets/public_key.txt /shared/vapid/
+    # 管理画面のセッションの秘密鍵（戻さなければ新しい鍵が作られ、全員がログインし直すだけ）
+    cp -p /tmp/restore/data/.admin_session_secret /app/data/'
+
+docker compose start sycs-voldemort-web sycs-voldemort-admin
 ```
 
-`postgres-backup` は `app_data` を**読み取り専用**でマウントしているので、ここから
-直接は書き戻せません（バックアップを取る側が本番を壊せないようにしています）。
-書き戻しは、書ける側のコンテナから行います。
-
-```bash
-# 展開したものをホストへ出す
-docker compose cp postgres-backup:/tmp/restore ./restore
-
-# settings.json を書ける側へ入れる
-docker compose cp ./restore/data/settings.json sycs-voldemort-admin:/app/data/settings.json
-
-# VAPID の鍵（web が shared_secrets を書ける側で持っている）
-docker compose cp ./restore/secrets/private_key.pem sycs-voldemort-web:/shared/vapid/private_key.pem
-docker compose cp ./restore/secrets/public_key.txt  sycs-voldemort-web:/shared/vapid/public_key.txt
-
-docker compose start sycs-voldemort sycs-voldemort-admin sycs-voldemort-web
-rm -rf ./restore   # 秘密鍵が入っているので消す
-```
+インシデントの履歴も戻すなら、同じコンテナの中で
+`cp -rp /tmp/restore/data/admin_monitor /app/data/` を足します。`data/settings.json` は戻しません
+（1. のとおり、いまは読まれません）。
 
 ### 3.3 まっさらなホストへ全部戻す
 
-持ち出した tar（5. の手順で作ったもの）が手元にある前提です。
+持ち出した tar（5. の手順で作ったもの）が手元にある前提です。**CI が、この手順を書いてあるとおりに
+毎回通しています**（冒頭）。
 
 ```bash
-# 1. リポジトリと .env を用意し、DB とバックアップ用コンテナだけ先に起こす。
-#    この時点で postgres は空、user_state_audit は init コンテナが作る。
-docker compose up -d postgres postgres-backup
+# 1. リポジトリと環境変数を用意し、DB とバックアップ用コンテナだけ先に起こす。
+#    **起動のときのバックアップは止める**（BACKUP_RUN_ON_START=never）。止めないと、起こした直後に
+#    空の DB のバックアップが取られ、それが「いちばん新しい」ものになって、下の手順が空のダンプを戻す。
+#    この時点で postgres は空、user_state_audit は init コンテナが作る。パスワードは新しく振られる。
+BACKUP_RUN_ON_START=never docker compose up -d postgres postgres-backup
 
 # 2. 持ち出した tar を postgres_backups ボリュームへ戻す
 docker run --rm \
@@ -147,16 +153,19 @@ docker run --rm \
   alpine:3.21 \
   tar xzf /in/sycs-backups-20260904.tar.gz -C /backups
 
-# 3. ロールを入れる。既にあるロールについては "already exists" が出るが、
-#    このファイルは CREATE ROLE の羅列なので、その行だけ飛ばされて問題ない。
+# 3. ロールを入れる（**ロールを足していなければ、この手順は飛ばす**。アプリが使う metal_user は、
+#    新しいクラスタにもうある）。metal_user の行は落として流す。そのまま流すと、metal_user の
+#    パスワードが古いホストのものに書き換わり、新しいパスワードのファイルでは入れなくなる。
+#    ほかのロールについては "already exists" が出ても、その行が飛ばされるだけで問題ない。
 docker compose exec postgres-backup sh -c '
   export PGPASSWORD="$(cat /shared/postgres_password)"
-  psql -h postgres -U metal_user -d postgres \
-    -f "$(ls -t /backups/globals-*.sql | head -n 1)"'
+  grep -v "^ALTER ROLE metal_user " "$(ls -t /backups/globals-*.sql | head -n 1)" \
+    | psql -h postgres -U metal_user -d postgres'
 
 # 4. 中身を戻す。metal_prices と user_state_audit は image と init コンテナが
 #    作っているので createdb は要らない（3.1 と同じコマンド）。
 docker compose exec postgres-backup sh -c '
+  set -eu
   export PGPASSWORD="$(cat /shared/postgres_password)"
   for db in metal_prices user_state_audit; do
     f="$(ls -t /backups/$db-*.dump | head -n 1)"
@@ -165,12 +174,18 @@ docker compose exec postgres-backup sh -c '
       --clean --if-exists --no-owner --single-transaction "$f"
   done'
 
-# 5. settings.json と VAPID の鍵を戻す（3.2 の手順）。ここを飛ばすと、
-#    DB は戻ったのにサーバーごとの設定が全部初期状態になる。
+# 5. VAPID の鍵と、管理画面の秘密鍵を戻す（3.2 の docker run。ファイル名は
+#    `ls -t /backups/files-*.tar.gz | head -n 1` で選ぶ）。**ここを飛ばすと、DB は戻ったのに、
+#    Web が新しい鍵を作って、登録済みの端末に通知が届かなくなる。** 残りを起こす前にやること。
 
-# 6. 残りを起こす
+# 6. 残りを起こす（次の起動からは、バックアップも既定の if-stale で動く）
 docker compose up -d
 ```
+
+戻ったかは、公開サイトに相場が出ること・管理画面の設定が元どおりなこと・`/api/push/public-key` の
+値が前と同じことで確かめます（[UPGRADE.ja.md](UPGRADE.ja.md) の 3.）。`web.log` に
+`DB の表の版は 0005 です` が出ていれば、Web は戻した表をそのまま使っています（`空の DB だったので、
+表を作って…` が出ていたら、4. が済む前に Web を起こしています。Web を止めて 4. からやり直す）。
 
 ---
 
@@ -227,7 +242,7 @@ docker run --rm \
 ```
 
 これを Tailscale 越しの別ホストか、外部のストレージへ置いてください。持ち出す
-tar には VAPID の秘密鍵が入っています（1. 参照）。
+tar には VAPID の秘密鍵などが入っています（1. 参照）。
 
 ---
 
@@ -241,4 +256,4 @@ tar には VAPID の秘密鍵が入っています（1. 参照）。
 | `BACKUP_RETENTION_DAYS` | `14` | これより古い世代を消す。**消すのは、その回のバックアップが成功したときだけ**（失敗が続く間に最後の正常なバックアップまで削らないため） |
 | `BACKUP_RUN_ON_START` | `if-stale` | `always` は起動ごとに取る。`never` は取らない。`if-stale` は最新が `BACKUP_STALE_HOURS` より古いときだけ取る |
 | `BACKUP_STALE_HOURS` | `20` | `if-stale` の判定に使う |
-| `BACKUP_FILES` | `true` | `settings.json` と VAPID の鍵も取るか |
+| `BACKUP_FILES` | `true` | VAPID の鍵と、置き場（`/app/data`）のファイルも取るか |

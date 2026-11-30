@@ -163,8 +163,8 @@ services:
       # BACKUP_STALE_HOURS より古いときだけ起動時にも1本取る。
       - BACKUP_RUN_ON_START=${BACKUP_RUN_ON_START:-if-stale}
       - BACKUP_STALE_HOURS=${BACKUP_STALE_HOURS:-20}
-      # settings.json（app_data）と VAPID の鍵（shared_secrets）も一緒に取る。
-      # どちらも Postgres に入っておらず、失うと作り直せない（詳細は
+      # VAPID の鍵（shared_secrets）と、置き場のファイル（app_data。管理画面の秘密鍵など）も一緒に取る。
+      # どちらも Postgres に入っておらず、鍵は失うと作り直せない（詳細は
       # docker/postgres-backup.sh の dump_files のコメント）。
       - BACKUP_FILES=${BACKUP_FILES:-true}
       - DATA_DIR=/app/data

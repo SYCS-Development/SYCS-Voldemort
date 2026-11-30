@@ -145,6 +145,32 @@ class ComposeImagesTests(unittest.TestCase):
         self.assertEqual(workflow.count("          name: image-stack-"), 4)
         self.assertIn("          pattern: image-stack-*\n", workflow)
 
+    def test_the_restore_drill_follows_the_backup_document(self):
+        """復元の通し稽古（stack-smoke.sh の 8.・9.）は、docs/BACKUP.ja.md の 3.2・3.3 と同じ文を流す。
+
+        文書の手順は、人が通すのは事故のときだけ。CI が通しているのが文書と別の手順だと、文書の手順は確かめられて
+        いないことになる。要になる文（起動のときのバックアップを止める・metal_user の行を落としてロールを流す・
+        戻すときの印・鍵の写し方）が、両方に同じ形であることを見る。
+        """
+        smoke = read(ROOT / "docker" / "stack-smoke.sh")
+        document = read(ROOT / "docs" / "BACKUP.ja.md")
+        for line in (
+            "BACKUP_RUN_ON_START=never",
+            'grep -v "^ALTER ROLE metal_user " "$(ls -t /backups/globals-*.sql | head -n 1)"',
+            'f="$(ls -t /backups/$db-*.dump | head -n 1)"',
+            "--clean --if-exists --no-owner --single-transaction",
+            "mkdir -p /tmp/restore /shared/vapid",
+            "cp -p /tmp/restore/secrets/private_key.pem /tmp/restore/secrets/public_key.txt /shared/vapid/",
+            "cp -p /tmp/restore/data/.admin_session_secret /app/data/",
+        ):
+            self.assertIn(line, smoke, line)
+            self.assertIn(line, document, line)
+        # 通し稽古は、文書の 5.（持ち出し）と 3.3 の 2.（戻し）と同じく、バックアップのボリュームを tar で運ぶ。
+        self.assertIn("tar czf /out/sycs-backups.tar.gz -C /backups .", smoke)
+        self.assertIn("tar xzf /in/sycs-backups.tar.gz -C /backups", smoke)
+        self.assertRegex(document, r'tar czf "/out/sycs-backups-\$\(date \+%Y%m%d\)\.tar\.gz" -C /backups \.')
+        self.assertRegex(document, r"tar xzf /in/sycs-backups-\d+\.tar\.gz -C /backups")
+
 
 if __name__ == "__main__":
     unittest.main()
