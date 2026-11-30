@@ -1,0 +1,214 @@
+{
+ "note": "予測の保存・読み出し・答え合わせ（空の Postgres）。step は順に回し、表は step をまたいで持ち越す。値の印は ../forecast_harness.py の説明のとおり。日付の誤りは書式の誤り（Invalid isoformat string）だけを例にする（範囲の誤りの文は Python の版で違いうる）",
+ "now": "2026-11-28T01:00:00+09:00",
+ "library": {
+  "day": {
+   "date": "2026-11-27",
+   "price_per_gram": 21250.065,
+   "delta_from_previous": 20.065,
+   "lower_price_per_gram": 21000.5,
+   "upper_price_per_gram": 21500.25
+  },
+  "gold_a": {
+   "start_price_per_gram": 21230.0,
+   "projected_price_per_gram": 21290.12,
+   "projected_lower_per_gram": 20800.5,
+   "projected_upper_per_gram": 21800.75,
+   "projected_change_pct_7d": 0.283,
+   "projected_lower_change_pct": -2.024,
+   "projected_upper_change_pct": 2.688,
+   "interval_prob": 0.8,
+   "interval_method": "empirical",
+   "confidence": 0.612,
+   "implied_daily_return_pct": 0.0945,
+   "model_variant": "interval_rw_v1",
+   "daily": [
+    {"$ref": "day", "with": {"date": "2026-11-26", "price_per_gram": 21230.0}},
+    {"$ref": "day"},
+    {"$ref": "day", "with": {"date": "2026-11-28", "price_per_gram": 21270.13, "lower_price_per_gram": 20900.0, "upper_price_per_gram": 21650.5}},
+    {"$ref": "day", "with": {"date": "2026-11-29", "price_per_gram": 100.00005, "delta_from_previous": -0.00005, "lower_price_per_gram": null, "upper_price_per_gram": "nan"}},
+    {"$ref": "day", "with": {"date": "2026-11-30", "price_per_gram": 21290.12}},
+    {"$ref": "day", "with": {"date": "2026-11-28", "price_per_gram": 21271.0}}
+   ],
+   "drivers": ["現在価格(レンジの中心): (7日先の価格は現在価格を中心に置く)", "予測レンジ(80%): -2.02% 〜 +2.69%"],
+   "driver_breakdown": [{"label": "現在価格(レンジの中心)", "value_pct_per_day": null, "role": "primary", "detail": "理由"}],
+   "summary": "小さな値動きの見込みです。"
+  },
+  "silver_a": {
+   "start_price_per_gram": "261.25",
+   "projected_change_pct_7d": 0.287,
+   "confidence": "0.5",
+   "implied_daily_return_pct": -0.0,
+   "model_variant": "interval_rw_v1",
+   "daily": [
+    {"date": "2026-11-27", "price_per_gram": 261.5, "delta_from_previous": null, "lower_price_per_gram": 255.0, "upper_price_per_gram": 268.0},
+    {"date": 20261128, "price_per_gram": 261.75},
+    {"date": "2026-11-28", "price_per_gram": "nan"}
+   ],
+   "drivers": "文字の根拠",
+   "summary": null
+  },
+  "copper_a": {
+   "daily": [{"date": "2026-11-27", "price_per_gram": 5.5}]
+  },
+  "signals_a": {
+   "usd_jpy": {"available": true, "source": "Frankfurter (ECB)", "latest": 155.1234567, "weekly_change_pct": 0.512},
+   "news": {
+    "available": true,
+    "source": "Google News RSS",
+    "sentiment": {"gold": 0.2913, "silver": -0.1, "platinum": 0.0},
+    "article_counts": {"gold": 12, "silver": 3, "platinum": 0},
+    "sample_headlines": {"gold": ["金が上昇"], "silver": [], "platinum": []}
+   },
+   "llm": {
+    "available": true,
+    "source": "Groq",
+    "model": "openai/gpt-oss-120b",
+    "scores": {"gold": 0.4, "silver": -0.2, "platinum": 0.0},
+    "confidences": {"gold": 0.6, "silver": 0.3, "platinum": 0.0},
+    "rationales": {"gold": "需要", "silver": "", "platinum": ""},
+    "global_comment": "円安"
+   },
+   "interval": {"prob": 0.8, "tilt_max_pct_per_day": 0.15},
+   "accuracy": {
+    "available": true,
+    "lookback_days": 14,
+    "mean_abs_error_pct": {"gold": 1.25},
+    "baseline_mean_abs_error_pct": {"gold": 1.5},
+    "tilt_effect": {},
+    "coverage": {"gold": 0.75}
+   }
+  },
+  "payload_a": {
+   "timezone": "Asia/Tokyo",
+   "as_of_date": "2026-11-26",
+   "generated_at": "2026-11-26T06:05:00.123456+09:00",
+   "horizon_days": 3,
+   "model": {"name": "interval_rw_v1", "description": "現在価格を中心に、過去の7日変動分布から求めた80%予測区間を示すモデル。"},
+   "signals": {"$ref": "signals_a"},
+   "forecast": {"gold": {"$ref": "gold_a"}, "silver": {"$ref": "silver_a"}, "copper": {"$ref": "copper_a"}}
+  },
+  "payload_b": {
+   "as_of_date": "2026-11-27",
+   "generated_at": "not a date",
+   "horizon_days": 7,
+   "signals": {"usd_jpy": "bad", "llm": {"available": 1, "scores": null}, "interval": {"prob": "0.9"}, "accuracy": {"lookback_days": 7.9}},
+   "forecast": {
+    "platinum": {
+     "start_price_per_gram": 7100.0,
+     "projected_price_per_gram": 7110.0,
+     "projected_change_pct_7d": 0.141,
+     "confidence": 0.45,
+     "implied_daily_return_pct": 0.02,
+     "daily": [
+      {"date": "2026-11-28", "price_per_gram": 7101.42, "delta_from_previous": 1.42, "lower_price_per_gram": 7000.0, "upper_price_per_gram": 7200.0},
+      {"date": "2026-11-29", "price_per_gram": 7102.84, "delta_from_previous": 1.42, "lower_price_per_gram": 6990.0, "upper_price_per_gram": 7210.0}
+     ],
+     "drivers": []
+    },
+    "gold": {
+     "$ref": "gold_a",
+     "with": {
+      "daily": [
+       {"$ref": "day", "with": {"date": "2026-11-28", "price_per_gram": 21280.0}},
+       {"$ref": "day", "with": {"date": "2026-11-30", "price_per_gram": 21300.5}}
+      ]
+     }
+    }
+   }
+  },
+  "payload_order": {
+   "as_of_date": "2026-11-27",
+   "generated_at": "2026-11-27T06:05:00+09:00",
+   "horizon_days": 7,
+   "signals": {"$ref": "signals_a"},
+   "forecast": {
+    "silver": {"$ref": "silver_a", "with": {"daily": [{"date": "2026-11-28", "price_per_gram": 262.0, "delta_from_previous": 0.5, "lower_price_per_gram": 255.0, "upper_price_per_gram": 269.0}]}},
+    "gold": {"$ref": "gold_a", "with": {"daily": [{"$ref": "day", "with": {"date": "2026-11-29"}}]}}
+   }
+  }
+ },
+ "steps": [
+  {
+   "name": "seed_prices",
+   "sql": [
+    "INSERT INTO metal_price_daily (metal_key, metal_code, snapshot_date, price_per_gram, delta_from_previous) VALUES ('gold', 'XAU', '2026-11-26', 21240.0000, NULL), ('gold', 'XAU', '2026-11-27', 21255.5000, 15.5), ('gold', 'XAU', '2026-11-28', 21300.2500, 44.75), ('silver', 'XAG', '2026-11-26', 261.0000, NULL), ('silver', 'XAG', '2026-11-27', 0.0000, -261), ('silver', 'XAG', '2026-11-28', 262.5000, 262.5)"
+   ]
+  },
+  {"name": "nothing_stored_yet", "fn": "load_stored_weekly_forecast", "days": 7},
+  {"name": "store_a", "fn": "store_weekly_forecast", "now": "2026-11-26T06:10:00+09:00", "payload": {"$ref": "payload_a"}},
+  {"name": "load_a_full", "fn": "load_stored_weekly_forecast", "days": 7},
+  {"name": "load_a_two_days", "fn": "load_stored_weekly_forecast", "days": 2},
+  {"name": "record_a", "fn": "record_forecast_snapshot", "payload": {"$ref": "payload_a"}},
+  {"name": "record_a_again", "fn": "record_forecast_snapshot", "payload": {"$ref": "payload_a"}},
+  {"name": "store_a_again_changes_nothing", "fn": "store_weekly_forecast", "now": "2026-11-26T07:00:00+09:00", "payload": {"$ref": "payload_a"}},
+  {"name": "store_b", "fn": "store_weekly_forecast", "now": "2026-11-27T06:05:00.500000+09:00", "payload": {"$ref": "payload_b"}},
+  {"name": "load_b", "fn": "load_stored_weekly_forecast", "days": 7},
+  {"name": "load_b_one_day", "fn": "load_stored_weekly_forecast", "days": 1},
+  {"name": "store_in_another_order", "fn": "store_weekly_forecast", "horizon_days": 5, "payload": {"$ref": "payload_order"}},
+  {"name": "load_in_another_order", "fn": "load_stored_weekly_forecast", "days": 7},
+  {"name": "reconcile_nothing_due", "fn": "reconcile_forecast_accuracy", "now": "2026-11-25T09:00:00+09:00"},
+  {"name": "reconcile", "fn": "reconcile_forecast_accuracy"},
+  {"name": "reconcile_again", "fn": "reconcile_forecast_accuracy"},
+  {"name": "reconcile_one_row", "fn": "reconcile_forecast_accuracy", "now": "2026-11-30T09:00:00+09:00", "max_rows": 1},
+  {
+   "name": "seed_accuracy",
+   "sql": [
+    "INSERT INTO forecast_accuracy_log (metal_key, as_of_date, forecast_date, horizon_offset_days, predicted_price_per_gram, model_variant, actual_price_per_gram, error_pct, baseline_error_pct, within_interval) VALUES ('platinum', '2026-11-20', '2026-11-21', 1, 7100.0, 'interval_rw_v1', 7110.0, -0.140647, 0.0, false), ('platinum', '2026-11-20', '2026-11-22', 2, 7105.0, 'interval_rw_v1', 7090.0, 0.211566, 0.0, true), ('silver', '2026-11-20', '2026-11-21', 1, 260.0, 'interval_rw_v1', 261.0, -0.383142, NULL, NULL), ('gold', '2026-11-01', '2026-11-02', 1, 21000.0, 'interval_rw_v1', 21100.0, -0.473934, -0.5, true)"
+   ]
+  },
+  {"name": "recent_accuracy", "fn": "load_recent_forecast_error"},
+  {"name": "recent_accuracy_short_window", "fn": "load_recent_forecast_error", "lookback_days": 1},
+  {
+   "name": "legacy_rows",
+   "sql": [
+    "DELETE FROM weekly_forecast_daily",
+    "DELETE FROM weekly_forecast_meta",
+    "INSERT INTO weekly_forecast_meta (as_of_date, generated_at, horizon_days, model_name, model_description, usd_jpy_available, usd_jpy_source, usd_jpy_latest, usd_jpy_weekly_change_pct, news_available, news_source, news_sentiment_json, news_article_counts_json, news_headlines_json) VALUES ('2026-11-19', '2026-11-19T23:00:00+09:00', 7, 'heuristic_fx_news_v1', '古いもの', true, 'Stooq', 150.5, 0.25, true, 'Google News RSS', '{}', '{}', '{}'), ('2026-11-20', '2026-11-20T00:00:00+09:00', 7, 'heuristic_fx_news_v1', '旧モデル', false, 'Stooq', NULL, NULL, true, 'Google News RSS', '{\"gold\": 0.1}', '', '{\"gold\": [\"古い見出し\"], \"silver\": []}')",
+    "INSERT INTO weekly_forecast_daily (metal_key, as_of_date, forecast_date, start_price_per_gram, projected_price_per_gram, price_per_gram, delta_from_previous, projected_change_pct_7d, confidence, implied_daily_return_pct, drivers_json) VALUES ('silver', '2026-11-20', '2026-11-22', 250.0, 252.0, 251.0, NULL, 0.8, 0.55, 0.11, 'not json'), ('silver', '2026-11-20', '2026-11-21', 250.0, 252.0, 250.5, 0.5, 0.8, 0.55, 0.11, '[\"旧\"]'), ('gold', '2026-11-20', '2026-11-21', 0.0, 21000.0, 21000.0, NULL, 0.0, 0.3, 0.0, ''), ('platinum', '2026-11-19', '2026-11-20', 7000.0, 7000.0, 7000.0, NULL, 0.0, 0.3, 0.0, '[]')"
+   ]
+  },
+  {"name": "load_legacy", "fn": "load_stored_weekly_forecast", "days": 7},
+  {"name": "load_legacy_one_day", "fn": "load_stored_weekly_forecast", "days": 1},
+  {
+   "name": "break_the_interval_section",
+   "sql": [
+    "UPDATE weekly_forecast_meta SET news_headlines_json = '{\"sample_headlines\": {\"gold\": []}, \"interval\": [1], \"summaries\": [\"x\"], \"driver_breakdowns\": {\"silver\": [{\"label\": \"x\"}]}}' WHERE as_of_date = '2026-11-20'"
+   ]
+  },
+  {"name": "load_with_a_broken_interval", "fn": "load_stored_weekly_forecast", "days": 7},
+  {
+   "name": "fix_the_interval_section",
+   "sql": [
+    "UPDATE weekly_forecast_meta SET news_headlines_json = '{\"sample_headlines\": {\"gold\": []}, \"interval\": {\"prob\": \"0.9\"}, \"summaries\": [\"x\"], \"driver_breakdowns\": {\"silver\": [{\"label\": \"x\"}]}, \"llm\": {\"available\": true}}' WHERE as_of_date = '2026-11-20'"
+   ]
+  },
+  {"name": "load_with_other_sections", "fn": "load_stored_weekly_forecast", "days": 7},
+  {"name": "store_without_as_of", "fn": "store_weekly_forecast", "payload": {"forecast": {}}},
+  {"name": "store_bad_as_of", "fn": "store_weekly_forecast", "payload": {"as_of_date": "2026/11/27", "forecast": {}}},
+  {
+   "name": "store_nothing_in_horizon",
+   "fn": "store_weekly_forecast",
+   "payload": {"as_of_date": "2026-11-27", "horizon_days": 1, "forecast": {"gold": {"daily": [{"date": "2026-11-27", "price_per_gram": 1.0}, {"date": "2026-11-29", "price_per_gram": 1.0}]}}}
+  },
+  {"name": "store_item_not_a_dict", "fn": "store_weekly_forecast", "payload": {"as_of_date": "2026-11-27", "forecast": {"gold": [1, 2]}}},
+  {"name": "store_daily_item_not_a_dict", "fn": "store_weekly_forecast", "payload": {"as_of_date": "2026-11-27", "forecast": {"gold": {"daily": ["x"]}}}},
+  {
+   "name": "store_huge_price",
+   "fn": "store_weekly_forecast",
+   "payload": {"as_of_date": "2026-11-27", "forecast": {"gold": {"start_price_per_gram": 1e+24, "daily": [{"date": "2026-11-28", "price_per_gram": 1.0}]}}}
+  },
+  {"name": "store_bad_horizon_days", "fn": "store_weekly_forecast", "payload": {"as_of_date": "2026-11-27", "horizon_days": "x", "forecast": {}}},
+  {
+   "name": "store_bad_daily_date",
+   "fn": "store_weekly_forecast",
+   "payload": {"as_of_date": "2026-11-27", "forecast": {"gold": {"daily": [{"date": "not-a-date"}]}}}
+  },
+  {"name": "record_without_as_of", "fn": "record_forecast_snapshot", "payload": {"forecast": {"gold": {"daily": [{"date": "2026-11-28", "price_per_gram": 1.0}]}}}},
+  {
+   "name": "record_bad_daily_date",
+   "fn": "record_forecast_snapshot",
+   "payload": {"as_of_date": "2026-11-27", "forecast": {"gold": {"daily": [{"date": "2026-11-28", "price_per_gram": 1.0}, {"date": "2026/11/29", "price_per_gram": 1.0}]}}}
+  }
+ ]
+}

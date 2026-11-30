@@ -81,7 +81,10 @@ pub const CATEGORY_RULES: &[(&str, &str)] = &[
     ("sycs_bot::commands::metal", "metal"),
     ("sycs_bot::moderation", "security"),
     ("sycs_bot::message_security", "security"),
-    // Python の services.groq_client と同じ棚（会話・要約と共有の呼び出し口）。
+    // Python の services.groq_client と同じ棚（会話・要約と共有の呼び出し口）。Groq の口は W3-6 で sycs_core へ移した
+    // （Web の予測も使う）ので、ログの名前は sycs_core::groq になる。Bot の中の名前（sycs_bot::groq）の行も残す。
+    // 管理画面が呼ぶ分（開発者パネルのニュースの即時送信）も、移してからは admin ではなく ai の棚に出る（Python と同じ棚）。
+    ("sycs_core::groq", "ai"),
     ("sycs_bot::groq", "ai"),
     // Python の services.chatgpt_service と同じ棚（応答チャンネルでの受け答え）。
     ("sycs_bot::chat", "ai"),
@@ -651,6 +654,7 @@ mod tests {
             ("sycs_bot::metal", "metal"),
             ("sycs_bot::moderation", "security"),
             ("sycs_bot::message_security", "security"),
+            ("sycs_core::groq", "ai"),
             ("sycs_bot::groq", "ai"),
             ("sycs_bot::chat", "ai"),
             ("sycs_bot::earthquake", "earthquake"),

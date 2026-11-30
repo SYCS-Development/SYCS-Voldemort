@@ -1,0 +1,124 @@
+//! 予測の作り直しの通し（`sycs_webapp::forecast::service::WeeklyForecasts::refresh_weekly_forecast_cache`）が、本物の
+//! Python の `refresh_weekly_forecast_cache` と同じ要求を外へ送り、同じ payload を作り、同じ表を残すこと（W3-6。
+//! 計画 5.6 の 4.）。
+//!
+//! 基準は `fixtures/forecast_e2e/expected.json`（generate.py が、空の Postgres と偽の Frankfurter・Google News・Groq
+//! で本物を回した答え。例は cases.json）。ここでも同じ答え方の偽物（`forecast_support::FakeRemote`）を立て、同じ表
+//! （Alembic と同じ形であることを先に確かめる）に同じ文で行を入れ、時計を同じ時刻に止めて回し、次を比べる:
+//!
+//! - 偽物に届いた要求（役の順）: 為替とニュースのパスと問い合わせ・User-Agent、Groq の本文（モデル・プロンプトの文字
+//!   そのもの・temperature・枠・JSON の求め方。鍵の並びには頼らない）・Authorization・Content-Type
+//! - 作った payload（Python の `json.dumps` と同じ書き方。鍵の並び・小数の repr まで）か、例外の型と文
+//! - 呼んだあとの予測の 3 つの表（id の順。作った・直した時刻は比べない）
+//!
+//! 本物の Postgres が要るので `SYCS_TEST_DATABASE_URL` を使う（`#[ignore]`。CI は必ず回す）。Groq の鍵は偽物にしか
+//! 届かない。
+
+mod forecast_support;
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use chrono::{DateTime, Utc};
+use serde_json::{Value, json};
+use sycs_core::env::Env;
+use sycs_core::groq::{Groq, GroqConfig};
+use sycs_webapp::clock::FixedClock;
+use sycs_webapp::forecast::pyjson;
+use sycs_webapp::forecast::service::{ForecastSettings, WEB_GROQ_USER_AGENT, WeeklyForecasts};
+use sycs_webapp::forecast::signals::{GroqChat, JsonChat};
+
+use forecast_support::{
+    Differ, FakeRemote, TRUNCATE_SQL, apply_settings, assert_same_tables, dec, enc, error_json,
+    isolated_pool, read, run_sql, tables,
+};
+
+const FIXTURE: &str = "forecast_e2e";
+/// 偽の Groq に渡す鍵（偽物にしか届かない）。
+const FAKE_KEY: &str = "fixture-key";
+
+/// 例の前に流す文（表を空にする文・文書の seed・例の seed）。
+fn seed_statements(cases: &Value, case: &Value) -> Vec<Value> {
+    let library = &cases["library"];
+    let mut statements = vec![json!(TRUNCATE_SQL)];
+    if case
+        .get("seed_base")
+        .and_then(Value::as_bool)
+        .unwrap_or(true)
+    {
+        statements.extend(cases["seed"].as_array().unwrap().iter().cloned());
+    }
+    if let Some(extra) = case.get("seed").and_then(Value::as_array) {
+        statements.extend(extra.iter().cloned());
+    }
+    statements
+        .iter()
+        .map(|statement| pyjson::to_value(&dec(statement, library)).unwrap())
+        .collect()
+}
+
+/// 例の Groq の口（偽物の場所と、例の has_key のときだけ鍵）。
+fn chat_for(case: &Value, fake: &FakeRemote) -> Arc<dyn JsonChat> {
+    let mut values = HashMap::new();
+    values.insert("GROQ_BASE_URL".to_string(), fake.groq_base());
+    if case.get("has_key").and_then(Value::as_bool).unwrap_or(true) {
+        values.insert("GROQ_API_KEY".to_string(), FAKE_KEY.to_string());
+    }
+    let env = Env::from_fn(move |key| values.get(key).cloned());
+    let groq = Groq::with_user_agent(GroqConfig::from_env(&env), WEB_GROQ_USER_AGENT);
+    Arc::new(GroqChat::new(Arc::new(groq)))
+}
+
+/// 例を 1 つ残らず回して、Python と同じ要求・同じ payload・同じ表になること。
+#[tokio::test]
+#[ignore = "本物の Postgres が要る（SYCS_TEST_DATABASE_URL）"]
+async fn refresh_matches_python_end_to_end() {
+    let cases = read(FIXTURE, "cases.json");
+    let expected = read(FIXTURE, "expected.json");
+    let pool = isolated_pool("forecast_e2e").await;
+    assert_same_tables(&pool, &expected).await;
+    let now = DateTime::parse_from_rfc3339(cases["now"].as_str().unwrap())
+        .unwrap()
+        .with_timezone(&Utc);
+    let fake = FakeRemote::start().await;
+    let documents = cases["cases"].as_array().unwrap();
+    let results = expected["cases"].as_array().unwrap();
+    assert_eq!(
+        documents.len(),
+        results.len(),
+        "基準が例の文書と違う。CI の「基準」で作り直したものを取ってくること"
+    );
+    let mut differ = Differ::default();
+    for (case, want) in documents.iter().zip(results) {
+        let name = case["name"].as_str().unwrap();
+        assert_eq!(want["name"], case["name"], "基準の並びが例の文書と違う");
+        run_sql(&pool, &seed_statements(&cases, case)).await;
+        let script = pyjson::to_value(&dec(&case["script"], &cases["library"])).unwrap();
+        fake.script(script);
+        let mut settings = ForecastSettings::from_lookup(|_| None);
+        settings.signals.fx_base_url = fake.fx_base();
+        settings.signals.news_url_template = fake.news_template();
+        apply_settings(&mut settings.signals, &case["settings"]);
+        let clock = Arc::new(FixedClock {
+            now,
+            monotonic: 0.0,
+        });
+        let forecasts = WeeklyForecasts::new(pool.clone(), clock, chat_for(case, &fake), settings);
+        let result = match forecasts.refresh_weekly_forecast_cache(7).await {
+            Ok(payload) => json!({"payload": enc(&payload)}),
+            Err(e) => error_json(&e.kind, &e.message),
+        };
+        differ.check(&format!("「{name}」の答え"), &want["result"], &result);
+        differ.check_unordered(
+            &format!("「{name}」の外への要求"),
+            &want["requests"],
+            &Value::Array(fake.sorted_records()),
+        );
+        differ.check(
+            &format!("「{name}」のあとの表"),
+            &want["tables"],
+            &tables(&pool).await,
+        );
+    }
+    differ.finish();
+}

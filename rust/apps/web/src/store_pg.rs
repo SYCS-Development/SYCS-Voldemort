@@ -14,6 +14,7 @@
 //! 突き合わせは基準 `store_pg`（空の Postgres に Alembic で表を作り、行を入れて Python の 3 つを呼んだ答え）。
 
 use chrono::NaiveDate;
+use serde_json::Value;
 use sqlx::PgPool;
 
 use crate::dates::{iso, minus_days};
@@ -150,6 +151,10 @@ impl PriceStore for PgPriceStore {
 
     fn load_earliest_snapshot_date(&self) -> StoreFuture<'_, Option<NaiveDate>> {
         Box::pin(self.earliest_snapshot_date())
+    }
+
+    fn load_stored_weekly_forecast(&self, days: i64) -> StoreFuture<'_, Option<Value>> {
+        Box::pin(crate::forecast::store::load_stored_json(&self.pool, days))
     }
 }
 
