@@ -392,6 +392,12 @@ def app_ids(index: dict[str, tuple[int, str, str]]) -> list[str]:
 CDN_GOLDEN = Path("rust") / "apps" / "cdn" / "tests" / "fixtures" / "dlaudio" / "expected.json"
 # 撮る案内のページ（状態）。5 種類あるが、作りは同じなので 2 つだけ撮る。
 CDN_STATUSES = (410, 404)
+# 案内のページが読む CSS とスクリプト（URL → 管理画面の静的ファイルの置き場からの道すじ）。nginx が、管理画面の
+# /static/ と同じファイルを /dlaudio/static/ の下からも返す（docker/nginx/sycs.conf.template と同じ並び）。
+CDN_ASSETS = {
+    "/dlaudio/static/app.css": "css/app.css",
+    "/dlaudio/static/browser-check.js": "js/browser-check.js",
+}
 
 
 def cdn_pages(root: Path) -> dict[int, tuple[list[list[str]], str]]:
@@ -450,6 +456,16 @@ def scenes(root: Path) -> list[dict]:
             continue
         name = "admin-" + (route.strip("/").replace("/", "-") or "landing")
         listing.append({"name": name, "url": f"{ADMIN_ORIGIN}{route}", "full_page": True})
+    # ランディングの、スマホ用のナビを開いた状態（開いたナビは上の帯の下に重なるので、画面の分だけ撮る）。
+    # パソコンの幅には開閉のボタンが無い（ナビが帯に並んでいる）ので、開かずにそのまま撮る。
+    listing.append(
+        {
+            "name": "admin-landing-menu-open",
+            "url": f"{ADMIN_ORIGIN}/",
+            "full_page": False,
+            "actions": ["open_landing_menu"],
+        }
+    )
     listing.append({"name": "admin-shell-start", "url": f"{ADMIN_ORIGIN}/admin/overview", "full_page": False})
     for app_id in app_ids(admin_api_index(root)):
         listing.append(

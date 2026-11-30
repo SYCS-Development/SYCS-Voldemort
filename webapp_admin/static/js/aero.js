@@ -1,11 +1,8 @@
-/* デスクトップ以外の Aero ページ（ログイン / サーバー選択 / エラー）で
-   鏡面ハイライトだけを有効にする。 */
+/* デスクトップ以外のページ（ログイン / ログアウトの確認 / サーバー選択 / エラー）の小さな動き。
+   見た目は class だけで付けるので、ここには動きだけを置く（前は鏡面のハイライトも付けていたが、
+   画面を Tailwind と daisyUI で作り直したときに、その飾りごと無くした）。
 
-import { attachSpecular } from "./wm/specular.js";
-
-attachSpecular();
-
-/* エラーページの「前のページへ」。CSP が script-src 'self' で
+   エラーページの「前のページへ」。CSP が script-src 'self' で
    'unsafe-inline' も 'unsafe-hashes' も許していないため、onclick="" は
    ブラウザにブロックされて押しても何も起きない。ここから結び付ける。
 

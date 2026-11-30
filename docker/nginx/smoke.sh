@@ -154,6 +154,30 @@ header_is content-type "text/javascript; charset=utf-8" "管理画面の JS"
 fetch "$ADMIN/static/no-such-file.css"
 status_is 502 "無い静的ファイル"
 
+# 8b. 配信の案内のページが読む CSS とスクリプトは、/dlaudio/static/ の下からも、管理画面の /static/ と同じ中身・
+# 同じ見出しで返る（配信のリンクを外へ出しているホストには、/dlaudio/ の下しか通していないことがある）。
+# この 2 つのほかの /dlaudio/static/… は、配信へ回る（配信が「リンクが見つかりません」の 404 を返す）。
+fetch "$ADMIN/static/css/app.css"
+status_is 200 "管理画面の CSS"
+cp "$work/body" "$work/app.css"
+fetch "$ADMIN/dlaudio/static/app.css"
+status_is 200 "配信の案内の CSS"
+header_is content-type "text/css; charset=utf-8" "配信の案内の CSS"
+header_is cache-control "no-cache, max-age=0, must-revalidate" "配信の案内の CSS"
+header_is x-frame-options "DENY" "配信の案内の CSS"
+header_has content-security-policy "配信の案内の CSS"
+header_is vary "Cookie" "配信の案内の CSS"
+cmp -s "$work/body" "$work/app.css" || fail "配信の案内の CSS: 管理画面の /static/css/app.css と中身が違う"
+fetch "$ADMIN/static/js/browser-check.js"
+status_is 200 "ブラウザの確かめのスクリプト"
+cp "$work/body" "$work/browser-check.js"
+fetch "$ADMIN/dlaudio/static/browser-check.js"
+status_is 200 "配信の案内のスクリプト"
+header_is content-type "text/javascript; charset=utf-8" "配信の案内のスクリプト"
+cmp -s "$work/body" "$work/browser-check.js" || fail "配信の案内のスクリプト: 管理画面の /static/js/browser-check.js と中身が違う"
+fetch "$ADMIN/dlaudio/static/main.js"
+status_is 404 "配信の案内が読まないファイル"
+
 # 9. Web の静的ファイル: 版の無い URL は 5 分、版つきは 1 年。圧縮は大きさを問わない（Python と同じ）。
 fetch "$WEB/static/styles.css"
 status_is 200 "Web の静的ファイル"

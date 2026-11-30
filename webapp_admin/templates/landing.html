@@ -46,130 +46,128 @@
   <link rel="icon" type="image/png"   href="{{ admin_asset_url('favicon.png') }}">
   <link rel="icon" type="image/webp"  href="{{ admin_asset_url('admin-icon.webp') }}">
   <link rel="apple-touch-icon"        href="{{ admin_asset_url('favicon.png') }}">
-  <link rel="stylesheet" href="{{ admin_asset_url('css/tokens.css') }}">
-  <link rel="stylesheet" href="{{ admin_asset_url('css/base.css') }}">
-  <link rel="stylesheet" href="{{ admin_asset_url('css/components.css') }}">
-  <link rel="stylesheet" href="{{ admin_asset_url('css/public.css') }}">
+  <link rel="stylesheet" href="{{ admin_asset_url('css/app.css') }}">
+  <script src="{{ admin_asset_url('js/browser-check.js') }}" data-ui-extra></script>
 </head>
-<body class="public">
+<body class="min-h-screen bg-base-200 text-base-content antialiased">
 
-<header class="topbar">
-  <div class="topbar-inner">
+<header class="sticky top-0 z-30 border-b border-base-300/70 bg-base-200/85 backdrop-blur-md">
+  <div class="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 sm:px-6">
     <div>
-      <a class="brand-link" href="{{ url_for('landing') }}">
-        <span>
-          <img class="brand-mark-image" src="{{ admin_asset_url('admin-icon.webp') }}" width="28" height="28" alt="">
+      <a class="flex items-center gap-3 rounded-full py-1 pr-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" href="{{ url_for('landing') }}">
+        <span class="flex shrink-0">
+          <img class="size-8 rounded-[0.625rem] shadow-sm" src="{{ admin_asset_url('admin-icon.webp') }}" width="28" height="28" alt="">
         </span>
-        <span class="brand-name">SYCS Voldemort</span>
+        <span class="text-lg font-semibold tracking-tight">SYCS Voldemort</span>
       </a>
     </div>
-    <nav class="topbar-actions landing-nav-desktop" aria-label="メインナビゲーション">
-      <a href="{{ url_for('guide') }}" class="btn btn-sm">
-        {{ icon('book') }}使い方ガイド
+    <nav class="ml-auto hidden items-center gap-1 md:flex" aria-label="メインナビゲーション">
+      <a href="{{ url_for('guide') }}" class="btn btn-ghost">
+        {{ icon('book', 'size-4 shrink-0 fill-current') }}使い方ガイド
       </a>
       {% if invite_url %}
-      <a href="{{ invite_url }}" class="btn btn-sm btn-primary" target="_blank" rel="noopener noreferrer">
-        {{ icon('plus-circle-fill') }}招待
+      <a href="{{ invite_url }}" class="btn btn-primary" target="_blank" rel="noopener noreferrer">
+        {{ icon('plus-circle-fill', 'size-4 shrink-0 fill-current') }}招待
       </a>
       {% endif %}
-      <a href="{{ url_for('auth.login') }}" class="btn btn-sm">
-        {{ icon('gear-fill') }}管理画面
+      <a href="{{ url_for('auth.login') }}" class="btn btn-ghost">
+        {{ icon('gear-fill', 'size-4 shrink-0 fill-current') }}管理画面
       </a>
     </nav>
-    <button class="landing-menu-toggle"
+    <button class="js-menu-toggle btn btn-circle btn-ghost ml-auto aria-expanded:bg-base-300 md:hidden"
             type="button"
             aria-label="メニューを開く"
             aria-expanded="false"
             aria-controls="landing-nav-mobile">
-      {{ icon('list') }}
+      {{ icon('list', 'size-6 fill-current') }}
     </button>
   </div>
 </header>
 
-<nav id="landing-nav-mobile" class="landing-mobile-nav" aria-label="モバイルナビゲーション">
-  <div class="landing-mobile-nav-inner">
-    <a href="{{ url_for('guide') }}" class="landing-mobile-nav-item">
-      {{ icon('book') }}使い方ガイド
+<nav id="landing-nav-mobile" class="js-mobile-nav sticky top-16 z-20 hidden border-b border-base-300/70 bg-base-200/95 shadow-md backdrop-blur-md md:hidden" aria-label="モバイルナビゲーション">
+  <div class="mx-auto flex max-w-6xl flex-col gap-1 px-3 py-3">
+    <a href="{{ url_for('guide') }}" class="flex min-h-12 items-center gap-4 rounded-full px-4 font-medium transition-colors hover:bg-base-content/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary">
+      {{ icon('book', 'size-5 shrink-0 fill-current text-base-content/70') }}使い方ガイド
     </a>
     {% if invite_url %}
-    <a href="{{ invite_url }}" class="landing-mobile-nav-item accent" target="_blank" rel="noopener noreferrer">
-      {{ icon('plus-circle-fill') }}Bot をサーバーに招待
+    <a href="{{ invite_url }}" class="flex min-h-12 items-center gap-4 rounded-full bg-secondary px-4 font-semibold text-secondary-content transition-colors hover:bg-secondary/80 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary" target="_blank" rel="noopener noreferrer">
+      {{ icon('plus-circle-fill', 'size-5 shrink-0 fill-current') }}Bot をサーバーに招待
     </a>
     {% endif %}
-    <a href="{{ url_for('auth.login') }}" class="landing-mobile-nav-item">
-      {{ icon('gear-fill') }}管理画面にログイン
+    <a href="{{ url_for('auth.login') }}" class="flex min-h-12 items-center gap-4 rounded-full px-4 font-medium transition-colors hover:bg-base-content/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary">
+      {{ icon('gear-fill', 'size-5 shrink-0 fill-current text-base-content/70') }}管理画面にログイン
     </a>
   </div>
 </nav>
 
 <!-- Hero -->
-<div class="landing-hero">
-  <div class="landing-hero-logo">
-    <img src="{{ admin_asset_url('admin-icon.webp') }}" width="80" height="80" alt="SYCS Voldemort">
+<div class="relative isolate overflow-hidden px-4 pt-16 pb-20 text-center sm:px-6 sm:pt-24 sm:pb-28 before:absolute before:inset-0 before:-z-10 before:bg-radial-[ellipse_80%_70%_at_50%_0%] before:from-primary/20 before:to-transparent after:absolute after:top-24 after:left-1/2 after:-z-10 after:size-72 after:-translate-x-1/2 after:rounded-full after:bg-secondary/40 after:blur-3xl sm:after:size-96">
+  <div class="mb-8 flex justify-center">
+    <img class="size-24 rounded-[1.75rem] shadow-xl ring-4 ring-base-100 sm:size-28" src="{{ admin_asset_url('admin-icon.webp') }}" width="80" height="80" alt="SYCS Voldemort">
   </div>
-  <h1>SYCS Voldemort</h1>
-  <p class="landing-hero-sub">ヴォルデモート卿がそなたのサーバーを支配する。<br>多機能 Discord Bot + Web 管理画面。</p>
+  <h1 class="bg-linear-to-br from-base-content from-40% to-primary bg-clip-text pb-1 text-5xl leading-tight font-bold tracking-tight text-balance text-transparent sm:text-7xl">SYCS Voldemort</h1>
+  <p class="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-base-content/70 sm:text-xl">ヴォルデモート卿がそなたのサーバーを支配する。<br>多機能 Discord Bot + Web 管理画面。</p>
   {% if guild_count and guild_count > 0 %}
-  <div class="landing-stat">
-    {{ icon('server') }}{{ guild_count }} サーバーに導入済み
+  <div class="badge badge-lg mt-8 gap-2 border-base-300 bg-base-100 font-medium text-primary shadow-sm">
+    {{ icon('server', 'size-4 shrink-0 fill-current') }}{{ guild_count }} サーバーに導入済み
   </div>
   {% endif %}
-  <div class="landing-cta">
+  <div class="mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row">
     {% if invite_url %}
-    <a href="{{ invite_url }}" class="btn btn-primary btn-lg" target="_blank" rel="noopener noreferrer">
-      {{ icon('plus-circle-fill') }}Bot をサーバーに招待
+    <a href="{{ invite_url }}" class="btn btn-primary btn-lg w-full max-w-xs shadow-md sm:w-auto" target="_blank" rel="noopener noreferrer">
+      {{ icon('plus-circle-fill', 'size-5 shrink-0 fill-current') }}Bot をサーバーに招待
     </a>
     {% endif %}
-    <a href="{{ url_for('auth.login') }}" class="btn btn-lg">
-      {{ icon('gear-fill') }}管理画面にログイン
+    <a href="{{ url_for('auth.login') }}" class="btn btn-secondary btn-lg w-full max-w-xs sm:w-auto">
+      {{ icon('gear-fill', 'size-5 shrink-0 fill-current') }}管理画面にログイン
     </a>
   </div>
 </div>
 
 <!-- Features -->
-<section class="landing-section">
-  <div class="landing-inner">
-    <p class="landing-section-kicker">Features</p>
-    <h2>主な機能</h2>
-    <div class="feature-grid">
-      <div class="feature-card">
-        <div class="feature-card-icon">{{ icon('graph-up') }}</div>
-        <h3>貴金属価格</h3>
-        <p>金・銀・プラチナのリアルタイム価格を照会。グラム数を指定すると合計額も計算します。</p>
+<section class="px-4 py-10 sm:px-6 sm:py-14">
+  <div class="mx-auto max-w-6xl">
+    <p class="text-sm font-semibold tracking-widest text-primary uppercase">Features</p>
+    <h2 class="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">主な機能</h2>
+    <div class="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div class="card bg-base-100 p-6 shadow-sm">
+        <div class="grid size-12 place-items-center rounded-2xl bg-secondary text-secondary-content">{{ icon('graph-up', 'size-6 fill-current') }}</div>
+        <h3 class="mt-5 text-lg font-semibold">貴金属価格</h3>
+        <p class="mt-2 text-sm leading-relaxed text-base-content/70">金・銀・プラチナのリアルタイム価格を照会。グラム数を指定すると合計額も計算します。</p>
       </div>
-      <div class="feature-card">
-        <div class="feature-card-icon">{{ icon('chat-dots-fill') }}</div>
-        <h3>AI 会話</h3>
-        <p>ヴォルデモート卿の人格で問いに答えてやろう。会話の文脈を記憶した連続対話が可能。</p>
+      <div class="card bg-base-100 p-6 shadow-sm">
+        <div class="grid size-12 place-items-center rounded-2xl bg-secondary text-secondary-content">{{ icon('chat-dots-fill', 'size-6 fill-current') }}</div>
+        <h3 class="mt-5 text-lg font-semibold">AI 会話</h3>
+        <p class="mt-2 text-sm leading-relaxed text-base-content/70">ヴォルデモート卿の人格で問いに答えてやろう。会話の文脈を記憶した連続対話が可能。</p>
       </div>
-      <div class="feature-card">
-        <div class="feature-card-icon">{{ icon('music-note-beamed') }}</div>
-        <h3>DJAudio-DL</h3>
-        <p>YouTube・SoundCloud 等の URL を貼るだけで MP3 ダウンロードリンクを自動返信。</p>
+      <div class="card bg-base-100 p-6 shadow-sm">
+        <div class="grid size-12 place-items-center rounded-2xl bg-secondary text-secondary-content">{{ icon('music-note-beamed', 'size-6 fill-current') }}</div>
+        <h3 class="mt-5 text-lg font-semibold">DJAudio-DL</h3>
+        <p class="mt-2 text-sm leading-relaxed text-base-content/70">YouTube・SoundCloud 等の URL を貼るだけで MP3 ダウンロードリンクを自動返信。</p>
       </div>
-      <div class="feature-card">
-        <div class="feature-card-icon">{{ icon('activity') }}</div>
-        <h3>地震アラート</h3>
-        <p>P2PQuake 連携で日本全国の地震情報をリアルタイム通知。EEW・津波予報にも対応。</p>
+      <div class="card bg-base-100 p-6 shadow-sm">
+        <div class="grid size-12 place-items-center rounded-2xl bg-secondary text-secondary-content">{{ icon('activity', 'size-6 fill-current') }}</div>
+        <h3 class="mt-5 text-lg font-semibold">地震アラート</h3>
+        <p class="mt-2 text-sm leading-relaxed text-base-content/70">P2PQuake 連携で日本全国の地震情報をリアルタイム通知。EEW・津波予報にも対応。</p>
       </div>
-      <div class="feature-card">
-        <div class="feature-card-icon">{{ icon('bell-fill') }}</div>
-        <h3>自動通知・管理</h3>
-        <p>VC 通知・ウェルカム／グッバイ・スティッキー・リアクションロール・Google News フィード。</p>
+      <div class="card bg-base-100 p-6 shadow-sm">
+        <div class="grid size-12 place-items-center rounded-2xl bg-secondary text-secondary-content">{{ icon('bell-fill', 'size-6 fill-current') }}</div>
+        <h3 class="mt-5 text-lg font-semibold">自動通知・管理</h3>
+        <p class="mt-2 text-sm leading-relaxed text-base-content/70">VC 通知・ウェルカム／グッバイ・スティッキー・リアクションロール・Google News フィード。</p>
       </div>
-      <div class="feature-card">
-        <div class="feature-card-icon">{{ icon('soundwave') }}</div>
-        <h3>TTS 読み上げ</h3>
-        <p>テキストチャンネルのメッセージを VC で自動読み上げ。声・速度をユーザーごとに設定でき、読み替え辞書も搭載。</p>
+      <div class="card bg-base-100 p-6 shadow-sm">
+        <div class="grid size-12 place-items-center rounded-2xl bg-secondary text-secondary-content">{{ icon('soundwave', 'size-6 fill-current') }}</div>
+        <h3 class="mt-5 text-lg font-semibold">TTS 読み上げ</h3>
+        <p class="mt-2 text-sm leading-relaxed text-base-content/70">テキストチャンネルのメッセージを VC で自動読み上げ。声・速度をユーザーごとに設定でき、読み替え辞書も搭載。</p>
       </div>
-      <div class="feature-card">
-        <div class="feature-card-icon">{{ icon('display') }}</div>
-        <div class="feature-card-body">
-          <h3>Web 管理画面</h3>
-          <p>Discord OAuth でログインするだけ。全機能の設定をブラウザから簡単に管理できます。</p>
+      <div class="card bg-secondary p-6 text-secondary-content shadow-sm sm:col-span-2 sm:flex-row sm:items-center sm:gap-6 lg:col-span-3">
+        <div class="grid size-12 shrink-0 place-items-center rounded-2xl bg-base-100 text-primary">{{ icon('display', 'size-6 fill-current') }}</div>
+        <div class="mt-5 min-w-0 sm:mt-0 sm:flex-1">
+          <h3 class="text-lg font-semibold">Web 管理画面</h3>
+          <p class="mt-1 max-w-prose text-sm leading-relaxed text-secondary-content/80">Discord OAuth でログインするだけ。全機能の設定をブラウザから簡単に管理できます。</p>
         </div>
-        <a class="feature-card-link" href="{{ url_for('auth.login') }}">
-          管理画面を開く{{ icon('arrow-right') }}
+        <a class="btn btn-primary mt-5 self-start sm:mt-0 sm:self-center" href="{{ url_for('auth.login') }}">
+          管理画面を開く{{ icon('arrow-right', 'size-4 shrink-0 fill-current') }}
         </a>
       </div>
     </div>
@@ -177,11 +175,11 @@
 </section>
 
 <!-- Setup -->
-<section class="landing-section">
-  <div class="landing-inner">
-    <p class="landing-section-kicker">Get started</p>
-    <h2>はじめ方</h2>
-    <ol class="step-list landing-steps">
+<section class="px-4 pt-10 pb-20 sm:px-6 sm:pt-14 sm:pb-28">
+  <div class="mx-auto max-w-6xl">
+    <p class="text-sm font-semibold tracking-widest text-primary uppercase">Get started</p>
+    <h2 class="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">はじめ方</h2>
+    <ol class="mt-8 grid gap-4 [counter-reset:step] md:grid-cols-3 [&_strong]:font-semibold [&_strong]:text-base-content [&>li]:relative [&>li]:rounded-box [&>li]:bg-base-100 [&>li]:p-6 [&>li]:pt-20 [&>li]:leading-7 [&>li]:text-base-content/80 [&>li]:shadow-sm [&>li]:[counter-increment:step] [&>li]:before:absolute [&>li]:before:top-6 [&>li]:before:left-6 [&>li]:before:grid [&>li]:before:size-10 [&>li]:before:place-items-center [&>li]:before:rounded-full [&>li]:before:bg-primary [&>li]:before:font-semibold [&>li]:before:text-primary-content [&>li]:before:content-[counter(step)]">
       <li>上部の<strong>招待ボタン</strong>から Bot をサーバーに追加します。管理者権限が必要です。</li>
       <li><strong>管理画面</strong>に Discord アカウントでログインし、使いたい機能のチャンネルを設定します。</li>
       <li>設定完了。Discord 上でコマンドを叩くか、URL を貼るだけで <strong>Bot が応答</strong>します。</li>

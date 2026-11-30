@@ -4,6 +4,7 @@
     python tools/tailwind/build.py                 # 作って、リポジトリの CSS を書き換える
     python tools/tailwind/build.py --root <木>     # 別の木（main を取り出したものなど）について作る
     python tools/tailwind/build.py --check         # 作り直しても同じになるかだけを見る（違えば 1）
+    python tools/tailwind/build.py --only admin    # 入力の道すじにこの文字を含むものだけ（webapp_admin/…）
 
 ■ 何から何を作るか（SITES）
 
@@ -122,13 +123,15 @@ def build_one(binary: Path, root: Path, source: str, output: Path) -> None:
     output.write_text(text.rstrip("\n") + "\n", encoding="utf-8", newline="\n")
 
 
-def build(root: Path, check: bool) -> list[str]:
+def build(root: Path, check: bool, only: str = "") -> list[str]:
     """全部のサイトの CSS を作る。check なら、作ったものが今のファイルと違う出力の一覧を返す（書き換えない）。"""
     pin = load_pin()
     check_vendor(pin)
     binary = tailwind_binary(pin)
     stale: list[str] = []
     for source, destination in SITES:
+        if only not in source:
+            continue
         if not (root / source).is_file():
             print(f"{source}: 無いので飛ばす")
             continue
@@ -152,8 +155,9 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", type=Path, default=ROOT, help="作る木（既定は、この道具のあるリポジトリ）")
     parser.add_argument("--check", action="store_true", help="書き換えずに、作り直しても同じかだけを見る")
+    parser.add_argument("--only", default="", help="入力の道すじにこの文字を含むものだけ作る")
     args = parser.parse_args(argv)
-    stale = build(args.root.resolve(), args.check)
+    stale = build(args.root.resolve(), args.check, args.only)
     return 1 if stale else 0
 
 

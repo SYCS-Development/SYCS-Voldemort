@@ -231,6 +231,8 @@ class Site:
             send_file(route, self.admin_static, path[len("/static/") :], {})
         elif path.startswith("/admin/api/"):
             self.admin_api_answer(route, request, path)
+        elif path in fixtures.CDN_ASSETS:
+            send_file(route, self.admin_static, fixtures.CDN_ASSETS[path], {})
         elif path.startswith("/dlaudio/"):
             self.cdn_page(route, path)
         else:
@@ -277,7 +279,28 @@ def calculate_gold(page) -> None:
     page.wait_for_timeout(300)
 
 
-ACTIONS = {"open_first_faq": open_first_faq, "calculate_gold": calculate_gold}
+def open_landing_menu(page) -> None:
+    """ランディングのスマホ用のナビを開く（ボタンは開く先を指す属性で探す。class は見た目の都合で変わる）。
+
+    パソコンの幅ではボタンが隠れているので、押さない（開いていない絵になる）。
+    """
+    toggle = page.locator('button[aria-controls="landing-nav-mobile"]')
+    if not toggle.is_visible():
+        return
+    toggle.click()
+    page.wait_for_function(
+        "document.querySelector('button[aria-controls=\"landing-nav-mobile\"]')"
+        "?.getAttribute('aria-expanded') === 'true'",
+        timeout=5000,
+    )
+    page.wait_for_timeout(300)
+
+
+ACTIONS = {
+    "open_first_faq": open_first_faq,
+    "calculate_gold": calculate_gold,
+    "open_landing_menu": open_landing_menu,
+}
 
 # ページの下まで 1 画面ずつ送ってから、上に戻す（見えてから読み込む画像や、見えてから描くグラフを出し切る）。
 SCROLL_THROUGH = """async () => {

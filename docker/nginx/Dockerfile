@@ -45,6 +45,8 @@ RUN rm -f /etc/nginx/conf.d/default.conf
 COPY docker/nginx/nginx.conf /etc/nginx/nginx.conf
 COPY docker/nginx/sycs.conf.template /etc/nginx/templates/sycs.conf.template
 COPY docker/nginx/sycs-web-security-headers.conf docker/nginx/sycs-web-gzip.conf docker/nginx/sycs-web-guard.conf docker/nginx/sycs-web-shell.conf docker/nginx/sycs-web-index.conf /etc/nginx/
+# 配信の案内のページが /dlaudio/static/ の下から読む 2 つのファイルに付ける見出し（管理画面の /static/ と同じもの）。
+COPY docker/nginx/sycs-admin-static-headers.conf /etc/nginx/
 COPY --chmod=0755 docker/nginx/05-sycs-tmp-dirs.sh /docker-entrypoint.d/05-sycs-tmp-dirs.sh
 COPY --chmod=0755 docker/nginx/25-sycs-web-hosts.sh /docker-entrypoint.d/25-sycs-web-hosts.sh
 COPY --from=assets /app/static-types.conf /etc/nginx/sycs-static-types.conf
