@@ -26,6 +26,7 @@
 //!   Postgres 側でロックが外れて他が引き継いだあとも、こちらが担当を名乗り続ける）
 //! - ロックを取れなかった接続と、外した接続は、束へ返さずに閉じる（Python は返す。外したあとなので害は無いが、
 //!   外せなかったときに、ロックを抱えたまま別の要求に使い回されないように）
+//! - 止めるとき、走りかけの見張りの確かめも止める（Python は見張りのタスクごと cancel するので、同じ）
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -311,13 +312,31 @@ async fn run(pool: PgPool, duty: Arc<Mutex<Duty>>, duties: Arc<dyn Duties>, conf
     watch(duty, interval).await;
 }
 
+/// 落とされたら、中の仕事も止める。[`watch`] が 1 回の確かめを別の仕事として走らせている（panic を受け止めるため）ので、
+/// 見張りを止めただけでは、走りかけの確かめが残る。残った確かめは担当の錠を持ったまま DB を待ち続け（Postgres が
+/// 止まっていると、束の待ち時間いっぱい）、[`Background::shutdown`] がその錠を待つことになる。
+struct AbortOnDrop(JoinHandle<()>);
+
+impl Drop for AbortOnDrop {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
 /// 一定の間隔で [`Duty::check`] を呼び続ける（Python の `_watch_scheduler_lock`）。1 回の確かめが落ちても（panic でも）
 /// 見張りは続ける（ここが止まると、ロックを失ったプロセスが担当を名乗り続ける元の状態へ黙って戻る）。
+///
+/// 見張りが止められたら（[`Background::shutdown`]）、走りかけの確かめも止める（[`AbortOnDrop`]）。確かめは、どこで
+/// 止めても担当の状態を壊さない: 取りに行く途中の接続は、束へ返らずに閉じる（[`try_acquire_lock`] の
+/// `close_on_drop`）。
 async fn watch(duty: Arc<Mutex<Duty>>, interval: Duration) {
     loop {
         tokio::time::sleep(interval).await;
         let duty = Arc::clone(&duty);
-        let checked = tokio::spawn(async move { duty.lock().await.check().await }).await;
+        let mut check = AbortOnDrop(tokio::spawn(
+            async move { duty.lock().await.check().await },
+        ));
+        let checked = (&mut check.0).await;
         if let Err(e) = checked
             && e.is_panic()
         {
@@ -362,5 +381,43 @@ mod tests {
         assert!(!duty.scheduler_running());
         assert_eq!(built.load(std::sync::atomic::Ordering::SeqCst), 0);
         duty.release().await;
+    }
+
+    /// 止めるとき、走りかけの見張りの確かめ（DB を待っている）を待たない。
+    ///
+    /// 誰も待ち受けていない口へつなぐと、sqlx は「Postgres が起動している途中」とみなして、束の待ち時間（ここでは
+    /// 60 秒）いっぱい、つなぎ直し続ける。そのあいだ確かめは担当の錠を持っている。止めるのがそれを待つと、
+    /// コンテナは止める合図から 10 秒で殺される（docker stop）。
+    #[tokio::test]
+    async fn shutdown_does_not_wait_for_a_check_in_flight() {
+        let pool = PgPoolOptions::new()
+            .acquire_timeout(Duration::from_secs(60))
+            .connect_lazy("postgresql://fixture:fixture@127.0.0.1:9/fixture")
+            .unwrap();
+        let build: SchedulerFactory = Arc::new(|| -> Scheduler {
+            panic!("担当になれないはずの例でスケジューラを作ろうとした")
+        });
+        let duty = Arc::new(Mutex::new(Duty::new(pool, build)));
+        let task = tokio::spawn(watch(Arc::clone(&duty), Duration::from_millis(10)));
+        // 確かめが走り出して、担当の錠を持つまで待つ。
+        let started = std::time::Instant::now();
+        while duty.try_lock().is_ok() {
+            assert!(
+                started.elapsed() < Duration::from_secs(10),
+                "見張りの確かめが始まらない"
+            );
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let background = Background {
+            duty: Arc::clone(&duty),
+            task: Some(task),
+        };
+        tokio::time::timeout(Duration::from_secs(5), background.shutdown())
+            .await
+            .expect("止めるのに 5 秒より長くかかった（走りかけの確かめを待っている）");
+        // 確かめは止まっている（錠が空いている）。担当にはなっていない。
+        let duty = duty.try_lock().expect("止めたあとも、確かめが錠を持っている");
+        assert!(!duty.holds_lock());
+        assert!(!duty.scheduler_running());
     }
 }
