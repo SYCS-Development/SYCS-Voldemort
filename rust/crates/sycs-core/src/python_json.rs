@@ -150,7 +150,7 @@ mod tests {
         let value = json!({"a": [1, -2, 1.0, true, null], "テ😀": "x\"\\\n\u{7f}\u{1}"});
         assert_eq!(
             dumps(&value, DEFAULT),
-            r#"{"a": [1, -2, 1.0, true, null], "テ😀": "x\"\\\n\u007f\u0001"}"#
+            r#"{"a": [1, -2, 1.0, true, null], "\u30c6\ud83d\ude00": "x\"\\\n\u007f\u0001"}"#
         );
         assert_eq!(
             dumps(&value, COMPACT),

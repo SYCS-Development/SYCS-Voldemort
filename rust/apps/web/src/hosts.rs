@@ -1,13 +1,18 @@
-//! 許すホスト。Python の `webapp/security.py` の `load_allowed_hosts` と、starlette の `TrustedHostMiddleware`
+//! 許すホスト。Python の `webapp/security.py` の `load_allowed_hosts` と、starlette 1.10.0 の `TrustedHostMiddleware`
 //! （`www_redirect=True`）の写し。
 //!
 //! - `ALLOWED_HOSTS` を `,` で割って前後の空白を落とし、空なら `localhost`・`127.0.0.1`・`::1`
 //! - `*` だけなら誰でも通す。`*.example.com` は `.example.com` で終わる Host を通す（`example.com` そのものは通さない）。
 //!   `*` をほかの位置に書いたもの・`*.` で始まらない `*` は、Python では起動の時点で `AssertionError`（Rust は起動しない）
-//! - Host の `:` より前で比べる（大文字小文字もそのまま）。なので IPv6 の Host（`[::1]:8000`）は読めず、`ALLOWED_HOSTS` の
-//!   `::1` は効いていない（計画の 12.）
-//! - 合わなければ 400 `Invalid host header`（text/plain）。ただし `www.<Host>` が許す一覧にあれば、`www.` を付けた URL へ
+//! - `Host` は形を確かめてから読む（`sycs_web::host`。starlette の `parse_host_header`）。読めなければ 400。
+//!   読めたら、ポートを除いた host を**小文字にして**、小文字にした一覧と比べる（`Host: EXAMPLE.COM` も通る）
+//! - IPv6 の Host（`[::1]:8000`）は `[::1]` と読むので、一覧に `[::1]` と書かないと通らない。既定の `::1` は
+//!   効いていない（計画の 12.）
+//! - 合わなければ 400 `Invalid host header`（text/plain）。ただし `www.<host>` が一覧にあれば、`www.` を付けた URL へ
 //!   307 で付け替える
+//!
+//! starlette の 1.6 までは、`Host` を `:` で割っただけで、大文字小文字もそのまま比べていた。本番に入るのは 1.10.0 で、
+//! 基準（`purity_options`）も 1.10.0 の答え。
 
 /// 既定（`load_allowed_hosts` の、未設定・空のとき）。
 pub const DEFAULT_ALLOWED_HOSTS: [&str; 3] = ["localhost", "127.0.0.1", "::1"];
@@ -63,13 +68,18 @@ impl AllowedHosts {
             }
         }
         let allow_any = patterns.iter().any(|pattern| pattern == "*");
+        // starlette は一覧を小文字にして持つ（`[pattern.lower() for pattern in allowed_hosts]`）。
+        let patterns = patterns
+            .iter()
+            .map(|pattern| pattern.to_lowercase())
+            .collect();
         Ok(Self {
             patterns,
             allow_any,
         })
     }
 
-    /// 一覧（ログに出す用）。
+    /// 一覧（小文字にしたもの。ログに出す用）。
     pub fn patterns(&self) -> &[String] {
         &self.patterns
     }
@@ -79,11 +89,12 @@ impl AllowedHosts {
         if self.allow_any {
             return HostCheck::Valid;
         }
-        let host = host_header
-            .unwrap_or_default()
-            .split(':')
-            .next()
-            .unwrap_or_default();
+        // 形が違う Host（空・空白・`/`・`@`・数字でないポートなど）は、一覧と比べる前に断る。
+        let Some(parsed) = sycs_web::host::parse(host_header) else {
+            return HostCheck::Invalid;
+        };
+        let lowered = parsed.host.to_lowercase();
+        let host = lowered.as_str();
         let mut www = false;
         for pattern in &self.patterns {
             let wildcard = pattern.strip_prefix('*');
@@ -128,14 +139,37 @@ mod tests {
         assert!(AllowedHosts::from_setting(Some("*,a.example")).is_ok());
     }
 
-    /// Host の確かめ方（ポートを落とす・大文字小文字・`*.`・www への付け替え・IPv6・Host が無い）。
+    /// Host の確かめ方（ポートを落とす・大文字小文字は問わない・`*.`・www への付け替え・IPv6・形の違う Host・
+    /// Host が無い）。starlette 1.10.0 と同じ。
     #[test]
     fn hosts_are_checked_like_starlette() {
-        let allowed = hosts("testserver,::1,www.example.com,*.wild.example");
+        let allowed = hosts("testserver,::1,WWW.Example.com,*.wild.example,[2001:db8::1]");
+        assert_eq!(
+            allowed.patterns(),
+            [
+                "testserver",
+                "::1",
+                "www.example.com",
+                "*.wild.example",
+                "[2001:db8::1]"
+            ]
+        );
         for (header, want) in [
             (Some("testserver"), HostCheck::Valid),
             (Some("testserver:8000"), HostCheck::Valid),
-            (Some("TESTSERVER"), HostCheck::Invalid),
+            (Some("TESTSERVER"), HostCheck::Valid),
+            (Some("TestServer:8000"), HostCheck::Valid),
+            (Some("A.Wild.Example"), HostCheck::Valid),
+            (Some("EXAMPLE.com"), HostCheck::RedirectToWww),
+            (Some("[2001:DB8::1]:8000"), HostCheck::Valid),
+            (Some("testserver:99999"), HostCheck::Valid),
+            (Some("testserver:"), HostCheck::Invalid),
+            (Some("testserver:80a"), HostCheck::Invalid),
+            (Some("test server"), HostCheck::Invalid),
+            (Some("testserver/x"), HostCheck::Invalid),
+            (Some("user@testserver"), HostCheck::Invalid),
+            (Some(""), HostCheck::Invalid),
+            (Some("::1"), HostCheck::Invalid),
             (Some("a.wild.example"), HostCheck::Valid),
             (Some("wild.example"), HostCheck::Invalid),
             (Some("xwild.example"), HostCheck::Invalid),

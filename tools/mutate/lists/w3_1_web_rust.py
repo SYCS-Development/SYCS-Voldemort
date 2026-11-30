@@ -69,8 +69,32 @@ MUTS = [
     (
         "Host のポートを落とさずに比べる",
         H,
-        "            .split(':')",
-        "            .split('\\u{0}')",
+        "        let lowered = parsed.host.to_lowercase();",
+        "        let lowered = parsed.authority().to_lowercase();",
+    ),
+    (
+        "Host を小文字にせずに比べる（starlette 1.6 までの比べ方）",
+        H,
+        "        let lowered = parsed.host.to_lowercase();",
+        "        let lowered = parsed.host.clone();",
+    ),
+    (
+        "一覧を小文字にせずに持つ",
+        H,
+        "            .map(|pattern| pattern.to_lowercase())",
+        "            .map(|pattern| pattern.to_string())",
+    ),
+    (
+        "本文が空の答えにも Vary を付ける",
+        A,
+        "                if !reply.body.is_empty() {",
+        "                if true {",
+    ),
+    (
+        "付け替え先の Host からポートを落とす",
+        A,
+        "        .map(|parsed| parsed.authority())",
+        "        .map(|parsed| parsed.host)",
     ),
     (
         "断った回の印を Valkey の窓から消さない",
@@ -147,8 +171,8 @@ MUTS = [
     (
         "NaN を le の制約で落とさない（pydantic は「満たさない」で比べる）",
         Q,
-        '"le", |x, b| x <= b)',
-        '"le", |x, b| !(x > b))',
+        '            "le",\n            |x, b| x <= b,',
+        '            "le",\n            |x, b| !(x > b),',
     ),
     (
         "一次キャッシュの期限ちょうどの時刻には、まだ切れていないとみなす",

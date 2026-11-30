@@ -202,8 +202,13 @@ impl WebApp {
         // 1. ServerErrorMiddleware。
         match self.secured(&incoming, &path, &url_path).await {
             Ok(mut reply) => {
-                // 2. GZipMiddleware（Vary だけ）。
-                reply.add_vary("Accept-Encoding");
+                // 2. GZipMiddleware（Vary だけ）。本文が空の答え（www への付け替えなど）には付かない。
+                // Python では、内側の BaseHTTPMiddleware が本文を流れの形で渡すので、本文があれば大きさに
+                // かかわらず圧縮の対象になって Vary が付く。本文が空だと「小さくて、続きも無い答え」として
+                // そのまま通り、Vary は付かない（starlette の GZip の IdentityResponder・GZipResponder）。
+                if !reply.body.is_empty() {
+                    reply.add_vary("Accept-Encoding");
+                }
                 reply
             }
             Err(crash) => {
@@ -282,10 +287,15 @@ impl WebApp {
             HostCheck::Valid => self.dispatch(incoming, path, url_path).await,
             HostCheck::Invalid => Ok(Reply::plain(400, "Invalid host header")),
             HostCheck::RedirectToWww => {
-                // starlette は `URL(scope=scope)` の netloc（Host そのまま。ポートも）の前に `www.` を付ける。
-                let host = host.unwrap_or_default();
+                // starlette は `URL(scope=scope)` の netloc の前に `www.` を付ける。netloc は読んだ Host の
+                // `host[:port]`（大文字小文字は見出しのまま）。ポートが 65535 を超えるときは、Python は待ち受けの
+                // 口から組み立てるが、Rust はそれを知らないので、ポートを落とした host にする。
+                let authority = netloc(host.as_deref()).unwrap_or_else(|| {
+                    sycs_web::host::parse(host.as_deref())
+                        .map_or_else(String::new, |parsed| parsed.host)
+                });
                 let url = with_query(
-                    format!("{}://www.{host}{url_path}", incoming.scheme),
+                    format!("{}://www.{authority}{url_path}", incoming.scheme),
                     incoming.query.as_deref(),
                 );
                 Ok(Reply::redirect(307, &url))
@@ -339,18 +349,26 @@ fn with_query(mut url: String, query: Option<&str>) -> String {
     url
 }
 
+/// `URL(scope=scope)` の netloc（starlette 1.10.0）。`Host` が読めて、ポートが 65535 までなら、読んだ
+/// `host[:port]`。そうでなければ `None`（Python は待ち受けの口から組み立てる。Rust はそれを知らない）。
+fn netloc(host_header: Option<&str>) -> Option<String> {
+    sycs_web::host::parse(host_header)
+        .filter(sycs_web::host::ParsedHost::is_valid_port)
+        .map(|parsed| parsed.authority())
+}
+
 /// 末尾の `/` の付け替え（Starlette の `redirect_slashes`。Host と scheme から組み立て、問い合わせを付ける）。
 ///
-/// Host が無いときは、Python は待ち受けの口から組み立てるが、Rust はパスだけにする（nginx の後ろでは Host はいつもある。
-/// 管理画面の写しと同じ）。
+/// Host が無い・読めないときは、Python は待ち受けの口から組み立てるが、Rust はパスだけにする（nginx の後ろでは
+/// Host はいつもある。管理画面の写しと同じ）。
 fn slash_redirect(incoming: &Incoming, candidate: &str) -> Reply {
     let escaped = sycs_web::path::url_path_escaped(candidate);
     let host = incoming
         .headers
         .get("host")
         .map(|value| latin1(value.as_bytes()));
-    let url = match host {
-        Some(host) => format!("{}://{host}{escaped}", incoming.scheme),
+    let url = match netloc(host.as_deref()) {
+        Some(netloc) => format!("{}://{netloc}{escaped}", incoming.scheme),
         None => escaped,
     };
     Reply::redirect(307, &with_query(url, incoming.query.as_deref()))

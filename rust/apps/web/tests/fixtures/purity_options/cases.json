@@ -113,13 +113,37 @@
   },
   {
    "name": "ipv6_host_is_refused",
-   "note": "Host の : より前で比べるので、IPv6 の Host は読めない（ALLOWED_HOSTS の ::1 は効いていない）",
+   "note": "IPv6 の Host は [::1] と読むので、ALLOWED_HOSTS の ::1（囲みなし）とは合わない（既定の ::1 は効いていない）",
    "requests": [{"method": "GET", "target": "/api/purity/options", "headers": {"host": "[::1]:8000"}, "expect_status": 400}]
   },
   {
-   "name": "host_is_case_sensitive",
-   "note": "Host の大文字小文字はそのまま比べる見立て",
-   "requests": [{"method": "GET", "target": "/api/purity/options", "headers": {"host": "TESTSERVER"}}]
+   "name": "host_is_case_insensitive",
+   "note": "Host は小文字にして比べる（starlette 1.10.0。1.6 までは大文字小文字もそのまま比べていた）",
+   "requests": [{"method": "GET", "target": "/api/purity/options", "headers": {"host": "TESTSERVER"}, "expect_status": 200}]
+  },
+  {
+   "name": "host_uppercase_with_port",
+   "requests": [{"method": "GET", "target": "/api/purity/options", "headers": {"host": "TestServer:8000"}, "expect_status": 200}]
+  },
+  {
+   "name": "host_with_out_of_range_port",
+   "note": "許すホストの確かめは、ポートの大きさを見ない",
+   "requests": [{"method": "GET", "target": "/api/purity/options", "headers": {"host": "testserver:99999"}, "expect_status": 200}]
+  },
+  {
+   "name": "malformed_host_is_refused",
+   "note": "Host の形を確かめてから読む（parse_host_header）。パスを変えうる文字・空白・数字でないポートは、一覧と比べる前に 400",
+   "requests": [
+    {"method": "GET", "target": "/api/purity/options", "headers": {"host": "testserver/x"}, "expect_status": 400},
+    {"method": "GET", "target": "/api/purity/options", "headers": {"host": "test server"}, "expect_status": 400},
+    {"method": "GET", "target": "/api/purity/options", "headers": {"host": "testserver:80a"}, "expect_status": 400},
+    {"method": "GET", "target": "/api/purity/options", "headers": {"host": "user@testserver"}, "expect_status": 400}
+   ]
+  },
+  {
+   "name": "www_redirect_keeps_the_host_as_written",
+   "note": "比べるときだけ小文字にする。付け替え先の Host は、書いてあったまま",
+   "requests": [{"method": "GET", "target": "/api/purity/options", "headers": {"host": "Example.COM:8000"}, "expect_status": 307}]
   },
   {
    "name": "cf_connecting_ip_from_a_trusted_proxy",
