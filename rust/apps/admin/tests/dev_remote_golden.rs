@@ -140,8 +140,10 @@ fn incident_lines(dir: &Path) -> Value {
 fn canonical(value: &Value) -> Value {
     match value {
         Value::Object(map) => {
-            let sorted: BTreeMap<&String, Value> =
-                map.iter().map(|(key, item)| (key, canonical(item))).collect();
+            let sorted: BTreeMap<&String, Value> = map
+                .iter()
+                .map(|(key, item)| (key, canonical(item)))
+                .collect();
             Value::Object(
                 sorted
                     .into_iter()

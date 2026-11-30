@@ -270,7 +270,10 @@ fn error_chain(error: &reqwest::Error) -> String {
 /// つながらないを見分ける。ほかは reqwest の文（Python は例外の型の名前と文。ここは揃わない）。
 fn describe(error: &reqwest::Error) -> String {
     if error.is_timeout() {
-        return format!("タイムアウト（{}秒以内に応答なし）", auth::TIMEOUT.as_secs());
+        return format!(
+            "タイムアウト（{}秒以内に応答なし）",
+            auth::TIMEOUT.as_secs()
+        );
     }
     let chain = error_chain(error);
     if error.is_connect() {
@@ -420,7 +423,9 @@ static EMPTY_DICT: PyJson = PyJson::Dict(Vec::new());
 
 /// `value or {}`。
 fn or_empty(value: Option<&PyJson>) -> &PyJson {
-    value.filter(|value| py_truthy(value)).unwrap_or(&EMPTY_DICT)
+    value
+        .filter(|value| py_truthy(value))
+        .unwrap_or(&EMPTY_DICT)
 }
 
 /// `SCALE_LABELS.get(scale, "不明")`（`45.0` は `45` と同じ鍵、真偽は 1 と 0。並びと辞書はハッシュできない）。
@@ -603,7 +608,10 @@ async fn discord_post(discord: &Discord, path: &str, payload: &Value) -> Option<
         Ok(Value::Null) => None,
         Ok(value) => Some(value),
         Err(e) => {
-            warn!("Discord API が {} を返しました POST {path}: {e}", got.status);
+            warn!(
+                "Discord API が {} を返しました POST {path}: {e}",
+                got.status
+            );
             None
         }
     }
@@ -707,7 +715,10 @@ pub(super) async fn forward_message(
         Some(content) if python::truthy(content) => python::str_of(content),
         _ => NO_TEXT.to_string(),
     };
-    let text = first_chars(&format!("**[転送: {username}]**\n{content}"), FORWARD_LENGTH);
+    let text = first_chars(
+        &format!("**[転送: {username}]**\n{content}"),
+        FORWARD_LENGTH,
+    );
     let payload = python::object(vec![("content", Value::String(text))]);
     let path = format!("/channels/{target}/messages");
     let sent = discord_post(site.discord(), &path, &payload).await;
@@ -733,10 +744,16 @@ fn news_embed(article: &news::Article, footer: Option<String>, summary: &str) ->
     }
     if !article.source.is_empty() {
         let name = first_chars(&article.source, EMBED_TITLE_LENGTH);
-        embed.push(("author", python::object(vec![("name", Value::String(name))])));
+        embed.push((
+            "author",
+            python::object(vec![("name", Value::String(name))]),
+        ));
     }
     if let Some(text) = footer {
-        embed.push(("footer", python::object(vec![("text", Value::String(text))])));
+        embed.push((
+            "footer",
+            python::object(vec![("text", Value::String(text))]),
+        ));
     }
     if !summary.is_empty() {
         let field = python::object(vec![
@@ -1106,7 +1123,10 @@ mod tests {
             charset_of("application/json; charset=latin-1; charset=utf-8"),
             Charset::Latin1
         );
-        assert_eq!(charset_of("application/json; charset=shift_jis"), Charset::Utf8);
+        assert_eq!(
+            charset_of("application/json; charset=shift_jis"),
+            Charset::Utf8
+        );
     }
 
     /// UTF-8 として読めないときの文が Python と同じ形であること（先頭のバイト・続きのバイト・途中で終わる）。
@@ -1257,7 +1277,10 @@ mod tests {
         );
         assert_eq!(
             crash(json!([{"type": 0, "id": 1, "name": null}])),
-            Crash::new("AttributeError", "'NoneType' object has no attribute 'lower'")
+            Crash::new(
+                "AttributeError",
+                "'NoneType' object has no attribute 'lower'"
+            )
         );
     }
 

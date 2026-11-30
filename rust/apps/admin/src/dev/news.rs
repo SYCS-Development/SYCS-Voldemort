@@ -19,7 +19,9 @@
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
-use chrono::{Duration as ChronoDuration, FixedOffset, LocalResult, NaiveDateTime, Offset, TimeZone};
+use chrono::{
+    Duration as ChronoDuration, FixedOffset, LocalResult, NaiveDateTime, Offset, TimeZone,
+};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use regex::Regex;
 use serde_json::{Value, json};

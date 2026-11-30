@@ -18,7 +18,10 @@ fn fixture(name: &str) -> String {
 }
 
 fn rss(name: &str) -> Vec<u8> {
-    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../bot/tests/fixtures/news/rss");
+    let dir = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../bot/tests/fixtures/news/rss"
+    );
     std::fs::read(format!("{dir}/{name}.xml")).unwrap()
 }
 
@@ -111,10 +114,16 @@ fn the_copied_parts_agree_with_python() {
             &want,
         );
     }
-    let total: usize = ["strip_html", "pub_date", "normalize", "parse", "source_text"]
-        .iter()
-        .map(|kind| cases[*kind].as_array().unwrap().len())
-        .sum();
+    let total: usize = [
+        "strip_html",
+        "pub_date",
+        "normalize",
+        "parse",
+        "source_text",
+    ]
+    .iter()
+    .map(|kind| cases[*kind].as_array().unwrap().len())
+    .sum();
     assert!(
         wrong.is_empty(),
         "{} 件が Python と違う:\n{}",
