@@ -1080,6 +1080,10 @@ python tools/check_requirements.py            # 依存の固定が Docker と同
 から取ってくると壊れたピンを書いてしまうため。実際 `PyNaCl==1.6.2` を固定して
 `discord.py[voice]` の `PyNaCl<1.6` と衝突し、docker build が落ちた。
 
+`requirements.txt` が固定するのは直接の依存で、それが連れてくるパッケージの版は
+`constraints.txt` にある（CI の `tools/lock_requirements.py` が、本番と同じイメージの
+中の pip に解かせて作る。手元では回さない。CONTRIBUTING の 8. の 13.）。
+
 ### テストの書き方の方針
 
 - **「同じことがまた起きたら落ちる」形で書く**。直したバグには、その症状を

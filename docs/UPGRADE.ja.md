@@ -22,6 +22,7 @@
 | 変わること | 本番への影響 | 手を動かすこと |
 |---|---|---|
 | Python の `starlette`（fastapi が連れてくる web の土台）を `requirements.txt` で 1.10.0 に固定した。これまでは固定が無く、イメージを作った日の最新が入っていた | 管理画面と Web（Python）のイメージが作り直され、starlette が 1.10.0 になる。**いま入っている版が 1.10.0 より古ければ、`Host` の見出しの読み方が変わる**（形の違う `Host` は 400、大文字小文字は問わない）。Cloudflare 経由のふつうの要求の答えは変わらない。いまが 1.10.0 なら、何も変わらない | なし。いまの版は `docker exec sycs-voldemort-web pip show starlette` で見られる |
+| Python の間接の依存（`requirements.txt` に書いたものが連れてくる pydantic・anyio など）の版を、全部 `constraints.txt` に固定した。これまでは固定が無く、イメージを作った日の最新が入っていた。`Dockerfile` は `constraints.txt` も写して `pip install` する | 管理画面と Web（Python）のイメージを作り直すと、間接の依存が `constraints.txt` の版で入る。固定したのは 2026-11-30 に CI が選んだ版（その日の最新）で、いまのイメージを作った日のあとに出た版があれば、その分だけ新しくなる。CI は、この版でテストと基準を全部通している。以後は、同じ commit なら何度作り直しても同じ中身になる | なし（ビルドの手順は変わらない）。スタックはリポジトリから取り直すこと（2. の手順 2.。`constraints.txt` が無いと `pip install` が止まる）。入っている版は `docker exec sycs-voldemort-web pip freeze` で見られる |
 
 ## 2. 手順
 

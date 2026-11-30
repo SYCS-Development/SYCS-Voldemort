@@ -1,6 +1,7 @@
 name: Format
 
-# rustfmt（rust/）と black（Python）で整形し直し、管理画面の文書（docs/ADMIN.ja.md）と Cargo.lock を作り直す。
+# rustfmt（rust/）と black（Python）で整形し直し、管理画面の文書（docs/ADMIN.ja.md）と、依存の版の固定
+# （Rust の Cargo.lock・Python の constraints.txt）を作り直す。
 # 作り直して差分が出たら、その差分を成果物 format（format.patch）に置いて落ちる。
 #
 # CI（ci.yml）から呼ばれる。落ちたとき、このリポジトリのブランチなら、ci.yml の Autofix が差分をそのまま
@@ -25,6 +26,24 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: "3.13"
+
+      - name: Pin the indirect Python dependencies (constraints.txt)
+        # 間接の依存の版（constraints.txt）を、いまの requirements*.txt に合わせて作り直す。いまの固定はそのまま
+        # 残り、足りない行だけが足される。直接の依存を上げて、いまの固定と合わなくなった行だけが解き直される
+        # （道具の説明は tools/lock_requirements.py、上げ方は constraints.txt の先頭）。
+        #
+        # **本番と同じイメージ（Dockerfile の FROM）の中の pip に解かせる。** runner の Python に解かせると、
+        # 同じ 3.13 でも OS が違い（runner は Ubuntu 26.04）、使える配布物が違って、選ばれる版が変わりうる。
+        # 何も入れない（pip install --dry-run）。
+        #
+        # 下の Install より前に置くのは、作り直した固定で入れるため（直接の依存を上げたプルリクエストでは、
+        # 古い固定のままだと pip install が「conflicting dependencies」で止まる）。
+        run: |
+          image="$(sed -n 's/^FROM \(python:[^ ]*\).*/\1/p' Dockerfile | head -n 1)"
+          test -n "$image"
+          docker run --rm -v "$PWD":/src -w /src \
+            -e PYTHONDONTWRITEBYTECODE=1 -e PIP_ROOT_USER_ACTION=ignore \
+            "$image" python tools/lock_requirements.py
 
       - name: Install black and what the admin docs generator needs
         # black は requirements-dev.txt と同じ版。管理画面の文書を作る道具は、本体の依存を読む。

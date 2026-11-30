@@ -1,0 +1,90 @@
+# 間接の依存の版。requirements.txt と requirements-dev.txt に書いたものが連れてくるパッケージを、全部ここで固定する。
+#
+# **CI が作るファイル（tools/lock_requirements.py）。版を手で書き足さない。**
+# 読むのは pip（requirements*.txt の中の `-c constraints.txt`）。ここに名前があるだけでは何も入らない
+# （入れるものを決めるのは requirements*.txt。ここは「入れるなら、この版」を決めるだけ）。
+#
+# ■ なぜ要るか
+# requirements.txt は、直接の依存だけを == で固定している。連れてくるパッケージは範囲しか決まらないので、
+# 以前は、イメージを作った日の最新が入っていた（同じ commit でも、作った日で中身が違った）。
+#
+# ■ 上げ方（どれも push するだけ。作り直すのは CI の Format で、直しは Autofix がブランチに積む）
+#   - 直接の依存を上げる: requirements.txt を書き換える。ここの版と合わなくなった行だけ、CI が解き直す
+#   - ここの 1 つを上げる: その行を消す（そのとき入る最新で、CI が入れ直す）
+#   - ここの全部を上げ直す: 版の行を全部消す（この説明は残す。ファイルごと消すと pip install が止まる）
+#   積まれた差分は読むこと（版が上がると、Python の答えが変わることがある）。
+#
+# ■ 読み方
+#   名前==版  # via 頼んだ側（`-r ファイル` は、そのファイルに範囲だけで書いてあるもの）
+#   - 解いたのは、本番と同じイメージ（Dockerfile の FROM）の中の pip。Windows などでだけ入るものは無い
+#   - requirements*.txt に == で書いてあるものは無い（版はそちらが正）
+#   - 版を書いていないもの（yt-dlp。わざと固定していない）も無い
+#   - pip そのものも無い（入れる道具。イメージに最初から入っている版を使う）
+
+aiofiles==25.1.0  # via vt-py
+aiohappyeyeballs==2.7.1  # via aiohttp
+aiosignal==1.4.0  # via aiohttp
+annotated-doc==0.0.7  # via fastapi
+annotated-types==0.8.0  # via pydantic
+anyio==4.16.0  # via fastapi, groq, httpx, starlette
+ast-serialize==0.13.1  # via mypy
+attrs==26.1.0  # via aiohttp
+audioop-lts==0.2.2  # via discord-py
+boolean-py==5.0  # via license-expression
+cachecontrol==0.15.0  # via pip-audit
+certifi==2026.11.20  # via httpcore, httpx, requests
+cffi==2.1.1  # via cryptography, pynacl
+charset-normalizer==3.5.3  # via requests
+click==8.5.1  # via black, uvicorn
+colorthief==0.2.1  # via -r requirements.txt
+cyclonedx-python-lib==11.13.0  # via pip-audit
+defusedxml==0.7.1  # via py-serializable
+deprecated==3.0.1  # via limits
+distro==1.9.0  # via groq
+filelock==4.3.2  # via cachecontrol
+frozenlist==1.8.0  # via aiohttp, aiosignal
+greenlet==3.5.6  # via sqlalchemy
+h11==0.16.0  # via httpcore, uvicorn
+http-ece==1.2.1  # via pywebpush
+httpcore==1.0.9  # via httpx
+httpx==0.29.0  # via groq
+idna==3.20  # via anyio, httpx, requests, yarl
+imageio-ffmpeg==0.8.2  # via -r requirements.txt
+librt==0.17.0  # via mypy
+license-expression==30.4.4  # via cyclonedx-python-lib
+mako==1.4.3  # via alembic
+markdown-it-py==4.3.0  # via rich
+markupsafe==3.0.4  # via jinja2, mako
+mdurl==0.1.2  # via markdown-it-py
+msgpack==1.2.4  # via cachecontrol
+multidict==7.2.1  # via aiohttp, yarl
+mypy-extensions==1.2.0  # via black, librt, mypy
+opentelemetry-api==1.45.2  # via fastapi
+orjson==3.13.0  # via -r requirements.txt
+packageurl-python==0.17.6  # via cyclonedx-python-lib
+packaging==26.4  # via black, limits, pip-audit, pip-requirements-parser
+pathspec==1.1.1  # via black, mypy
+pip-api==0.0.35  # via pip-audit
+pip-requirements-parser==32.0.1  # via pip-audit
+platformdirs==4.14.9  # via black, pip-audit
+propcache==0.5.4  # via aiohttp, yarl
+py-serializable==2.2.0  # via cyclonedx-python-lib
+py-vapid==1.9.6  # via pywebpush
+pycparser==3.12  # via cffi
+pydantic==2.14.4  # via fastapi, groq
+pydantic-core==2.50.5  # via pydantic
+pygments==2.21.0  # via rich
+pyparsing==3.3.3  # via pip-requirements-parser
+pytokens==0.4.1  # via black
+requests==2.34.2  # via cachecontrol, pip-audit, pywebpush
+rich==15.0.0  # via pip-audit
+sniffio==1.3.1  # via groq
+sortedcontainers==2.4.0  # via cyclonedx-python-lib
+tomli==2.5.0  # via pip-audit
+tomli-w==1.2.0  # via pip-audit
+typing-extensions==4.16.0  # via alembic, anyio, fastapi, groq, limits, mypy, opentelemetry-api, pydantic, pydantic-core, sqlalchemy, typing-inspection
+typing-inspection==0.4.5  # via fastapi, pydantic
+tzlocal==5.4.5  # via apscheduler
+urllib3==2.8.0  # via requests
+wrapt==2.5.2  # via deprecated
+yarl==1.25.1  # via aiohttp

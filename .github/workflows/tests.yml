@@ -27,6 +27,7 @@ jobs:
           cache-dependency-path: |
             requirements.txt
             requirements-dev.txt
+            constraints.txt
 
       - name: Install dependencies
         run: pip install -r requirements.txt -r requirements-dev.txt
@@ -170,3 +171,29 @@ jobs:
             cat coverage-report.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  image:
+    name: image (build as production does)
+    # 本番の管理画面と Web（Python）は、この Dockerfile を本番のサーバーの上でビルドして動かす（GHCR には置いて
+    # いない）。CI はこれをビルドしていなかったので、Dockerfile を壊しても（COPY の書き漏らしなど）、本番で
+    # ビルドするまで分からなかった。本番と同じ形でビルドして、中身を確かめる。
+    #
+    # **なぜ中身まで見るか。** 間接の依存の版は constraints.txt に固定していて、requirements.txt の
+    # `-c constraints.txt` の 1 行で pip に守らせている。その行が消えても、pip install は何も言わずに通り、
+    # 固定の無い版（作った日の最新）が入る。「固定したつもりで、していない」は、作ったイメージに入っている版を
+    # 固定と 1 つずつ比べないと分からない。
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Build the image from the Dockerfile production builds
+        run: docker build -t sycs-python:ci .
+
+      - name: Check that the image holds exactly the pinned versions
+        # 入っている版が固定と同じ・固定の無いものが入っていない・requirements.txt に書いたものが全部入っている。
+        run: docker run --rm sycs-python:ci python tools/lock_requirements.py --check-installed
+
+      - name: Check that the installed packages agree with each other (pip check)
+        # 入ったパッケージどうしの要求（A は B の 2 以上が要る、など）が、入った版で満たされているか。
+        run: docker run --rm sycs-python:ci pip check
