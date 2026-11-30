@@ -488,6 +488,22 @@ def page_scenes() -> list[dict]:
     return listing
 
 
+def wallpaper_scenes() -> list[dict]:
+    """壁紙の場面（利用者ごとに選ぶ壁紙。操作は screens.py の「壁紙」の塊）。
+
+    - admin-shell-wallpaper         壊れた値を覚えさせて開き直し（捨てて既定になる）、選ぶダイアログを開いた姿
+    - admin-shell-wallpaper-picked  用意した壁紙（夕焼け）を選んで閉じ、開き直した姿（覚えた値が起動で敷かれる）
+    - admin-shell-wallpaper-image   画像でないファイルで知らせが出るのを見てから、画像を選んで閉じ、開き直した姿
+    """
+    url = f"{ADMIN_ORIGIN}/admin/overview"
+    return [
+        {"name": "admin-shell-wallpaper", "url": url, "full_page": False,
+         "actions": ["seed_broken_wallpaper", "open_wallpaper"]},
+        {"name": "admin-shell-wallpaper-picked", "url": url, "full_page": False, "actions": ["pick_wallpaper"]},
+        {"name": "admin-shell-wallpaper-image", "url": url, "full_page": False, "actions": ["pick_wallpaper_image"]},
+    ]
+
+
 def desktop_scenes(root: Path) -> list[dict]:
     """管理画面のデスクトップ（スタート・ウィンドウ・タスクバー）と、アプリごとのウィンドウの場面。"""
     overview = f"{ADMIN_ORIGIN}/admin/overview"
@@ -529,4 +545,4 @@ def desktop_scenes(root: Path) -> list[dict]:
 
 def scenes(root: Path) -> list[dict]:
     """撮る場面の一覧（名前・開く URL・開いたあとにすること・ページ全体を撮るか）。"""
-    return web_scenes(root) + page_scenes() + desktop_scenes(root)
+    return web_scenes(root) + page_scenes() + desktop_scenes(root) + wallpaper_scenes()

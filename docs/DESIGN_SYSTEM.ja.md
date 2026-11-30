@@ -133,10 +133,15 @@ python tools/ui/screens.py --root . --out <置き場> --channel msedge --only <�
   「class とスタイルシートの指定を除いて」基準と比べている（`rust/apps/admin/tests/support/mod.rs` の
   `without_styling`）ので、要素を足したり順番を変えたりすると落ちる。
 - ただ 1 つの例外: 見た目やブラウザの確かめのためだけに足す要素は、**1 行で完結させて `data-ui-extra` の印を付ける**
-  （いまは `<head>` の `<script src="{{ admin_asset_url('js/browser-check.js') }}" data-ui-extra></script>` だけ）。
+  （いまは、どのページの `<head>` にもある `<script src="{{ admin_asset_url('js/browser-check.js') }}" data-ui-extra></script>` と、
+  デスクトップの `<meta name="sycs-user-id" content="{{ session.user.id }}" data-ui-extra>`〔壁紙を利用者ごとに覚える鍵〕）。
   Rust のテストは、この印を含む行を行ごと除いてから比べる。印の行に、ほかの要素や文を一緒に書かない。
 - JS が組み立てる画面（`static/js/`）は、要素の作りを変えてよい（`id`・`aria-*` と動きは保つ）。
 - デスクトップ（スタート・ウィンドウ・タスクバー）の操作は変えない。
+- **壁紙は利用者ごとに選べる**（利用者のメニューの「壁紙を変える」。`static/js/wm/wallpaper.js`）。用意した壁紙は、
+  テーマの色だけで作った class の組み（ライトでもダークでも成り立つ）。自分の画像は、ブラウザの中で縮めて `data:` の
+  URL にする（CSP の `img-src` が許している形）。覚える場所は、そのブラウザの `localStorage`
+  （`voldemort.desktop.wallpaper.v1.<利用者の ID>`）で、サーバーには送らない（別の端末には引き継がれない）。
 
 ## 8. 対応するブラウザ
 

@@ -2000,34 +2000,66 @@ function syncRangeUi(state) {
   }
 }
 
-// 開くメニュー（期間の選択・通知）は popover 属性。開け閉め（ボタン・外を押す・Esc）はブラウザがする。
-// ここでは、ボタンの aria-expanded をメニューの開け閉めに合わせるだけ。
-function initializePopoverMenus() {
-  document.querySelectorAll("button[popovertarget]").forEach((button) => {
-    const menu = document.getElementById(button.getAttribute("popovertarget"));
-    if (!menu) {
+// 開くメニュー（期間の選択・通知）は <details class="dropdown">。<summary> を押すと開け閉めし、開いているかどうかは
+// <summary> が支援技術に伝える（aria-expanded は書かない）。<details> は自分では閉じないので、ここで足す:
+//   - 外を押したら閉じる（中を押しても閉じない。通知のメニューでボタンを押しても、開いたまま結果を読めるように）
+//   - Esc で閉じて、開いたボタン（<summary>）にフォーカスを戻す
+//   - 片方を開いたら、もう片方を閉じる
+// popover 属性を使わないのは、対応の下限（Chrome 111・Safari 16.4・Firefox 128。browser-check.js）で動かないため。
+const DROPDOWN_MENU_SELECTOR = "details.dropdown";
+
+// メニューを閉じる。フォーカスが中に残っていたら（選んで閉じたときなど）、開いたボタンに戻す（隠れた要素に
+// フォーカスを残さない）。外を押して閉じたときは、押した先にフォーカスが移っているので、そのままにする。
+function closeDropdownMenu(menu, { restoreFocus = false } = {}) {
+  if (!menu || !menu.open) {
+    return;
+  }
+  const focusWasInside = menu.contains(document.activeElement);
+  menu.open = false;
+  if (restoreFocus || focusWasInside) {
+    menu.querySelector("summary")?.focus();
+  }
+}
+
+function initializeDropdownMenus() {
+  const menus = Array.from(document.querySelectorAll(DROPDOWN_MENU_SELECTOR));
+  if (!menus.length) {
+    return;
+  }
+  menus.forEach((menu) => {
+    menu.addEventListener("toggle", () => {
+      if (!menu.open) {
+        return;
+      }
+      menus.forEach((other) => {
+        if (other !== menu) {
+          closeDropdownMenu(other);
+        }
+      });
+    });
+  });
+  // 押した要素が、押したあとの処理で書き換わって外れることがあるので、押した時点の道すじ（composedPath）で見る。
+  document.addEventListener("click", (event) => {
+    const path = event.composedPath();
+    menus.forEach((menu) => {
+      if (menu.open && !path.includes(menu)) {
+        closeDropdownMenu(menu);
+      }
+    });
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") {
       return;
     }
-    menu.addEventListener("toggle", (event) => {
-      button.setAttribute("aria-expanded", event.newState === "open" ? "true" : "false");
-    });
+    const openMenu = menus.find((menu) => menu.open);
+    if (openMenu) {
+      closeDropdownMenu(openMenu, { restoreFocus: true });
+    }
   });
 }
 
-function isPopoverOpen(element) {
-  try {
-    return element.matches(":popover-open");
-  } catch (_) {
-    return false;
-  }
-}
-
 function closeRangeDropdown() {
-  const menu = document.getElementById("rangeDropdownMenu");
-  if (!menu || typeof menu.hidePopover !== "function" || !isPopoverOpen(menu)) {
-    return;
-  }
-  menu.hidePopover();
+  closeDropdownMenu(document.getElementById("rangeDropdown"));
 }
 
 function applyRangeState(state) {
@@ -2146,7 +2178,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 initializeThemeToggle();
-initializePopoverMenus();
+initializeDropdownMenus();
 initializeMarketToggle();
 initializeChartTools();
 initializeChartMaximize();

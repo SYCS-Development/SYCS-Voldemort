@@ -21,14 +21,23 @@ const ALERT_LAYOUT = "w-full grid-cols-[auto_minmax(0,1fr)_auto] items-start gap
 
 let stackNode = null;
 
+/** 入れ物を置く場所。モーダルのダイアログ（showModal()）が開いている間は、その中に置く。
+    モーダルの外は、最上層に出たダイアログの幕の下になり、暗く沈んで押せない（閉じるボタンも効かない）ため。
+    ダイアログが閉じたら、次に出すときに body へ戻す（閉じたダイアログの中は見えない）。 */
+function host() {
+  const modals = document.querySelectorAll("dialog:modal");
+  return modals.length ? modals[modals.length - 1] : document.body;
+}
+
 function stack() {
-  if (!stackNode || !stackNode.isConnected) {
+  if (!stackNode) {
     stackNode = el("div", {
       class: "toast toast-end toast-bottom bottom-16 z-60 w-[min(24rem,calc(100vw-2rem))] items-stretch",
       "aria-live": "polite",
     });
-    document.body.append(stackNode);
   }
+  const parent = host();
+  if (stackNode.parentNode !== parent) parent.append(stackNode);
   return stackNode;
 }
 

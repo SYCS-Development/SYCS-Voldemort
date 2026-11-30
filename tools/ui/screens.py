@@ -452,6 +452,123 @@ ACTIONS = {
     "open_forecast_details": open_forecast_details,
 }
 
+# ── 壁紙（利用者ごとに選ぶ。webapp_admin/static/js/wm/wallpaper.js）──────────────────────────────
+#
+# 壁紙は localStorage に、利用者ごとの鍵で覚える。撮る道具の閲覧の場は毎回まっさらなので、覚えた値が別の場面に
+# 持ち越されることは無い。確かめたいこと（壊れた値を捨てる・開き直しても残る）は、操作の中で確かめ、違えば
+# 例外にして、その場面の失敗にする。
+
+WALLPAPER_DIALOG = "dialog.modal[open]"
+# 鍵（画面の <meta name="sycs-user-id"> から作る。wallpaper.js と同じ作り方）に値を入れる・読む。
+WALLPAPER_SET = """(value) => {
+  const id = document.querySelector('meta[name="sycs-user-id"]')?.content || "anonymous";
+  localStorage.setItem("voldemort.desktop.wallpaper.v1." + id, value);
+}"""
+WALLPAPER_GET = """() => {
+  const id = document.querySelector('meta[name="sycs-user-id"]')?.content || "anonymous";
+  return localStorage.getItem("voldemort.desktop.wallpaper.v1." + id);
+}"""
+
+
+def reopen_desktop(page) -> None:
+    """ページを開き直す（窓が無いと起動のときにスタートメニューが開くので、閉じておく）。"""
+    page.reload(wait_until="load")
+    quiet(page, 8000)
+    page.wait_for_selector("#start-menu:not([hidden])", timeout=10000)
+    page.keyboard.press("Escape")
+    page.wait_for_selector("#start-menu[hidden]", state="attached", timeout=5000)
+
+
+def seed_broken_wallpaper(page) -> None:
+    """壊れた値（url() を抜け出そうとする data: でない値）を覚えさせて開き直し、捨てられて既定になることを確かめる。"""
+    page.evaluate(WALLPAPER_SET, '{"kind":"image","data":"x\\") ; background:red"}')
+    reopen_desktop(page)
+    if page.evaluate(WALLPAPER_GET) is not None:
+        raise RuntimeError("壊れた壁紙の値が、起動のあとも残っている")
+    if page.evaluate("() => document.getElementById('desktop').dataset.wallpaper") is not None:
+        raise RuntimeError("壊れた壁紙の値で、画像の壁紙になっている")
+
+
+def open_wallpaper(page) -> None:
+    """利用者のメニューから、壁紙を選ぶダイアログを開く。"""
+    open_user_menu(page)
+    page.locator("#user-menu").get_by_role("button", name="壁紙を変える").click()
+    page.wait_for_selector(WALLPAPER_DIALOG, timeout=5000)
+    page.mouse.move(0, 0)
+    page.wait_for_timeout(400)
+
+
+def close_wallpaper(page) -> None:
+    """壁紙のダイアログを、題の横の閉じるボタンで閉じる。"""
+    page.locator(WALLPAPER_DIALOG).get_by_role("button", name="壁紙の設定を閉じる").click()
+    page.wait_for_selector(WALLPAPER_DIALOG, state="detached", timeout=5000)
+
+
+def pick_wallpaper(page) -> None:
+    """用意した壁紙（夕焼け）を選んで閉じ、開き直しても残っていることを確かめる（撮るのは開き直したあと）。"""
+    open_wallpaper(page)
+    page.locator(WALLPAPER_DIALOG).get_by_role("button", name="夕焼け").click()
+    if page.locator(WALLPAPER_DIALOG).get_by_role("button", name="夕焼け").get_attribute("aria-pressed") != "true":
+        raise RuntimeError("選んだ壁紙に、選んでいる印が付いていない")
+    close_wallpaper(page)
+    reopen_desktop(page)
+    if "from-warning/30" not in (page.locator("#desktop").get_attribute("class") or ""):
+        raise RuntimeError("開き直したら、選んだ壁紙が残っていない")
+    page.mouse.move(0, 0)
+    page.wait_for_timeout(400)
+
+
+def sample_png(width: int = 320, height: int = 200) -> bytes:
+    """撮るときに選ばせる画像（横は青から橙、縦に明るくなるグラデーションの PNG。標準ライブラリだけで作る）。"""
+    import struct
+    import zlib
+
+    rows = bytearray()
+    for y in range(height):
+        rows.append(0)  # 行ごとのフィルタ（なし）
+        for x in range(width):
+            rows += bytes((40 + 200 * x // width, 80 + 120 * y // height, 200 - 120 * x // width))
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+
+    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    pixels = chunk(b"IDAT", zlib.compress(bytes(rows), 9))
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + pixels + chunk(b"IEND", b"")
+
+
+def pick_wallpaper_image(page) -> None:
+    """自分の画像を選ぶ。先に画像でないファイルを選ばせて知らせが出ることを見てから、画像を選び、閉じて開き直す。"""
+    open_wallpaper(page)
+    picker = page.locator(f'{WALLPAPER_DIALOG} input[type="file"]')
+    picker.set_input_files(files=[{"name": "note.txt", "mimeType": "text/plain", "buffer": b"not an image"}])
+    # 知らせはダイアログの中に出る（外に出すと、幕の下で押せない）
+    notice = page.locator(WALLPAPER_DIALOG).get_by_role("status").filter(has_text="画像として読めませんでした")
+    notice.wait_for(timeout=5000)
+    notice.get_by_role("button", name="閉じる").click()
+    notice.wait_for(state="detached", timeout=5000)
+    picker.set_input_files(files=[{"name": "sample.png", "mimeType": "image/png", "buffer": sample_png()}])
+    page.wait_for_selector('#desktop[data-wallpaper="image"]', state="attached", timeout=10000)
+    page.locator(WALLPAPER_DIALOG).get_by_role("button", name="自分の画像").wait_for(timeout=5000)
+    close_wallpaper(page)
+    reopen_desktop(page)
+    stored = page.evaluate(WALLPAPER_GET) or ""
+    if '"kind":"image"' not in stored or "data:image/jpeg;base64," not in stored:
+        raise RuntimeError("選んだ画像が、JPEG の data: の URL として覚えられていない")
+    page.wait_for_selector('#desktop[data-wallpaper="image"]', state="attached", timeout=5000)
+    page.mouse.move(0, 0)
+    page.wait_for_timeout(400)
+
+
+ACTIONS.update(
+    {
+        "seed_broken_wallpaper": seed_broken_wallpaper,
+        "open_wallpaper": open_wallpaper,
+        "pick_wallpaper": pick_wallpaper,
+        "pick_wallpaper_image": pick_wallpaper_image,
+    }
+)
+
 # ページの下まで 1 画面ずつ送ってから、上に戻す（見えてから読み込む画像や、見えてから描くグラフを出し切る）。
 SCROLL_THROUGH = """async () => {
   const step = window.innerHeight;

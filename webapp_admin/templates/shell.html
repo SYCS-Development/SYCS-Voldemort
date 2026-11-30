@@ -17,12 +17,13 @@
   <link rel="apple-touch-icon"       href="{{ admin_asset_url('favicon.png') }}">
   <link rel="stylesheet" href="{{ admin_asset_url('css/app.css') }}">
   <script src="{{ admin_asset_url('js/browser-check.js') }}" data-ui-extra></script>
+  <meta name="sycs-user-id" content="{{ session.user.id }}" data-ui-extra>
 </head>
 <body class="overflow-hidden bg-base-200 text-base-content">
 
 {# タイル一覧は /admin/api/apps から取得する。サーバがHTMLに埋め込むのはシェルの骨だけ。 #}
 <div class="group/desktop fixed inset-x-0 top-0 bottom-12 overflow-clip bg-linear-to-br from-secondary/70 via-base-200 to-primary/20" id="desktop">
-  <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 p-6 text-center text-sm leading-relaxed text-base-content/70 group-data-[has-windows]/desktop:hidden [&_strong]:font-semibold [&_strong]:text-base-content">
+  <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1 p-6 text-center text-sm leading-relaxed text-base-content/70 group-data-[has-windows]/desktop:hidden [&_strong]:font-semibold [&_strong]:text-base-content group-data-[wallpaper=image]/desktop:[&>p]:rounded-full group-data-[wallpaper=image]/desktop:[&>p]:bg-base-100/85 group-data-[wallpaper=image]/desktop:[&>p]:px-3 group-data-[wallpaper=image]/desktop:[&>p]:py-0.5">
     <p>左下の <strong>スタート</strong> からアプリを開いてください。</p>
     <p class="max-md:hidden">ウィンドウはタイトルバーで移動、右下の隅でリサイズできます。</p>
   </div>

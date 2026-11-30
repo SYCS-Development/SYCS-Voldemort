@@ -2,9 +2,11 @@
    ウィンドウの開閉・重なり順・タスクバー・スタートメニュー・配置の保存を持つ。
    中身の描画は forms/panel.js に委ねる。
 
-   見た目は Tailwind と daisyUI の class（シェルの骨は templates/shell.html）。状態は data 属性で持つ:
+   見た目は Tailwind と daisyUI の class（シェルの骨は templates/shell.html。決まりは docs/DESIGN_SYSTEM.ja.md）。
+   壁紙は wm/wallpaper.js。状態は data 属性で持つ:
      #desktop[data-has-windows]  … 窓が 1 つ以上ある（壁紙の案内を隠す）
      #desktop[data-interacting]  … 窓を動かしている・大きさを変えている最中（窓の中身にポインタを渡さない）
+     #desktop[data-wallpaper="image"] … 自分の画像を壁紙にしている（wallpaper.js が付け外しする）
      タスクバーのボタン[data-active]・[data-minimized] … 手前の窓・最小化した窓
      メニュー[data-closing]       … 消える動きの最中 */
 
@@ -12,6 +14,7 @@ import { el, icon, clear } from "../lib/dom.js";
 import { DUR, EASE_IN, EASE_OUT, play, stopAnimations } from "../lib/motion.js";
 import { toast } from "../lib/toast.js";
 import { AppWindow } from "./window.js";
+import { openWallpaperDialog } from "./wallpaper.js";
 import { mountPanel } from "../forms/panel.js";
 
 const LAYOUT_KEY = "voldemort.desktop.layout.v1";
@@ -331,6 +334,7 @@ export class Desktop {
     if (!button || !menu) return;
     this.userButton = button;
     this.userMenu = menu;
+    this.#addWallpaperItem(menu);
     button.addEventListener("click", () => {
       if (this.#isOpen(menu)) {
         this.closeUserMenu();
@@ -343,6 +347,27 @@ export class Desktop {
       button.setAttribute("aria-expanded", "true");
       this.#openBackdrop(() => this.closeUserMenu());
     });
+  }
+
+  /** 「壁紙を変える」の行を、ログアウトの上に差し込む（テンプレートの要素は増やさない決まりなので、ここで足す）。
+      見た目は、隣の行の class をそのまま使う（<a> ではなく <button> なので、指の形のカーソルだけ足す）。 */
+  #addWallpaperItem(menu) {
+    const logout = menu.querySelector("a:last-of-type");
+    if (!logout) return;
+    const item = el(
+      "button",
+      {
+        class: `${logout.className} cursor-pointer`,
+        type: "button",
+        onclick: () => {
+          this.closeUserMenu();
+          openWallpaperDialog({ returnFocus: this.userButton });
+        },
+      },
+      icon("bi-display", "size-4 opacity-70"),
+      "壁紙を変える"
+    );
+    logout.before(item);
   }
 
   closeUserMenu() {

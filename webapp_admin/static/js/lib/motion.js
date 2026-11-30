@@ -1,6 +1,7 @@
 /* 出る・消える・行き先を測ってから動く、の動き（Web Animations API）。
 
-   色が変わる・地が付く、のような状態の移り変わりは、画面の側の class（transition-colors・duration-200）で書く。
+   色が変わる・地が付く、のような状態の移り変わりは、画面の側の class（transition-colors・duration-200）で書く
+   （CSS のファイルは持たない。決まりは docs/DESIGN_SYSTEM.ja.md の 5.）。
    ここに来るのは、要素が出てくる・消える動きと、「タスクバーのボタンの位置」「最大化前の矩形」のように、
    実際に測らないと終点が決まらない動き。
 

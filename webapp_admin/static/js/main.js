@@ -5,6 +5,7 @@ import * as api from "./lib/api.js";
 import { el, measureScrollbar } from "./lib/dom.js";
 import { toast } from "./lib/toast.js";
 import { Desktop } from "./wm/desktop.js";
+import { applyStoredWallpaper } from "./wm/wallpaper.js";
 
 function targetFromLocation() {
   // 設定ページへ直接アクセスした場合、サーバが /admin/overview?open=<id> へ寄せる。
@@ -21,6 +22,9 @@ function targetFromLocation() {
 }
 
 async function boot() {
+  // 利用者が選んだ壁紙を、何より先に敷く（アプリ一覧を待つと、その間だけ既定の壁紙が見える）
+  applyStoredWallpaper();
+
   // スクロールバーの太さを CSS 変数（--scrollbar）へ渡す（送り先の外にある要素を揃えるため）
   measureScrollbar();
 
