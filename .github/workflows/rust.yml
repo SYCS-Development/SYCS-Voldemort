@@ -427,6 +427,12 @@ jobs:
       - name: Check the script's syntax
         run: sh -n docker/postgres-backup.sh
 
+      - name: Check that the compose file loads
+        # docker-compose.yml が読めること（書き間違い・変数の埋め方の誤り）。本番の Portainer の compose は、ここの
+        # docker compose より読み方が厳しいことがある（2026-11-29 に、空の host_ip を書いて本番だけ読めなかった）ので、
+        # ここを通っても安心しきらないこと。凝った書き方（入れ子の ${…}・長い書き方の ports）を足さない。
+        run: docker compose -f docker-compose.yml config --quiet
+
       - name: Build the image
         run: >-
           docker build -f docker/postgres-backup.Dockerfile
