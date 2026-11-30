@@ -1,0 +1,7024 @@
+{
+ "generated_by": "rust/apps/web/tests/fixtures/static_files/generate.py",
+ "base_url": "http://testserver",
+ "now": "2026-11-30T10:00:00+09:00",
+ "env": {
+  "ALLOWED_HOSTS": "testserver,localhost,127.0.0.1,::1",
+  "API_CALCULATE_RATE_LIMIT_PER_MINUTE": "5",
+  "API_RATE_LIMIT_PER_MINUTE": "8",
+  "APP_PUBLIC_PATH": "/",
+  "METAL_AUTO_REPAIR_ENABLED": "false",
+  "REQUIRE_CF_CONNECTING_IP": "false",
+  "TRUSTED_PROXY_CIDRS": "127.0.0.1/32,::1/128,172.16.0.0/12",
+  "TRUST_CF_HEADERS": "false",
+  "VAPID_AUTO_GENERATE": "false",
+  "WEB_SCHEDULER_ENABLED": "false"
+ },
+ "default_client": "198.51.100.7",
+ "default_headers": {
+  "accept-encoding": "identity",
+  "user-agent": "sycs-fixture"
+ },
+ "cases": [
+  {
+   "name": "unversioned",
+   "note": "問い合わせに版が無い URL は 5 分（public, max-age=300, must-revalidate）",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/styles.css",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "20015"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "text/css; charset=utf-8"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 20015,
+      "body_sha256": "816384f3e37957c1b3b19d310722c1cc15f52045a2c159d8e8c553a329034d7d"
+     }
+    }
+   ]
+  },
+  {
+   "name": "versioned",
+   "note": "& で割った中に v= で始まる 3 文字以上の部分があれば、内容ハッシュつきの URL として 1 年（immutable）",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/styles.css?v=abc",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=31536000, immutable"
+       ],
+       [
+        "content-length",
+        "20015"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "text/css; charset=utf-8"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 20015,
+      "body_sha256": "816384f3e37957c1b3b19d310722c1cc15f52045a2c159d8e8c553a329034d7d"
+     }
+    }
+   ]
+  },
+  {
+   "name": "versioned_one_character",
+   "note": "v=a は 3 文字なので版つき",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/app.js?v=a",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=31536000, immutable"
+       ],
+       [
+        "content-length",
+        "69840"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "text/javascript; charset=utf-8"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 69840,
+      "body_sha256": "5b4304ab1db83aecce76bd01d5ec70278448d4779a58c2d98690a549f4c26111"
+     }
+    }
+   ]
+  },
+  {
+   "name": "empty_version",
+   "note": "v= だけ（2 文字）は版なし",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/styles.css?v=",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "20015"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "text/css; charset=utf-8"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 20015,
+      "body_sha256": "816384f3e37957c1b3b19d310722c1cc15f52045a2c159d8e8c553a329034d7d"
+     }
+    }
+   ]
+  },
+  {
+   "name": "bare_v",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/styles.css?v",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "20015"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "text/css; charset=utf-8"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 20015,
+      "body_sha256": "816384f3e37957c1b3b19d310722c1cc15f52045a2c159d8e8c553a329034d7d"
+     }
+    }
+   ]
+  },
+  {
+   "name": "version_after_another_parameter",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/styles.css?x=1&v=abc",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=31536000, immutable"
+       ],
+       [
+        "content-length",
+        "20015"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "text/css; charset=utf-8"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 20015,
+      "body_sha256": "816384f3e37957c1b3b19d310722c1cc15f52045a2c159d8e8c553a329034d7d"
+     }
+    }
+   ]
+  },
+  {
+   "name": "version_before_another_parameter",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/styles.css?v=abc&x=1",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=31536000, immutable"
+       ],
+       [
+        "content-length",
+        "20015"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "text/css; charset=utf-8"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 20015,
+      "body_sha256": "816384f3e37957c1b3b19d310722c1cc15f52045a2c159d8e8c553a329034d7d"
+     }
+    }
+   ]
+  },
+  {
+   "name": "empty_part_before_version",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/styles.css?&v=abc",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=31536000, immutable"
+       ],
+       [
+        "content-length",
+        "20015"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "text/css; charset=utf-8"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 20015,
+      "body_sha256": "816384f3e37957c1b3b19d310722c1cc15f52045a2c159d8e8c553a329034d7d"
+     }
+    }
+   ]
+  },
+  {
+   "name": "upper_case_v",
+   "note": "V= は版ではない（大文字小文字を区別する）",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/styles.css?V=abc",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "20015"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "text/css; charset=utf-8"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 20015,
+      "body_sha256": "816384f3e37957c1b3b19d310722c1cc15f52045a2c159d8e8c553a329034d7d"
+     }
+    }
+   ]
+  },
+  {
+   "name": "name_starting_with_v",
+   "note": "vv=abc は v= で始まらない",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/styles.css?vv=abc",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "20015"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "text/css; charset=utf-8"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 20015,
+      "body_sha256": "816384f3e37957c1b3b19d310722c1cc15f52045a2c159d8e8c553a329034d7d"
+     }
+    }
+   ]
+  },
+  {
+   "name": "name_ending_with_v",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/styles.css?xv=abc",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "20015"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "text/css; charset=utf-8"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 20015,
+      "body_sha256": "816384f3e37957c1b3b19d310722c1cc15f52045a2c159d8e8c553a329034d7d"
+     }
+    }
+   ]
+  },
+  {
+   "name": "percent_encoded_name",
+   "note": "% は戻さずに見る（%76 は v だが、版ではない）",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/styles.css?%76=abc",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "20015"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "text/css; charset=utf-8"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 20015,
+      "body_sha256": "816384f3e37957c1b3b19d310722c1cc15f52045a2c159d8e8c553a329034d7d"
+     }
+    }
+   ]
+  },
+  {
+   "name": "percent_encoded_value",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/styles.css?v=%20",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=31536000, immutable"
+       ],
+       [
+        "content-length",
+        "20015"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "text/css; charset=utf-8"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 20015,
+      "body_sha256": "816384f3e37957c1b3b19d310722c1cc15f52045a2c159d8e8c553a329034d7d"
+     }
+    }
+   ]
+  },
+  {
+   "name": "head",
+   "note": "HEAD は GET と同じ見出しで本文なし。本文が流れないので、GZipMiddleware は Vary を付けない",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "HEAD",
+      "target": "/static/styles.css",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "20015"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "text/css; charset=utf-8"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "body": "",
+      "json": null,
+      "body_length": 0,
+      "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     }
+    }
+   ]
+  },
+  {
+   "name": "head_versioned",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "HEAD",
+      "target": "/static/styles.css?v=abc",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=31536000, immutable"
+       ],
+       [
+        "content-length",
+        "20015"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "text/css; charset=utf-8"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "body": "",
+      "json": null,
+      "body_length": 0,
+      "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     }
+    }
+   ]
+  },
+  {
+   "name": "head_image",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "HEAD",
+      "target": "/static/icons/metal-logo-192.png",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "26455"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "image/png"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "body": "",
+      "json": null,
+      "body_length": 0,
+      "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     }
+    }
+   ]
+  },
+  {
+   "name": "range",
+   "note": "Range には 206。Cache-Control は 200 のときだけなので付かず、Vary も付かない（GZipMiddleware は 206 に触らない）",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/styles.css",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "range",
+        "bytes=0-9"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 206,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "10"
+       ],
+       [
+        "content-range",
+        "bytes 0-9/20015"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "text/css; charset=utf-8"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "body": ":root {\n  ",
+      "json": null,
+      "body_length": 10,
+      "body_sha256": "8e8238b1b1799d15689c28a27a93409331f2f6cb3c4a96dc4911163b908153e7"
+     }
+    }
+   ],
+   "nginx": {
+    "ignore_headers": [
+     "accept-ranges"
+    ],
+    "why": "nginx の 206 には Accept-Ranges が付かない（Python の FileResponse は付けたまま）。中身・Content-Range・大きさは同じ"
+   }
+  },
+  {
+   "name": "range_versioned",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/styles.css?v=abc",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "range",
+        "bytes=10-19"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 206,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=31536000, immutable"
+       ],
+       [
+        "content-length",
+        "10"
+       ],
+       [
+        "content-range",
+        "bytes 10-19/20015"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "text/css; charset=utf-8"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "body": "--ticker-b",
+      "json": null,
+      "body_length": 10,
+      "body_sha256": "5202a629d19378fe161a594f04f4beb973899c203358dc47a051fd7a154b3915"
+     }
+    }
+   ],
+   "nginx": {
+    "ignore_headers": [
+     "accept-ranges"
+    ],
+    "why": "nginx の 206 には Accept-Ranges が付かない（Python の FileResponse は付けたまま）"
+   }
+  },
+  {
+   "name": "missing_file",
+   "note": "無いファイルは 404 の JSON（StaticFiles の HTTPException を FastAPI が JSON にする）",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/no-such-file.css",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 404,
+      "headers": [
+       [
+        "content-length",
+        "22"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "application/json"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "body": "{\"detail\":\"Not Found\"}",
+      "json": {
+       "detail": "Not Found"
+      },
+      "body_length": 22,
+      "body_sha256": "37ec4665a8102d115ffd1ac20dae94c98b4dac64b0c1a68228aa2a531caeb35d"
+     }
+    }
+   ]
+  },
+  {
+   "name": "missing_file_head",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "HEAD",
+      "target": "/static/no-such-file.css",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 404,
+      "headers": [
+       [
+        "content-length",
+        "22"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "application/json"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "body": "",
+      "json": null,
+      "body_length": 0,
+      "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     }
+    }
+   ]
+  },
+  {
+   "name": "missing_file_gzip",
+   "note": "404 の小さい JSON も gzip になる（BaseHTTPMiddleware が答えを流れの形にするので、minimum_size が効かない）",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/no-such-file.css",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "gzip"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 404,
+      "headers": [
+       [
+        "content-encoding",
+        "gzip"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "application/json"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "body": "{\"detail\":\"Not Found\"}",
+      "json": {
+       "detail": "Not Found"
+      },
+      "body_length": 22,
+      "body_sha256": "37ec4665a8102d115ffd1ac20dae94c98b4dac64b0c1a68228aa2a531caeb35d"
+     }
+    }
+   ]
+  },
+  {
+   "name": "missing_file_in_missing_directory",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/no-such-dir/app.js",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 404,
+      "headers": [
+       [
+        "content-length",
+        "22"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "application/json"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "body": "{\"detail\":\"Not Found\"}",
+      "json": {
+       "detail": "Not Found"
+      },
+      "body_length": 22,
+      "body_sha256": "37ec4665a8102d115ffd1ac20dae94c98b4dac64b0c1a68228aa2a531caeb35d"
+     }
+    }
+   ]
+  },
+  {
+   "name": "upper_case_file_name",
+   "note": "ファイル名は大文字小文字を区別する",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/STYLES.CSS",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 404,
+      "headers": [
+       [
+        "content-length",
+        "22"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "application/json"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "body": "{\"detail\":\"Not Found\"}",
+      "json": {
+       "detail": "Not Found"
+      },
+      "body_length": 22,
+      "body_sha256": "37ec4665a8102d115ffd1ac20dae94c98b4dac64b0c1a68228aa2a531caeb35d"
+     }
+    }
+   ]
+  },
+  {
+   "name": "static_root_with_slash",
+   "note": "置き場そのもの（ディレクトリ）は 404（html=False なので index.html を返さない）",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 404,
+      "headers": [
+       [
+        "content-length",
+        "22"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "application/json"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "body": "{\"detail\":\"Not Found\"}",
+      "json": {
+       "detail": "Not Found"
+      },
+      "body_length": 22,
+      "body_sha256": "37ec4665a8102d115ffd1ac20dae94c98b4dac64b0c1a68228aa2a531caeb35d"
+     }
+    }
+   ]
+  },
+  {
+   "name": "directory_with_slash",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/icons/",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 404,
+      "headers": [
+       [
+        "content-length",
+        "22"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "application/json"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "body": "{\"detail\":\"Not Found\"}",
+      "json": {
+       "detail": "Not Found"
+      },
+      "body_length": 22,
+      "body_sha256": "37ec4665a8102d115ffd1ac20dae94c98b4dac64b0c1a68228aa2a531caeb35d"
+     }
+    }
+   ]
+  },
+  {
+   "name": "directory_without_slash",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/icons",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 404,
+      "headers": [
+       [
+        "content-length",
+        "22"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "application/json"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "body": "{\"detail\":\"Not Found\"}",
+      "json": {
+       "detail": "Not Found"
+      },
+      "body_length": 22,
+      "body_sha256": "37ec4665a8102d115ffd1ac20dae94c98b4dac64b0c1a68228aa2a531caeb35d"
+     }
+    }
+   ]
+  },
+  {
+   "name": "dot_segments_inside_the_directory",
+   "note": "StaticFiles は .. を畳んでから引く（icons/../styles.css は styles.css）。nginx も畳む",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/icons/%2e%2e/styles.css",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "20015"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "text/css; charset=utf-8"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 20015,
+      "body_sha256": "816384f3e37957c1b3b19d310722c1cc15f52045a2c159d8e8c553a329034d7d"
+     }
+    }
+   ]
+  },
+  {
+   "name": "dot_segments_out_of_the_directory",
+   "note": "置き場の外（webapp/app.py）は 404",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/%2e%2e/app.py",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 404,
+      "headers": [
+       [
+        "content-length",
+        "22"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "application/json"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "body": "{\"detail\":\"Not Found\"}",
+      "json": {
+       "detail": "Not Found"
+      },
+      "body_length": 22,
+      "body_sha256": "37ec4665a8102d115ffd1ac20dae94c98b4dac64b0c1a68228aa2a531caeb35d"
+     }
+    }
+   ],
+   "nginx": {
+    "status": 200,
+    "why": "nginx は %2e%2e を .. として畳んでから場所を選ぶので /app.py になり、受け皿の index.html を返す。置き場の外は読まない"
+   }
+  },
+  {
+   "name": "encoded_slash",
+   "note": "経路は % を戻してから選ぶ（/static%2Fstyles.css は /static/styles.css）",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static%2Fstyles.css",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "20015"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "text/css; charset=utf-8"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 20015,
+      "body_sha256": "816384f3e37957c1b3b19d310722c1cc15f52045a2c159d8e8c553a329034d7d"
+     }
+    }
+   ]
+  },
+  {
+   "name": "double_slash_inside",
+   "note": "StaticFiles は // を 1 つに読む",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static//styles.css",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "20015"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "text/css; charset=utf-8"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 20015,
+      "body_sha256": "816384f3e37957c1b3b19d310722c1cc15f52045a2c159d8e8c553a329034d7d"
+     }
+    }
+   ]
+  },
+  {
+   "name": "trailing_slash_on_a_file",
+   "note": "StaticFiles は末尾の / を落として引く（app.js/ は app.js）",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/app.js/",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "69840"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "text/javascript; charset=utf-8"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 69840,
+      "body_sha256": "5b4304ab1db83aecce76bd01d5ec70278448d4779a58c2d98690a549f4c26111"
+     }
+    }
+   ],
+   "nginx": {
+    "status": 404,
+    "why": "nginx は / で終わる /static/… をディレクトリとして 404 にする（ファイルの後ろの / を落とさない）"
+   }
+  },
+  {
+   "name": "post",
+   "note": "GET と HEAD のほかは 405 の JSON。StaticFiles の HTTPException なので Allow は付かない",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "POST",
+      "target": "/static/styles.css",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 405,
+      "headers": [
+       [
+        "allow",
+        "GET, HEAD"
+       ],
+       [
+        "content-length",
+        "31"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "application/json"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "body": "{\"detail\":\"Method Not Allowed\"}",
+      "json": {
+       "detail": "Method Not Allowed"
+      },
+      "body_length": 31,
+      "body_sha256": "83c09ba9a8daedb136f90b17a294caa90ad471a016e430df6e229acb5a81e100"
+     }
+    }
+   ]
+  },
+  {
+   "name": "post_missing_file",
+   "note": "405 はファイルを探すより先",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "POST",
+      "target": "/static/no-such-file.css",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 405,
+      "headers": [
+       [
+        "allow",
+        "GET, HEAD"
+       ],
+       [
+        "content-length",
+        "31"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "application/json"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "body": "{\"detail\":\"Method Not Allowed\"}",
+      "json": {
+       "detail": "Method Not Allowed"
+      },
+      "body_length": 31,
+      "body_sha256": "83c09ba9a8daedb136f90b17a294caa90ad471a016e430df6e229acb5a81e100"
+     }
+    }
+   ]
+  },
+  {
+   "name": "put",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "PUT",
+      "target": "/static/styles.css",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 405,
+      "headers": [
+       [
+        "allow",
+        "GET, HEAD"
+       ],
+       [
+        "content-length",
+        "31"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "application/json"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "body": "{\"detail\":\"Method Not Allowed\"}",
+      "json": {
+       "detail": "Method Not Allowed"
+      },
+      "body_length": 31,
+      "body_sha256": "83c09ba9a8daedb136f90b17a294caa90ad471a016e430df6e229acb5a81e100"
+     }
+    }
+   ]
+  },
+  {
+   "name": "bad_host",
+   "note": "許さない Host は 400（TrustedHostMiddleware は経路より外）",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/styles.css",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "host",
+        "evil.example"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 400,
+      "headers": [
+       [
+        "content-length",
+        "19"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "text/plain; charset=utf-8"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "body": "Invalid host header",
+      "json": null,
+      "body_length": 19,
+      "body_sha256": "90d293e0042f8a466db75237b86545958237485c75eb712ec7b728de7cf810b3"
+     }
+    }
+   ]
+  },
+  {
+   "name": "bad_host_missing_file",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/no-such-file.css",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "host",
+        "evil.example"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 400,
+      "headers": [
+       [
+        "content-length",
+        "19"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "text/plain; charset=utf-8"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "body": "Invalid host header",
+      "json": null,
+      "body_length": 19,
+      "body_sha256": "90d293e0042f8a466db75237b86545958237485c75eb712ec7b728de7cf810b3"
+     }
+    }
+   ]
+  },
+  {
+   "name": "bad_host_post",
+   "note": "許すホストは 405 より先",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "POST",
+      "target": "/static/styles.css",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "host",
+        "evil.example"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 400,
+      "headers": [
+       [
+        "content-length",
+        "19"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "text/plain; charset=utf-8"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "body": "Invalid host header",
+      "json": null,
+      "body_length": 19,
+      "body_sha256": "90d293e0042f8a466db75237b86545958237485c75eb712ec7b728de7cf810b3"
+     }
+    }
+   ]
+  },
+  {
+   "name": "host_with_port",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/styles.css",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "host",
+        "testserver:8000"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "20015"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "text/css; charset=utf-8"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 20015,
+      "body_sha256": "816384f3e37957c1b3b19d310722c1cc15f52045a2c159d8e8c553a329034d7d"
+     }
+    }
+   ]
+  },
+  {
+   "name": "file:app.js",
+   "note": "置き場のファイルそのもの（型・大きさ・Cache-Control・Vary）",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/app.js",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "69840"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "text/javascript; charset=utf-8"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 69840,
+      "body_sha256": "5b4304ab1db83aecce76bd01d5ec70278448d4779a58c2d98690a549f4c26111"
+     }
+    }
+   ]
+  },
+  {
+   "name": "gzip:.js",
+   "note": "gzip を受ける要求。starlette が圧縮しない型（画像・フォント）は、圧縮せず Vary も付けない",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/app.js",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "gzip"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-encoding",
+        "gzip"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "text/javascript; charset=utf-8"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 69840,
+      "body_sha256": "5b4304ab1db83aecce76bd01d5ec70278448d4779a58c2d98690a549f4c26111"
+     }
+    }
+   ]
+  },
+  {
+   "name": "file:icons/apple-touch-icon.png",
+   "note": "置き場のファイルそのもの（型・大きさ・Cache-Control・Vary）",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/icons/apple-touch-icon.png",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "24657"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "image/png"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 24657,
+      "body_sha256": "56bc214d838026c81e567ccf2e0636984fdf53cc2409026bb324a7969bb08d33"
+     }
+    }
+   ]
+  },
+  {
+   "name": "gzip:.png",
+   "note": "gzip を受ける要求。starlette が圧縮しない型（画像・フォント）は、圧縮せず Vary も付けない",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/icons/apple-touch-icon.png",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "gzip"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "24657"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "image/png"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 24657,
+      "body_sha256": "56bc214d838026c81e567ccf2e0636984fdf53cc2409026bb324a7969bb08d33"
+     }
+    }
+   ]
+  },
+  {
+   "name": "file:icons/metal-logo-1.png",
+   "note": "置き場のファイルそのもの（型・大きさ・Cache-Control・Vary）",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/icons/metal-logo-1.png",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "5470"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "image/png"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 5470,
+      "body_sha256": "4aa3ded7780f5713f26d9c055c9a47f421389e36eec36b19662c74917b7e6cf9"
+     }
+    }
+   ]
+  },
+  {
+   "name": "file:icons/metal-logo-10.png",
+   "note": "置き場のファイルそのもの（型・大きさ・Cache-Control・Vary）",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/icons/metal-logo-10.png",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "2096"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "image/png"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 2096,
+      "body_sha256": "aa9f73f71f9be77b22d9c21a6d0ad53cb6e8f38533ab267a7710b59605c6a260"
+     }
+    }
+   ]
+  },
+  {
+   "name": "file:icons/metal-logo-11.png",
+   "note": "置き場のファイルそのもの（型・大きさ・Cache-Control・Vary）",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/icons/metal-logo-11.png",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "2435"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "image/png"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 2435,
+      "body_sha256": "5a70984547cd8fb5eadbf049c29bf47e34f6e22b68b1c7cc0660abec4615aca6"
+     }
+    }
+   ]
+  },
+  {
+   "name": "file:icons/metal-logo-12.png",
+   "note": "置き場のファイルそのもの（型・大きさ・Cache-Control・Vary）",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/icons/metal-logo-12.png",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "4845"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "image/png"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 4845,
+      "body_sha256": "f96683ce6aaeffa27d7ac847924e7727c79ad2b1b0ccaacf539b5ffd1184b443"
+     }
+    }
+   ]
+  },
+  {
+   "name": "file:icons/metal-logo-13.png",
+   "note": "置き場のファイルそのもの（型・大きさ・Cache-Control・Vary）",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/icons/metal-logo-13.png",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "3029"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "image/png"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 3029,
+      "body_sha256": "d46edcea4bcad230528dd2701586034eb84e3c1c7e500a64a72c22c93acd94c1"
+     }
+    }
+   ]
+  },
+  {
+   "name": "file:icons/metal-logo-14.png",
+   "note": "置き場のファイルそのもの（型・大きさ・Cache-Control・Vary）",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/icons/metal-logo-14.png",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "3073"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "image/png"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 3073,
+      "body_sha256": "7cab69991971200de1d30cc3989c462bf0c25e15e4268994144e18f335b3705c"
+     }
+    }
+   ]
+  },
+  {
+   "name": "file:icons/metal-logo-15.png",
+   "note": "置き場のファイルそのもの（型・大きさ・Cache-Control・Vary）",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/icons/metal-logo-15.png",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "2125"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "image/png"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 2125,
+      "body_sha256": "c72d73dd7ce50bccda99dac294c8a9ed71ce4fe47e69da627ea7fd66e85880b0"
+     }
+    }
+   ]
+  },
+  {
+   "name": "file:icons/metal-logo-192.png",
+   "note": "置き場のファイルそのもの（型・大きさ・Cache-Control・Vary）",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/icons/metal-logo-192.png",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "26455"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "image/png"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 26455,
+      "body_sha256": "1ab05dd53efeff9942902a769479d698839bbbb09d64162707140bc8244d8bee"
+     }
+    }
+   ]
+  },
+  {
+   "name": "file:icons/metal-logo-2.png",
+   "note": "置き場のファイルそのもの（型・大きさ・Cache-Control・Vary）",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/icons/metal-logo-2.png",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "5443"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "image/png"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 5443,
+      "body_sha256": "3a3d2b1883cd7599ecaf6345d3bef48d4c9343f92b940419fe863749be55b533"
+     }
+    }
+   ]
+  },
+  {
+   "name": "file:icons/metal-logo-3.png",
+   "note": "置き場のファイルそのもの（型・大きさ・Cache-Control・Vary）",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/icons/metal-logo-3.png",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "4455"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "image/png"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 4455,
+      "body_sha256": "eab48f941551a3da9fb5e12f907eff9d57435ea00fec8a345a83e9a0ecef060c"
+     }
+    }
+   ]
+  },
+  {
+   "name": "file:icons/metal-logo-4.png",
+   "note": "置き場のファイルそのもの（型・大きさ・Cache-Control・Vary）",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/icons/metal-logo-4.png",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "6421"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "image/png"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 6421,
+      "body_sha256": "da561119246dd6aec88fca0869d2a9d3ae0a612a438d6c6d43f82083cfeb2ed5"
+     }
+    }
+   ]
+  },
+  {
+   "name": "file:icons/metal-logo-5.png",
+   "note": "置き場のファイルそのもの（型・大きさ・Cache-Control・Vary）",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/icons/metal-logo-5.png",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "4599"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "image/png"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 4599,
+      "body_sha256": "ba460021c4df187e40d4f64935fb932943a29b5f795eb2309f56ab31cdeeb099"
+     }
+    }
+   ]
+  },
+  {
+   "name": "file:icons/metal-logo-512.png",
+   "note": "置き場のファイルそのもの（型・大きさ・Cache-Control・Vary）",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/icons/metal-logo-512.png",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "68164"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "image/png"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 68164,
+      "body_sha256": "5861a1ddd72f5bfeb3397250bf8b25f6743c362d7b92029d4d2237155cd09943"
+     }
+    }
+   ]
+  },
+  {
+   "name": "file:icons/metal-logo-6.png",
+   "note": "置き場のファイルそのもの（型・大きさ・Cache-Control・Vary）",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/icons/metal-logo-6.png",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "3031"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "image/png"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 3031,
+      "body_sha256": "ac068cf34ff7f1a1fec3955390396e3f52920c8e644d20aaffbcec1d4f07d717"
+     }
+    }
+   ]
+  },
+  {
+   "name": "file:icons/metal-logo-7.png",
+   "note": "置き場のファイルそのもの（型・大きさ・Cache-Control・Vary）",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/icons/metal-logo-7.png",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "2591"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "image/png"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 2591,
+      "body_sha256": "5025779f727ee6af91b6c529d0ed6af9be8b18be807fae05bd2eba45c63efd5a"
+     }
+    }
+   ]
+  },
+  {
+   "name": "file:icons/metal-logo-8.png",
+   "note": "置き場のファイルそのもの（型・大きさ・Cache-Control・Vary）",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/icons/metal-logo-8.png",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "2518"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "image/png"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 2518,
+      "body_sha256": "91170142b9b9d698a03594e90a6ed3258c3fed389382a22266201f7d4ebce8a5"
+     }
+    }
+   ]
+  },
+  {
+   "name": "file:icons/metal-logo-9.png",
+   "note": "置き場のファイルそのもの（型・大きさ・Cache-Control・Vary）",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/icons/metal-logo-9.png",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "2432"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "image/png"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 2432,
+      "body_sha256": "097d0ed1a4af6293653e54ed06cadac7d9f94c6ec70abba7f67837926a150aeb"
+     }
+    }
+   ]
+  },
+  {
+   "name": "file:icons/metal-logo-maskable-192.png",
+   "note": "置き場のファイルそのもの（型・大きさ・Cache-Control・Vary）",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/icons/metal-logo-maskable-192.png",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "26455"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "image/png"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 26455,
+      "body_sha256": "1ab05dd53efeff9942902a769479d698839bbbb09d64162707140bc8244d8bee"
+     }
+    }
+   ]
+  },
+  {
+   "name": "file:icons/metal-logo-maskable-512.png",
+   "note": "置き場のファイルそのもの（型・大きさ・Cache-Control・Vary）",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/icons/metal-logo-maskable-512.png",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "68164"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "image/png"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 68164,
+      "body_sha256": "5861a1ddd72f5bfeb3397250bf8b25f6743c362d7b92029d4d2237155cd09943"
+     }
+    }
+   ]
+  },
+  {
+   "name": "file:icons/metal-logo.svg",
+   "note": "置き場のファイルそのもの（型・大きさ・Cache-Control・Vary）",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/icons/metal-logo.svg",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "19195"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "image/svg+xml"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 19195,
+      "body_sha256": "ca942d2368ee26361cccc4364e4c1466d2b67ec722acb6bc7b297a38e8592eee"
+     }
+    }
+   ]
+  },
+  {
+   "name": "gzip:.svg",
+   "note": "gzip を受ける要求。starlette が圧縮しない型（画像・フォント）は、圧縮せず Vary も付けない",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/icons/metal-logo.svg",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "gzip"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-encoding",
+        "gzip"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "image/svg+xml"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 19195,
+      "body_sha256": "ca942d2368ee26361cccc4364e4c1466d2b67ec722acb6bc7b297a38e8592eee"
+     }
+    }
+   ]
+  },
+  {
+   "name": "file:index.html",
+   "note": "置き場のファイルそのもの（型・大きさ・Cache-Control・Vary）",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/index.html",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "29469"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "text/html; charset=utf-8"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 29469,
+      "body_sha256": "45e505338ecc9bba07d4196c27544bfcbf381c6bd2c716ddecde628a34ccda44"
+     }
+    }
+   ]
+  },
+  {
+   "name": "gzip:.html",
+   "note": "gzip を受ける要求。starlette が圧縮しない型（画像・フォント）は、圧縮せず Vary も付けない",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/index.html",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "gzip"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-encoding",
+        "gzip"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "text/html; charset=utf-8"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 29469,
+      "body_sha256": "45e505338ecc9bba07d4196c27544bfcbf381c6bd2c716ddecde628a34ccda44"
+     }
+    }
+   ]
+  },
+  {
+   "name": "file:manifest.webmanifest",
+   "note": "置き場のファイルそのもの（型・大きさ・Cache-Control・Vary）",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/manifest.webmanifest",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "1028"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "application/manifest+json"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 1028,
+      "body_sha256": "bc797d084752256a4d95d2d627803ab08f3494479e8354960e9b10cb31e47258"
+     }
+    }
+   ]
+  },
+  {
+   "name": "gzip:.webmanifest",
+   "note": "gzip を受ける要求。starlette が圧縮しない型（画像・フォント）は、圧縮せず Vary も付けない",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/manifest.webmanifest",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "gzip"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-encoding",
+        "gzip"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "application/manifest+json"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 1028,
+      "body_sha256": "bc797d084752256a4d95d2d627803ab08f3494479e8354960e9b10cb31e47258"
+     }
+    }
+   ]
+  },
+  {
+   "name": "file:styles.css",
+   "note": "置き場のファイルそのもの（型・大きさ・Cache-Control・Vary）",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/styles.css",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "20015"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "text/css; charset=utf-8"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 20015,
+      "body_sha256": "816384f3e37957c1b3b19d310722c1cc15f52045a2c159d8e8c553a329034d7d"
+     }
+    }
+   ]
+  },
+  {
+   "name": "gzip:.css",
+   "note": "gzip を受ける要求。starlette が圧縮しない型（画像・フォント）は、圧縮せず Vary も付けない",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/styles.css",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "gzip"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-encoding",
+        "gzip"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "text/css; charset=utf-8"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 20015,
+      "body_sha256": "816384f3e37957c1b3b19d310722c1cc15f52045a2c159d8e8c553a329034d7d"
+     }
+    }
+   ]
+  },
+  {
+   "name": "file:sw.js",
+   "note": "置き場のファイルそのもの（型・大きさ・Cache-Control・Vary）",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/sw.js",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "4550"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "text/javascript; charset=utf-8"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 4550,
+      "body_sha256": "854946761b9e36ae59d142311fbf894fbac5e1526e53a22a3f484d549276d0f6"
+     }
+    }
+   ]
+  },
+  {
+   "name": "file:vendor/bootstrap-icons/font/bootstrap-icons.min.css",
+   "note": "置き場のファイルそのもの（型・大きさ・Cache-Control・Vary）",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/vendor/bootstrap-icons/font/bootstrap-icons.min.css",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "85875"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "text/css; charset=utf-8"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 85875,
+      "body_sha256": "f643d6fe7e679f9de3e16311600c5ef5cd6b098f7a3a8828fcc29255d2b33e62"
+     }
+    }
+   ]
+  },
+  {
+   "name": "file:vendor/bootstrap-icons/font/fonts/bootstrap-icons.woff",
+   "note": "置き場のファイルそのもの（型・大きさ・Cache-Control・Vary）",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/vendor/bootstrap-icons/font/fonts/bootstrap-icons.woff",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "176032"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "application/octet-stream"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 176032,
+      "body_sha256": "bb1de989b83970f6f4e54de1cd974c5cba55b73582da5e1b225a6d0edf029483"
+     }
+    }
+   ]
+  },
+  {
+   "name": "gzip:.woff",
+   "note": "gzip を受ける要求。starlette が圧縮しない型（画像・フォント）は、圧縮せず Vary も付けない",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/vendor/bootstrap-icons/font/fonts/bootstrap-icons.woff",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "gzip"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-encoding",
+        "gzip"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "application/octet-stream"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 176032,
+      "body_sha256": "bb1de989b83970f6f4e54de1cd974c5cba55b73582da5e1b225a6d0edf029483"
+     }
+    }
+   ]
+  },
+  {
+   "name": "file:vendor/bootstrap-icons/font/fonts/bootstrap-icons.woff2",
+   "note": "置き場のファイルそのもの（型・大きさ・Cache-Control・Vary）",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/vendor/bootstrap-icons/font/fonts/bootstrap-icons.woff2",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "130396"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "application/octet-stream"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 130396,
+      "body_sha256": "476adf42b40325098fcfa8b36ab3e769186bb4f6ce6a249753e2e1a9c22bf99e"
+     }
+    }
+   ]
+  },
+  {
+   "name": "gzip:.woff2",
+   "note": "gzip を受ける要求。starlette が圧縮しない型（画像・フォント）は、圧縮せず Vary も付けない",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/vendor/bootstrap-icons/font/fonts/bootstrap-icons.woff2",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "gzip"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-encoding",
+        "gzip"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "application/octet-stream"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 130396,
+      "body_sha256": "476adf42b40325098fcfa8b36ab3e769186bb4f6ce6a249753e2e1a9c22bf99e"
+     }
+    }
+   ]
+  },
+  {
+   "name": "file:vendor/bootstrap/css/bootstrap.min.css",
+   "note": "置き場のファイルそのもの（型・大きさ・Cache-Control・Vary）",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/vendor/bootstrap/css/bootstrap.min.css",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "232803"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "text/css; charset=utf-8"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 232803,
+      "body_sha256": "3c8f27e6009ccfd710a905e6dcf12d0ee3c6f2ac7da05b0572d3e0d12e736fc8"
+     }
+    }
+   ]
+  },
+  {
+   "name": "file:vendor/bootstrap/js/bootstrap.bundle.min.js",
+   "note": "置き場のファイルそのもの（型・大きさ・Cache-Control・Vary）",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/vendor/bootstrap/js/bootstrap.bundle.min.js",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "80721"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "text/javascript; charset=utf-8"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 80721,
+      "body_sha256": "0833b2e9c3a26c258476c46266e6877fc75218625162e0460be9a3a098a61c6c"
+     }
+    }
+   ]
+  },
+  {
+   "name": "file:vendor/lightweight-charts/lightweight-charts.standalone.production.js",
+   "note": "置き場のファイルそのもの（型・大きさ・Cache-Control・Vary）",
+   "service": {},
+   "steps": [
+    {
+     "request": {
+      "method": "GET",
+      "target": "/static/vendor/lightweight-charts/lightweight-charts.standalone.production.js",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "accept-ranges",
+        "bytes"
+       ],
+       [
+        "cache-control",
+        "public, max-age=300, must-revalidate"
+       ],
+       [
+        "content-length",
+        "197922"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "text/javascript; charset=utf-8"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "etag",
+        "<mtime>"
+       ],
+       [
+        "last-modified",
+        "<mtime>"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "json": null,
+      "body_length": 197922,
+      "body_sha256": "e21cc5caa0226ef30bd8549c50b9ef926615f2a4ee6b4e486353477a55f598cf"
+     }
+    }
+   ]
+  }
+ ]
+}

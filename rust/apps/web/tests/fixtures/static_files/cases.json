@@ -1,0 +1,184 @@
+{
+ "now": "2026-11-30T10:00:00+09:00",
+ "library": {},
+ "cases": [
+  {
+   "name": "unversioned",
+   "note": "問い合わせに版が無い URL は 5 分（public, max-age=300, must-revalidate）",
+   "requests": [{"method": "GET", "target": "/static/styles.css", "expect_status": 200}]
+  },
+  {
+   "name": "versioned",
+   "note": "& で割った中に v= で始まる 3 文字以上の部分があれば、内容ハッシュつきの URL として 1 年（immutable）",
+   "requests": [{"method": "GET", "target": "/static/styles.css?v=abc", "expect_status": 200}]
+  },
+  {
+   "name": "versioned_one_character",
+   "note": "v=a は 3 文字なので版つき",
+   "requests": [{"method": "GET", "target": "/static/app.js?v=a", "expect_status": 200}]
+  },
+  {
+   "name": "empty_version",
+   "note": "v= だけ（2 文字）は版なし",
+   "requests": [{"method": "GET", "target": "/static/styles.css?v=", "expect_status": 200}]
+  },
+  {
+   "name": "bare_v",
+   "requests": [{"method": "GET", "target": "/static/styles.css?v", "expect_status": 200}]
+  },
+  {
+   "name": "version_after_another_parameter",
+   "requests": [{"method": "GET", "target": "/static/styles.css?x=1&v=abc", "expect_status": 200}]
+  },
+  {
+   "name": "version_before_another_parameter",
+   "requests": [{"method": "GET", "target": "/static/styles.css?v=abc&x=1", "expect_status": 200}]
+  },
+  {
+   "name": "empty_part_before_version",
+   "requests": [{"method": "GET", "target": "/static/styles.css?&v=abc", "expect_status": 200}]
+  },
+  {
+   "name": "upper_case_v",
+   "note": "V= は版ではない（大文字小文字を区別する）",
+   "requests": [{"method": "GET", "target": "/static/styles.css?V=abc", "expect_status": 200}]
+  },
+  {
+   "name": "name_starting_with_v",
+   "note": "vv=abc は v= で始まらない",
+   "requests": [{"method": "GET", "target": "/static/styles.css?vv=abc", "expect_status": 200}]
+  },
+  {
+   "name": "name_ending_with_v",
+   "requests": [{"method": "GET", "target": "/static/styles.css?xv=abc", "expect_status": 200}]
+  },
+  {
+   "name": "percent_encoded_name",
+   "note": "% は戻さずに見る（%76 は v だが、版ではない）",
+   "requests": [{"method": "GET", "target": "/static/styles.css?%76=abc", "expect_status": 200}]
+  },
+  {
+   "name": "percent_encoded_value",
+   "requests": [{"method": "GET", "target": "/static/styles.css?v=%20", "expect_status": 200}]
+  },
+  {
+   "name": "head",
+   "note": "HEAD は GET と同じ見出しで本文なし。本文が流れないので、GZipMiddleware は Vary を付けない",
+   "requests": [{"method": "HEAD", "target": "/static/styles.css", "expect_status": 200}]
+  },
+  {
+   "name": "head_versioned",
+   "requests": [{"method": "HEAD", "target": "/static/styles.css?v=abc", "expect_status": 200}]
+  },
+  {
+   "name": "head_image",
+   "requests": [{"method": "HEAD", "target": "/static/icons/metal-logo-192.png", "expect_status": 200}]
+  },
+  {
+   "name": "range",
+   "note": "Range には 206。Cache-Control は 200 のときだけなので付かず、Vary も付かない（GZipMiddleware は 206 に触らない）",
+   "nginx": {"ignore_headers": ["accept-ranges"], "why": "nginx の 206 には Accept-Ranges が付かない（Python の FileResponse は付けたまま）。中身・Content-Range・大きさは同じ"},
+   "requests": [{"method": "GET", "target": "/static/styles.css", "headers": {"range": "bytes=0-9"}, "expect_status": 206}]
+  },
+  {
+   "name": "range_versioned",
+   "nginx": {"ignore_headers": ["accept-ranges"], "why": "nginx の 206 には Accept-Ranges が付かない（Python の FileResponse は付けたまま）"},
+   "requests": [{"method": "GET", "target": "/static/styles.css?v=abc", "headers": {"range": "bytes=10-19"}, "expect_status": 206}]
+  },
+  {
+   "name": "missing_file",
+   "note": "無いファイルは 404 の JSON（StaticFiles の HTTPException を FastAPI が JSON にする）",
+   "requests": [{"method": "GET", "target": "/static/no-such-file.css", "expect_status": 404}]
+  },
+  {
+   "name": "missing_file_head",
+   "requests": [{"method": "HEAD", "target": "/static/no-such-file.css", "expect_status": 404}]
+  },
+  {
+   "name": "missing_file_gzip",
+   "note": "404 の小さい JSON も gzip になる（BaseHTTPMiddleware が答えを流れの形にするので、minimum_size が効かない）",
+   "requests": [{"method": "GET", "target": "/static/no-such-file.css", "headers": {"accept-encoding": "gzip"}, "expect_status": 404}]
+  },
+  {
+   "name": "missing_file_in_missing_directory",
+   "requests": [{"method": "GET", "target": "/static/no-such-dir/app.js", "expect_status": 404}]
+  },
+  {
+   "name": "upper_case_file_name",
+   "note": "ファイル名は大文字小文字を区別する",
+   "requests": [{"method": "GET", "target": "/static/STYLES.CSS", "expect_status": 404}]
+  },
+  {
+   "name": "static_root_with_slash",
+   "note": "置き場そのもの（ディレクトリ）は 404（html=False なので index.html を返さない）",
+   "requests": [{"method": "GET", "target": "/static/", "expect_status": 404}]
+  },
+  {
+   "name": "directory_with_slash",
+   "requests": [{"method": "GET", "target": "/static/icons/", "expect_status": 404}]
+  },
+  {
+   "name": "directory_without_slash",
+   "requests": [{"method": "GET", "target": "/static/icons", "expect_status": 404}]
+  },
+  {
+   "name": "dot_segments_inside_the_directory",
+   "note": "StaticFiles は .. を畳んでから引く（icons/../styles.css は styles.css）。nginx も畳む",
+   "requests": [{"method": "GET", "target": "/static/icons/%2e%2e/styles.css"}]
+  },
+  {
+   "name": "dot_segments_out_of_the_directory",
+   "note": "置き場の外（webapp/app.py）は 404",
+   "nginx": {"status": 200, "why": "nginx は %2e%2e を .. として畳んでから場所を選ぶので /app.py になり、受け皿の index.html を返す。置き場の外は読まない"},
+   "requests": [{"method": "GET", "target": "/static/%2e%2e/app.py", "expect_status": 404}]
+  },
+  {
+   "name": "encoded_slash",
+   "note": "経路は % を戻してから選ぶ（/static%2Fstyles.css は /static/styles.css）",
+   "requests": [{"method": "GET", "target": "/static%2Fstyles.css"}]
+  },
+  {
+   "name": "double_slash_inside",
+   "note": "StaticFiles は // を 1 つに読む",
+   "requests": [{"method": "GET", "target": "/static//styles.css"}]
+  },
+  {
+   "name": "trailing_slash_on_a_file",
+   "note": "StaticFiles は末尾の / を落として引く（app.js/ は app.js）",
+   "nginx": {"status": 404, "why": "nginx は / で終わる /static/… をディレクトリとして 404 にする（ファイルの後ろの / を落とさない）"},
+   "requests": [{"method": "GET", "target": "/static/app.js/"}]
+  },
+  {
+   "name": "post",
+   "note": "GET と HEAD のほかは 405 の JSON。StaticFiles の HTTPException なので Allow は付かない",
+   "requests": [{"method": "POST", "target": "/static/styles.css", "expect_status": 405}]
+  },
+  {
+   "name": "post_missing_file",
+   "note": "405 はファイルを探すより先",
+   "requests": [{"method": "POST", "target": "/static/no-such-file.css", "expect_status": 405}]
+  },
+  {
+   "name": "put",
+   "requests": [{"method": "PUT", "target": "/static/styles.css", "expect_status": 405}]
+  },
+  {
+   "name": "bad_host",
+   "note": "許さない Host は 400（TrustedHostMiddleware は経路より外）",
+   "requests": [{"method": "GET", "target": "/static/styles.css", "headers": {"host": "evil.example"}, "expect_status": 400}]
+  },
+  {
+   "name": "bad_host_missing_file",
+   "requests": [{"method": "GET", "target": "/static/no-such-file.css", "headers": {"host": "evil.example"}, "expect_status": 400}]
+  },
+  {
+   "name": "bad_host_post",
+   "note": "許すホストは 405 より先",
+   "requests": [{"method": "POST", "target": "/static/styles.css", "headers": {"host": "evil.example"}, "expect_status": 400}]
+  },
+  {
+   "name": "host_with_port",
+   "requests": [{"method": "GET", "target": "/static/styles.css", "headers": {"host": "testserver:8000"}, "expect_status": 200}]
+  }
+ ]
+}
