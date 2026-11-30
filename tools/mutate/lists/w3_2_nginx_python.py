@@ -160,8 +160,26 @@ MUTS = [
     (
         "版つきの static から immutable を落とす",
         "docker/nginx/sycs.conf.template",
-        '"200:1:0" "public, max-age=31536000, immutable";',
-        '"200:1:0" "public, max-age=31536000";',
+        '"200:1" "public, max-age=31536000, immutable";',
+        '"200:1" "public, max-age=31536000";',
+    ),
+    (
+        "Range に答える 206 の static に Cache-Control を付けない",
+        "docker/nginx/sycs.conf.template",
+        '    "206:0" "public, max-age=300, must-revalidate";\n',
+        "",
+    ),
+    (
+        "/static の 405 に Allow を付けない（starlette 1.6 までの答え）",
+        "docker/nginx/sycs.conf.template",
+        '        add_header Allow "GET, HEAD" always;\n',
+        "",
+    ),
+    (
+        "型の分からない拡張子を text/plain で返す（starlette 1.6 までの答え）",
+        "docker/nginx/static_types.py",
+        'UNKNOWN_TYPE = "application/octet-stream"',
+        'UNKNOWN_TYPE = "text/plain"',
     ),
     (
         "png にも Vary を付ける",

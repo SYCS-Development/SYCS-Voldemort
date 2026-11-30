@@ -66,7 +66,7 @@ map "${SYCS_SECURE_COOKIES}" $sycs_admin_hsts {
 #               関わらず Vary: Accept-Encoding を付ける。圧縮しない型（画像・フォントなど）と、206・本文の流れない答え
 #               （ファイルの HEAD と 304）には付けない（下の map）
 #   405         FastAPI の経路（GET だけ）は {"detail":"Method Not Allowed"} と Allow: GET。/static は StaticFiles が
-#               Allow を付けずに返す
+#               Allow: GET, HEAD を付けて返す（starlette 1.10.0。1.6 までは付けなかった）
 
 # 許すホスト（$sycs_web_host_ok。1 なら許す）。入口の 25-sycs-web-hosts.sh が起動のたびに作る（無ければ nginx は起動しない）。
 include /tmp/nginx/sycs-web-hosts.map;
@@ -96,16 +96,20 @@ map "$request_method:$sycs_web_ranged:$status" $sycs_web_file_vary {
 
 # Web の /static/ の Cache-Control（webapp/app.py の VersionedStaticFiles）。問い合わせを & で割った中に「v=」で始まる
 # 3 文字以上の部分があれば内容ハッシュつきの URL なので 1 年、無ければ 5 分（% は戻さずに見る。大文字の V= は版ではない）。
-# 200 のときだけ付ける（304・206 などには付けない。206 は add_header が読む時点ではまだ 200 なので、Range の有無も見る）。
+# ファイルを返すとき（200 と、Range に答える 206）に付ける。304・404 などには付けない。Python は、ファイルの答えを
+# 作った時点（まだ 200）で付け、Range を見て 206 にするのはそのあとなので、206 にも付く（基準の range の例）。
+# nginx も、add_header が読む時点の 206 はまだ 200 のことがある。どちらで読んでも付くように、両方を書く。
 map $args $sycs_web_static_versioned {
     default 0;
     "~(^|&)v=[^&]" 1;
 }
-map "$status:$sycs_web_static_versioned:$sycs_web_ranged" $sycs_web_static_cache_control {
+map "$status:$sycs_web_static_versioned" $sycs_web_static_cache_control {
     volatile;
     default "";
-    "200:1:0" "public, max-age=31536000, immutable";
-    "200:0:0" "public, max-age=300, must-revalidate";
+    "200:1" "public, max-age=31536000, immutable";
+    "200:0" "public, max-age=300, must-revalidate";
+    "206:1" "public, max-age=31536000, immutable";
+    "206:0" "public, max-age=300, must-revalidate";
 }
 
 proxy_http_version 1.1;
@@ -233,6 +237,9 @@ server {
         root /srv/web/shell;
         include /etc/nginx/sycs-web-shell.conf;
         default_type application/javascript;
+        # Python の答えは application/javascript だけ（charset は text/ の型にしか付かない）。nginx の charset は、
+        # 既定で application/javascript にも付けるので、切る。
+        charset off;
         add_header Cache-Control "no-store, no-cache, must-revalidate, max-age=0" always;
         add_header Service-Worker-Allowed "/" always;
         add_header Vary $sycs_web_vary always;
@@ -261,6 +268,7 @@ server {
     location ~ ^/(api|static|health|docs|redoc|openapi\.json|sw\.js|manifest\.webmanifest)(/|$) {
         include /etc/nginx/sycs-web-shell.conf;
         default_type application/json;
+        charset off;
         add_header Vary $sycs_web_vary always;
         return 404 '{"detail":"Not Found"}';
     }
@@ -269,7 +277,11 @@ server {
     location / {
         root /srv/web/shell;
         include /etc/nginx/sycs-web-shell.conf;
-        default_type "text/html; charset=utf-8";
+        # 型は text/html、charset は nginx に付けさせる（答えは Python と同じ「text/html; charset=utf-8」）。
+        # default_type に charset まで書くと、nginx の圧縮が型を「text/html; charset=utf-8」という 1 つの名前として
+        # 比べ、text/html と見なさずに圧縮しない（最初の CI で、gzip を受ける要求の答えが圧縮されずに分かった）。
+        default_type text/html;
+        charset utf-8;
         add_header Cache-Control "no-store, no-cache, must-revalidate, max-age=0" always;
         add_header Vary $sycs_web_vary always;
         try_files /index.html =404;
@@ -314,6 +326,7 @@ server {
         include /etc/nginx/sycs-web-gzip.conf;
         include /etc/nginx/sycs-web-security-headers.conf;
         add_header Vary $sycs_web_vary always;
+        add_header Allow "GET, HEAD" always;
         return 405 '{"detail":"Method Not Allowed"}';
     }
 }

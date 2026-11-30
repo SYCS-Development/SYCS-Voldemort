@@ -623,12 +623,54 @@ class NginxConfigMatchesPythonTests(unittest.TestCase):
         self.assertEqual(names, _app_constant("RESERVED_TOP_LEVEL_PATHS"))
 
     def test_static_cache_control_matches_the_app(self):
-        """/static の Cache-Control（版つきは 1 年・版なしは 5 分）が、VersionedStaticFiles と同じ文であること。"""
-        immutable = re.search(r'"200:1:0" "([^"]*)";', self.template)
-        default = re.search(r'"200:0:0" "([^"]*)";', self.template)
-        assert immutable is not None and default is not None
-        self.assertEqual(immutable.group(1), _app_constant("STATIC_IMMUTABLE_CACHE_CONTROL"))
-        self.assertEqual(default.group(1), _app_constant("STATIC_DEFAULT_CACHE_CONTROL"))
+        """/static の Cache-Control（版つきは 1 年・版なしは 5 分）が、VersionedStaticFiles と同じ文であること。
+
+        Range に答える 206 にも同じ文を付ける（Python は、206 にする前の答えに付けるので、206 にも付いている。
+        最初は付けない設定にしていて、基準との突き合わせで分かった）。
+        """
+        for status in ("200", "206"):
+            with self.subTest(status=status):
+                immutable = re.search(rf'"{status}:1" "([^"]*)";', self.template)
+                default = re.search(rf'"{status}:0" "([^"]*)";', self.template)
+                assert immutable is not None and default is not None
+                self.assertEqual(immutable.group(1), _app_constant("STATIC_IMMUTABLE_CACHE_CONTROL"))
+                self.assertEqual(default.group(1), _app_constant("STATIC_DEFAULT_CACHE_CONTROL"))
+
+    def test_static_405_allow_matches_starlette(self):
+        """/static の 405 に付ける Allow が、入っている starlette の StaticFiles と同じこと。
+
+        starlette 1.6 までは付けず、1.10.0 は「GET, HEAD」を付ける。版が変わったら、ここで分かる。
+        """
+        from starlette.exceptions import HTTPException
+        from starlette.staticfiles import StaticFiles
+
+        scope = {"type": "http", "method": "POST", "path": "/styles.css", "root_path": "", "headers": []}
+        with self.assertRaises(HTTPException) as caught:
+            asyncio.run(StaticFiles(directory=str(STATIC))(scope, None, None))
+        self.assertEqual(caught.exception.status_code, 405)
+        block = re.search(r"location @sycs_web_static_not_allowed \{(.*?)\n    \}", self.template, re.DOTALL)
+        assert block is not None
+        self.assertEqual(
+            re.findall(r'add_header Allow "([^"]*)" always;', block.group(1)),
+            [(caught.exception.headers or {}).get("Allow")],
+        )
+
+    def test_unknown_extensions_get_the_type_starlette_gives(self):
+        """型の分からない拡張子に付ける型が、入っている starlette の FileResponse と同じこと。
+
+        starlette 1.6 までは text/plain、1.10.0 は application/octet-stream。Python 3.13 の mimetypes は
+        .woff・.woff2 を知らないので、Web のフォントがこの型で出る（基準との突き合わせで分かった）。
+        """
+        from starlette.responses import FileResponse
+
+        static_types = _load(NGINX / "static_types.py", "nginx_static_types")
+        with tempfile.TemporaryDirectory(prefix="unknown-type-test-") as tmp:
+            path = Path(tmp) / "file.sycs-unknown-extension"
+            path.write_bytes(b"x")
+            python = FileResponse(path).media_type
+            rendered = static_types.render([tmp])
+        self.assertEqual(static_types.UNKNOWN_TYPE, python)
+        self.assertIn(f"default_type {python};", rendered)
 
     def test_shell_cache_control_matches_the_app(self):
         """index.html・sw.js の no-store と、manifest の 1 時間が、webapp/app.py と同じ文であること。"""
@@ -666,7 +708,7 @@ class NginxConfigMatchesPythonTests(unittest.TestCase):
 
         static_types = _load(NGINX / "static_types.py", "nginx_static_types")
         extensions = static_types.extensions([STATIC])
-        served = {mimetypes.guess_type("x." + ext)[0] or "text/plain" for ext in extensions}
+        served = {mimetypes.guess_type("x." + ext)[0] or static_types.UNKNOWN_TYPE for ext in extensions}
         needed = served | {"application/json", "text/plain", "application/javascript", "application/manifest+json"}
         missing = sorted(kind for kind in needed - {"text/html"} if not excluded(kind) and kind not in listed)
         self.assertEqual(sorted(kind for kind in listed if excluded(kind)), [])
