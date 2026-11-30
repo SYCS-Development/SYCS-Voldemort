@@ -641,7 +641,7 @@
       "error": {
        "kind": "other",
        "type": "ClientConnectorError",
-       "message": "Cannot connect to host 127.0.0.1:50375 ssl:default [Connect call failed ('127.0.0.1', 50375)]"
+       "message": "Cannot connect to host 127.0.0.1:<port> ssl:default [Connect call failed ('127.0.0.1', <port>)]"
       }
      }
     }
