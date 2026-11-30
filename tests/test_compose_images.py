@@ -15,6 +15,8 @@ COMPOSE = ROOT / "docker-compose.yml"
 RUST_WORKFLOW = ROOT / ".github" / "workflows" / "rust.yml"
 
 REGISTRY = "ghcr.io/sukun-inu/sycs-voldemort-"
+# 自分たちのイメージの書き方: ${<頭>_IMAGE:-ghcr.io/…/sycs-voldemort-<名前>:main}（環境変数で差し替えられる）。
+OURS = re.compile(r"\$\{([A-Z]+)_IMAGE:-" + re.escape(REGISTRY) + r"([a-z-]+):main\}")
 # 公式のイメージ（版を決め打ちにして使うもの）。
 OFFICIAL = {"alpine:3.21", "postgres:16-alpine", "valkey/valkey:8-alpine"}
 
@@ -65,7 +67,7 @@ class ComposeImagesTests(unittest.TestCase):
             image = image_line(body)
             if image in OFFICIAL:
                 continue
-            found = re.fullmatch(r"\$\{([A-Z]+)_IMAGE:-" + re.escape(REGISTRY) + r"([a-z-]+):main\}", image)
+            found = OURS.fullmatch(image)
             self.assertIsNotNone(found, f"{name}: {image}")
             assert found is not None
             prefix, short = found.groups()
@@ -83,7 +85,7 @@ class ComposeImagesTests(unittest.TestCase):
         needs = re.search(r"^  publish:\n(?:.*\n)*?    needs: \[([^\]]+)\]", workflow, re.MULTILINE)
         assert needs is not None
         wanted = {name.strip() for name in needs.group(1).split(",")}
-        for job in ("lint", "test", "image", "web-images", "admin-image", "web-app-image", "backup-image"):
+        for job in ("lint", "test", "image", "web-images", "admin-image", "web-app-image", "backup-image", "stack"):
             self.assertIn(job, wanted)
         # それぞれのイメージに、本番の compose と同じ付け方で起こす確かめがある。
         for script in (
@@ -112,6 +114,36 @@ class ComposeImagesTests(unittest.TestCase):
     def test_no_service_is_started_with_a_python_command(self):
         """どのサービスも Python を起動しない（イメージの ENTRYPOINT のまま動く）。"""
         self.assertNotRegex(read(COMPOSE), r"(?m)^    command: python\b")
+
+    def test_the_whole_stack_is_started_from_this_compose_file(self):
+        """全部を一緒に起こす確かめ（stack）は、本番と同じ compose のファイルを、CI が作ったイメージで起こす。
+
+        イメージごとの確かめは 1 つずつ別々に起こすので、サービスどうしの噛み合わせはここでしか見ていない。
+        compose にサービスを足したのに、ここで起こし忘れると、そのサービスの噛み合わせだけ誰も見なくなる。
+        """
+        workflow = read(RUST_WORKFLOW)
+        self.assertRegex(workflow, r"(?m)^        run: sh docker/stack-smoke\.sh$")
+        smoke = read(ROOT / "docker" / "stack-smoke.sh")
+        self.assertIn('docker compose -p "$PROJECT" -f docker-compose.yml "$@"', smoke)
+        found = re.search(r'^SERVICES="([^"]+)"$', smoke, re.MULTILINE)
+        assert found is not None
+        started = found.group(1).split()
+        for name in started:
+            self.assertIn(name, services())
+        # 自分たちのイメージのサービスは、Bot（Discord のトークンが要る）のほか、全部起こしている。
+        ours = {name for name, body in services().items() if REGISTRY in image_line(body)}
+        self.assertEqual(ours - set(started), {"sycs-voldemort"})
+        # 起こすのは、同じ run で作ったイメージ（compose の環境変数で差し替える。GHCR へは取りに行かない）。
+        built = published()
+        for name in sorted(ours & set(started)):
+            found = OURS.fullmatch(image_line(services()[name]))
+            assert found is not None
+            prefix, short = found.groups()
+            local = built[f"sycs-voldemort-{short}"]
+            self.assertIn(f"export {prefix}_IMAGE={local} {prefix}_PULL_POLICY=never\n", smoke, name)
+        # その成果物を、イメージを作るジョブが毎回（プルリクでも）渡している。
+        self.assertEqual(workflow.count("          name: image-stack-"), 4)
+        self.assertIn("          pattern: image-stack-*\n", workflow)
 
 
 if __name__ == "__main__":

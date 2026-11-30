@@ -301,9 +301,8 @@ services:
         condition: service_completed_successfully
       postgres-user-state-init:
         condition: service_completed_successfully
-      # web と同じ理由で service_started（healthy を待たない）。レート制限は
-      # swallow_errors と in_memory_fallback で degrade するようにしてあるので、
-      # Valkey が無くても管理画面は使える。
+      # web と同じ理由で service_started（healthy を待たない）。Valkey は死活と数を置くのに使うだけで、
+      # 回数の制限は管理画面のプロセスの中で数える。Valkey が無くても管理画面は使える。
       valkey:
         condition: service_started
     environment:
@@ -327,9 +326,11 @@ services:
       - VALKEY_URL=${VALKEY_URL:-redis://valkey:6379/0}
       # Netdata が読む /metrics の設定。
       #
-      # 認証の代わりに接続元 IP で絞る（Netdata はログインできない）。既定は
-      # ループバックと Docker のブリッジ帯。**転送ヘッダは一切見ていない**ので、
-      # ここを広げた範囲からしか読めない（webapp_admin/prometheus_view.py 参照）。
+      # 認証の代わりに接続元 IP で絞る（Netdata はログインできない）。既定はループバックと Docker のブリッジ帯。
+      # 見るのは、下の TRUSTED_PROXY_CIDRS で直したあとの接続元（nginx のコンテナではなく、その前の相手）。
+      # ホストの Netdata はブリッジのゲートウェイから来るので読めて、Cloudflare のトンネルを通って来た外の人は
+      # 外の IP のままなので 403 になる（rust/apps/admin/src/monitor/prometheus.rs の冒頭。CI の stack が毎回確かめる）。
+      # **ここか TRUSTED_PROXY_CIDRS を外の帯域まで広げると、内部の数が外から読める。**
       - METRICS_ALLOWED_CIDRS=${METRICS_ALLOWED_CIDRS:-127.0.0.1/32,::1/128,172.16.0.0/12}
       - METRICS_REPORT_INTERVAL_SECONDS=${METRICS_REPORT_INTERVAL_SECONDS:-30}
       # 心拍がこれより古いアプリは sycs_up=0 になる。報告間隔の3倍を目安にする。
@@ -387,7 +388,7 @@ services:
       postgres:
         condition: service_healthy
       # **service_healthy にしないこと。** 共有キャッシュは無くても正しく動く層
-      # として作ってある（services/shared_cache.py の冒頭）。healthy を待つ形に
+      # として作ってある（rust/apps/web/src/shared.rs の冒頭）。healthy を待つ形に
       # すると、Valkey が上がらないだけで web が起動できなくなり、「キャッシュの
       # 故障が、キャッシュが無ければ起きなかった障害を作る」ことになる。
       # 起動順だけ揃えて、繋がらない場合は遮断器に任せる。

@@ -95,6 +95,7 @@
 | Web: 翌日 | 0:00（JST）を過ぎたら、その日の相場が増えている（グラフの右端）。11:00 の通知が届き、`web.log` に `日次Push通知を送信した。snapshot=… success=… stale_removed=…` が 1 行だけ出る | 相場が増えていなければ `web.log` の 0:00 過ぎの行（MetalpriceAPI の鍵・回数の上限）。通知が届かず `WebPush送信エラー`・`WebPush VAPID設定エラー` が出ていれば、その文。`別インスタンスで処理中/送信済みのためスキップ` は、その日の分をもう送ってある（Python が送った日に上げたときなど） |
 | **配信** | 監視チャンネルに YouTube の URL を貼り、返ったリンクを開いて MP3 を落とせる（題のファイル名で保存される）。`/app/data/logs/cdn.log` に `配信: guild=… token=… → …` が出る。10 分（`DJAUDIO_CACHE_TTL_SECONDS`）より前のリンクを開くと「410 リンクの有効期限切れ」の案内のページ | 落とせないなら `cdn.log` と nginx のログ。nginx の素の 404 ページなら、置き場の場所（`SYCS_DJAUDIO_CACHE_DIR`）が Bot と違う |
 | 監視 | Netdata のグラフ（`sycs_up` など）が途切れていない。古い心拍を消したあと、`sycs_up` が 0 の行が無い | `/metrics` が 403 なら `METRICS_ALLOWED_CIDRS`。`sycs_up{app="cdn"}` が無い・0 なら、配信のコンテナの `VALKEY_URL` |
+| **`/metrics` が外から読めない** | 外（Cloudflare を通る、いつもの管理画面の URL）で `https://<管理画面>/metrics` を開く。`Forbidden`（403）が返る（CI も、nginx を通して外の IP を名乗る要求が 403 になることを毎回確かめている） | 数が読めてしまったら、`TRUSTED_PROXY_CIDRS` か `METRICS_ALLOWED_CIDRS` を外の帯域まで広げていないかを見る（既定はどちらも `127.0.0.1/32,::1/128,172.16.0.0/12`）。既定のままで読めるなら、5. の手順で戻して知らせる |
 | バックアップ | `sycs_backup_status` が 1 のまま。`docker logs sycs-voldemort-postgres-backup` に `次のバックアップまで … 秒待つ` が出ている | `パスワードファイルが空か存在しない` なら、`shared_secrets` が付いていない |
 | ログが続いている | `admin.log`・`web.log`（と `.jsonl`）に、Python の行のあとから Rust の行が続く（同じファイル名）。配信のログは `cdn.log` に出る | |
 | Bot の `/metal` が値段を返す（値段を取るところを移しても） | Discord で `/metal gold` を打ち、値段が出る | 出ないなら、開発者パネルのログで `metal` のカテゴリの行を見る（`METALPRICE_API_KEY`・回数の上限） |
@@ -189,7 +190,8 @@ VAPID の鍵のファイル、ログ、配信の置き場は、Python と Rust �
 
 本番が取ってくるイメージは、既定では `:main`（`main` に何か入るたびに、CI が作り直して置き直す）。再デプロイすると、
 そのときの `main` の版になる。CI は、lint とテストが全部通り、イメージごとの確かめ（本番の CPU のふりでの起動・本番の
-compose と同じ付け方での起動）が通ってから置く。
+compose と同じ付け方での起動）と、全部を一緒に起こす確かめ（本番と同じ `docker-compose.yml` で Bot のほかを起こし、
+nginx を通して管理画面・Web・配信・`/metrics`・バックアップに届くこと）が通ってから置く。
 
 | サービス | イメージを選ぶ環境変数 | 既定 |
 |---|---|---|

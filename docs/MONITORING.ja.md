@@ -120,18 +120,33 @@ Netdata 側（`/etc/netdata/health.d/` か Netdata Cloud）で設定します。
 `/metrics` には認証がありません。代わりに接続元 IP で絞っています
 （Netdata はログインできないため）。
 
-**転送ヘッダ（`X-Forwarded-For` など）は一切見ていません。** 見ると、ヘッダを 1 つ
-付けてリクエストするだけで誰でもアプリの内部状態を読めるようになります。見ているのは
-TCP の接続元だけです。
+**見ているのは、信頼するプロキシ（`TRUSTED_PROXY_CIDRS`）で直したあとの接続元です。**
+管理画面の前には nginx が立っているので、TCP の相手はいつも nginx のコンテナです
+（それで判定すると、外から来た人まで通ってしまいます）。nginx は `X-Forwarded-For` に
+自分の前の相手を足すので、管理画面はそれを右から読み、信頼するプロキシでない最初の
+相手を接続元とします。
+
+| 来た道 | 直したあとの接続元 | 答え |
+|---|---|---|
+| ホストの Netdata（ホストの 5001 → nginx → 管理画面） | Docker のブリッジのゲートウェイ | 200 |
+| 外の人（Cloudflare のトンネル → nginx → 管理画面） | その人の IP | 403 |
+
+外の人が `X-Forwarded-For` に内側の IP を書いて来ても、その右に本当の IP が足される
+ので通れません。CI（`docker/stack-smoke.sh`）が、本番と同じ compose で全部を起こして、
+この 2 つ（中からは 200・外の IP を名乗る要求は 403）を毎回確かめています。
+
+**`TRUSTED_PROXY_CIDRS` と `METRICS_ALLOWED_CIDRS` を、外の帯域まで広げないこと。**
+広げると、アプリの内部の数が外から読めるようになります。
 
 許可範囲は `METRICS_ALLOWED_CIDRS`（既定 `127.0.0.1/32,::1/128,172.16.0.0/12`）。
-Netdata はホスト上で動き、公開ポート経由で来るので、コンテナから見た接続元は
+Netdata はホスト上で動き、公開ポート経由で来るので、直したあとの接続元は
 Docker のブリッジのゲートウェイになります。既定がそれを含んでいるのはこのためです。
 
-実際の接続元を確かめます。
+実際の接続元を確かめます（nginx のログの先頭が nginx から見た相手、`xff=` が受けた
+`X-Forwarded-For`）。
 
 ```bash
-docker compose logs sycs-voldemort-admin | grep metrics
+docker logs sycs-voldemort-nginx | grep metrics
 ```
 
 ### 本文が `sycs_shared_cache_available 0` だけになる
