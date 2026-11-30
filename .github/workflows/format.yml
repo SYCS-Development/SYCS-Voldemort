@@ -1,6 +1,7 @@
 name: Format
 
-# rustfmt（rust/）と black（Python）で整形し直し、Rust の依存の版の固定（Cargo.lock）を作り直す。
+# rustfmt（rust/）と black（Python）で整形し直し、Rust の依存の版の固定（Cargo.lock）と、管理画面の文書の
+# 設定の表（docs/ADMIN.ja.md）を作り直す。
 # 作り直して差分が出たら、その差分を成果物 format（format.patch）に置いて落ちる。
 #
 # CI（ci.yml）から呼ばれる。落ちたとき、このリポジトリのブランチなら、ci.yml の Autofix が差分をそのまま
@@ -11,8 +12,9 @@ name: Format
 # Python（tests.yml）の black と Rust（rust.yml）の cargo fmt は、ずれていると落ちるだけで直し方を
 # 返さない。こちらは直した形を返す。版は tools/requirements.txt（black）と rust/rust-toolchain.toml（rustfmt）。
 #
-# （2026-11-30 まで、Python の間接の依存の固定〔constraints.txt〕と、管理画面の文書の設定の表〔docs/ADMIN.ja.md〕も
-# ここで作り直していた。Python のアプリを消したので、どちらも作り直す元が無い。）
+# （2026-11-30 まで、Python の間接の依存の固定〔constraints.txt〕もここで作り直していた。Python のアプリを
+# 消したので、作り直す元が無い。管理画面の文書の設定の表は、宣言を Python から読んでいた道具を、Rust が焼き込む
+# 宣言の JSON を読む形に書き直して、作り直しを続けている。）
 on:
   workflow_call:
 
@@ -44,6 +46,10 @@ jobs:
           (cd rust && cargo metadata --format-version 1 > /dev/null)
           (cd rust && cargo fmt --all)
           python -m black -q .
+          # docs/ADMIN.ja.md の設定の表は、設定パネルの宣言（rust/apps/admin/tests/fixtures/schema/schema.json）から
+          # 作る（標準ライブラリだけで動く）。宣言を直したときの文書の直しを、ここで返す。ずれたままだと、
+          # tests/test_docs_match_declarations.py（tests.yml）が落とす。
+          python tools/generate_admin_docs.py
 
       - name: Fail if anything changed
         id: diff
@@ -52,10 +58,10 @@ jobs:
           if ! git diff --quiet; then
             git diff > /tmp/format.patch
             echo "changed=true" >> "$GITHUB_OUTPUT"
-            echo "::error::Formatting or Cargo.lock is out of date (see the list above). The fix is in the artifact 'format'."
+            echo "::error::Formatting or generated files are out of date (see the list above). The fix is in the artifact 'format'."
             exit 1
           fi
-          echo "Formatting and Cargo.lock are up to date."
+          echo "Formatting and generated files are up to date."
 
       - name: Upload the fix
         if: failure() && steps.diff.outputs.changed == 'true'

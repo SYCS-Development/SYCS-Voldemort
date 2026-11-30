@@ -39,7 +39,7 @@ push / pull request
 
 | 画面に出る名前 | ファイル | 何を見るか | 時間の目安 |
 |---|---|---|---|
-| `Format / check` | `format.yml` | rustfmt・black・`Cargo.lock` を作り直して、差分が無いこと | 1 分 |
+| `Format / check` | `format.yml` | rustfmt・black・`Cargo.lock`・管理画面の文書の設定の表（`docs/ADMIN.ja.md`）を作り直して、差分が無いこと | 1 分 |
 | `Autofix (…)` | `ci.yml` | 上に差分があったとき、直しをブランチに積む（3. を参照） | 30 秒 |
 | `Python (tools) / tests and checkers` | `tests.yml` | 残った Python（CI の道具・イメージを作る途中の小道具・`tests/`）の ruff・black・全ファイルのコンパイル・シェルの構文・unittest | 測っていない |
 | `Rust / lint (fmt, clippy)` | `rust.yml` | `cargo fmt --check` と clippy（警告も落とす） | 2 分 |
@@ -197,6 +197,8 @@ Python のアプリ（Bot・管理画面・Web・配信）と、その依存・�
 | mypy | Python のアプリの型 | 無い（残った Python は道具だけ。ruff・black・unittest が見る） |
 | `tools/check_requirements.py`・`lock_requirements.py`・pip-audit | Python の依存の固定・解決・脆弱性 | 無い（残った依存は ruff・black と rcssmin・rjsmin だけ。Dependabot が上げどきを知らせる） |
 | `tools/check_cpu_baseline.py` | Python の依存が本番の CPU で動くか（と、QEMU の対照実験） | 対照実験だけを `Rust / test` の 1 段に移した（Rust のテストと同じ QEMU で確かめる） |
-| `tools/check_admin_schema.py`・`generate_admin_docs.py --check` | 管理画面の設定の宣言（Python）と `docs/ADMIN.ja.md` の表 | 無い（宣言は `rust/apps/admin/tests/fixtures/schema/schema.json` に固定。文書の表は手で直す） |
+| `tools/check_admin_schema.py` | 管理画面の設定の宣言（Python）と、値を読み書きする関数の噛み合わせ | Rust のテスト（宣言の関数に、Rust の読む関数・書く関数・検証の規則が全部あること） |
+| `generate_admin_docs.py --check` | `docs/ADMIN.ja.md` の設定の表が、宣言と同じか | **戻した。** 道具を、宣言の JSON（`rust/apps/admin/tests/fixtures/schema/schema.json`）を読む形に書き直した。`Format` が作り直し、`tests/test_docs_match_declarations.py` がずれを落とす |
+| `tests/test_commands.py` の文書の検査 | `docs/COMMANDS.ja.md` が、登録するコマンドと同じか | **戻した。** 定義の JSON（`rust/apps/bot/src/commands/definitions.json`）と突き合わせる（`tests/test_docs_match_declarations.py`。Discord が受け付ける形かも見る） |
 | `tools/check_docstrings.py`・カバレッジの下限 | Python のアプリの docstring の数とテストの実行率 | 無い |
-| `Format` の constraints.txt と管理画面の文書の作り直し | 間接の依存の固定・設定の表 | 無い |
+| `Format` の constraints.txt の作り直し | 間接の依存の固定 | 無い |
