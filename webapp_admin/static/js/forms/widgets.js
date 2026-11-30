@@ -1,13 +1,33 @@
 /* スキーマの1項目を入力欄にする。
-   widget ごとの差はここだけに閉じ込め、呼び出し側は get/set/setError だけを使う。 */
+   widget ごとの差はここだけに閉じ込め、呼び出し側は get/set/setError だけを使う。
 
-import { el } from "../lib/dom.js";
+   見た目は daisyUI の部品（input・select・textarea・toggle・checkbox）。見出し・入力欄・補足の縦の並びは
+   lib/dom.js の field() で組む（切り替えだけは、見出しを箱の右に置くので自分で組む）。
+
+   状態の見せ方:
+     誤り   … 入力欄に *-error（枠が赤くなる）と aria-invalid、下に赤い文（aria-describedby で結ぶ）
+     無効   … 入力欄を disabled にし、行全体に data-disabled（見出しと補足も薄くする） */
+
+import { el, icon, field as fieldRow } from "../lib/dom.js";
 
 const ID_WIDGETS = new Set(["channel", "voice_channel", "role", "snowflake"]);
 
 /* 期間の単位。大きい順に見て、割り切れる一番大きい単位で表示する。
    サーバ側 webapp_admin/schema/duration.py と同じ規則。 */
 const DURATION_UNITS = [["日", 86400], ["時間", 3600], ["分", 60], ["秒", 1]];
+
+/* 部品の class。大きさは管理画面の窓の中の決まり（小さめの段）に揃える。 */
+const INPUT = "input input-sm w-full";
+const SELECT = "select select-sm w-full";
+const TEXTAREA = "textarea textarea-sm w-full rounded-box";
+const TOGGLE = "toggle toggle-primary toggle-sm";
+const CHECKBOX = "checkbox checkbox-primary checkbox-sm rounded-md";
+/* 行の外枠（lib/dom.js の field() と同じもの）。切り替えの行も、補足と誤りの間隔を他の行と揃える。 */
+const ROW = "fieldset py-0";
+/* 無効のときは、見出しと補足も一緒に薄くする（入力欄だけ薄いと、押せない理由が読み取りにくい）。 */
+const ROW_STATE = "transition-opacity duration-200 motion-reduce:transition-none data-[disabled]:opacity-60";
+/* 補足（field() の補足と同じ見た目）。項目の説明のあとに置く断り書き（取得できなかった・許容範囲）に使う。 */
+const NOTE = "label whitespace-normal text-xs";
 
 function splitDuration(seconds) {
   const value = Math.max(0, Math.round(seconds));
@@ -32,16 +52,39 @@ function optionsFor(field, choices) {
   return [];
 }
 
+/* 入力欄 1 つに、誤りの見た目を付け外しする。部品ごとに class の名前が違う（Tailwind が拾えるよう、完全な名前で書く）。
+   切り替えとチェックは、色の class（*-primary）が daisyUI の CSS で *-error より後にあり、両方付けると primary が
+   勝つ（実測で、誤りのチェックの枠が青いままだった）。誤りのあいだは primary を外す。 */
+function markInvalid(node, failed) {
+  if (node.classList.contains("toggle")) {
+    node.classList.toggle("toggle-primary", !failed);
+    node.classList.toggle("toggle-error", failed);
+  } else if (node.classList.contains("checkbox")) {
+    node.classList.toggle("checkbox-primary", !failed);
+    node.classList.toggle("checkbox-error", failed);
+  } else if (node.tagName === "SELECT") {
+    node.classList.toggle("select-error", failed);
+  } else if (node.tagName === "TEXTAREA") {
+    node.classList.toggle("textarea-error", failed);
+  } else {
+    node.classList.toggle("input-error", failed);
+  }
+  if (failed) node.setAttribute("aria-invalid", "true");
+  else node.removeAttribute("aria-invalid");
+}
+
 /**
  * @returns {{el: HTMLElement, get: Function, set: Function, setError: Function,
  *            setEnabled: Function, onInput: Function}}
  */
 export function createWidget(field, value, choices) {
   const id = nextId(field.key);
-  const errorEl = el("p", { class: "field-error", id: `${id}-error` });
-  const helpEl = field.help ? el("p", { class: "field-help", text: field.help }) : null;
-  const wrapper = el("div", { class: "field", dataset: { key: field.key } });
+  const errorText = el("span");
+  // 誤りが無いあいだは出さない（空の行が間隔だけ取らないように）
+  const errorEl = el("p", { class: "flex items-start gap-1 text-xs text-error", id: `${id}-error`, hidden: true },
+                     icon("bi-exclamation-circle-fill", "mt-0.5 size-3"), errorText);
 
+  let wrapper;
   let control;
   let read;
   let write;
@@ -60,23 +103,34 @@ export function createWidget(field, value, choices) {
   let noteEl = null;
 
   if (field.widget === "bool") {
-    control = el("input", { type: "checkbox", id, oninput: notify });
-    wrapper.append(
-      el("label", { class: "check", for: id }, control, el("span", { class: "check-text", text: field.label }))
+    // 切り替えは、箱の右に見出しを置く（行のどこを押しても切り替わるのは前と同じ）。
+    // field() は見出しを入力欄の上に置くので使わず、同じ外枠で組む。
+    control = el("input", { type: "checkbox", class: TOGGLE, id, oninput: notify });
+    wrapper = el(
+      "div",
+      { class: ROW },
+      el("label", { class: "flex cursor-pointer items-start gap-3 text-sm", for: id },
+         control, el("span", { text: field.label }))
     );
+    if (field.help) wrapper.append(el("p", { class: NOTE, text: field.help }));
     read = () => control.checked;
     write = (v) => { control.checked = Boolean(v); };
   } else if (field.widget === "checklist") {
-    const boxes = options.map((option) =>
-      el(
-        "label",
-        { class: "check" },
-        el("input", { type: "checkbox", value: option.value, oninput: notify }),
-        el("span", { class: "check-text", text: option.label })
-      )
-    );
-    control = el("div", { class: "check-list", id }, boxes);
-    wrapper.append(el("span", { class: "field-label", text: field.label }), control);
+    // 幅のある窓では 2 列に並べる（選択肢の字は短いので、1 列だと縦に間延びする）
+    control = el("div", { class: "grid gap-2 pt-1 @lg:grid-cols-2", id });
+    wrapper = fieldRow(field.label, control, field.help);
+    // 箱は field() のあとで入れる。field() は入れ物の中の入力欄に見出しを aria-label として付けるが、
+    // ここは選択肢ごとの <label> が名前を持つので、付けさせない（付くと、どの箱も同じ名前で読まれる）。
+    for (const option of options) {
+      control.append(
+        el(
+          "label",
+          { class: "flex cursor-pointer items-start gap-2 text-sm" },
+          el("input", { type: "checkbox", class: CHECKBOX, value: option.value, oninput: notify }),
+          el("span", { text: option.label })
+        )
+      );
+    }
     read = () =>
       [...control.querySelectorAll("input")].filter((box) => box.checked).map((box) => box.value);
     write = (v) => {
@@ -84,7 +138,7 @@ export function createWidget(field, value, choices) {
       for (const box of control.querySelectorAll("input")) box.checked = selected.has(box.value);
     };
   } else if (isSelectLike && !isFreeTextFallback) {
-    control = el("select", { class: "select", id, oninput: notify });
+    control = el("select", { class: SELECT, id, oninput: notify });
     if (field.nullable) control.append(el("option", { value: "", text: "未設定" }));
     for (const option of options) {
       control.append(el("option", { value: option.value, text: option.label }));
@@ -93,38 +147,43 @@ export function createWidget(field, value, choices) {
     if (value !== null && value !== undefined && !options.some((o) => o.value === String(value))) {
       control.append(el("option", { value: String(value), text: `${value}（一覧にありません）` }));
     }
-    wrapper.append(el("label", { class: "field-label", for: id, text: field.label }), control);
+    wrapper = fieldRow(field.label, control, field.help);
     if (options.length === 0 && expectsChoices) {
-      noteEl = el("p", { class: "field-help", text: "選択肢を取得できませんでした。" });
+      noteEl = el("p", { class: NOTE, text: "選択肢を取得できませんでした。" });
     }
     read = () => (control.value === "" ? null : control.value);
     write = (v) => { control.value = v === null || v === undefined ? "" : String(v); };
   } else if (field.widget === "textarea") {
-    control = el("textarea", { class: "textarea", id, rows: 4, oninput: notify });
+    control = el("textarea", { class: TEXTAREA, id, rows: 4, oninput: notify });
     if (field.max_len) control.setAttribute("maxlength", field.max_len);
-    wrapper.append(el("label", { class: "field-label", for: id, text: field.label }), control);
+    wrapper = fieldRow(field.label, control, field.help);
     read = () => (control.value.trim() === "" ? null : control.value);
     write = (v) => { control.value = v === null || v === undefined ? "" : String(v); };
   } else if (field.widget === "int") {
-    control = el("input", { class: "input", type: "number", id, oninput: notify });
+    control = el("input", { class: INPUT, type: "number", id, oninput: notify });
     if (field.min !== undefined) control.setAttribute("min", field.min);
     if (field.max !== undefined) control.setAttribute("max", field.max);
-    wrapper.append(el("label", { class: "field-label", for: id, text: field.label }), control);
+    wrapper = fieldRow(field.label, control, field.help);
     read = () => (control.value === "" ? null : Number(control.value));
     write = (v) => { control.value = v === null || v === undefined ? "" : String(v); };
   } else if (field.widget === "duration") {
     // 値は秒でやり取りする（保存形式を変えないため）。入力だけ単位を分ける。
     // 30日を秒で打たせると 2592000 になり、桁を数える作業になってしまう。
-    const amount = el("input", { class: "input", type: "number", id, min: "0", oninput: notify });
-    const unit = el("select", { class: "select", oninput: notify },
+    // 数と単位は 1 つの欄に見えるよう、daisyUI の join でつなぐ。
+    const amount = el("input", { class: "input input-sm join-item w-full min-w-0", type: "number", id, min: "0",
+                                 oninput: notify });
+    const unit = el("select", { class: "select select-sm join-item w-24 shrink-0", "aria-label": "単位",
+                                oninput: notify },
                     DURATION_UNITS.map(([label]) => el("option", { value: label, text: label })));
     const factorOf = (label) => (DURATION_UNITS.find(([l]) => l === label) || ["秒", 1])[1];
 
     control = amount;
-    wrapper.append(
-      el("label", { class: "field-label", for: id, text: field.label }),
-      el("div", { class: "row" }, amount, unit)
-    );
+    // 見出しは数の欄に <label for> で結ぶ（入れ物を渡すと、見出しが何も指さない字になる）。
+    // 結んだあとで、数の欄を「数と単位をつないだ入れ物」に置き換える。
+    wrapper = fieldRow(field.label, amount, field.help);
+    const joined = el("div", { class: "join w-full" });
+    amount.replaceWith(joined);
+    joined.append(amount, unit);
 
     read = () => (amount.value === "" ? null : Math.round(Number(amount.value) * factorOf(unit.value)));
     write = (v) => {
@@ -139,20 +198,20 @@ export function createWidget(field, value, choices) {
       const parts = [];
       if (field.min !== undefined) parts.push(`${humanizeDuration(field.min)} 以上`);
       if (field.max !== undefined) parts.push(`${humanizeDuration(field.max)} 以下`);
-      noteEl = el("p", { class: "field-help", text: parts.join(" / ") });
+      noteEl = el("p", { class: NOTE, text: parts.join(" / ") });
     }
   } else {
     // text / snowflake / 選択肢を取得できなかった select のフォールバック
-    control = el("input", { class: "input", type: "text", id, oninput: notify });
+    control = el("input", { class: INPUT, type: "text", id, oninput: notify });
     if (field.max_len) control.setAttribute("maxlength", field.max_len);
     if (ID_WIDGETS.has(field.widget)) {
       control.setAttribute("inputmode", "numeric");
       control.setAttribute("placeholder", "18桁前後の数字ID");
     }
-    wrapper.append(el("label", { class: "field-label", for: id, text: field.label }), control);
+    wrapper = fieldRow(field.label, control, field.help);
     if (isFreeTextFallback && expectsChoices) {
       noteEl = el("p", {
-        class: "field-help",
+        class: NOTE,
         text: ID_WIDGETS.has(field.widget)
           ? "一覧を取得できませんでした。ID を直接入力できます。"
           : "一覧を取得できませんでした。値を直接入力できます。",
@@ -162,11 +221,14 @@ export function createWidget(field, value, choices) {
     write = (v) => { control.value = v === null || v === undefined ? "" : String(v); };
   }
 
-  // 項目そのものの説明が先。取得できなかったという断り書きはその後ろに置く。
-  if (helpEl) wrapper.append(helpEl);
+  wrapper.classList.add(...ROW_STATE.split(" "));
+  wrapper.dataset.key = field.key;
+  // 項目そのものの説明が先（field() が入力欄の直後に置く）。取得できなかったという断り書きはその後ろに置く。
   if (noteEl) wrapper.append(noteEl);
   wrapper.append(errorEl);
   write(value);
+
+  const inputs = () => wrapper.querySelectorAll("input, select, textarea");
 
   return {
     el: wrapper,
@@ -175,14 +237,16 @@ export function createWidget(field, value, choices) {
     set: (v) => { write(v); },
     onInput: (fn) => listeners.push(fn),
     setError(message) {
-      wrapper.classList.toggle("has-error", Boolean(message));
-      errorEl.textContent = message || "";
-      if (message) control.setAttribute("aria-describedby", `${id}-error`);
+      const failed = Boolean(message);
+      errorText.textContent = message || "";
+      errorEl.hidden = !failed;
+      for (const input of inputs()) markInvalid(input, failed);
+      if (failed) control.setAttribute("aria-describedby", `${id}-error`);
       else control.removeAttribute("aria-describedby");
     },
     setEnabled(enabled) {
-      wrapper.classList.toggle("is-disabled", !enabled);
-      for (const input of wrapper.querySelectorAll("input, select, textarea")) {
+      wrapper.toggleAttribute("data-disabled", !enabled);
+      for (const input of inputs()) {
         input.disabled = !enabled;
       }
     },

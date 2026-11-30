@@ -17,6 +17,10 @@ Rust の管理画面のテストの基準（rust/apps/admin/tests/fixtures/*/exp
 基準は「本物のアプリが、その要求に返した答え」なので、画面は本番と同じ形のデータで描かれる。同じ道すじの答えが
 いくつもあるときは、いちばん中身の多い 200 の答えを使う（設定が全部入った例を選ぶため）。
 
+それだと「値を読み取れませんでした」の誤りつきの例（誤りの文のぶん長い）を選ぶ設定のパネルがあるので、そのパネルは
+誤りの無い答えでも撮る（admin-app-<ID>-loaded）。場面の "answers" に、その場面だけ差し替える答えを書く。書き込みの
+検証の誤り（422）を撮る場面は、基準（apps_write）の 422 の答えを "answers" に入れる。
+
 ■ 配信（/dlaudio）の案内のページ
 
 配信は Rust が HTML を組み立てる（rust/apps/cdn/src/page.rs）ので、ここでは動かせない。Rust のテストの基準
@@ -352,9 +356,9 @@ def url_for(name: str, **params: object) -> str:
     return found
 
 
-def admin_api_index(root: Path) -> dict[str, tuple[int, str, str]]:
-    """管理画面の API の答え（道すじ → 状態・型・本文）。Rust のテストの基準から、GET の 200 を集める。"""
-    index: dict[str, tuple[int, str, str]] = {}
+def admin_api_answers(root: Path) -> list[tuple[str, str, str]]:
+    """Rust のテストの基準に入っている、管理画面の API の GET の 200 の答え（道すじ・型・本文）。基準に書かれた順。"""
+    answers: list[tuple[str, str, str]] = []
     for name in ADMIN_GOLDENS:
         path = root / ADMIN_FIXTURES / name / "expected.json"
         if not path.is_file():
@@ -371,10 +375,17 @@ def admin_api_index(root: Path) -> dict[str, tuple[int, str, str]]:
                 wanted = request.get("method", "GET") == "GET" and response.get("status") == 200
                 if not wanted or "/admin/api/" not in target or not isinstance(body, str):
                     continue
-                route = urlsplit(target).path
                 kind = dict(response.get("headers", [])).get("content-type", "application/json")
-                if route not in index or len(body) > len(index[route][2]):
-                    index[route] = (200, kind, body)
+                answers.append((urlsplit(target).path, kind, body))
+    return answers
+
+
+def admin_api_index(root: Path) -> dict[str, tuple[int, str, str]]:
+    """管理画面の API の答え（道すじ → 状態・型・本文）。Rust のテストの基準から、GET の 200 を集める。"""
+    index: dict[str, tuple[int, str, str]] = {}
+    for route, kind, body in admin_api_answers(root):
+        if route not in index or len(body) > len(index[route][2]):
+            index[route] = (200, kind, body)
     return index
 
 
@@ -414,6 +425,53 @@ def admin_replies(root: Path, wanted: list[list[str]]) -> list[dict]:
             }
         )
     return replies
+
+
+def panel_errors(body: str) -> dict:
+    """設定のパネルの答えの「値を読み取れなかった項目」（errors）。パネルの答えでなければ空。"""
+    try:
+        document = json.loads(body)
+    except ValueError:
+        return {}
+    errors = document.get("errors") if isinstance(document, dict) else None
+    return errors if isinstance(errors, dict) else {}
+
+
+def admin_api_loaded(root: Path) -> dict[str, tuple[int, str, str]]:
+    """値がふつうに入った、設定のパネルの答え（道すじ → 状態・型・本文）。
+
+    admin_api_index はいちばん中身の多い答えを選ぶので、「値を読み取れませんでした」の誤りつきの例（誤りの文のぶん
+    長い）を選ぶ道すじがある。その道すじだけ、誤りの無い答えのうち、いちばん中身の多いものを返す（値が入った姿も
+    撮るため）。
+    """
+    index = admin_api_index(root)
+    loaded: dict[str, tuple[int, str, str]] = {}
+    for route, kind, body in admin_api_answers(root):
+        if not panel_errors(index[route][2]) or panel_errors(body):
+            continue
+        if route not in loaded or len(body) > len(loaded[route][2]):
+            loaded[route] = (200, kind, body)
+    return loaded
+
+
+# 書き込みの答え（検証の誤りの 422）を取り出す基準。撮る道具は書き込みを受けないので、ふだんは使わない。
+ADMIN_WRITE_GOLDEN = "apps_write"
+
+
+def admin_api_rejection(root: Path, case_name: str) -> tuple[int, str, str] | None:
+    """Rust のテストの基準（apps_write）の、名前の付いた例が返した 422 の答え（状態・型・本文）。無ければ None。"""
+    path = root / ADMIN_FIXTURES / ADMIN_WRITE_GOLDEN / "expected.json"
+    if not path.is_file():
+        return None
+    for case in json.loads(path.read_text(encoding="utf-8")).get("cases", []):
+        if case.get("name") != case_name:
+            continue
+        for step in case.get("steps") or [case]:
+            response = step.get("response") or {}
+            if response.get("status") == 422 and isinstance(response.get("body"), str):
+                kind = dict(response.get("headers", [])).get("content-type", "application/json")
+                return (422, kind, response["body"])
+    return None
 
 
 def app_ids(index: dict[str, tuple[int, str, str]]) -> list[str]:
@@ -487,6 +545,22 @@ SQL_SCENES = (
     ),
     ("admin-app-sql-tree", ["sql_open_table"], []),
     ("admin-app-sql-suggest", ["sql_suggest"], []),
+)
+# 設定のパネル（forms/panel.js）の、押したあとの姿（名前・アプリ・すること・書き込みに返す 422 の例の名前）。
+#   dirty    … 値を書き換えて、保存していない（帯の文と、窓の題の印）
+#   invalid  … 保存・追加に、検証の誤り（422）が返った（欄の下の赤い文・帯の文・知らせ）。422 の答えは、ブラウザの
+#              コンソールに「Failed to load resource: … 422」と出る（わざと失敗させる場面なので、出てよい）
+#   confirm  … 一覧の行を消す前の、確かめのダイアログ
+PANEL_ACTION_SCENES = (
+    ("admin-app-djaudio-dirty", "djaudio", ["edit_first_field"], None),
+    ("admin-app-djaudio-invalid", "djaudio", ["edit_first_field", "save_panel"], ("PUT", "", "djaudio_out_of_range")),
+    (
+        "admin-app-news-feeds-invalid",
+        "news-feeds",
+        ["add_to_collection"],
+        ("POST", "/collections/feeds", "news_add_invalid"),
+    ),
+    ("admin-app-reaction-roles-confirm", "reaction-roles", ["open_remove_confirm"], None),
 )
 
 
@@ -602,7 +676,7 @@ def desktop_scenes(root: Path) -> list[dict]:
                 "each": TABS,
             }
         )
-    return listing + app_state_scenes(ids)
+    return listing + app_state_scenes(ids) + panel_scenes(root, ids, overview)
 
 
 def app_state_scenes(ids: list[str]) -> list[dict]:
@@ -650,6 +724,47 @@ def app_state_scenes(ids: list[str]) -> list[dict]:
                     "replies": [["sql_api", case] for case in cases],
                 }
             )
+    return listing
+
+
+def panel_scenes(root: Path, ids: list[str], overview: str) -> list[dict]:
+    """設定のパネル（forms/panel.js）の、値がふつうに入った姿と、押したあとの姿の場面。
+
+    "answers" は、その場面だけ差し替える答え（「方法 道すじ」→ 状態・型・本文）。
+    """
+    listing: list[dict] = []
+    # アプリの場面で「値を読み取れませんでした」の誤りつきの答えを選んだパネルは、値がふつうに入った答えでも撮る
+    loaded = admin_api_loaded(root)
+    for app_id in ids:
+        route = f"/admin/api/apps/{app_id}"
+        if route in loaded:
+            listing.append(
+                {
+                    "name": f"admin-app-{app_id}-loaded",
+                    "url": f"{overview}#{app_id}",
+                    "full_page": False,
+                    "wait_for": WINDOW_READY,
+                    "each": TABS,
+                    "answers": {f"GET {route}": loaded[route]},
+                }
+            )
+    for name, app_id, actions, rejection in PANEL_ACTION_SCENES:
+        if app_id not in ids:
+            continue
+        scene = {
+            "name": name,
+            "url": f"{overview}#{app_id}",
+            "full_page": False,
+            "wait_for": WINDOW_READY,
+            "actions": actions,
+        }
+        if rejection:
+            method, suffix, case_name = rejection
+            answer = admin_api_rejection(root, case_name)
+            if answer is None:  # 基準にその例が無い（撮っても、書き込みが 405 で返るだけの絵になる）
+                continue
+            scene["answers"] = {f"{method} /admin/api/apps/{app_id}{suffix}": answer}
+        listing.append(scene)
     return listing
 
 

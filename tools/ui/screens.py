@@ -9,8 +9,9 @@
   静的ファイル        root の下のファイルをそのまま返す（webapp/static・webapp_admin/static）
   管理画面のページ    テンプレート（webapp_admin/templates）を Jinja2 で描いて返す
   API                 決めてある偽物の答えを返す（tools/ui/fixtures.py。貴金属サイトは作った相場、管理画面は
-                      Rust のテストの基準に入っている答え）。書き込みの要求は受けない（405。押したあとの姿を撮る場面
-                      だけ、基準の中から名前で選んだ答えを、順に返す。fixtures.admin_replies）
+                      Rust のテストの基準に入っている答え）。書き込みの要求は受けない（405）。押したあとの姿を
+                      撮る場面だけ、場面が決めた答えを返す: 基準の中から名前で選んだ答えを順に（"replies"。
+                      fixtures.admin_replies）か、道すじごとに差し替えた答え（"answers"）
   案内のページ        貴金属サイトの無い URL は nginx が返すファイル、配信（/dlaudio）は Rust のテストの基準の答え
   外（ほかのホスト）  出さない（止める。止めたものは report.json に残す）
 
@@ -684,6 +685,46 @@ def sql_suggest(page) -> None:
     page.wait_for_timeout(300)
 
 
+def edit_first_field(page) -> None:
+    """開いた設定のパネルの、最初の選択の欄を、いまと違う選択肢に変える（未保存の姿にする）。"""
+    select = page.locator("#window-layer section select").first
+    current = select.input_value()
+    for value in select.locator("option").evaluate_all("(options) => options.map((option) => option.value)"):
+        if value != current:
+            select.select_option(value=value)
+            break
+    page.wait_for_timeout(300)
+
+
+def save_panel(page) -> None:
+    """設定のパネルの「保存」を押し、知らせ（トースト）が出るのを待つ（答えは場面の "answers" で決める）。"""
+    page.get_by_role("button", name="保存", exact=True).click()
+    page.locator('[role="status"]').first.wait_for(timeout=5000)
+    # 押した場所にポインタが残ると、その下のボタンが「上に乗っている」色で写るので、隅へ逃がす
+    page.mouse.move(0, 0)
+    page.wait_for_timeout(400)
+
+
+def add_to_collection(page) -> None:
+    """設定のパネルの一覧の「追加」を、入力を空のまま押す（答えは場面の "answers" で決める）。
+
+    検証の誤りは欄の下に出るので、そこが見えるよう、追加の入力の面を窓の中に送ってから撮る。
+    """
+    button = page.locator("#window-layer button", has_text="追加").first
+    button.scroll_into_view_if_needed()
+    with page.expect_response(lambda response: response.request.method == "POST", timeout=5000):
+        button.click()
+    page.mouse.move(0, 0)
+    page.wait_for_timeout(400)
+
+
+def open_remove_confirm(page) -> None:
+    """設定のパネルの一覧の 1 行目の「削除」を押して、確かめのダイアログを出す（消さずに、出たところを撮る）。"""
+    page.locator('#window-layer button[aria-label="削除"]').first.click()
+    page.wait_for_selector("dialog[open]", timeout=5000)
+    page.wait_for_timeout(400)
+
+
 ACTIONS = {
     "open_first_faq": open_first_faq,
     "calculate_gold": calculate_gold,
@@ -709,6 +750,10 @@ ACTIONS = {
     "sql_history": sql_history,
     "sql_open_table": sql_open_table,
     "sql_suggest": sql_suggest,
+    "edit_first_field": edit_first_field,
+    "save_panel": save_panel,
+    "add_to_collection": add_to_collection,
+    "open_remove_confirm": open_remove_confirm,
 }
 
 # ── 壁紙（利用者ごとに選ぶ。webapp_admin/static/js/wm/wallpaper.js）──────────────────────────────
@@ -920,6 +965,19 @@ def visit(page, scene: dict, path: Path) -> list[str]:
     return notes
 
 
+def answer_with(site: Site, method: str, answer: tuple[int, str, str]):
+    """場面が決めた答え（fixtures の "answers"）を返す。決めた方法の要求だけ。ほかは、いつもの答え方に任せる。"""
+
+    def handler(route, request) -> None:
+        """要求 1 つに答える。"""
+        if request.method != method:
+            site.handle(route, request)
+            return
+        route.fulfill(status=answer[0], headers={"content-type": answer[1]}, body=answer[2])
+
+    return handler
+
+
 def shoot(browser, site: Site, scene: dict, viewport: str, scheme: str, out: Path) -> dict:
     """場面 1 つを、その幅・その配色で撮る。"""
     width, height = fixtures.VIEWPORTS[viewport]
@@ -945,6 +1003,10 @@ def shoot(browser, site: Site, scene: dict, viewport: str, scheme: str, out: Pat
     started = time.monotonic()
     try:
         context.route("**/*", site.handle)
+        # 場面ごとに差し替える答え（「方法 道すじ」→ 答え。あとから足した道すじが先に効く）
+        for key, answer in scene.get("answers", {}).items():
+            method, path = key.split(" ", 1)
+            context.route(fixtures.ADMIN_ORIGIN + path, answer_with(site, method, answer))
         page = context.new_page()
         if scene.get("init"):
             page.add_init_script(scene["init"])
