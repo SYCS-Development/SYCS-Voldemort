@@ -9,13 +9,16 @@
 # ■ 見張るもの
 #
 # Python のアプリ（Bot・管理画面・Web）と、その依存（requirements.txt・constraints.txt）は 2026-11-30 に消した。
-# 残っている pip の依存は 2 か所だけ:
+# 残っている pip の依存は 3 か所だけ:
 #
 #   tools/requirements.txt           CI の lint と整形（ruff・black）。上げて整形が変わったら、CI の Format が直した形を
 #                                    返し、Autofix がブランチに積む（Dependabot の PR には積めないので、
 #                                    gh workflow run ci.yml --ref <その PR のブランチ> で回し直す）
 #   docker/assets-requirements.txt   nginx と管理画面のイメージを作る途中で CSS と JS を最小化する道具（rcssmin・rjsmin）。
 #                                    上げると最小化の結果が変わりうるので、管理画面の見た目を確かめてから入れる
+#   tools/ui/requirements.txt        画面のスクリーンショットの道具（playwright・Jinja2・Pillow）。CI の UI のジョブだけが
+#                                    入れる。playwright を上げるときは、.github/workflows/ui.yml のコンテナの版も同じに
+#                                    する（Dependabot は片方しか直さない。tests/test_ui_tools.py が、ずれを落とす）
 #
 # Rust の依存（Cargo.toml を = で固定、Cargo.lock）は、ここでは見張っていない（上げるときは手で）。
 #
@@ -30,6 +33,7 @@ updates:
   - package-ecosystem: pip
     directories:
       - /tools
+      - /tools/ui
       - /docker
     schedule:
       interval: weekly

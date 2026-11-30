@@ -1,0 +1,453 @@
+"""画面のスクリーンショット（tools/ui/screens.py）が使う、偽物の答えと、撮る場面の一覧。
+
+標準ライブラリだけで動く（ブラウザもテンプレートの道具も要らない）。ここにあるのは「何を返すか・何を撮るか」で、
+ブラウザを動かすところは screens.py にある。tests/test_ui_tools.py が、ここを確かめる。
+
+■ 貴金属サイト（webapp/static）の API
+
+本物の Web（rust/apps/web）と同じ形の答えを、決めた相場から作る。相場は乱数を使わずに作る（毎回同じ絵になる）。
+
+■ 貴金属サイトの、無い URL の案内（docker/nginx/web-not-found.html）
+
+nginx が返すファイルをそのまま返す（本番と同じく 404 で）。
+
+■ 管理画面（webapp_admin）の API
+
+Rust の管理画面のテストの基準（rust/apps/admin/tests/fixtures/*/expected.json）に入っている答えをそのまま返す。
+基準は「本物のアプリが、その要求に返した答え」なので、画面は本番と同じ形のデータで描かれる。同じ道すじの答えが
+いくつもあるときは、いちばん中身の多い 200 の答えを使う（設定が全部入った例を選ぶため）。
+
+■ 配信（/dlaudio）の案内のページ
+
+配信は Rust が HTML を組み立てる（rust/apps/cdn/src/page.rs）ので、ここでは動かせない。Rust のテストの基準
+（rust/apps/cdn/tests/fixtures/dlaudio/expected.json）に入っている答え（見出しと本文）をそのまま返す。基準は Rust の
+テストが「本物の答えと同じ」と確かめているので、撮れる絵は本物のページと同じになる。
+"""
+
+from __future__ import annotations
+
+import datetime
+import json
+import math
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+# 画面の「いま」（ブラウザの時計もこれに合わせる）。日本時間の 2026-11-30 12:00。
+NOW = datetime.datetime(2026, 11, 30, 3, 0, 0, tzinfo=datetime.timezone.utc)
+TODAY = datetime.date(2026, 11, 30)
+# 相場の最後の日（その日の 0 時〔日本時間〕に取った値、という決まり）。
+LAST_SNAPSHOT = datetime.date(2026, 11, 29)
+
+# 本番と同じ https にする（ブラウザは https のページにだけ、通知・クリップボードなどの機能を出す）。要求は全部こちらで
+# 答えるので、証明書も名前の解決も要らない。
+WEB_ORIGIN = "https://web.test"
+ADMIN_ORIGIN = "https://admin.test"
+
+# 貴金属の、1 グラムの値段の中心・ゆれの幅・1 年の伸び。
+METALS = {
+    "gold": {"display_name": "金", "base": 21000.0, "swing": 620.0, "drift": 1900.0},
+    "silver": {"display_name": "銀", "base": 262.0, "swing": 14.0, "drift": 31.0},
+    "platinum": {"display_name": "プラチナ", "base": 7050.0, "swing": 260.0, "drift": -340.0},
+}
+PURITY = {
+    "gold": [("24K", 1.0), ("22K", 0.9167), ("18K", 0.75), ("14K", 0.5833)],
+    "silver": [("Sv1000", 1.0), ("Sv950", 0.95), ("Sv925", 0.925), ("Sv900", 0.9)],
+    "platinum": [("Pt1000", 1.0), ("Pt950", 0.95), ("Pt900", 0.9), ("Pt850", 0.85)],
+}
+HISTORY_DAYS = 730
+
+
+def price_on(metal: str, day: datetime.date) -> float:
+    """その日の値段（決めた式から。乱数は使わない）。波を 3 つ重ねて、相場らしいゆれにする。"""
+    spec = METALS[metal]
+    offset = (LAST_SNAPSHOT - day).days
+    phase = sum(ord(letter) for letter in metal) % 17
+    wave = (
+        math.sin((offset + phase) / 9.0)
+        + 0.6 * math.sin((offset + 2 * phase) / 31.0)
+        + 0.35 * math.sin((offset + 3 * phase) / 3.7)
+    )
+    trend = -spec["drift"] * offset / 365.0
+    return round(spec["base"] + trend + spec["swing"] * wave / 1.95, 4)
+
+
+def price_rows(metal: str, start: datetime.date, end: datetime.date) -> list[dict]:
+    """start から end まで（両端を含む）の日ごとの値段。前の日との差つき。"""
+    rows: list[dict] = []
+    previous: float | None = None
+    day = start
+    while day <= end:
+        price = price_on(metal, day)
+        delta = None if previous is None else round(price - previous, 4)
+        rows.append({"date": day.isoformat(), "price_per_gram": price, "delta_from_previous": delta})
+        previous = price
+        day += datetime.timedelta(days=1)
+    return rows
+
+
+def history(query: dict[str, list[str]]) -> dict:
+    """GET /api/prices/history の答え（days・all・start と end のどれか）。"""
+    end = LAST_SNAPSHOT
+    earliest = end - datetime.timedelta(days=HISTORY_DAYS - 1)
+    all_time = query.get("all", [""])[0] == "true"
+    custom = "start" in query and "end" in query
+    if all_time:
+        start = earliest
+    elif custom:
+        start = max(datetime.date.fromisoformat(query["start"][0]), earliest)
+        end = min(datetime.date.fromisoformat(query["end"][0]), end)
+    else:
+        days = int(query.get("days", ["30"])[0])
+        start = max(end - datetime.timedelta(days=days - 1), earliest)
+    metals = {metal: price_rows(metal, start, end) for metal in METALS}
+    return {
+        "timezone": "Asia/Tokyo",
+        "snapshot_policy": "daily_at_jst_midnight",
+        "range_start": start.isoformat(),
+        "range_end": end.isoformat(),
+        "days": (end - start).days + 1,
+        "all_time": all_time,
+        "custom_range": custom,
+        "metals": metals,
+        "latest": {metal: rows[-1] for metal, rows in metals.items() if rows},
+    }
+
+
+def forecast() -> dict:
+    """GET /api/prices/forecast-weekly の答え（7 日ぶん）。"""
+    result: dict = {}
+    for metal, spec in METALS.items():
+        start_price = price_on(metal, LAST_SNAPSHOT)
+        step = spec["swing"] * 0.012
+        daily = []
+        previous = start_price
+        for ahead in range(1, 8):
+            day = TODAY + datetime.timedelta(days=ahead - 1)
+            price = round(start_price + step * ahead, 2)
+            spread = round(spec["swing"] * 0.11 * math.sqrt(ahead), 2)
+            daily.append(
+                {
+                    "date": day.isoformat(),
+                    "price_per_gram": price,
+                    "delta_from_previous": round(price - previous, 2),
+                    "lower_price_per_gram": round(price - spread, 2),
+                    "upper_price_per_gram": round(price + spread, 2),
+                }
+            )
+            previous = price
+        last = daily[-1]
+        result[metal] = {
+            "start_price_per_gram": start_price,
+            "projected_price_per_gram": last["price_per_gram"],
+            "projected_change_pct_7d": round((last["price_per_gram"] / start_price - 1) * 100, 3),
+            "confidence": 0.58,
+            "implied_daily_return_pct": 0.031,
+            "projected_lower_per_gram": last["lower_price_per_gram"],
+            "projected_upper_per_gram": last["upper_price_per_gram"],
+            "projected_lower_change_pct": round((last["lower_price_per_gram"] / start_price - 1) * 100, 3),
+            "projected_upper_change_pct": round((last["upper_price_per_gram"] / start_price - 1) * 100, 3),
+            "interval_prob": 0.8,
+            "daily": daily,
+            "drivers": ["現在価格(レンジの中心): 直近の終値", "為替(USD/JPY): 円安方向", "ニュース: やや強気"],
+            "summary": "大きな変化はなさそうです。",
+            "driver_breakdown": [
+                {
+                    "label": "現在価格(レンジの中心)",
+                    "value_pct_per_day": None,
+                    "role": "primary",
+                    "detail": "直近の終値",
+                },
+                {"label": "為替(USD/JPY)", "value_pct_per_day": 0.02, "role": "tilt", "detail": "円安方向"},
+                {"label": "ニュース", "value_pct_per_day": 0.011, "role": "tilt", "detail": "やや強気"},
+            ],
+        }
+    return {
+        "timezone": "Asia/Tokyo",
+        "as_of_date": TODAY.isoformat(),
+        "generated_at": "2026-11-29T21:05:00.250000+00:00",
+        "horizon_days": 7,
+        "model": {
+            "name": "interval_rw_v1",
+            "description": "現在価格を中心に、過去の7日変動分布から求めた80%予測区間を示すモデル。",
+        },
+        "signals": {
+            "usd_jpy": {"available": True, "source": "Frankfurter (ECB)", "latest": 153.12, "weekly_change_pct": 1.07},
+            "news": {
+                "available": True,
+                "source": "Google News RSS",
+                "sentiment": {"gold": 0.2913, "silver": -0.3466, "platinum": 0.0},
+                "article_counts": {"gold": 3, "silver": 1, "platinum": 0},
+                "sample_headlines": {
+                    "gold": ["Gold prices rise as dollar weakens", "金が続伸、円安を受けて"],
+                    "silver": [],
+                    "platinum": [],
+                },
+            },
+            "llm": {
+                "available": True,
+                "source": "Groq",
+                "model": "openai/gpt-oss-120b",
+                "scores": {"gold": 0.4, "silver": -0.2, "platinum": 0.0},
+                "confidences": {"gold": 0.6, "silver": 0.3, "platinum": 0.1},
+                "rationales": {"gold": "安全資産への需要", "silver": "", "platinum": ""},
+                "global_comment": "円安",
+            },
+            "interval": {"prob": 0.8, "tilt_max_pct_per_day": 0.15},
+            "accuracy": {"available": True, "lookback_days": 14, "mean_abs_error_pct": {"gold": 1.25}},
+        },
+        "forecast": result,
+    }
+
+
+def purity_options() -> dict:
+    """GET /api/purity/options の答え。"""
+    return {
+        "metals": {
+            metal: {
+                "display_name": METALS[metal]["display_name"],
+                "purity": [{"grade": grade, "ratio": ratio} for grade, ratio in grades],
+            }
+            for metal, grades in PURITY.items()
+        }
+    }
+
+
+def calculate(query: dict[str, list[str]]) -> tuple[int, dict]:
+    """GET /api/prices/calculate の答え（状態, 中身）。知らない金属と、読めないグラム数は 422。"""
+    metal = query.get("metal", [""])[0]
+    try:
+        grams = float(query.get("grams", [""])[0])
+    except ValueError:
+        return 422, {"detail": "グラム数を数字で入力してください。"}
+    if metal not in METALS or not grams > 0:
+        return 422, {"detail": "金属とグラム数を確かめてください。"}
+    price = price_on(metal, LAST_SNAPSHOT)
+    return 200, {
+        "metal": metal,
+        "display_name": METALS[metal]["display_name"],
+        "snapshot_date": LAST_SNAPSHOT.isoformat(),
+        "price_per_gram": price,
+        "grams": grams,
+        "pure_value": round(price * grams),
+        "by_purity": {grade: round(price * grams * ratio) for grade, ratio in PURITY[metal]},
+    }
+
+
+def web_api(target: str) -> tuple[int, dict] | None:
+    """貴金属サイトの API の答え（状態, 中身）。知らない道すじは None。"""
+    parts = urlsplit(target)
+    query = parse_qs(parts.query)
+    if parts.path == "/api/prices/history":
+        return 200, history(query)
+    if parts.path == "/api/prices/forecast-weekly":
+        return 200, forecast()
+    if parts.path == "/api/purity/options":
+        return 200, purity_options()
+    if parts.path == "/api/prices/calculate":
+        return calculate(query)
+    if parts.path == "/api/push/public-key":
+        return 200, {
+            "enabled": False,
+            "public_key": None,
+            "notify_time_jst": "11:00",
+            "reason": "画面の確かめ用の答えです（通知は使えません）。",
+        }
+    return None
+
+
+# 貴金属サイトの、無い URL の案内のページ（nginx が 404 で返すファイル）。
+WEB_NOT_FOUND = Path("docker") / "nginx" / "web-not-found.html"
+# 無い URL でも JSON の 404 を返す、予約の先頭（docker/nginx/sycs.conf.template と同じ並び）。
+WEB_RESERVED = ("api", "docs", "redoc", "openapi.json", "health", "static", "manifest.webmanifest", "sw.js")
+
+
+# ── 管理画面 ─────────────────────────────────────────────────────────
+
+# 管理画面の API の答えを取り出す基準（rust/apps/admin/tests/fixtures/ の下の名前）。
+ADMIN_GOLDENS = ("apps_read", "monitor", "users_state", "dev_local", "dev_remote", "sql_api")
+ADMIN_FIXTURES = Path("rust") / "apps" / "admin" / "tests" / "fixtures"
+
+SESSION = {
+    "user": {"id": "111111111111111111", "username": "voldemort", "global_name": "ヴォルデモート卿", "avatar": None},
+    "guild_id": 900000000000000001,
+    "guild_name": "ホグワーツ魔法魔術学校",
+    "guild_icon": None,
+}
+CSRF_TOKEN = "5c0ffee55c0ffee55c0ffee55c0ffee55c0ffee55c0ffee55c0ffee55c0ffee5"
+INVITE_URL = "https://discord.com/api/oauth2/authorize?client_id=1&permissions=8&scope=bot+applications.commands"
+GUILDS = [
+    {"id": "900000000000000001", "name": "ホグワーツ魔法魔術学校", "icon": None},
+    {"id": "900000000000000002", "name": "Slytherin & Co", "icon": None},
+    {"id": "900000000000000003", "name": "😀 絵文字の部屋", "icon": None},
+]
+
+# 管理画面のページ（道すじ → テンプレートと、描くときに渡す値）。
+# 値の形は、テンプレートの基準（rust/apps/admin/tests/fixtures/templates）の ctx と同じ。
+ADMIN_PAGES: dict[str, dict] = {
+    "/": {"template": "landing.html", "ctx": {"invite_url": INVITE_URL, "guild_count": 7}},
+    "/guide": {"template": "guide.html", "ctx": {"invite_url": INVITE_URL}},
+    "/privacy": {"template": "privacy.html", "ctx": {"invite_url": INVITE_URL}},
+    "/terms": {"template": "terms.html", "ctx": {"invite_url": INVITE_URL}},
+    "/admin/login": {"template": "login.html", "ctx": {"invite_url": INVITE_URL, "messages": []}},
+    "/admin/login-with-messages": {
+        "template": "login.html",
+        "ctx": {
+            "invite_url": None,
+            "messages": [
+                ["danger", "Discord 認証がキャンセルされました。"],
+                ["warning", "管理者権限を持つサーバーが見つかりませんでした。"],
+                ["info", "ログアウトしました。"],
+                ["success", "保存しました"],
+            ],
+        },
+    },
+    "/admin/logout": {"template": "logout_confirm.html", "ctx": {}},
+    "/admin/guilds": {"template": "guild_select.html", "ctx": {"guilds": GUILDS, "messages": []}},
+    "/admin/guilds-empty": {
+        "template": "guild_select.html",
+        "ctx": {"guilds": [], "messages": [["warning", "管理者権限を持つサーバーが見つかりませんでした。"]]},
+    },
+    "/admin/overview": {"template": "shell.html", "ctx": {}},
+    "/admin/no-such-page": {
+        "template": "error.html",
+        "status": 404,
+        "ctx": {"code": 404, "message": "ページが見つかりません。", "description": None},
+    },
+    "/admin/error-500": {
+        "template": "error.html",
+        "status": 500,
+        "ctx": {
+            "code": 500,
+            "message": "サーバーエラーが発生しました。",
+            "description": "しばらく待ってから再試行してください。",
+        },
+    },
+}
+
+# テンプレートの url_for が引く表（rust/apps/admin/src/templates/globals.rs の ROUTE_MAP と同じ）。
+ROUTE_MAP = {
+    "landing": "/",
+    "guide": "/guide",
+    "privacy": "/privacy",
+    "terms": "/terms",
+    "login": "/admin/login",
+    "oauth_start": "/admin/auth",
+    "callback": "/admin/callback",
+    "logout": "/admin/logout",
+    "index": "/admin/",
+    "admin_root": "/admin/",
+    "guild_select": "/admin/guilds",
+    "select_guild": "/admin/guilds/select",
+    "overview": "/admin/overview",
+    "static": "/static/{path}",
+}
+
+
+def url_for(name: str, **params: object) -> str:
+    """テンプレートの url_for（点つきの名前は最後の部分で引く。表に無い名前は /名前）。"""
+    short = name.rsplit(".", 1)[-1]
+    found = ROUTE_MAP.get(short) or ROUTE_MAP.get(name.replace(".", "_")) or ROUTE_MAP.get(name) or f"/{name}"
+    for key, value in params.items():
+        found = found.replace("{" + key + "}", str(value))
+    return found
+
+
+def admin_api_index(root: Path) -> dict[str, tuple[int, str, str]]:
+    """管理画面の API の答え（道すじ → 状態・型・本文）。Rust のテストの基準から、GET の 200 を集める。"""
+    index: dict[str, tuple[int, str, str]] = {}
+    for name in ADMIN_GOLDENS:
+        path = root / ADMIN_FIXTURES / name / "expected.json"
+        if not path.is_file():
+            continue
+        document = json.loads(path.read_text(encoding="utf-8"))
+        for case in document.get("cases", []):
+            steps = case.get("steps") or ([case] if "response" in case else [])
+            for step in steps:
+                request, response = step.get("request"), step.get("response")
+                if not request or not response:
+                    continue
+                target = request.get("target") or ""
+                body = response.get("body")
+                wanted = request.get("method", "GET") == "GET" and response.get("status") == 200
+                if not wanted or "/admin/api/" not in target or not isinstance(body, str):
+                    continue
+                route = urlsplit(target).path
+                kind = dict(response.get("headers", [])).get("content-type", "application/json")
+                if route not in index or len(body) > len(index[route][2]):
+                    index[route] = (200, kind, body)
+    return index
+
+
+def app_ids(index: dict[str, tuple[int, str, str]]) -> list[str]:
+    """スタートメニューに並ぶアプリの ID（/admin/api/apps の答えの順）。"""
+    listing = index.get("/admin/api/apps")
+    if listing is None:
+        return []
+    groups = json.loads(listing[2]).get("groups", [])
+    return [app["id"] for group in groups for app in group.get("apps", [])]
+
+
+# ── 配信の案内のページ ───────────────────────────────────────────────
+
+CDN_GOLDEN = Path("rust") / "apps" / "cdn" / "tests" / "fixtures" / "dlaudio" / "expected.json"
+# 撮る案内のページ（状態）。5 種類あるが、作りは同じなので 2 つだけ撮る。
+CDN_STATUSES = (410, 404)
+
+
+def cdn_pages(root: Path) -> dict[int, tuple[list[list[str]], str]]:
+    """配信の案内のページ（状態 → 見出しと本文）。Rust のテストの基準から、状態ごとに最初の HTML の答えを取る。"""
+    path = root / CDN_GOLDEN
+    pages: dict[int, tuple[list[list[str]], str]] = {}
+    if not path.is_file():
+        return pages
+    document = json.loads(path.read_text(encoding="utf-8"))
+    for case in document.get("cases", []):
+        for step in case.get("steps", []):
+            response = step.get("response") or {}
+            body = response.get("body")
+            status = response.get("status")
+            if not isinstance(body, str) or not body.lstrip().lower().startswith("<!doctype html>"):
+                continue
+            if isinstance(status, int) and status not in pages:
+                pages[status] = (response.get("headers", []), body)
+    return pages
+
+
+# ── 撮る場面 ─────────────────────────────────────────────────────────
+
+VIEWPORTS = {"desktop": (1440, 900), "mobile": (390, 844)}
+# ウィンドウが開いたことの目印（閉じるボタン）。class は見た目の都合で変わるので、役割を書いた属性で探す。
+WINDOW_READY = 'button[aria-label="閉じる"]'
+SCHEMES = ("light", "dark")
+
+
+def scenes(root: Path) -> list[dict]:
+    """撮る場面の一覧（名前・開く URL・開いたあとにすること・ページ全体を撮るか）。"""
+    listing: list[dict] = [
+        {"name": "web-home", "url": f"{WEB_ORIGIN}/", "full_page": True},
+        {"name": "web-index-html", "url": f"{WEB_ORIGIN}/index.html", "full_page": False},
+        {"name": "web-faq-open", "url": f"{WEB_ORIGIN}/", "full_page": True, "actions": ["open_first_faq"]},
+        {"name": "web-calculator", "url": f"{WEB_ORIGIN}/", "full_page": True, "actions": ["calculate_gold"]},
+    ]
+    if (root / WEB_NOT_FOUND).is_file():
+        listing.append({"name": "web-not-found", "url": f"{WEB_ORIGIN}/no-such-page", "full_page": True})
+    pages = cdn_pages(root)
+    for status in CDN_STATUSES:
+        if status in pages:
+            listing.append({"name": f"cdn-{status}", "url": f"{ADMIN_ORIGIN}/dlaudio/ui/{status}", "full_page": True})
+    for route, page in ADMIN_PAGES.items():
+        if page["template"] == "shell.html":
+            continue
+        name = "admin-" + (route.strip("/").replace("/", "-") or "landing")
+        listing.append({"name": name, "url": f"{ADMIN_ORIGIN}{route}", "full_page": True})
+    listing.append({"name": "admin-shell-start", "url": f"{ADMIN_ORIGIN}/admin/overview", "full_page": False})
+    for app_id in app_ids(admin_api_index(root)):
+        listing.append(
+            {
+                "name": f"admin-app-{app_id}",
+                "url": f"{ADMIN_ORIGIN}/admin/overview#{app_id}",
+                "full_page": False,
+                "wait_for": WINDOW_READY,
+            }
+        )
+    return listing

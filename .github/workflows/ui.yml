@@ -1,0 +1,77 @@
+name: UI
+
+# 画面のスクリーンショットを撮って、main の画面と比べる。CI（ci.yml）から呼ばれる。
+#
+# ■ なぜ要るか
+#
+# 画面（貴金属サイト・管理画面・案内のページ）の見た目は、テストでは確かめられない。Rust のテストが見ているのは
+# 「どんな HTML を返すか」までで、それがブラウザでどう見えるかは、人が本番で開くまで分からなかった。手元の PC では
+# ビルドもブラウザの自動操作も回さない（本人の指示 2026-11-28）ので、CI で撮る。
+#
+# ■ 何をするか
+#
+# 1. この木の画面を撮る（tools/ui/screens.py。サーバーは立てず、ブラウザの要求に道具がその場で答える）
+# 2. main の画面を、同じ道具で撮る（道具はこの木のもの。撮る相手の木だけを替える）
+# 3. 2 つを 1 枚ずつ比べる（tools/ui/compare.py）。まとめはこのジョブのまとめに、絵は成果物 ui-screens に出る
+#
+# 見た目を変えていない変更では「changed: 0」になる。見た目を変える変更では、違いが出るのが正しいので、違いでは
+# 落とさない（成果物の絵を見て決める）。落ちるのは、撮れなかった場面があるとき（画面が開かない・待っている要素が
+# 出ない）だけ。
+#
+# ■ Merge gate には入れていない
+#
+# 入れると、ブラウザの都合（撮る途中の時間切れなど）で、関係のない変更の merge が止まる。まず数を見てから決める。
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  screens:
+    name: screenshots (compared with main)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    # ブラウザと、ブラウザが要る部品・フォントが入ったイメージ（Playwright の公式）。版は tools/ui/requirements.txt の
+    # playwright と同じにすること（tests/test_ui_tools.py が見る）。
+    container:
+      image: mcr.microsoft.com/playwright/python:v1.65.2-noble
+    env:
+      # コンテナの中の Python は OS のもの（Ubuntu 24.04）。そこへ直に入れてよい、と pip に伝える
+      # （このコンテナは、このジョブのためだけに作られて、終われば捨てられる）。
+      PIP_BREAK_SYSTEM_PACKAGES: "1"
+      PIP_ROOT_USER_ACTION: ignore
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+      PYTHONUTF8: "1"
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Check out main (the screens to compare against)
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          path: .ui-base
+
+      - name: Install the tools
+        run: python3 -m pip install -r tools/ui/requirements.txt
+
+      - name: Take the screenshots of this tree
+        run: python3 tools/ui/screens.py --root . --out ui-out/head
+
+      - name: Take the screenshots of main with the same tool
+        if: always()
+        run: python3 tools/ui/screens.py --root .ui-base --out ui-out/base
+
+      - name: Compare
+        if: always()
+        run: python3 tools/ui/compare.py --base ui-out/base --head ui-out/head --out ui-out/diff
+
+      - name: Upload the screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-screens
+          path: ui-out
+          retention-days: 7
+          if-no-files-found: warn
