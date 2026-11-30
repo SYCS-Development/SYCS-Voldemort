@@ -126,6 +126,12 @@ impl Panels {
         &self.settings
     }
 
+    /// チャンネルの一覧の使い回し（開発者パネルのチャンネルの選択肢〔A9〕も同じものを使う。Python も
+    /// `webapp_admin.auth` の 1 つの `_fetch_guild_channels`）。
+    pub fn channel_cache(&self) -> &choices::ChannelCache {
+        self.choices.channels()
+    }
+
     fn ctx<'a>(
         &'a self,
         settings: &'a Result<Arc<Settings>, String>,

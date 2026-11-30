@@ -1,0 +1,252 @@
+{
+ "note": "開発者パネルのうち外へ出るもの（A9）の基準の例。書き方は generate.py と ../admin_harness.py・../fake_discord.py の先頭。fake・rss・sessions・要求の json では $ref（library）が使え、答え方と要求の json では {\"$repeat\": 文字, \"times\": 回数}・{\"$concat\": [文字…]} も使える。fake の鍵のパスは書いたままでよい（道具が aiohttp の送る形に直す）。P2P地震情報の答えは body（JSON の文字そのもの）で書く",
+ "secret": "a9-dev-remote-fixture-secret-not-for-production",
+ "now": 1780000000.25,
+ "dev_user_id": "100000000000000001",
+ "discord": {"client_id": "123456789012345678", "bot_token": "a9-bot-token-0123456789abcdefghijklmnopqrstuvwxyz"},
+ "groq_key": "gsk_a9_fixture_key",
+ "library": {
+  "dev_user": {"id": "100000000000000001", "username": "dev", "global_name": "開発者", "avatar": null},
+  "sent": {"json": {"id": "1500000000000000001", "type": 0, "channel_id": "800000000000000001", "content": "ok"}},
+  "groq_ok": {"json": {"id": "chatcmpl-a9", "object": "chat.completion", "created": 1780000000, "model": "openai/gpt-oss-120b", "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": "要約: 熊本の新工場が稼働を始めた。\n\n\n\n量産は  来年から。"}}], "usage": {"prompt_tokens": 10, "completion_tokens": 10, "total_tokens": 20}}},
+  "groq_long": {"json": {"id": "chatcmpl-a9-long", "object": "chat.completion", "created": 1780000000, "model": "openai/gpt-oss-120b", "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": {"$repeat": "あ", "times": 1500}}}]}},
+  "groq_null": {"json": {"id": "chatcmpl-a9-null", "object": "chat.completion", "created": 1780000000, "model": "openai/gpt-oss-120b", "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": null}}]}},
+  "groq_rejects": {"status": 400, "json": {"error": {"message": "bad request", "type": "invalid_request_error"}}},
+  "rss_main": {"content_type": "application/rss+xml; charset=UTF-8", "body": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><rss version=\"2.0\" xmlns:media=\"http://search.yahoo.com/mrss/\"><channel><title>\"AI ニュース\" - Google ニュース</title><item><title>半導体の新工場が完成 - 日本経済新聞</title><link>https://news.google.com/rss/articles/CBMi-a9-first?oc=5</link><guid isPermaLink=\"false\">CBMi-a9-first</guid><pubDate>Fri, 27 Nov 2026 01:23:45 GMT</pubDate><description>&lt;a href=\"https://news.google.com/rss/articles/CBMi-a9-first?oc=5\" target=\"_blank\"&gt;熊本で新工場の稼働が始まった&lt;/a&gt;&amp;nbsp;&amp;nbsp;&lt;font color=\"#6f6f6f\"&gt;日本経済新聞&lt;/font&gt;</description><source url=\"https://www.nikkei.com\">日本経済新聞</source></item><item><title>二つ目の記事 - 朝日新聞</title><link>https://news.google.com/rss/articles/second</link><pubDate>Thu, 26 Nov 2026 12:00:00 GMT</pubDate></item></channel></rss>"},
+  "rss_minimal": {"content_type": "application/rss+xml", "body": "<rss><channel><item><title>題だけの記事</title><link>https://example.test/only</link></item></channel></rss>"},
+  "rss_naive_date": {"content_type": "application/rss+xml", "body": "<rss><channel><item><title>時刻帯の無い日付</title><link>https://example.test/naive</link><pubDate>Fri, 27 Nov 2026 10:00:00</pubDate></item></channel></rss>"},
+  "rss_odd_date": {"content_type": "application/rss+xml", "body": "<rss><channel><item><title>読めない日付の記事</title><link>https://example.test/later</link><pubDate>あとで</pubDate></item></channel></rss>"},
+  "rss_long": {"content_type": "application/rss+xml", "body": {"$concat": ["<rss><channel><item><title>", {"$repeat": "長", "times": 300}, " - 配信元</title><link>https://example.test/long</link><pubDate>Sat, 28 Nov 2026 15:00:00 +0900</pubDate><description>", {"$repeat": "説明", "times": 200}, "</description><source url=\"https://example.test\">", {"$repeat": "源", "times": 300}, "</source></item></channel></rss>"]}},
+  "rss_empty": {"content_type": "application/rss+xml", "body": "<rss><channel><title>空</title></channel></rss>"},
+  "rss_broken": {"content_type": "application/rss+xml", "body": "<rss><channel><item>"},
+  "rss_down": {"status": 500, "body": "error"},
+  "quake_main": {"content_type": "application/json", "body": "[{\"_id\":\"6744f0a1\",\"code\":551,\"time\":\"2026/11/29 10:00:00.123\",\"issue\":{\"type\":\"DetailScale\"},\"earthquake\":{\"time\":\"2026/11/29 09:58:00\",\"hypocenter\":{\"name\":\"石川県能登地方\",\"latitude\":37.3,\"longitude\":137.2,\"depth\":10,\"magnitude\":6.0},\"maxScale\":45,\"domesticTsunami\":\"None\"},\"points\":[{\"pref\":\"石川県\",\"addr\":\"輪島市\",\"scale\":45}]},{\"code\":551,\"time\":\"2026/11/28 23:00:00\",\"earthquake\":{\"time\":\"\",\"hypocenter\":{\"name\":\"\",\"magnitude\":-1},\"maxScale\":-1}},{\"code\":551,\"earthquake\":{\"hypocenter\":{\"name\":\"千葉県東方沖\",\"magnitude\":4.3},\"maxScale\":30.0}},{\"code\":551,\"time\":\"2026/11/27 01:02:03\",\"earthquake\":null},{\"earthquake\":{\"time\":\"2026/11/26 00:00:00\",\"maxScale\":true,\"hypocenter\":null}},{\"earthquake\":{\"maxScale\":\"50\",\"hypocenter\":{\"name\":{\"ja\":\"名前が辞書\"},\"magnitude\":12345678901234567890123}}},{\"earthquake\":{\"maxScale\":70,\"hypocenter\":{\"name\":\"テスト\\u0022引用\\u0022\\u000a改行\",\"magnitude\":1e-7}},\"big\":123456789012345678901234567890,\"f\":1e16,\"neg\":-0.0,\"dup\":1,\"dup\":2}]"},
+  "quake_none": {"content_type": "application/json", "body": "[]"},
+  "channels": {"json": [
+   {"id": "800000000000000003", "type": 0, "name": "zeta", "position": 3},
+   {"id": "800000000000000001", "type": 0, "name": "General", "position": 0},
+   {"id": "800000000000000002", "type": 5, "name": "announcements", "position": 1},
+   {"id": "800000000000000004", "type": 2, "name": "Voice B"},
+   {"id": "800000000000000005", "type": 13, "name": "stage a"},
+   {"id": "800000000000000006", "type": 4, "name": "カテゴリー"},
+   {"id": "800000000000000007", "type": 11, "name": "スレッド"},
+   {"id": 800000000000000008, "type": 15, "name": "forum"},
+   {"id": "800000000000000009", "type": false, "name": "false の種類"},
+   {"id": "800000000000000010", "type": 2.0, "name": "voice a"},
+   {"id": "800000000000000011", "type": "0", "name": "文字の種類"},
+   {"id": "800000000000000012", "name": "種類なし"},
+   {"id": "800000000000000013", "type": 10},
+   {"id": "800000000000000014", "type": 0, "name": "general"}
+  ]},
+  "message": {"json": {"id": "700000000000000001", "channel_id": "800000000000000001", "content": "元の本文です", "author": {"id": "300000000000000001", "username": "taro", "global_name": "太郎"}}},
+  "user": {"json": {"id": "123456789012345678", "username": "taro", "global_name": "太郎", "avatar": "a_0123abcd", "bot": false, "discriminator": "0"}}
+ },
+ "sessions": {
+  "dev": {"user": {"$ref": "dev_user"}, "_csrf_token": "a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9"},
+  "other": {"user": {"id": "200000000000000002", "username": "other"}, "_csrf_token": "a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9a9"}
+ },
+ "cases": [
+  {"name": "earthquakes_default_limit", "fake": {"GET /v2/history?codes=551&limit=5": {"$ref": "quake_main"}}, "steps": [
+   {"method": "GET", "target": "/admin/api/dev/earthquakes", "session": "dev", "expect_status": 200}
+  ]},
+  {"name": "earthquakes_limits", "steps": [
+   {"method": "GET", "target": "/admin/api/dev/earthquakes?limit=20", "session": "dev", "fake": {"GET /v2/history?codes=551&limit=20": {"$ref": "quake_none"}}, "expect_status": 200},
+   {"method": "GET", "target": "/admin/api/dev/earthquakes?limit=1", "session": "dev", "fake": {"GET /v2/history?codes=551&limit=1": {"$ref": "quake_none"}}, "expect_status": 200},
+   {"method": "GET", "target": "/admin/api/dev/earthquakes?limit=007&limit=3", "session": "dev", "fake": {"GET /v2/history?codes=551&limit=3": {"$ref": "quake_none"}}, "expect_status": 200}
+  ]},
+  {"name": "earthquakes_validation", "steps": [
+   {"method": "GET", "target": "/admin/api/dev/earthquakes?limit=0", "session": "dev", "expect_status": 422},
+   {"method": "GET", "target": "/admin/api/dev/earthquakes?limit=21", "session": "dev", "expect_status": 422},
+   {"method": "GET", "target": "/admin/api/dev/earthquakes?limit=abc", "session": "dev", "expect_status": 422},
+   {"method": "GET", "target": "/admin/api/dev/earthquakes?limit=", "session": "dev", "expect_status": 422}
+  ]},
+  {"name": "earthquakes_auth_before_validation", "steps": [
+   {"method": "GET", "target": "/admin/api/dev/earthquakes?limit=0", "expect_status": 303},
+   {"method": "GET", "target": "/admin/api/dev/earthquakes?limit=0", "session": "other", "expect_status": 403},
+   {"method": "POST", "target": "/admin/api/dev/earthquakes", "session": "dev", "csrf": true, "expect_status": 405}
+  ]},
+  {"name": "earthquakes_without_dev_user", "dev_user_id": "", "steps": [
+   {"method": "GET", "target": "/admin/api/dev/earthquakes", "session": "dev", "expect_status": 404}
+  ]},
+  {"name": "earthquakes_fetch_errors", "steps": [
+   {"method": "GET", "target": "/admin/api/dev/earthquakes", "session": "dev", "fake": {"GET /v2/history?codes=551&limit=5": {"status": 503, "body": "busy"}}, "expect_status": 200},
+   {"method": "GET", "target": "/admin/api/dev/earthquakes", "session": "dev", "fake": {"GET /v2/history?codes=551&limit=5": {"status": 201, "content_type": "application/json", "body": "[{\"earthquake\": {\"maxScale\": 10}}]"}}, "expect_status": 200},
+   {"method": "GET", "target": "/admin/api/dev/earthquakes", "session": "dev", "fake": {"GET /v2/history?codes=551&limit=5": {"content_type": "text/html; charset=UTF-8", "body": "<html></html>"}}, "expect_status": 200},
+   {"method": "GET", "target": "/admin/api/dev/earthquakes", "session": "dev", "fake": {"GET /v2/history?codes=551&limit=5": {"body": "[]"}}, "expect_status": 200},
+   {"method": "GET", "target": "/admin/api/dev/earthquakes", "session": "dev", "fake": {"GET /v2/history?codes=551&limit=5": {"content_type": "application/problem+json", "body": "[{\"earthquake\": {\"hypocenter\": {\"name\": \"東京都23区\"}, \"maxScale\": 10}}]"}}, "expect_status": 200},
+   {"method": "GET", "target": "/admin/api/dev/earthquakes", "session": "dev", "fake": {"GET /v2/history?codes=551&limit=5": {"content_type": "application/json", "body": "{"}}, "expect_status": 200},
+   {"method": "GET", "target": "/admin/api/dev/earthquakes", "session": "dev", "fake": {"GET /v2/history?codes=551&limit=5": {"content_type": "application/json", "body": "[1,]"}}, "expect_status": 200},
+   {"method": "GET", "target": "/admin/api/dev/earthquakes", "session": "dev", "fake": {"GET /v2/history?codes=551&limit=5": {"content_type": "application/json", "body": " \n "}}, "expect_status": 200},
+   {"method": "GET", "target": "/admin/api/dev/earthquakes", "session": "dev", "fake": {"GET /v2/history?codes=551&limit=5": {"content_type": "application/json", "body": "{\"a\": 1}"}}, "expect_status": 200}
+  ]},
+  {"name": "earthquakes_fetch_charsets", "steps": [
+   {"method": "GET", "target": "/admin/api/dev/earthquakes", "session": "dev", "fake": {"GET /v2/history?codes=551&limit=5": {"content_type": "application/json; charset=latin-1", "body": "[{\"earthquake\": {\"hypocenter\": {\"name\": \"é\"}}}]"}}, "expect_status": 200},
+   {"method": "GET", "target": "/admin/api/dev/earthquakes", "session": "dev", "fake": {"GET /v2/history?codes=551&limit=5": {"content_type": "application/json; charset=\"us-ascii\"", "body": "[\"é\"]"}}, "expect_status": 200}
+  ]},
+  {"name": "earthquakes_crashes", "steps": [
+   {"method": "GET", "target": "/admin/api/dev/earthquakes", "session": "dev", "fake": {"GET /v2/history?codes=551&limit=5": {"content_type": "application/json", "body": "[1]"}}, "expect_status": 500},
+   {"method": "GET", "target": "/admin/api/dev/earthquakes", "session": "dev", "fake": {"GET /v2/history?codes=551&limit=5": {"content_type": "application/json", "body": "[{\"earthquake\": \"x\"}]"}}, "expect_status": 500},
+   {"method": "GET", "target": "/admin/api/dev/earthquakes", "session": "dev", "fake": {"GET /v2/history?codes=551&limit=5": {"content_type": "application/json", "body": "[{\"earthquake\": {\"hypocenter\": [1]}}]"}}, "expect_status": 500},
+   {"method": "GET", "target": "/admin/api/dev/earthquakes", "session": "dev", "fake": {"GET /v2/history?codes=551&limit=5": {"content_type": "application/json", "body": "[{\"earthquake\": {\"maxScale\": [45]}}]"}}, "expect_status": 500},
+   {"method": "GET", "target": "/admin/api/dev/earthquakes", "session": "dev", "fake": {"GET /v2/history?codes=551&limit=5": {"content_type": "application/json", "body": "[{\"earthquake\": {\"hypocenter\": {\"magnitude\": NaN}}}]"}}, "expect_status": 500},
+   {"method": "GET", "target": "/admin/api/dev/earthquakes", "session": "dev", "fake": {"GET /v2/history?codes=551&limit=5": {"content_type": "application/json", "body": "[{\"earthquake\": {\"hypocenter\": {\"magnitude\": NaN}}}, 5]"}}, "expect_status": 500}
+  ]},
+  {"name": "earthquakes_rate_limit", "fake": {"GET /v2/history?codes=551&limit=5": {"$ref": "quake_none"}}, "steps": [
+   {"method": "GET", "target": "/admin/api/dev/earthquakes", "session": "dev", "repeat": 10, "expect_status": 200},
+   {"method": "GET", "target": "/admin/api/dev/earthquakes", "session": "dev", "expect_status": 429}
+  ]},
+  {"name": "send_message_ok", "steps": [
+   {"method": "POST", "target": "/admin/api/dev/send-message", "session": "dev", "csrf": true, "json": {"channel_id": "800000000000000001", "content": "  こんにちは\r\nworld\u0000!\r  "}, "fake": {"POST /channels/800000000000000001/messages Bot": {"$ref": "sent"}}, "expect_status": 200},
+   {"method": "POST", "target": "/admin/api/dev/send-message", "session": "dev", "csrf": true, "json": {"channel_id": " 800000000000000002 ", "content": "<@everyone> \"引用\""}, "fake": {"POST /channels/800000000000000002/messages Bot": {"$ref": "sent"}}, "expect_status": 200},
+   {"method": "POST", "target": "/admin/api/dev/send-message", "session": "dev", "csrf": true, "json": {"channel_id": "800000000000000001", "content": {"$repeat": "あ", "times": 2100}}, "fake": {"POST /channels/800000000000000001/messages Bot": {"$ref": "sent"}}, "expect_status": 200},
+   {"method": "POST", "target": "/admin/api/dev/send-message", "session": "dev", "csrf": true, "json": {"channel_id": "８００", "content": "全角の宛先"}, "fake": {"POST /channels/８００/messages Bot": {"$ref": "sent"}}, "expect_status": 200}
+  ]},
+  {"name": "send_message_refusals", "steps": [
+   {"method": "POST", "target": "/admin/api/dev/send-message", "session": "dev", "csrf": true, "json": {"channel_id": "800000000000000001", "content": "   "}, "expect_status": 400},
+   {"method": "POST", "target": "/admin/api/dev/send-message", "session": "dev", "csrf": true, "json": {"channel_id": "800000000000000001", "content": 5}, "expect_status": 400},
+   {"method": "POST", "target": "/admin/api/dev/send-message", "session": "dev", "csrf": true, "json": {"channel_id": "abc", "content": "x"}, "expect_status": 400},
+   {"method": "POST", "target": "/admin/api/dev/send-message", "session": "dev", "csrf": true, "json": {"channel_id": 800000000000000001, "content": "x"}, "expect_status": 400},
+   {"method": "POST", "target": "/admin/api/dev/send-message", "session": "dev", "csrf": true, "json": {"content": "x"}, "expect_status": 400},
+   {"method": "POST", "target": "/admin/api/dev/send-message", "session": "dev", "csrf": true, "body": "x", "expect_status": 400},
+   {"method": "POST", "target": "/admin/api/dev/send-message", "session": "dev", "csrf": true, "json": [1], "expect_status": 400},
+   {"method": "POST", "target": "/admin/api/dev/send-message", "session": "dev", "json": {"channel_id": "800000000000000001", "content": "x"}, "expect_status": 403},
+   {"method": "POST", "target": "/admin/api/dev/send-message", "session": "other", "csrf": true, "json": {"channel_id": "800000000000000001", "content": "x"}, "expect_status": 403},
+   {"method": "POST", "target": "/admin/api/dev/send-message", "json": {"channel_id": "800000000000000001", "content": "x"}, "expect_status": 303},
+   {"method": "GET", "target": "/admin/api/dev/send-message", "session": "dev", "expect_status": 405}
+  ]},
+  {"name": "send_message_discord_fails", "steps": [
+   {"method": "POST", "target": "/admin/api/dev/send-message", "session": "dev", "csrf": true, "json": {"channel_id": "800000000000000001", "content": "x"}, "fake": {"POST /channels/800000000000000001/messages Bot": {"status": 403, "json": {"message": "Missing Access", "code": 50001}}}, "expect_status": 502},
+   {"method": "POST", "target": "/admin/api/dev/send-message", "session": "dev", "csrf": true, "json": {"channel_id": "800000000000000001", "content": "x"}, "fake": {"POST /channels/800000000000000001/messages Bot": {"json": {}}}, "expect_status": 502},
+   {"method": "POST", "target": "/admin/api/dev/send-message", "session": "dev", "csrf": true, "json": {"channel_id": "800000000000000001", "content": "x"}, "fake": {"POST /channels/800000000000000001/messages Bot": {"body": "ok"}}, "expect_status": 502},
+   {"method": "POST", "target": "/admin/api/dev/send-message", "session": "dev", "csrf": true, "json": {"channel_id": "800000000000000001", "content": "x"}, "fake": {"POST /channels/800000000000000001/messages Bot": {"json": null}}, "expect_status": 502}
+  ]},
+  {"name": "send_message_without_bot_token", "bot_token": "", "steps": [
+   {"method": "POST", "target": "/admin/api/dev/send-message", "session": "dev", "csrf": true, "json": {"channel_id": "800000000000000001", "content": "x"}, "expect_status": 502}
+  ]},
+  {"name": "send_message_rate_limit", "fake": {"POST /channels/800000000000000001/messages Bot": {"$ref": "sent"}}, "steps": [
+   {"method": "POST", "target": "/admin/api/dev/send-message", "session": "dev", "csrf": true, "json": {"channel_id": "800000000000000001", "content": "x"}, "repeat": 10, "expect_status": 200},
+   {"method": "POST", "target": "/admin/api/dev/send-message", "session": "dev", "csrf": true, "json": {"channel_id": "800000000000000001", "content": "x"}, "expect_status": 429}
+  ]},
+  {"name": "forward_message_ok", "fake": {"POST /channels/800000000000000002/messages Bot": {"$ref": "sent"}}, "steps": [
+   {"method": "POST", "target": "/admin/api/dev/forward-message", "session": "dev", "csrf": true, "json": {"message_url": " https://discord.com/channels/900000000000000001/800000000000000001/700000000000000001 ", "target_channel_id": "800000000000000002"}, "fake": {"GET /channels/800000000000000001/messages/700000000000000001 Bot": {"$ref": "message"}}, "expect_status": 200},
+   {"method": "POST", "target": "/admin/api/dev/forward-message", "session": "dev", "csrf": true, "json": {"message_url": "http://discordapp.com/channels/1/800000000000000001/700000000000000002?x=1", "target_channel_id": "800000000000000002"}, "fake": {"GET /channels/800000000000000001/messages/700000000000000002 Bot": {"json": {"content": "", "author": {"global_name": null, "username": "hanako"}}}}, "expect_status": 200},
+   {"method": "POST", "target": "/admin/api/dev/forward-message", "session": "dev", "csrf": true, "json": {"message_url": "https://discord.com/channels/1/800000000000000001/700000000000000003", "target_channel_id": "800000000000000002"}, "fake": {"GET /channels/800000000000000001/messages/700000000000000003 Bot": {"json": {"content": [1, "a", null, true]}}}, "expect_status": 200},
+   {"method": "POST", "target": "/admin/api/dev/forward-message", "session": "dev", "csrf": true, "json": {"message_url": "https://discord.com/channels/1/800000000000000001/700000000000000004", "target_channel_id": "800000000000000002"}, "fake": {"GET /channels/800000000000000001/messages/700000000000000004 Bot": {"json": {"author": {"global_name": "", "username": 42}, "content": {"$repeat": "本", "times": 2100}}}}, "expect_status": 200},
+   {"method": "POST", "target": "/admin/api/dev/forward-message", "session": "dev", "csrf": true, "json": {"message_url": "https://discord.com/channels/1/２/３", "target_channel_id": "800000000000000002"}, "fake": {"GET /channels/２/messages/３ Bot": {"json": {"content": "全角の ID"}}}, "expect_status": 200}
+  ]},
+  {"name": "forward_message_refusals", "steps": [
+   {"method": "POST", "target": "/admin/api/dev/forward-message", "session": "dev", "csrf": true, "json": {"message_url": "https://example.com/channels/1/2/3", "target_channel_id": "800000000000000002"}, "expect_status": 400},
+   {"method": "POST", "target": "/admin/api/dev/forward-message", "session": "dev", "csrf": true, "json": {"message_url": "https://discord.com/channels/1/2/3", "target_channel_id": "abc"}, "expect_status": 400},
+   {"method": "POST", "target": "/admin/api/dev/forward-message", "session": "dev", "csrf": true, "json": {"message_url": "https://discord.com/channels/1/2", "target_channel_id": "abc"}, "expect_status": 400},
+   {"method": "POST", "target": "/admin/api/dev/forward-message", "session": "dev", "csrf": true, "json": {"message_url": "https://discord.com/channels/1/2/3", "target_channel_id": "4"}, "fake": {"GET /channels/2/messages/3 Bot": {"status": 404, "json": {"message": "Unknown Message", "code": 10008}}}, "expect_status": 502},
+   {"method": "POST", "target": "/admin/api/dev/forward-message", "session": "dev", "csrf": true, "json": {"message_url": "https://discord.com/channels/1/2/3", "target_channel_id": "4"}, "fake": {"GET /channels/2/messages/3 Bot": {"json": [1]}}, "expect_status": 502},
+   {"method": "POST", "target": "/admin/api/dev/forward-message", "session": "dev", "csrf": true, "json": {"message_url": "https://discord.com/channels/1/2/3", "target_channel_id": "4"}, "fake": {"GET /channels/2/messages/3 Bot": {"json": {"author": "x", "content": "a"}}}, "expect_status": 500},
+   {"method": "POST", "target": "/admin/api/dev/forward-message", "session": "dev", "csrf": true, "json": {"message_url": "https://discord.com/channels/1/2/3", "target_channel_id": "4"}, "fake": {"GET /channels/2/messages/3 Bot": {"json": {"content": "a"}}, "POST /channels/4/messages Bot": {"status": 500, "body": "error"}}, "expect_status": 502}
+  ]},
+  {"name": "forward_message_without_bot_token", "bot_token": "", "steps": [
+   {"method": "POST", "target": "/admin/api/dev/forward-message", "session": "dev", "csrf": true, "json": {"message_url": "https://discord.com/channels/1/2/3", "target_channel_id": "4"}, "expect_status": 502}
+  ]},
+  {"name": "news_send_ok", "rss": {"AI ニュース": {"$ref": "rss_main"}}, "fake": {"POST /openai/v1/chat/completions": {"$ref": "groq_ok"}, "POST /channels/800000000000000001/messages Bot": {"$ref": "sent"}}, "steps": [
+   {"method": "POST", "target": "/admin/api/dev/news-send", "session": "dev", "csrf": true, "json": {"channel_id": "800000000000000001", "query": "  AI ニュース  "}, "expect_status": 200}
+  ]},
+  {"name": "news_send_summary_is_reused", "rss": {"AI ニュース": {"$ref": "rss_main"}}, "fake": {"POST /openai/v1/chat/completions": {"$ref": "groq_ok"}, "POST /channels/800000000000000001/messages Bot": {"$ref": "sent"}}, "steps": [
+   {"method": "POST", "target": "/admin/api/dev/news-send", "session": "dev", "csrf": true, "json": {"channel_id": "800000000000000001", "query": "AI ニュース"}, "expect_status": 200},
+   {"method": "POST", "target": "/admin/api/dev/news-send", "session": "dev", "csrf": true, "at": 30, "json": {"channel_id": "800000000000000001", "query": "AI ニュース"}, "expect_status": 200}
+  ]},
+  {"name": "news_send_articles", "fake": {"POST /openai/v1/chat/completions": {"$ref": "groq_ok"}, "POST /channels/800000000000000001/messages Bot": {"$ref": "sent"}}, "steps": [
+   {"method": "POST", "target": "/admin/api/dev/news-send", "session": "dev", "csrf": true, "json": {"channel_id": "800000000000000001", "query": "C++ & 半導体"}, "rss": {"C++ & 半導体": {"$ref": "rss_minimal"}}, "expect_status": 200},
+   {"method": "POST", "target": "/admin/api/dev/news-send", "session": "dev", "csrf": true, "json": {"channel_id": "800000000000000001", "query": "日付なし"}, "rss": {"日付なし": {"$ref": "rss_naive_date"}}, "expect_status": 200},
+   {"method": "POST", "target": "/admin/api/dev/news-send", "session": "dev", "csrf": true, "json": {"channel_id": "800000000000000001", "query": "読めない日付"}, "rss": {"読めない日付": {"$ref": "rss_odd_date"}}, "expect_status": 200},
+   {"method": "POST", "target": "/admin/api/dev/news-send", "session": "dev", "csrf": true, "json": {"channel_id": "800000000000000001", "query": "長い記事"}, "rss": {"長い記事": {"$ref": "rss_long"}}, "fake": {"POST /openai/v1/chat/completions": {"$ref": "groq_long"}}, "expect_status": 200}
+  ]},
+  {"name": "news_send_summary_fails", "fake": {"POST /channels/800000000000000001/messages Bot": {"$ref": "sent"}}, "steps": [
+   {"method": "POST", "target": "/admin/api/dev/news-send", "session": "dev", "csrf": true, "json": {"channel_id": "800000000000000001", "query": "AI ニュース"}, "rss": {"AI ニュース": {"$ref": "rss_main"}}, "fake": {"POST /openai/v1/chat/completions": {"$ref": "groq_rejects"}}, "expect_status": 200},
+   {"method": "POST", "target": "/admin/api/dev/news-send", "session": "dev", "csrf": true, "json": {"channel_id": "800000000000000001", "query": "日付なし"}, "rss": {"日付なし": {"$ref": "rss_naive_date"}}, "fake": {"POST /openai/v1/chat/completions": {"$ref": "groq_null"}}, "expect_status": 200}
+  ]},
+  {"name": "news_send_without_groq_key", "groq_key": null, "rss": {"AI ニュース": {"$ref": "rss_main"}}, "fake": {"POST /channels/800000000000000001/messages Bot": {"$ref": "sent"}}, "steps": [
+   {"method": "POST", "target": "/admin/api/dev/news-send", "session": "dev", "csrf": true, "json": {"channel_id": "800000000000000001", "query": "AI ニュース"}, "expect_status": 200}
+  ]},
+  {"name": "news_send_no_articles", "steps": [
+   {"method": "POST", "target": "/admin/api/dev/news-send", "session": "dev", "csrf": true, "json": {"channel_id": "800000000000000001", "query": "空"}, "rss": {"空": {"$ref": "rss_empty"}}, "expect_status": 404},
+   {"method": "POST", "target": "/admin/api/dev/news-send", "session": "dev", "csrf": true, "json": {"channel_id": "800000000000000001", "query": "壊れた"}, "rss": {"壊れた": {"$ref": "rss_broken"}}, "expect_status": 404},
+   {"method": "POST", "target": "/admin/api/dev/news-send", "session": "dev", "csrf": true, "json": {"channel_id": "800000000000000001", "query": "落ちている"}, "rss": {"落ちている": {"$ref": "rss_down"}}, "expect_status": 404}
+  ]},
+  {"name": "news_send_refusals", "steps": [
+   {"method": "POST", "target": "/admin/api/dev/news-send", "session": "dev", "csrf": true, "json": {"channel_id": "800000000000000001", "query": "   "}, "expect_status": 400},
+   {"method": "POST", "target": "/admin/api/dev/news-send", "session": "dev", "csrf": true, "json": {"channel_id": "x", "query": "AI"}, "expect_status": 400},
+   {"method": "POST", "target": "/admin/api/dev/news-send", "session": "dev", "json": {"channel_id": "800000000000000001", "query": "AI"}, "expect_status": 403}
+  ]},
+  {"name": "news_send_discord_fails", "rss": {"AI ニュース": {"$ref": "rss_main"}}, "fake": {"POST /openai/v1/chat/completions": {"$ref": "groq_ok"}, "POST /channels/800000000000000001/messages Bot": {"status": 403, "json": {"message": "Missing Permissions", "code": 50013}}}, "steps": [
+   {"method": "POST", "target": "/admin/api/dev/news-send", "session": "dev", "csrf": true, "json": {"channel_id": "800000000000000001", "query": "AI ニュース"}, "expect_status": 502}
+  ]},
+  {"name": "news_send_without_bot_token", "bot_token": "", "rss": {"AI ニュース": {"$ref": "rss_main"}}, "fake": {"POST /openai/v1/chat/completions": {"$ref": "groq_ok"}}, "steps": [
+   {"method": "POST", "target": "/admin/api/dev/news-send", "session": "dev", "csrf": true, "json": {"channel_id": "800000000000000001", "query": "AI ニュース"}, "expect_status": 502}
+  ]},
+  {"name": "news_send_rate_limit", "rss": {"AI ニュース": {"$ref": "rss_main"}}, "fake": {"POST /openai/v1/chat/completions": {"$ref": "groq_ok"}, "POST /channels/800000000000000001/messages Bot": {"$ref": "sent"}}, "steps": [
+   {"method": "POST", "target": "/admin/api/dev/news-send", "session": "dev", "csrf": true, "json": {"channel_id": "800000000000000001", "query": "AI ニュース"}, "repeat": 5, "expect_status": 200},
+   {"method": "POST", "target": "/admin/api/dev/news-send", "session": "dev", "csrf": true, "json": {"channel_id": "800000000000000001", "query": "AI ニュース"}, "expect_status": 429}
+  ]},
+  {"name": "channels_listing", "fake": {"GET /guilds/900000000000000001/channels Bot": {"$ref": "channels"}}, "steps": [
+   {"method": "GET", "target": "/admin/api/dev/channels?guild_id=900000000000000001", "session": "dev", "expect_status": 200}
+  ]},
+  {"name": "channels_are_reused", "fake": {"GET /guilds/900000000000000001/channels Bot": {"$ref": "channels"}}, "steps": [
+   {"method": "GET", "target": "/admin/api/dev/channels?guild_id=900000000000000001", "session": "dev", "expect_status": 200},
+   {"method": "GET", "target": "/admin/api/dev/channels?guild_id=900000000000000001", "session": "dev", "at": 30, "expect_status": 200},
+   {"method": "GET", "target": "/admin/api/dev/channels?guild_id=900000000000000001", "session": "dev", "at": 60, "expect_status": 200}
+  ]},
+  {"name": "channels_fullwidth_guild", "steps": [
+   {"method": "GET", "target": "/admin/api/dev/channels?guild_id=%EF%BC%90%EF%BC%91%EF%BC%92", "session": "dev", "fake": {"GET /guilds/12/channels Bot": {"json": [{"id": "1", "type": 0, "name": "only"}]}}, "expect_status": 200}
+  ]},
+  {"name": "channels_refusals", "steps": [
+   {"method": "GET", "target": "/admin/api/dev/channels", "session": "dev", "expect_status": 422},
+   {"method": "GET", "target": "/admin/api/dev/channels?guild_id=", "session": "dev", "expect_status": 400},
+   {"method": "GET", "target": "/admin/api/dev/channels?guild_id=abc", "session": "dev", "expect_status": 400},
+   {"method": "GET", "target": "/admin/api/dev/channels", "session": "other", "expect_status": 403},
+   {"method": "GET", "target": "/admin/api/dev/channels", "expect_status": 303},
+   {"method": "POST", "target": "/admin/api/dev/channels?guild_id=1", "session": "dev", "csrf": true, "expect_status": 405}
+  ]},
+  {"name": "channels_discord_fails", "steps": [
+   {"method": "GET", "target": "/admin/api/dev/channels?guild_id=900000000000000001", "session": "dev", "fake": {"GET /guilds/900000000000000001/channels Bot": {"status": 500, "body": "error"}}, "expect_status": 200},
+   {"method": "GET", "target": "/admin/api/dev/channels?guild_id=900000000000000001", "session": "dev", "at": 1, "fake": {"GET /guilds/900000000000000001/channels Bot": {"status": 429, "headers": {"Retry-After": "5"}, "json": {"message": "You are being rate limited.", "retry_after": 5}}}, "expect_status": 200},
+   {"method": "GET", "target": "/admin/api/dev/channels?guild_id=900000000000000001", "session": "dev", "at": 2, "expect_status": 200},
+   {"method": "GET", "target": "/admin/api/dev/channels?guild_id=900000000000000001", "session": "dev", "at": 10, "fake": {"GET /guilds/900000000000000001/channels Bot": {"json": {"a": 1}}}, "expect_status": 200}
+  ]},
+  {"name": "channels_crashes", "steps": [
+   {"method": "GET", "target": "/admin/api/dev/channels?guild_id=900000000000000001", "session": "dev", "fake": {"GET /guilds/900000000000000001/channels Bot": {"json": ["x"]}}, "expect_status": 500},
+   {"method": "GET", "target": "/admin/api/dev/channels?guild_id=900000000000000001", "session": "dev", "at": 60, "fake": {"GET /guilds/900000000000000001/channels Bot": {"json": [{"id": "1", "type": [0]}]}}, "expect_status": 500},
+   {"method": "GET", "target": "/admin/api/dev/channels?guild_id=900000000000000001", "session": "dev", "at": 120, "fake": {"GET /guilds/900000000000000001/channels Bot": {"json": [{"type": 0, "name": "a"}]}}, "expect_status": 500},
+   {"method": "GET", "target": "/admin/api/dev/channels?guild_id=900000000000000001", "session": "dev", "at": 180, "fake": {"GET /guilds/900000000000000001/channels Bot": {"json": [{"id": "1", "type": 0, "name": null}]}}, "expect_status": 500}
+  ]},
+  {"name": "channels_rate_limit", "fake": {"GET /guilds/900000000000000001/channels Bot": {"$ref": "channels"}}, "steps": [
+   {"method": "GET", "target": "/admin/api/dev/channels?guild_id=900000000000000001", "session": "dev", "repeat": 30, "expect_status": 200},
+   {"method": "GET", "target": "/admin/api/dev/channels?guild_id=900000000000000001", "session": "dev", "expect_status": 429}
+  ]},
+  {"name": "user_lookup_ok", "fake": {"GET /users/123456789012345678 Bot": {"$ref": "user"}}, "steps": [
+   {"method": "GET", "target": "/admin/api/dev/user?user_id=123456789012345678", "session": "dev", "expect_status": 200}
+  ]},
+  {"name": "user_lookup_variants", "steps": [
+   {"method": "GET", "target": "/admin/api/dev/user?user_id=0", "session": "dev", "fake": {"GET /users/0 Bot": {"json": {"username": "zero", "bot": true}}}, "expect_status": 200},
+   {"method": "GET", "target": "/admin/api/dev/user?user_id=%20%201%20", "session": "dev", "fake": {"GET /users/1 Bot": {"json": {"id": 1, "avatar": 5, "global_name": ""}}}, "expect_status": 200},
+   {"method": "GET", "target": "/admin/api/dev/user?user_id=9999999999999999999999999", "session": "dev", "fake": {"GET /users/99999999999999999999 Bot": {"json": {"id": "99999999999999999999", "username": "big", "bot": 0}}}, "expect_status": 200},
+   {"method": "GET", "target": "/admin/api/dev/user?user_id=%EF%BC%91%EF%BC%92%EF%BC%93", "session": "dev", "fake": {"GET /users/１２３ Bot": {"json": {"id": "123", "username": "全角", "avatar": "abc"}}}, "expect_status": 200}
+  ]},
+  {"name": "user_lookup_not_found", "steps": [
+   {"method": "GET", "target": "/admin/api/dev/user?user_id=5", "session": "dev", "fake": {"GET /users/5 Bot": {"status": 404, "json": {"message": "Unknown User", "code": 10013}}}, "expect_status": 404},
+   {"method": "GET", "target": "/admin/api/dev/user?user_id=5", "session": "dev", "fake": {"GET /users/5 Bot": {"json": [1]}}, "expect_status": 404},
+   {"method": "GET", "target": "/admin/api/dev/user?user_id=5", "session": "dev", "fake": {"GET /users/5 Bot": {"json": null}}, "expect_status": 404}
+  ]},
+  {"name": "user_lookup_without_bot_token", "bot_token": "", "steps": [
+   {"method": "GET", "target": "/admin/api/dev/user?user_id=5", "session": "dev", "expect_status": 404}
+  ]},
+  {"name": "user_lookup_refusals", "steps": [
+   {"method": "GET", "target": "/admin/api/dev/user", "session": "dev", "expect_status": 422},
+   {"method": "GET", "target": "/admin/api/dev/user?user_id=x", "session": "dev", "expect_status": 400},
+   {"method": "GET", "target": "/admin/api/dev/user?user_id=1", "session": "other", "expect_status": 403},
+   {"method": "GET", "target": "/admin/api/dev/user?user_id=1", "expect_status": 303}
+  ]},
+  {"name": "user_lookup_rate_limit", "fake": {"GET /users/5 Bot": {"json": {"id": "5", "username": "five"}}}, "steps": [
+   {"method": "GET", "target": "/admin/api/dev/user?user_id=5", "session": "dev", "repeat": 20, "expect_status": 200},
+   {"method": "GET", "target": "/admin/api/dev/user?user_id=5", "session": "dev", "expect_status": 429}
+  ]}
+ ]
+}

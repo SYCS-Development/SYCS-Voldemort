@@ -88,6 +88,10 @@ GENERATORS = [
     ("admin_sql_split", ".", ["rust/apps/admin/tests/fixtures/sql_split/generate.py"], None, False),
     ("admin_sql_api", ".", ["rust/apps/admin/tests/fixtures/sql_api/generate.py"], None, False),
     ("admin_sql_cells", ".", ["rust/apps/admin/tests/fixtures/sql_cells/generate.py"], None, True),
+    # 管理画面の開発者パネルのうち外へ出るもの（A9）: P2P地震情報・Discord への送信と転記・ニュースの即時送信・
+    # チャンネルと利用者の参照（Discord・P2P地震情報・RSS・Groq は 1 つの偽物が兼ねる）。
+    # 道具が自分の隣に書き出す。
+    ("admin_dev_remote", ".", ["rust/apps/admin/tests/fixtures/dev_remote/generate.py"], None, False),
 ]
 
 

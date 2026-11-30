@@ -19,6 +19,9 @@
 //!
 //! - 開発者パネル（A8）: `DJAUDIO_CACHE_DIR`（キャッシュの一覧・削除・掃除。Bot と同じボリューム）・`<SETTINGS_DIR>/logs`
 //!   （ログの読み出し）・`DEV_USER_ID`。Bot への依頼は `user_state_audit` の `dev_signal` 表へ置く（`sycs_admin::dev`）
+//! - 開発者パネルの外へ出るもの（A9）: P2P地震情報（`https://api.p2pquake.net/v2/history`）・Google News の RSS・
+//!   Groq（`GROQ_API_KEY`・`GROQ_BASE_URL`・`GROQ_MAX_*`・`GROQ_*_SECONDS`。Bot と同じ読み方）・`NEWS_SUMMARY_MODEL`
+//!   （`sycs_admin::dev::remote`）
 //!
 //! - 監視（A7）: `/admin/api/metrics`・`/admin/api/incidents`・`/metrics`（`METRICS_PATH`・`METRICS_ALLOWED_CIDRS`・
 //!   `METRICS_STALE_AFTER_SECONDS`・`BACKUP_STATUS_FILE`。Valkey は `VALKEY_URL`・`VALKEY_TIMEOUT_SECONDS`・
