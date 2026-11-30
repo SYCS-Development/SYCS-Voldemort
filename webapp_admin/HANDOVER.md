@@ -161,8 +161,9 @@
   `browser-check.js` を全部のページが読む
 - イメージの確かめ（本番の CPU のふりで起動し、本番の compose と同じ付け方で起こして、ログイン画面が返ること）
 - 全部を一緒に起こす確かめ（nginx を通して管理画面と `/static/` に届くこと。`docker/stack-smoke.sh`）
-- 画面のスクリーンショット（CI の `UI` のジョブ。`tools/ui/` が、ライトとダーク・スマホとパソコンの幅で撮り、
-  main の画面と比べた絵を出す。[docs/DESIGN_SYSTEM.ja.md](../docs/DESIGN_SYSTEM.ja.md) の 6.）
+- 画面のスクリーンショット（**CI では撮らない。手元の PC のブラウザで撮る**。`tools/ui/` が、ライトとダーク・
+  スマホとパソコンの幅で撮り、main の画面と比べた絵も出せる。
+  [docs/DESIGN_SYSTEM.ja.md](../docs/DESIGN_SYSTEM.ja.md) の 6.）
 
 ウィンドウの動きなどの操作は、機械では確かめていない（もとは Python の playwright の道具
 `tools/check_admin_ui.py` があった）。画面を変えたら、本番に上げたあとに人が確かめる

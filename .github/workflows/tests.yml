@@ -17,9 +17,10 @@ name: Python
 #   tools/web_goldens.py               nginx の答えの基準のうち、Web の静的ファイルの中身で決まる値を作り直す
 #                                      （format.yml が、CSS を作り直したあとに回す）
 #   tools/build_icon_sprite.py ほか    人が手で回す道具
-#   tools/ui/                          画面のスクリーンショット（ui.yml が回す。偽物の答えを作る fixtures.py は
-#                                      標準ライブラリだけ。ブラウザを動かす screens.py と、絵を比べる compare.py は、
-#                                      UI のジョブでだけ入れる部品を、使うときに読み込む）
+#   tools/ui/                          画面のスクリーンショット（人が手元の PC で回す。CI では撮らない。偽物の答えを作る
+#                                      fixtures.py は標準ライブラリだけ。ブラウザを動かす screens.py と、絵を比べる
+#                                      compare.py は、手元でだけ入れる部品を、使うときに読み込む。ここでは、ブラウザ
+#                                      無しで確かめられる決めごとだけを tests/test_ui_tools.py が見る）
 #   tests/                             上の道具と、compose・workflow・Dockerfile の噛み合わせの unittest
 #
 # pytest は入っていない前提のリポジトリなので、テストは必ず unittest で回す。

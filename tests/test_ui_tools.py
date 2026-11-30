@@ -1,13 +1,15 @@
 """画面のスクリーンショットの道具（tools/ui/）の決めごとのテスト。
 
-道具が動くのは CI の UI のジョブだけ（ブラウザが要る。.github/workflows/ui.yml）。ここでは、ブラウザ無しで
-確かめられる決めごとを見る。道具が黙って壊れると「撮れているつもりで、何も比べていない」になりうるので。
+道具を回すのは、人の手元の PC だけ（ブラウザが要る。CI では撮らない: 全部の場面を撮るジョブを 2026-12-01 に
+足したが、重すぎて時間切れになり、同じ日に外した）。ここでは、ブラウザ無しで確かめられる決めごとを見る。道具が
+黙って壊れると「撮れているつもりで、何も比べていない」になりうるので。
 
 - 偽物の答え（fixtures.py）が、画面のスクリプトが読む形で、毎回同じ（乱数や今日の日付に頼らない）
 - 画面のスクリプトが呼ぶ API に、答えが全部ある
 - 撮る場面が、リポジトリにあるもの（テンプレート・基準の答え・案内のページ）を指している
 - 道具が持っている写し（url_for の表・予約の先頭）が、本物（Rust・nginx）と同じ
-- 道具の版とコンテナの版が同じで、CI が呼んでいる
+- 道具の部品の版が固定してあり、CI がブラウザを動かしていない（撮らない）
+- 待ちの輪が、動きを抑える設定で隠れる（撮るたびに違う絵にならない）
 - 比べる側（compare.py）の、絵を使わない部分（名前の分け方・まとめ）
 """
 
@@ -255,14 +257,7 @@ class ProductionShapeTests(unittest.TestCase):
 
 
 class WiringTests(unittest.TestCase):
-    """CI とのつなぎ。"""
-
-    def test_the_browser_image_matches_the_pinned_playwright(self):
-        pinned = re.findall(r"^playwright==(\S+)$", read("tools/ui/requirements.txt"), re.MULTILINE)
-        self.assertEqual(len(pinned), 1)
-        workflow = read(".github/workflows/ui.yml")
-        images = re.findall(r"^\s+image: (\S+)$", workflow, re.MULTILINE)
-        self.assertEqual(images, [f"mcr.microsoft.com/playwright/python:v{pinned[0]}-noble"])
+    """道具の置き方（人が手元の PC で回す。CI では撮らない）。"""
 
     def test_every_requirement_is_pinned(self):
         lines = [line for line in read("tools/ui/requirements.txt").splitlines() if line and not line.startswith("#")]
@@ -270,38 +265,31 @@ class WiringTests(unittest.TestCase):
         for line in lines:
             self.assertRegex(line, r"^[A-Za-z0-9_.-]+==[0-9][0-9A-Za-z.]*$")
 
-    def test_ci_calls_the_ui_workflow_and_keeps_it_out_of_the_gate(self):
+    def test_ci_does_not_take_screenshots(self):
+        """CI は、ブラウザを動かさない・画面を撮らない。
+
+        全部の場面を撮って main の画面と比べるジョブ（UI）を 2026-12-01 に足したが、重すぎて時間切れになり、同じ日に
+        外した（本人の指示）。戻すと、また CI が遅くなって止まる。画面は、手元の PC のブラウザで撮る
+        （docs/DESIGN_SYSTEM.ja.md の 6.）。注釈の中は見ない（なぜ撮らないかは、注釈に書いてある）。
+        """
+        workflows = sorted((ROOT / ".github" / "workflows").glob("*.y*ml"))
+        self.assertGreater(len(workflows), 3)
+        self.assertNotIn("ui.yml", [path.name for path in workflows])
+        for path in workflows:
+            lines = path.read_text(encoding="utf-8").splitlines()
+            body = "\n".join(line for line in lines if not line.lstrip().startswith("#"))
+            with self.subTest(path.name):
+                self.assertNotRegex(body, r"(?i)playwright|chromium|tools/ui/(screens|compare|requirements)")
+
+    def test_the_gate_asks_for_the_four_checks(self):
+        """Merge gate が求めるのは、整形・Python・Rust・変異の 4 つ（撮るジョブを足して、ここに入れない）。"""
         ci = read(".github/workflows/ci.yml")
-        self.assertIn("    uses: ./.github/workflows/ui.yml\n", ci)
         needs = re.findall(r"^    needs: \[([^\]]+)\]$", ci[ci.index("  gate:") :], re.MULTILINE)
         self.assertEqual(needs, ["format, python, rust, mutation"])
 
-    def test_the_workflow_compares_this_tree_with_main(self):
-        workflow = read(".github/workflows/ui.yml")
-        # 2 つの木を、それぞれ 2 つに分担して同時に撮る。分担は、全部の場面をちょうど 1 回ずつ撮る並びであること。
-        for tree, out in ((".", "head"), (".ui-base", "base")):
-            command = rf"screens\.py --root {re.escape(tree)} --out ui-out/{out} --shard (\d)/(\d) > "
-            shards = re.findall(command, workflow)
-            self.assertEqual(shards, [("1", "2"), ("2", "2")], tree)
-        # 全部が終わるのを待つ。落とすのは、この木で撮れなかったときだけ（main の側は、場面や操作を足した変更では
-        # 撮れないものがある）。
-        for pid in ("head1", "head2"):
-            self.assertIn(f'wait "${pid}" || status=1\n', workflow)
-        for pid in ("base1", "base2"):
-            self.assertIn(f'wait "${pid}" || echo ', workflow)
-            self.assertNotIn(f'wait "${pid}" || status=1', workflow)
-        self.assertIn('exit "$status"\n', workflow)
-        self.assertIn("compare.py --base ui-out/base --head ui-out/head --out ui-out/diff", workflow)
-        self.assertIn("          ref: main\n          path: .ui-base\n", workflow)
-
-    def test_the_stylesheets_are_rebuilt_before_the_screenshots(self):
-        """撮る前に、この木の class から CSS を作り直す（入っている CSS が古くても、正しく撮れるように）。"""
-        workflow = read(".github/workflows/ui.yml")
-        build = workflow.index("run: python3 tools/tailwind/build.py --root .\n")
-        self.assertLess(build, workflow.index("screens.py --root . --out ui-out/head"))
-
-    def test_dependabot_watches_the_requirements(self):
-        self.assertIn("      - /tools/ui\n", read(".github/dependabot.yml"))
+    def test_dependabot_leaves_the_requirements_alone(self):
+        """Dependabot は tools/ui/ を見張らない（上げても、CI では何も確かめられない。使う人が手で上げる）。"""
+        self.assertNotIn("/tools/ui", re.sub(r"(?m)^\s*#.*$", "", read(".github/dependabot.yml")))
 
     def test_the_tools_need_no_package_to_be_imported(self):
         """道具は、ブラウザや絵の部品を、使うときにだけ読み込む（このテストが標準ライブラリだけで動くように）。"""

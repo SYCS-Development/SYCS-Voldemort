@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""画面のスクリーンショットを撮る（CI の UI のジョブが回す。手元でも回せる）。
+"""画面のスクリーンショットを撮る（人が、手元の PC のブラウザで回す。CI では回さない）。
 
-    python tools/ui/screens.py --root . --out ui-out/head
-    python tools/ui/screens.py --root . --out ui-out/head --channel msedge --only web-   # 手元の PC で
+    python tools/ui/screens.py --root . --out <置き場> --channel msedge --only web-
+
+CI では回さない: 全部の場面を撮って main と比べるジョブを 2026-12-01 に足したが、重すぎて時間切れになり、同じ日に
+外した（本人の指示。docs/CI.ja.md の 2.）。画面を変えたら、触った画面の場面を --only で選んで、手元で撮る。
 
 サーバーは立てない。ブラウザ（Playwright の Chromium）が出す要求を全部この道具が受けて、その場で答える:
 
@@ -26,14 +28,14 @@
 
 撮れなかった場面が 1 つでもあれば、終わりの値は 1（絵と report.json は、撮れた分だけ残す）。
 
---shard 1/2 のように渡すと、場面を分けて撮る（CI は、1 つの木を 2 つに分けて同時に撮る）。記録は
-report.1of2.json のように、分担ごとの名前で置く。
+--shard 1/2 のように渡すと、場面を分けて撮る（全部の場面を撮るときに、2 つを同時に回して時間を半分にする）。
+記録は report.1of2.json のように、分担ごとの名前で置く。
 
-■ 手元の PC で回すとき
+■ 使うブラウザと部品
 
 --channel に msedge か chrome を渡すと、その PC に入っているブラウザを使う（Playwright のブラウザは取ってこない）。
 要る部品は tools/ui/requirements.txt（リポジトリの外に作った仮想環境に入れる）。文字の形や絵の細部は OS と
-ブラウザで変わるので、手元で撮った絵は、同じ PC で撮った絵とだけ比べる（CI の絵とは比べない）。
+ブラウザで変わるので、撮った絵は、同じ PC で撮った絵とだけ比べる（tools/ui/compare.py）。
 """
 
 from __future__ import annotations

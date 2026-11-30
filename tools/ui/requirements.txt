@@ -1,11 +1,11 @@
 # 画面のスクリーンショットの道具（tools/ui/screens.py・compare.py）が使うもの。
 #
-# 入れるのは CI の UI のジョブ（.github/workflows/ui.yml）だけ。手元の PC にも、本番のイメージにも入れない
-# （ほかの道具とテストは、標準ライブラリだけで動く。tools/ui/fixtures.py もそう）。
+# 入れるのは、画面を撮る人の手元の PC だけ（リポジトリの外に作った仮想環境に）。CI にも、本番のイメージにも
+# 入れない（スクリーンショットは CI で撮らない。ほかの道具とテストは、標準ライブラリだけで動く。
+# tools/ui/fixtures.py もそう）。Dependabot も見張っていない（上げても CI では確かめられない）ので、上げるときは、
+# 撮って確かめながら手で。
 #
-# playwright の版は、ui.yml のコンテナ（mcr.microsoft.com/playwright/python:v<同じ版>-noble）と同じにすること。
-# ブラウザは、コンテナに入っているもの（その版の Playwright 用）を使うので、版が違うと起動しない
-# （tests/test_ui_tools.py が、2 つが同じかを見る）。
+# ブラウザは、その PC に入っているもの（--channel msedge / chrome）を使う。Playwright のブラウザは取ってこない。
 playwright==1.65.2
 # 管理画面のテンプレート（webapp_admin/templates）を描く。本番で描くのは Rust の minijinja（同じ書き方を読む）。
 Jinja2==3.1.6
