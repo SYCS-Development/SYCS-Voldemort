@@ -22,14 +22,19 @@
 //!   無い柵。スティッキーの指示・地震のリプレイなど、ほかの依頼と同じ扱い）
 //! - 読み上げの読み手は、Bot 自身（Python の `guild.me`）がキャッシュに居なければ ID のいちばん小さいメンバー（Python は
 //!   キャッシュに入った順の最初の人。serenity のキャッシュは入った順を持たない）
+//! - **リアクションロールは、本番（[`crate::reaction_roles`]）と同じ形で設定を読む**（メッセージ ID → {絵文字 → ロール}）。
+//!   Python は、項目を `{"channel_id", "emoji", "role_id"}` の形だと思って読んでいて、実際の設定では
+//!   「(絵文字なし) → (ロールが見つかりません)」しか出なかった。Python を消したあと（2026-11-30）、本人の了解を得て直した。
+//!   送り先の設定は無い（設定はメッセージごとで、チャンネルを持たない）ので、`channel_id` の指定が要る。ロールの
+//!   メンションを並べるので、そのロールの人たちに通知が飛ばないようにして送る。基準のこの種類の例は、手で書き直した
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, FixedOffset};
 use serde_json::{Map, Value};
 use serenity::all::{
-    Cache, ChannelId, CreateEmbed, CreateEmbedFooter, CreateMessage, GuildId, Http, MessageId,
-    ReactionType, UserId,
+    Cache, ChannelId, CreateAllowedMentions, CreateEmbed, CreateEmbedFooter, CreateMessage, GuildId,
+    Http, MessageId, ReactionType, UserId,
 };
 use sycs_core::settings::SettingsCache;
 use tracing::{info, warn};
@@ -39,6 +44,7 @@ use crate::commands::settings::python_truthy;
 use crate::djaudio::settings::python_int;
 use crate::log_channel;
 use crate::python_repr::{python_repr, python_str};
+use crate::reaction_roles;
 use crate::sticky::{self, StickyCtx, StickyLocks};
 use crate::tts::{self, Utterance};
 use crate::tts_voice::BoxFuture;
@@ -51,8 +57,11 @@ const TEST_USER_MENTION: &str = "**@テストユーザー**";
 const TEST_USER_NAME: &str = "テストユーザー";
 /// 読み上げのテストで読む文。
 const TTS_TEST_TEXT: &str = "これは読み上げのテストです。";
-/// リアクションロールのテストで、表示する行・付ける絵文字の上限（Python の `[:20]`）。
+/// リアクションロールのテストで、表示する組・付ける絵文字の上限（Discord が 1 つのメッセージに付けられる
+/// リアクションは 20 種類まで）。
 const SHOWN_LIMIT: usize = 20;
+/// 送る本文の長さの上限（Discord は 2000 文字まで。超えると送れない）。
+const CONTENT_LIMIT: usize = 2000;
 /// discord.py の `Color.blue()`（VC 通知のテストの色）。
 const BLUE: u32 = 0x34_98_DB;
 /// discord.py の `Color.light_grey()`（知らないログレベルの色）。
@@ -347,8 +356,8 @@ pub fn as_id(value: Option<&Value>) -> Option<i128> {
 /// - VC 通知: `vc_notify_channel_id`（読めなければ 0 = 未設定。Python の `_get_int_setting`）
 /// - ログ出力: `log_channel_id`
 /// - スティッキー: `sticky_messages` の最初のチャンネル（設定はチャンネルごと）
-/// - リアクションロール: `reaction_roles` の最初の辞書の項目の `channel_id`（Python の読み方のまま。**実際の設定は
-///   メッセージ ID → {絵文字 → ロール} なので、ふつうは「未設定」になる**。HANDBACK の本人に決めてもらうこと）
+/// - リアクションロール: 無い（設定はメッセージ ID → {絵文字 → ロール} で、チャンネルを持たない。送り先は `channel_id` で
+///   指定する。Python は、設定の項目に `channel_id` があると思って探していた）
 /// - 読み上げ: 無い（送り先は `channel_id` で指定する）
 pub fn configured_channel_id(kind: Kind, guild: Option<&Value>) -> Result<Option<i128>, String> {
     Ok(match kind {
@@ -360,11 +369,7 @@ pub fn configured_channel_id(kind: Kind, guild: Option<&Value>) -> Result<Option
             .keys()
             .next()
             .and_then(|key| as_id(Some(&Value::String(key.clone())))),
-        Kind::ReactionRoles => dict(guild, "reaction_roles")?
-            .values()
-            .find_map(Value::as_object)
-            .and_then(|entry| as_id(entry.get("channel_id"))),
-        Kind::Tts => None,
+        Kind::ReactionRoles | Kind::Tts => None,
     })
 }
 
@@ -527,33 +532,37 @@ async fn send_sticky(deps: &Deps<'_>, guild: u64, channel: u64) -> Result<String
     Ok("スティッキーを投稿しました".into())
 }
 
-/// リアクションロール。Python の `_send_reaction_roles`（組み合わせを表示し、絵文字を実際に付けてみる。「絵文字が
-/// もう無い・Bot が使えない」がよくある故障なので、付けて確かめる）。
+/// リアクションロール。設定されている組み合わせ（メッセージごとの、絵文字 → ロール）を表示し、絵文字を実際に付けてみる
+/// （「絵文字がもう無い・Bot が使えない」がよくある故障なので、付けて確かめる）。
+///
+/// 設定は、本番（[`crate::reaction_roles`]）と同じ形で読む（[`role_pairs`]）。ロールのメンションを並べるので、そのロールの
+/// 人たちに通知が飛ばないようにして送る（テストの送信で人を呼び出さない）。
 async fn send_reaction_roles(deps: &Deps<'_>, guild: u64, channel: u64) -> Result<String, String> {
     let label = Kind::ReactionRoles.label();
-    let shown = {
+    let (pairs, names) = {
         let snapshot = deps.settings.snapshot();
         let mappings = dict(snapshot.guild(guild), "reaction_roles")?;
-        (!mappings.is_empty()).then(|| lines_to_show(deps.cache, guild, mappings))
+        let (roles, names) = roles_and_emojis(deps.cache, guild);
+        (role_pairs(mappings, &roles), names)
     };
-    let Some((lines, emojis)) = shown else {
+    if pairs.is_empty() {
         let content = format!(
             "{}\nこのサーバーにはリアクションロールが設定されていません。",
             header(label)
         );
         send(deps, channel, CreateMessage::new().content(content)).await?;
         return Ok("リアクションロール未設定であることを通知しました".into());
-    };
+    }
     let content = format!(
         "{}\n設定されている組み合わせです（このメッセージのリアクションではロールは付きません）。\n{}",
         header(label),
-        lines[..lines.len().min(SHOWN_LIMIT)].join("\n")
+        overview_lines(&pairs).join("\n")
     );
-    let message = send(deps, channel, CreateMessage::new().content(content)).await?;
+    let message = send(deps, channel, quiet_message(&content)).await?;
     let mut added = 0;
     let mut failed: Vec<&str> = Vec::new();
-    for emoji in emojis.iter().take(SHOWN_LIMIT) {
-        let reaction = ReactionType::Unicode(reaction_text(emoji));
+    for emoji in emojis_to_add(&pairs) {
+        let reaction = ReactionType::Unicode(reaction_for(emoji, &names));
         let reacted = deps
             .http
             .create_reaction(ChannelId::new(channel), message, &reaction)
@@ -565,12 +574,111 @@ async fn send_reaction_roles(deps: &Deps<'_>, guild: u64, channel: u64) -> Resul
     }
     if !failed.is_empty() {
         let content = format!("⚠️ 付けられなかった絵文字: {}", failed.join(" "));
-        send(deps, channel, CreateMessage::new().content(content)).await?;
+        send(deps, channel, quiet_message(&content)).await?;
     }
-    Ok(format!(
-        "{} 件を表示し、{added} 個の絵文字を実際に付けました",
-        lines.len()
-    ))
+    let shown = pairs.len().min(SHOWN_LIMIT);
+    Ok(if shown < pairs.len() {
+        format!(
+            "{} 件のうち {shown} 件を表示し、{added} 個の絵文字を実際に付けました",
+            pairs.len()
+        )
+    } else {
+        format!("{shown} 件を表示し、{added} 個の絵文字を実際に付けました")
+    })
+}
+
+/// 誰にも通知を飛ばさないメッセージ（本文は Discord の上限まで）。設定に書かれた文字（ロールのメンション・絵文字の
+/// 書き方）をそのまま並べるときに使う。
+fn quiet_message(content: &str) -> CreateMessage {
+    CreateMessage::new()
+        .content(first_chars(content, CONTENT_LIMIT))
+        .allowed_mentions(CreateAllowedMentions::new())
+}
+
+/// サーバーに在るロールの ID と、サーバーのカスタム絵文字の名前（ID → 名前）。サーバーがキャッシュに無ければ空。
+fn roles_and_emojis(cache: &Cache, guild: u64) -> (HashSet<u64>, HashMap<u64, String>) {
+    let Some(guild) = cache.guild(GuildId::new(guild)) else {
+        return (HashSet::new(), HashMap::new());
+    };
+    let roles = guild.roles.keys().map(|id| id.get()).collect();
+    let names = guild
+        .emojis
+        .iter()
+        .map(|(id, emoji)| (id.get(), emoji.name.clone()))
+        .collect();
+    (roles, names)
+}
+
+/// リアクションロールの 1 組（どのメッセージの、どの絵文字に、どのロールが割り当ててあるか）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RolePair {
+    /// 設定の鍵（リアクションロールを置いたメッセージの ID を文字にしたもの）。
+    pub message: String,
+    /// 設定に書いてある絵文字（前後の空白を落としたもの。空のこともある）。
+    pub emoji: String,
+    /// 割り当てたロール（サーバーに在るときだけ）。
+    pub role: Option<u64>,
+}
+
+/// 設定されている組を、設定の順に並べる。本番（[`crate::reaction_roles`]）と同じ形で読む: `reaction_roles` は
+/// メッセージ ID の文字 → {絵文字 → ロール ID}。辞書でない項目は、本番でも無いのと同じなので飛ばす。ロールの ID の
+/// 読み方（数か、数の文字）も本番と同じ。
+pub fn role_pairs(mappings: &Map<String, Value>, roles: &HashSet<u64>) -> Vec<RolePair> {
+    let mut pairs = Vec::new();
+    for (message, entry) in mappings {
+        let Value::Object(entry) = entry else {
+            continue;
+        };
+        for (emoji, role) in entry {
+            pairs.push(RolePair {
+                message: message.clone(),
+                emoji: strip(emoji).to_string(),
+                role: log_channel::as_channel_id(role).filter(|id| roles.contains(id)),
+            });
+        }
+    }
+    pairs
+}
+
+/// 表示する行。メッセージごとにまとめ、[`SHOWN_LIMIT`] 組まで。超えた分は、最後の 1 行で数だけ伝える。
+pub fn overview_lines(pairs: &[RolePair]) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut current: Option<&str> = None;
+    for pair in pairs.iter().take(SHOWN_LIMIT) {
+        if current != Some(pair.message.as_str()) {
+            lines.push(format!("**メッセージ {}**", pair.message));
+            current = Some(pair.message.as_str());
+        }
+        let emoji = if pair.emoji.is_empty() {
+            "(絵文字なし)"
+        } else {
+            pair.emoji.as_str()
+        };
+        let role = pair.role.map_or_else(
+            || "(ロールが見つかりません)".to_string(),
+            |id| format!("<@&{id}>"),
+        );
+        lines.push(format!("{emoji} → {role}"));
+    }
+    if pairs.len() > SHOWN_LIMIT {
+        lines.push(format!(
+            "ほか {} 件（表示は {SHOWN_LIMIT} 件まで）",
+            pairs.len() - SHOWN_LIMIT
+        ));
+    }
+    lines
+}
+
+/// 実際に付ける絵文字（設定の書き方のまま）。表示する組（[`SHOWN_LIMIT`] まで）のうち、空のものと、同じ絵文字の別の
+/// 書き方（`<:a:1>` と `a:1` と `1`。本番は同じ絵文字として扱う）の 2 つ目からを除く。
+pub fn emojis_to_add(pairs: &[RolePair]) -> Vec<&str> {
+    let mut seen = HashSet::new();
+    pairs
+        .iter()
+        .take(SHOWN_LIMIT)
+        .map(|pair| pair.emoji.as_str())
+        .filter(|emoji| !emoji.is_empty() && seen.insert(reaction_roles::emoji_key_text(emoji)))
+        .collect()
 }
 
 /// discord.py が、文字で渡された絵文字をリアクションの道すじに入れる形。`convert_emoji_reaction`（`emoji.strip('<>')`。
@@ -580,49 +688,21 @@ pub fn reaction_text(emoji: &str) -> String {
     emoji.trim_matches(['<', '>']).to_string()
 }
 
-/// 表示する行と、実際に付ける絵文字。Python の `_send_reaction_roles` の組み立て。
+/// リアクションとして付けるときの書き方。Unicode の絵文字と、名前つきのカスタム絵文字は [`reaction_text`] のまま。
 ///
-/// 辞書でない項目は飛ばす。絵文字は `str(entry.get("emoji") or "").strip()`、ロールは
-/// `guild.get_role(_as_id(entry.get("role_id")) or 0)`（見つかればメンション）。
-fn lines_to_show(
-    cache: &Cache,
-    guild: u64,
-    mappings: &Map<String, Value>,
-) -> (Vec<String>, Vec<String>) {
-    let roles: HashSet<u64> = cache
-        .guild(GuildId::new(guild))
-        .map(|g| g.roles.keys().map(|id| id.get()).collect())
-        .unwrap_or_default();
-    let mut lines = Vec::new();
-    let mut emojis = Vec::new();
-    for entry in mappings.values() {
-        let Value::Object(entry) = entry else {
-            continue;
-        };
-        let emoji = entry
-            .get("emoji")
-            .filter(|v| python_truthy(Some(*v)))
-            .map(python_str)
-            .unwrap_or_default();
-        let emoji = strip(&emoji).to_string();
-        let role = as_id(entry.get("role_id"))
-            .and_then(|id| u64::try_from(id).ok())
-            .filter(|id| roles.contains(id));
-        let shown_emoji = if emoji.is_empty() {
-            "(絵文字なし)"
-        } else {
-            emoji.as_str()
-        };
-        let shown_role = role.map_or_else(
-            || "(ロールが見つかりません)".to_string(),
-            |id| format!("<@&{id}>"),
-        );
-        lines.push(format!("{shown_emoji} → {shown_role}"));
-        if !emoji.is_empty() {
-            emojis.push(emoji);
-        }
+/// 設定の絵文字は `<:name:123>`・`<a:name:123>`・`name:123`・`123` のどれでも同じ絵文字として扱われる
+/// （[`crate::reaction_roles`]）。ID だけの書き方（`123`）は、そのまま送ると Discord が Unicode の絵文字として読んで
+/// 断る（割り当ては効いているのに「付けられなかった」と出てしまう）ので、サーバーの絵文字から名前を引いて `名前:ID` に
+/// する。サーバーに無い絵文字（消された・ほかのサーバーのもの）は、名前を `_` にして送る。
+pub fn reaction_for(emoji: &str, names: &HashMap<u64, String>) -> String {
+    let text = reaction_text(emoji);
+    if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) {
+        return text;
     }
-    (lines, emojis)
+    match text.parse::<u64>() {
+        Ok(id) => format!("{}:{id}", names.get(&id).map_or("_", String::as_str)),
+        Err(_) => text,
+    }
 }
 
 /// 読み上げ。Python の `_send_tts`（本番と同じ `enqueue_message` を通す。無効・VC 未設定なら、そう伝える）。
@@ -775,7 +855,7 @@ mod tests {
             "vc_notify_channel_id": {"broken": 1},
             "log_channel_id": 14,
             "sticky_messages": {"15": {"content": "a"}, "16": {"content": "b"}},
-            "reaction_roles": {"m1": "壊れた", "m2": {"channel_id": 17}, "m3": {"channel_id": 18}},
+            "reaction_roles": {"5555": {"👍": 17}},
             "tts": {"enabled": true, "vc_channel_id": 19},
         });
         let got = |kind| configured_channel_id(kind, Some(&guild));
@@ -784,16 +864,25 @@ mod tests {
         assert_eq!(got(Kind::Vc), Ok(None), "読めない値は 0（未設定）");
         assert_eq!(got(Kind::Logging), Ok(Some(14)));
         assert_eq!(got(Kind::Sticky), Ok(Some(15)), "最初のチャンネル");
-        assert_eq!(got(Kind::ReactionRoles), Ok(Some(17)), "最初の辞書の項目");
+        assert_eq!(
+            got(Kind::ReactionRoles),
+            Ok(None),
+            "リアクションロールの設定はメッセージごとで、チャンネルを持たない"
+        );
         assert_eq!(
             got(Kind::Tts),
             Ok(None),
             "読み上げには本番用のチャンネルが無い"
         );
-        // 実際の設定の形（メッセージ ID → {絵文字 → ロール}）では、channel_id が無いので未設定になる（Python のまま）。
-        let real = json!({"reaction_roles": {"5555": {"👍": 2001}}});
+        // Python が探していた形（項目の channel_id）は、送り先として読まない。壊れた設定でも、送り先は「無い」だけ。
+        let python_shape = json!({"reaction_roles": {"m1": {"channel_id": 17}}});
         assert_eq!(
-            configured_channel_id(Kind::ReactionRoles, Some(&real)),
+            configured_channel_id(Kind::ReactionRoles, Some(&python_shape)),
+            Ok(None)
+        );
+        let broken_block = json!({"reaction_roles": "壊れた"});
+        assert_eq!(
+            configured_channel_id(Kind::ReactionRoles, Some(&broken_block)),
             Ok(None)
         );
         // 辞書のはずのところが壊れていれば誤り（Python の `dict()` の例外）。
@@ -885,5 +974,142 @@ mod tests {
         assert_eq!(reaction_text("<a:blob:123>"), "a:blob:123");
         assert_eq!(reaction_text("<<x>>"), "x");
         assert_eq!(reaction_text("a<b>c"), "a<b>c");
+    }
+
+    fn pair(message: &str, emoji: &str, role: Option<u64>) -> RolePair {
+        RolePair {
+            message: message.into(),
+            emoji: emoji.into(),
+            role,
+        }
+    }
+
+    /// リアクションロールの設定を、本番と同じ形（メッセージ ID → {絵文字 → ロール}）で、設定の順に読むこと。
+    ///
+    /// Python は項目を `{"channel_id", "emoji", "role_id"}` の形だと思って読んでいて、実際の設定では絵文字もロールも
+    /// 取れなかった。辞書でない項目・空の項目は、本番でも無いのと同じ。ロールは、サーバーに在るものだけ。
+    #[test]
+    fn role_pairs_read_the_real_shape() {
+        let settings = json!({
+            "5555": {"👍": 2001, " <:blob:123> ": "2001", "✅": 9999, "": 2001, "❌": "abc"},
+            "5556": "壊れた",
+            "5557": {},
+            "5558": {"🎉": 2001},
+        });
+        let roles = HashSet::from([2001]);
+        assert_eq!(
+            role_pairs(settings.as_object().unwrap(), &roles),
+            vec![
+                pair("5555", "👍", Some(2001)),
+                pair("5555", "<:blob:123>", Some(2001)),
+                pair("5555", "✅", None),
+                pair("5555", "", Some(2001)),
+                pair("5555", "❌", None),
+                pair("5558", "🎉", Some(2001)),
+            ]
+        );
+        // Python が思っていた形は、鍵がそのまま「絵文字」として読まれる（ロールは 1 つも見つからない）。
+        let python_shape = json!({"a": {"channel_id": 1001, "emoji": "👍", "role_id": 2001}});
+        let read = role_pairs(python_shape.as_object().unwrap(), &roles);
+        assert_eq!(
+            read,
+            vec![
+                pair("a", "channel_id", None),
+                pair("a", "emoji", None),
+                pair("a", "role_id", Some(2001)),
+            ]
+        );
+    }
+
+    /// 表示する行は、メッセージごとにまとめること。絵文字の無い組・ロールの無い組も、そう書いて出すこと。
+    #[test]
+    fn overview_lines_group_by_message() {
+        let pairs = [
+            pair("5555", "👍", Some(2001)),
+            pair("5555", "", None),
+            pair("5556", "✅", Some(2002)),
+            pair("5555", "🎉", None),
+        ];
+        assert_eq!(
+            overview_lines(&pairs),
+            [
+                "**メッセージ 5555**",
+                "👍 → <@&2001>",
+                "(絵文字なし) → (ロールが見つかりません)",
+                "**メッセージ 5556**",
+                "✅ → <@&2002>",
+                "**メッセージ 5555**",
+                "🎉 → (ロールが見つかりません)",
+            ]
+        );
+        assert!(overview_lines(&[]).is_empty());
+    }
+
+    /// 上限（20 組）を超えた分は表示せず、最後の行で数だけ伝えること。ちょうど 20 組なら、その行は出ないこと。
+    #[test]
+    fn overview_lines_stop_at_the_limit() {
+        let many: Vec<RolePair> = (1..=23)
+            .map(|n| pair("5555", &format!("e{n:02}"), None))
+            .collect();
+        let lines = overview_lines(&many);
+        assert_eq!(lines.len(), 1 + 20 + 1);
+        assert_eq!(lines[20], "e20 → (ロールが見つかりません)");
+        assert_eq!(lines[21], "ほか 3 件（表示は 20 件まで）");
+        let exact = overview_lines(&many[..20]);
+        assert_eq!(exact.len(), 1 + 20);
+        assert_eq!(exact[20], "e20 → (ロールが見つかりません)");
+    }
+
+    /// 付ける絵文字は、表示する組のものだけ。空のものと、同じ絵文字の別の書き方の 2 つ目からは付けないこと。
+    #[test]
+    fn emojis_to_add_skip_empty_and_repeated_ones() {
+        let pairs = [
+            pair("1", "👍", None),
+            pair("1", "", None),
+            pair("1", "<:blob:123>", None),
+            pair("2", "blob:123", None),
+            pair("2", "123", None),
+            pair("2", "👍", None),
+            pair("2", "✅", None),
+        ];
+        assert_eq!(emojis_to_add(&pairs), ["👍", "<:blob:123>", "✅"]);
+        let many: Vec<RolePair> = (1..=23)
+            .map(|n| pair("1", &format!("e{n:02}"), None))
+            .collect();
+        let added = emojis_to_add(&many);
+        assert_eq!(added.len(), 20);
+        assert_eq!(added[19], "e20");
+    }
+
+    /// リアクションとして付ける書き方。ID だけで書いたカスタム絵文字は `名前:ID` にすること（そのまま送ると、Discord は
+    /// Unicode の絵文字として読んで断る）。サーバーに無い絵文字は、名前を `_` にすること。
+    #[test]
+    fn reactions_name_custom_emoji_written_as_bare_ids() {
+        let names = HashMap::from([(123, "blob".to_string())]);
+        assert_eq!(reaction_for("123", &names), "blob:123");
+        assert_eq!(reaction_for("456", &names), "_:456");
+        assert_eq!(reaction_for("<:blob:123>", &names), ":blob:123");
+        assert_eq!(reaction_for("blob:123", &names), "blob:123");
+        assert_eq!(reaction_for("👍", &names), "👍");
+        assert_eq!(reaction_for("", &names), "");
+        // u64 に収まらない数字の並びは、絵文字の ID ではない。そのまま送る（Discord が断る）。
+        assert_eq!(
+            reaction_for("99999999999999999999999", &names),
+            "99999999999999999999999"
+        );
+    }
+
+    /// 設定に書かれた文字を並べるメッセージは、誰にも通知を飛ばさず、Discord の上限（2000 文字）で切ること。
+    #[test]
+    fn quiet_messages_mention_nobody_and_fit_the_limit() {
+        let content = format!("<@&2001> @everyone {}", "あ".repeat(2500));
+        let v = serde_json::to_value(quiet_message(&content)).unwrap();
+        let sent = v["content"].as_str().unwrap();
+        assert_eq!(sent.chars().count(), 2000);
+        assert!(sent.starts_with("<@&2001> @everyone あ"));
+        assert_eq!(
+            v["allowed_mentions"],
+            json!({"parse": [], "users": [], "roles": []})
+        );
     }
 }

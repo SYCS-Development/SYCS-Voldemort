@@ -1,7 +1,10 @@
 //! 開発者パネルの「通知テスト」（`dev_test_notify`）が、本物の Python と同じ送り先へ、同じものを送ること。
 //!
 //! 基準は `fixtures/dev_test_notify/expected.json`（generate.py が、本物の `services/dev_test_notify.py` と
-//! `_signal_test_notify` に、偽物のサーバー・チャンネル・合成の API を渡して作った。例は cases.json）。ここでは同じ
+//! `_signal_test_notify` に、偽物のサーバー・チャンネル・合成の API を渡して作った。例は cases.json）。
+//! **リアクションロールの例だけは、Python の答えではない。** Python は設定の形を読み違えていた（本番の形は
+//! メッセージ ID → {絵文字 → ロール}）ので、Python を消したあと（2026-11-30）に本番と同じ形で読むように直し、
+//! その例と基準を手で書き直した（設定は jsonb に入るので、鍵は「短い順・同じ長さならバイトの順」で回ってくる）。ここでは同じ
 //! 設定を本物の Postgres の設定の表に入れ、serenity のキャッシュに同じサーバーを入れ、送り先をテストの中の偽物の
 //! Discord（合成の API も兼ねる）に向けて [`dev_test_notify::run_signal`] を回し、例ごとに次の 3 つを比べる:
 //!
