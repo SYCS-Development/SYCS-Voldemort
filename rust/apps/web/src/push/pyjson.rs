@@ -222,13 +222,13 @@ fn utf8(bytes: &[u8]) -> Result<Vec<u32>, LoadError> {
 
 /// UTF-16（`surrogatepass`: 対にならないサロゲートもそのまま 1 文字）。奇数の長さは誤り。
 fn utf16(bytes: &[u8], big: bool) -> Result<Vec<u32>, LoadError> {
-    if bytes.len() % 2 != 0 {
+    let (pairs, rest) = bytes.as_chunks::<2>();
+    if !rest.is_empty() {
         return Err(DECODE_ERROR);
     }
-    let units: Vec<u32> = bytes
-        .chunks_exact(2)
-        .map(|pair| {
-            let pair = [pair[0], pair[1]];
+    let units: Vec<u32> = pairs
+        .iter()
+        .map(|&pair| {
             u32::from(if big {
                 u16::from_be_bytes(pair)
             } else {
@@ -256,12 +256,12 @@ fn utf16(bytes: &[u8], big: bool) -> Result<Vec<u32>, LoadError> {
 
 /// UTF-32（`surrogatepass`: サロゲートの番号も 1 文字。0x10FFFF を超えれば誤り）。4 の倍数でない長さは誤り。
 fn utf32(bytes: &[u8], big: bool) -> Result<Vec<u32>, LoadError> {
-    if bytes.len() % 4 != 0 {
+    let (quads, rest) = bytes.as_chunks::<4>();
+    if !rest.is_empty() {
         return Err(DECODE_ERROR);
     }
-    let mut out = Vec::with_capacity(bytes.len() / 4);
-    for quad in bytes.chunks_exact(4) {
-        let quad = [quad[0], quad[1], quad[2], quad[3]];
+    let mut out = Vec::with_capacity(quads.len());
+    for &quad in quads {
         let code = if big {
             u32::from_be_bytes(quad)
         } else {
