@@ -87,10 +87,11 @@ const CONTROLS = "input, select, textarea";
 
 /* 見た目は daisyUI の fieldset（見出し・入力欄・補足を縦に並べる）。要素は <fieldset> にせず <div> のまま
    にする: <fieldset> は「まとまり」として読み上げられるが、ここは入力欄 1 つで、名前は <label for> が持つ。
-   補足は daisyUI の label（薄い字）。label は折り返さない作りなので、長い補足のために折り返しを戻す。 */
+   補足は daisyUI の label。label は折り返さない作りなので、長い補足のために折り返しを戻す。字の色は、
+   label のまま（60%）だと白い下地との差が 4.35:1 で足りないので、ほかの補足と同じ 70% にする。 */
 const FIELD = "fieldset py-0";
 const FIELD_LABEL = "fieldset-legend mb-0 py-0 text-sm font-medium";
-const FIELD_HELP = "label whitespace-normal text-xs";
+const FIELD_HELP = "label whitespace-normal text-xs text-base-content/70";
 
 export function field(label, control, help) {
   const tail = help ? el("p", { class: FIELD_HELP, text: help }) : null;

@@ -20,14 +20,21 @@ const DURATION_UNITS = [["日", 86400], ["時間", 3600], ["分", 60], ["秒", 1
 const INPUT = "input input-sm w-full";
 const SELECT = "select select-sm w-full";
 const TEXTAREA = "textarea textarea-sm w-full rounded-box";
-const TOGGLE = "toggle toggle-primary toggle-sm";
-const CHECKBOX = "checkbox checkbox-primary checkbox-sm rounded-md";
+/* 切り替えとチェック。
+   - 誤りのとき: daisyUI の toggle-error が赤くするのは「入」のときだけなので、「切」でも赤くなるよう、
+     aria-invalid のあいだは色の変数（--input-color）を error にする。
+   - 無効のとき: daisyUI は部品を 0.3（チェックは 0.2）まで薄くする。行も薄くする（ROW_STATE）ので、掛け合わせると
+     0.18 になって形が消える。部品の側を 0.5 にとどめる（行と合わせて 0.3）。 */
+const TOGGLE = "toggle toggle-primary toggle-sm aria-invalid:[--input-color:var(--color-error)] disabled:opacity-50";
+const CHECKBOX = "checkbox checkbox-primary checkbox-sm rounded-md disabled:opacity-50";
 /* 行の外枠（lib/dom.js の field() と同じもの）。切り替えの行も、補足と誤りの間隔を他の行と揃える。 */
 const ROW = "fieldset py-0";
-/* 無効のときは、見出しと補足も一緒に薄くする（入力欄だけ薄いと、押せない理由が読み取りにくい）。 */
-const ROW_STATE = "transition-opacity duration-200 motion-reduce:transition-none data-[disabled]:opacity-60";
+/* 無効のときは、見出しと補足も一緒に薄くする（入力欄だけ薄いと、押せない理由が読み取りにくい）。
+   ただし、誤りが出ている行は薄くしない（赤い誤りの文まで薄くなって、読めなくなる）。 */
+const ROW_STATE = "transition-opacity duration-200 motion-reduce:transition-none " +
+                  "data-[disabled]:[&:not(:has([aria-invalid]))]:opacity-60";
 /* 補足（field() の補足と同じ見た目）。項目の説明のあとに置く断り書き（取得できなかった・許容範囲）に使う。 */
-const NOTE = "label whitespace-normal text-xs";
+const NOTE = "label whitespace-normal text-xs text-base-content/70";
 
 function splitDuration(seconds) {
   const value = Math.max(0, Math.round(seconds));

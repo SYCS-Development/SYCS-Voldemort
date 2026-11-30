@@ -12,6 +12,7 @@
 
 import * as api from "../lib/api.js";
 import { el, icon, clear, loading } from "../lib/dom.js";
+import { TAB_IDLE } from "../lib/tabs.js";
 import { toast } from "../lib/toast.js";
 
 const BASE = "/admin/api/sql";
@@ -63,8 +64,9 @@ const CELL = "max-w-md truncate border-r border-base-content/10 align-top";
 /* 行番号の列（横に送っても左に留まる）。 */
 const ROWNUM = "sticky left-0 z-1 bg-base-200 text-right tabular-nums text-base-content/50";
 
-/* 結果の上のタブ。選んでいるものは字と下線が primary（エラーのタブは、いつも error の色）。 */
-const RESULT_TAB = "tab gap-1.5 whitespace-nowrap [&.tab-active]:text-primary";
+/* 結果の上のタブ。選んでいるものは字と下線が primary、選んでいないものは窓のタブと同じ濃さ（TAB_IDLE）。
+   エラーのタブは、いつも error の色。 */
+const RESULT_TAB = `tab gap-1.5 whitespace-nowrap [&.tab-active]:text-primary ${TAB_IDLE}`;
 const ERROR_TAB = "tab gap-1.5 whitespace-nowrap text-error";
 
 /* 結果・履歴・メッセージの上の細い帯（件数や状態と、CSV・消すのボタン）。 */
