@@ -43,6 +43,14 @@ TIMEOUT_SECONDS = 1800
 # 結果の言葉。KILLED で始まるものだけが「テストが捕まえた」。
 SURVIVED = "SURVIVED"
 KILLED = "killed"
+# Rust のテストを回すとき、glibc に「FMA・AVX2 を使わない版」の数学関数（log・exp・pow など）を選ばせる。
+#
+# 変異の検査は、テストを本番の CPU（Sandy Bridge）のふり（QEMU）ではなく、runner の CPU でそのまま回す（QEMU は遅い）。
+# runner の CPU には FMA があり、glibc は起動のときに FMA を使う版を選ぶ。その版は、本番の CPU で選ばれる版と、答えの
+# 最後のビットが違うことがある。Web の予測の計算（rust/apps/web/src/forecast/）は Python とビットまで比べているので、
+# そのまま回すと「変えないもの」が落ちた（2026-11-30。2063 個のうち 1 個）。基準を作る道具
+# （rust/apps/web/tests/fixtures/forecast_pure/generate.py）と同じ指定で、本番の CPU と同じ版を選ばせる。
+GLIBC_TUNABLE = "glibc.cpu.hwcaps=-AVX2,-FMA"
 
 
 def load(list_path: str):
@@ -94,6 +102,16 @@ def test_command(kind: str, path: str) -> tuple[list[str], Path]:
     return ["cargo", "test", "--locked", "-q", *packages, "--", "--include-ignored"], ROOT / "rust"
 
 
+def test_environment(kind: str, base: dict[str, str]) -> dict[str, str]:
+    """テストを回すときの環境変数。Rust のときだけ、glibc の数学関数の選び方を足す（GLIBC_TUNABLE の説明）。"""
+    env = dict(base)
+    if kind == "rust":
+        current = env.get("GLIBC_TUNABLES", "")
+        if GLIBC_TUNABLE not in current:
+            env["GLIBC_TUNABLES"] = f"{current}:{GLIBC_TUNABLE}" if current else GLIBC_TUNABLE
+    return env
+
+
 def run_one(kind: str, path: str, before: str, after: str, show_output: bool = False) -> str:
     """1 つの変異を当ててテストを回し、結果の言葉を返す（ファイルは元に戻す）。
 
@@ -109,8 +127,9 @@ def run_one(kind: str, path: str, before: str, after: str, show_output: bool = F
     sink = None if show_output else subprocess.DEVNULL
     try:
         command, cwd = test_command(kind, path)
+        env = test_environment(kind, dict(os.environ))
         try:
-            done = subprocess.run(command, cwd=cwd, stdout=sink, stderr=sink, timeout=TIMEOUT_SECONDS)
+            done = subprocess.run(command, cwd=cwd, env=env, stdout=sink, stderr=sink, timeout=TIMEOUT_SECONDS)
         except subprocess.TimeoutExpired:
             return f"{KILLED} (timeout)"
         return SURVIVED if done.returncode == 0 else KILLED

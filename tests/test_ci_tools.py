@@ -377,6 +377,24 @@ class MutationShardTests(unittest.TestCase):
             with self.assertRaises(SystemExit, msg=bad):
                 mutate_run.parse_shard(bad)
 
+    def test_rust_tests_run_with_the_production_cpu_math(self):
+        """Rust のテストには、glibc に FMA を使わない版の数学関数を選ばせる指定を渡す。
+
+        変異の検査は runner の CPU でそのまま回す。指定が無いと、glibc が FMA を使う版の log・exp・pow を選び、
+        Python とビットまで比べている Web の予測の計算で「変えないもの」が落ちる（実際に落ちた）。基準を作る道具と
+        同じ指定であること、既にある指定を消さないこと、Python のテストには足さないことを確かめる。
+        """
+        # 道具は読み込まずに、文字のまま比べる（読み込むと、webapp を読む道具がカバレッジの分母に入る）。
+        generator = (ROOT / "rust/apps/web/tests/fixtures/forecast_pure/generate.py").read_text(encoding="utf-8")
+        tunable = mutate_run.GLIBC_TUNABLE
+        self.assertIn(f'GLIBC_TUNABLE = "{tunable}"', generator)
+        self.assertEqual(mutate_run.test_environment("rust", {"A": "1"}), {"A": "1", "GLIBC_TUNABLES": tunable})
+        kept = mutate_run.test_environment("rust", {"GLIBC_TUNABLES": "glibc.malloc.arena_max=1"})
+        self.assertEqual(kept["GLIBC_TUNABLES"], f"glibc.malloc.arena_max=1:{tunable}")
+        already = mutate_run.test_environment("rust", {"GLIBC_TUNABLES": tunable})
+        self.assertEqual(already["GLIBC_TUNABLES"], tunable)
+        self.assertEqual(mutate_run.test_environment("python", {"A": "1"}), {"A": "1"})
+
     def test_number_of_shards(self):
         """分担の数（Rust は 5 通りで 1 つ、Python は 3 通りで 1 つ。少なくとも 1、多くても上限まで）。"""
         self.assertEqual(mutate_plan.shards_for("rust", 0), 1)
