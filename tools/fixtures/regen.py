@@ -52,6 +52,9 @@ GENERATORS = [
     # Bot のステータス欄（B12）: 本物の _format_status_text と、discord.py が送る op 3 の文字と、本物の psutil に偽物の
     # /proc を読ませた CPU とメモリの割合の並び（引数なしの cpu_percent() の差の起点）。道具が自分の隣に書き出す。
     ("bot_status_text", ".", [f"{F}/status_text/generate.py"], None, False),
+    # 開発者パネルの通知テスト（B13-signals）: 本物の services/dev_test_notify.py に偽物のサーバーと
+    # 合成の API を渡し、送ったもの・理由と結果の文・書き戻した設定を書く。道具が自分の隣に書き出す。
+    ("bot_dev_test_notify", ".", [f"{F}/dev_test_notify/generate.py"], None, False),
     # 管理画面（rust/apps/admin）: 設定パネルの定義の書き出し（schema.json）と、API の基準（expected.json）。
     # どちらも道具が自分の隣に書き出す（標準出力は使わない）。
     ("admin_schema", ".", ["rust/apps/admin/tests/fixtures/schema/generate.py"], None, False),

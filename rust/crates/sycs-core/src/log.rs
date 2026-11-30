@@ -78,6 +78,9 @@ pub const CATEGORY_RULES: &[(&str, &str)] = &[
     ("sycs_bot::guild_retention", "userstate"),
     // Python の commands（スラッシュコマンドの入口と、打たれた記録）と同じ棚。
     ("sycs_bot::commands", "command"),
+    // 開発者パネルの通知テスト（Python の services.dev_test_notify と同じ dev の棚）。依頼の巡回そのもの
+    // （sycs_bot::signals）は、Python の events.background_tasks と同じ bot の棚のまま。
+    ("sycs_bot::dev_test_notify", "dev"),
     // Python の services.metal_service・commands.metal_commands（metal）と同じ棚。値段の取り口は W3-5 で
     // sycs_core へ移した（Web も使う）ので、ログの名前は sycs_core::metal になる。Bot の中の名前（sycs_bot::metal）の
     // 行も残す。移したときにこの行を足し忘れると、Bot の値段のログが [other] に出る（下のテストが捕まえた）。
@@ -694,6 +697,9 @@ mod tests {
             ("sycs_core::python_error", "system"),
             // Bot のステータス欄（Python の events.background_tasks と同じ bot の棚）。
             ("sycs_bot::status", "bot"),
+            // 開発者パネルの通知テストは dev（Python の services.dev_test_notify）、依頼の巡回は bot のまま。
+            ("sycs_bot::dev_test_notify", "dev"),
+            ("sycs_bot::signals", "bot"),
             // 管理画面（Rust の apps/admin）は admin、数とインシデントは metrics。
             ("sycs_admin::app", "admin"),
             ("sycs_admin::session", "admin"),

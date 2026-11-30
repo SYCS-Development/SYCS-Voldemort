@@ -8,6 +8,7 @@ pub mod colorthief;
 pub mod commands;
 pub mod compat;
 pub mod config;
+pub mod dev_test_notify;
 pub mod djaudio;
 pub mod djaudio_meta;
 pub mod earthquake;

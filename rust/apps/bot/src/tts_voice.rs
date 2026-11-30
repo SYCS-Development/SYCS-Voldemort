@@ -177,6 +177,42 @@ impl Speaker {
     }
 }
 
+/// 合成して、読み上げの係に積む。合成に失敗したら積まない。Python の `enqueue_message`・`enqueue_vc_event` の後ろ半分
+/// （`_vc_has_no_humans` の確かめ → `_synthesize` → キューに積む）。
+///
+/// 読み上げる VC に人間が 1 人もいなければ、合成の API を呼ばない（Python の `_vc_has_no_humans`。鳴らす直前にも同じ
+/// 確かめがある。合成している間に全員が抜けることがあるため）。VC でない・見つからないときは読む。メッセージの読み上げ・
+/// 入退室の読み上げ・開発者パネルの通知テスト（[`crate::dev_test_notify`]）が、同じここを通る。
+pub async fn synthesize_and_enqueue(
+    tts: &crate::tts::TtsApi,
+    out: &dyn VoiceOut,
+    speaker: &Speaker,
+    guild: u64,
+    utterance: crate::tts::Utterance,
+) {
+    if let Ok(vc) = u64::try_from(utterance.vc_channel_id)
+        && nobody_to_hear(out, guild, vc)
+    {
+        info!("[TTS] VC空のため合成しない guild={guild}");
+        return;
+    }
+    let (url, synth_ms) = tts
+        .synthesize(&utterance.text, &utterance.voice, utterance.rate)
+        .await;
+    let (Some(audio_url), Ok(vc)) = (url, u64::try_from(utterance.vc_channel_id)) else {
+        return;
+    };
+    speaker.enqueue(
+        guild,
+        Item {
+            audio_url,
+            vc_channel_id: vc,
+            synth_ms,
+            queued_at: Instant::now(),
+        },
+    );
+}
+
 /// VC の出入り 1 つに応じて、読み上げの係にしてもらうこと。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum VoiceStep {

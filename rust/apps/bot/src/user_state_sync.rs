@@ -1247,6 +1247,40 @@ impl Syncer<'_> {
             tokio::time::sleep(self.config.repair_interval).await;
         }
     }
+
+    /// 開発者パネルの「ユーザー状態DBの自動修復を今すぐ実行」（依頼 `user_state_repair`）。Python の
+    /// `_signal_user_state_repair`。
+    ///
+    /// 全部のサーバーを、定期の同期と同じ錠（`lock`）と同じ履歴の書き方（`USER_STATE_AUTO_REPAIR_WRITE_EVENTS`）で、
+    /// 修復つきで 1 回同期する。出どころは `manual_signal`。待ちは無い（押した人がすぐ結果を見られるように）。
+    /// 設定の掃除はしない（Python も定期の巡回だけ）。
+    pub async fn run_manual_repair(&self, lock: &Mutex<()>) -> GuildTotals {
+        self.sync_all_guilds(
+            MANUAL_SIGNAL_SOURCE,
+            self.config.repair_write_events,
+            true,
+            lock,
+        )
+        .await
+    }
+}
+
+/// 開発者パネルからの修復の出どころ（履歴の `sync_member_manual_signal` などになる）。Python の
+/// `_signal_user_state_repair` の `source`。
+pub const MANUAL_SIGNAL_SOURCE: &str = "manual_signal";
+
+impl<'a> Syncer<'a> {
+    /// Bot の持ち物から作る（起動の後の同期・定期の同期・開発者パネルからの修復が、同じ作り方をする）。
+    pub fn of(http: &'a Http, cache: &'a Cache, state: &'a AppState) -> Self {
+        Self {
+            http,
+            cache,
+            recorder: &state.user_state,
+            settings: &state.settings,
+            config: &state.config.user_state_sync,
+            only_guild_id: state.config.only_guild_id,
+        }
+    }
 }
 
 /// 別のタスクで動かし、途中で落ちたら（パニック）ログに残す（Python の `except Exception` の
@@ -1275,30 +1309,25 @@ pub fn tasks_to_start(config: &BotConfig) -> (bool, bool) {
 
 /// 起動の後の同期と、定期の同期・修復・掃除を、設定に従って動かし始める（[`tasks_to_start`]）。Python の
 /// on_ready のうち利用者の状態のところ。1 プロセスで 1 回だけ呼ぶこと（呼ぶ側の ready が守っている）。
+///
+/// 錠は Bot に 1 つ（`AppState::user_state_sync_lock`）。開発者パネルからの修復（[`Syncer::run_manual_repair`]）も
+/// 同じ錠を使うので、ここで作らない。
 pub fn start(ctx: &Context, state: &Arc<AppState>) {
     let config = &state.config.user_state_sync;
     let (on_ready, auto_repair) = tasks_to_start(&state.config);
-    let lock = Arc::new(Mutex::new(()));
     let launch = |label: &'static str, repair: bool| {
-        let (http, cache, state, lock) = (
+        let (http, cache, state) = (
             Arc::clone(&ctx.http),
             Arc::clone(&ctx.cache),
             Arc::clone(state),
-            Arc::clone(&lock),
         );
         spawn_logged(label, async move {
-            let syncer = Syncer {
-                http: &http,
-                cache: &cache,
-                recorder: &state.user_state,
-                settings: &state.settings,
-                config: &state.config.user_state_sync,
-                only_guild_id: state.config.only_guild_id,
-            };
+            let syncer = Syncer::of(&http, &cache, &state);
+            let lock = &state.user_state_sync_lock;
             if repair {
-                syncer.run_auto_repair(&lock).await;
+                syncer.run_auto_repair(lock).await;
             } else {
-                syncer.run_on_ready(&lock).await;
+                syncer.run_on_ready(lock).await;
             }
         });
     };
@@ -1372,6 +1401,21 @@ mod tests {
         assert_eq!(low.abandoned_after_days, 1);
         let pause = SyncConfig::from_env(&env(&[("USER_STATE_SYNC_GUILD_PAUSE_SECONDS", "0.25")]));
         assert_eq!(pause.guild_pause, Duration::from_millis(250));
+    }
+
+    /// 開発者パネルからの修復が、Python の `_signal_user_state_repair` と同じ出どころ・同じ履歴の書き方・修復つき・
+    /// 同じ錠で回ること（Python のソースと突き合わせる。中身の振る舞いは user_state_sync_golden.rs が Postgres で確かめる）。
+    #[test]
+    fn the_manual_repair_is_the_python_signal() {
+        let python = include_str!("../../../../events/background_tasks.py");
+        let start = python
+            .find("async def _signal_user_state_repair(")
+            .expect("_signal_user_state_repair が見つからない");
+        let body = &python[start..start + python[start..].find("\n\n\n").unwrap()];
+        assert!(body.contains(&format!("source=\"{MANUAL_SIGNAL_SOURCE}\",")));
+        assert!(body.contains("write_events_on_sync=_USER_STATE_AUTO_REPAIR_WRITE_EVENTS,"));
+        assert!(body.contains("run_integrity_repair=True,"));
+        assert!(body.contains("lock=state.user_state_sync_lock,"));
     }
 
     fn update<'a>(event_type: &'a str, status: &'a str, now: DateTime<Utc>) -> Update<'a> {

@@ -1001,6 +1001,76 @@ async fn on_ready_writes_history_and_repairs() {
     assert!(states.contains(&(19, "banned".into(), true)), "{states:?}");
 }
 
+/// 開発者パネルからの修復（依頼 `user_state_repair`）は、定期の同期と同じ錠を待ち、定期の同期と同じ履歴の書き方
+/// （`USER_STATE_AUTO_REPAIR_WRITE_EVENTS`）で全部のサーバーを同期し、修復もすること。出どころは manual_signal
+/// （Python の `_signal_user_state_repair`）。
+#[tokio::test]
+#[ignore = "本物の Postgres が要る（SYCS_TEST_DATABASE_URL）"]
+async fn manual_repair_syncs_like_the_periodic_one_under_the_same_lock() {
+    let (base, _seen) = support::start_fake_discord(respond_tour).await;
+    let http = support::http_to(&base);
+    let cache = tour_cache();
+    let (pool, settings) = settings_with(json!({"1": {}}).as_object().unwrap()).await;
+    let recorder = Recorder::new(pool.clone(), UserStateConfig::default());
+    recorder.ensure_tables(false).await.unwrap();
+    // 状態は BAN なのに旗が立っていない行（同期は触らず、修復が直す）。
+    sqlx::query(
+        "INSERT INTO user_state_current (guild_id, user_id, status, is_in_guild, is_banned, is_timed_out, \
+         roles_json, abilities_json) VALUES ($1, 19, 'banned', FALSE, FALSE, FALSE, '[]', '{}')",
+    )
+    .bind(SG_A as i64)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let config = quick_config();
+    let syncer = Syncer {
+        http: &http,
+        cache: &cache,
+        recorder: &recorder,
+        settings: &settings,
+        config: &config,
+        only_guild_id: None,
+    };
+    // 錠を持たれている間は始まらない（起動の後の同期・定期の同期と、同じ表へ同時に書かない）。
+    let lock = Mutex::new(());
+    let held = lock.lock().await;
+    let waited =
+        tokio::time::timeout(Duration::from_millis(300), syncer.run_manual_repair(&lock)).await;
+    assert!(waited.is_err(), "錠を待たずに始めた");
+    drop(held);
+    let totals = syncer.run_manual_repair(&lock).await;
+    assert_eq!(totals.sync.events_written, 4);
+    assert!(totals.repair_rows > 0, "修復もする");
+    let manual = count(
+        &pool,
+        "SELECT count(*) FROM user_state_event WHERE payload_json = '{\"source\": \"manual_signal\"}'",
+    )
+    .await;
+    assert_eq!(manual, 4);
+    let states = states_of(&pool, SG_A).await;
+    assert!(states.contains(&(19, "banned".into(), true)), "{states:?}");
+    // 定期の同期と同じく、USER_STATE_AUTO_REPAIR_WRITE_EVENTS が偽なら履歴を書かない。
+    sqlx::query("DELETE FROM user_state_current")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM user_state_event")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let quiet = SyncConfig {
+        repair_write_events: false,
+        ..quick_config()
+    };
+    let quiet_syncer = Syncer {
+        config: &quiet,
+        ..syncer
+    };
+    let totals = quiet_syncer.run_manual_repair(&lock).await;
+    assert_eq!(totals.sync.created, 4);
+    assert_eq!(count(&pool, "SELECT count(*) FROM user_state_event").await, 0);
+}
+
 /// 表が無くなっていても、作り直して 1 回だけやり直すこと（同期も修復も）。
 #[tokio::test]
 #[ignore = "本物の Postgres が要る（SYCS_TEST_DATABASE_URL）"]
