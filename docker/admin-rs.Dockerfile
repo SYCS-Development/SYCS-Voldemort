@@ -5,7 +5,7 @@
 # CI がビルドし、下の cpu-check の段で本番の CPU（Sandy Bridge）のふりをして起動し、自分に 1 回尋ねられることを
 # 確かめ、本番の compose と同じ付け方で起こして画面を確かめてから（docker/admin-rs-smoke.sh）、main の版を GHCR
 # （ghcr.io/<持ち主>/sycs-voldemort-admin-rs）に置く（.github/workflows/rust.yml）。本番はそれを取ってくるだけで、
-# 本番のサーバーでは Rust をコンパイルしない。切り替え・確かめ方・戻し方は docs/UPGRADE.ja.md の 7.。
+# 本番のサーバーでは Rust をコンパイルしない。上げ方・確かめ方・戻し方は docs/UPGRADE.ja.md。
 #
 # ■ compose の sycs-voldemort-admin が、このイメージを取ってくる
 #
@@ -15,8 +15,8 @@
 # ■ nginx の後ろでだけ使う
 #
 # このイメージは `/static/` のファイルを返さない（404）。返すのは nginx（docker/nginx/。管理画面の静的ファイルを
-# 焼き込んである）。`/dlaudio/` も持たない（Rust の配信。docker/cdn-rs.Dockerfile）。だから、切り替える前に
-# nginx と Rust の配信に切り替えてあること（docs/UPGRADE.ja.md の 6.）。
+# 焼き込んである）。`/dlaudio/` も持たない（Rust の配信。docker/cdn-rs.Dockerfile）。compose では、nginx と配信が
+# いつも一緒に起きる（外から届くのは nginx だけ）。
 #
 # ■ 焼き込むもの
 #

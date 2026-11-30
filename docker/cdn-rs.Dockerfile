@@ -5,7 +5,7 @@
 # CI がビルドし、下の cpu-check の段で本番の CPU（Sandy Bridge）のふりをして起動し、自分に 1 回尋ねられることを
 # 確かめ、nginx とつないで確かめてから（docker/nginx/smoke.sh）、main の版を GHCR
 # （ghcr.io/<持ち主>/sycs-voldemort-cdn-rs）に置く（.github/workflows/rust.yml）。本番はそれを取ってくるだけで、
-# 本番のサーバーでは Rust をコンパイルしない。compose では profile nginx のときだけ起動する（docs/UPGRADE.ja.md の 6.）。
+# 本番のサーバーでは Rust をコンパイルしない。compose では nginx の後ろで、いつも起動する（docs/UPGRADE.ja.md）。
 #
 # ■ 版
 #

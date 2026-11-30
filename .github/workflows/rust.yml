@@ -456,8 +456,7 @@ jobs:
     #   ghcr.io/<持ち主>/sycs-voldemort-bot-rs・sycs-voldemort-cdn-rs・sycs-voldemort-nginx・sycs-voldemort-admin-rs・
     #   sycs-voldemort-web-rs・sycs-voldemort-postgres-backup
     # **docker-compose.yml のサービスは、全部これらか公式のイメージを取ってくる（本番のサーバーでは何も作らない）。**
-    # 本番はこれを取ってくるだけで、本番のサーバーでは Rust をコンパイルしない（切り替えは docs/UPGRADE.ja.md の
-    # 5.・6.・7.・8.）。
+    # 本番はこれを取ってくるだけで、本番のサーバーでは何も作らない（上げ方は docs/UPGRADE.ja.md）。
     # **lint とテストが通ってから置く**（needs）。落ちた版を本番が取ってこないように。
     # 名札は :main（いちばん新しい main）と :sha-<コミット>（版を決め打ちにしたいとき・戻したいとき）。
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'

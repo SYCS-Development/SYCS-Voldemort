@@ -30,8 +30,8 @@ RUST_SOURCES = (
     ROOT / "rust" / "crates" / "sycs-core" / "src",
     ROOT / "rust" / "crates" / "sycs-web" / "src",
 )
-# compose が Web に渡すが、Rust の Web のコードには名前が出てこないもの（理由つき）。ここに足すときは、
-# UPGRADE の 8. の「切り替えると変わること」にも「読まない」と書くこと（TZ のほかは、下のテストが確かめる）。
+# compose が Web に渡すが、Rust の Web のコードには名前が出てこないもの（理由つき）。読まないものを compose に
+# 足さないこと（Portainer で値を変えても効かない設定を作らない）。
 NOT_READ_BY_RUST = {
     "TZ": "コードは読まない。時刻のライブラリが読む（イメージに tzdata を入れてある）",
 }
@@ -137,9 +137,6 @@ class WebCutoverWiringTests(unittest.TestCase):
         sources = "".join(read(path) for root in RUST_SOURCES for path in sorted(root.rglob("*.rs")))
         unread = sorted(name for name in compose_environment(web_service()) if f'"{name}"' not in sources)
         self.assertEqual(unread, sorted(NOT_READ_BY_RUST))
-        section = read(UPGRADE).split("## 8. Rust の Web に切り替える", 1)[1].split("## 付録 A.", 1)[0]
-        for name in sorted(set(NOT_READ_BY_RUST) - {"TZ"}):
-            self.assertIn(f"`{name}` は読まない", section)
 
     def test_the_push_sender_uses_the_operating_systems_randomness(self):
         """本番の Web Push の送り手は、OS の乱数を使う（決めた値の乱数は、基準のテストのためのもの）。
