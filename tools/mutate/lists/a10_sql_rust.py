@@ -15,6 +15,7 @@ P = "rust/apps/admin/src/sql/pg.rs"
 S = "rust/apps/admin/src/sql/split.rs"
 C = "rust/apps/admin/src/sql/cell.rs"
 W = "rust/apps/admin/src/sql/wire.rs"
+T = "rust/apps/admin/src/sql/types.rs"
 MUTS = [
     (
         "変異なし（通るはず）",
@@ -135,6 +136,25 @@ MUTS = [
         C,
         "    if text.chars().count() <= MAX_CELL_CHARS {",
         "    if text.chars().count() < MAX_CELL_CHARS {",
+    ),
+    # ── 列の型の名前 ──
+    (
+        "配列の型の名前を「中の型[]」の形にしない",
+        T,
+        '    format!("{}[]", typname.strip_prefix(\'_\').unwrap_or(typname))',
+        "    typname.to_string()",
+    ),
+    (
+        "line を配列の名前にする（asyncpg が pg_type を調べない型の一覧から外す）",
+        T,
+        "const ELEMENT_BUT_NOT_ARRAY: [u32; 5] = [19, 600, 601, 603, 628];",
+        "const ELEMENT_BUT_NOT_ARRAY: [u32; 4] = [19, 600, 601, 603];",
+    ),
+    (
+        "表に無い型の名前を引くとき、typelem を見ない",
+        P,
+        "        let has_element = matches!(row.get(1), Some((_, PyValue::Bool(true))));",
+        "        let has_element = matches!(row.get(1), Some((_, PyValue::Bool(false))));",
     ),
     # ── 打ち切り ──
     (

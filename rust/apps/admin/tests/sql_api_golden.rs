@@ -576,11 +576,19 @@ async fn the_sql_api_answers_like_python() {
             }
         }
     }
-    assert!(compared >= 120, "比べた要求が足りない（{compared}）");
     assert!(
         wrong.is_empty(),
         "Python と違う（{} 件）:\n{}",
         wrong.len(),
         wrong.join("\n")
     );
+    // 例の文書（cases.json）に書いた要求を、1 つ残らず比べたこと（基準が短く作られていたら、ここで落ちる）。
+    let planned: usize = document["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|case| case["steps"].as_array().unwrap().len())
+        .sum();
+    assert!(planned > 0, "例の文書に要求が無い");
+    assert_eq!(compared, planned, "比べた要求の数が、例の文書の要求の数と違う");
 }

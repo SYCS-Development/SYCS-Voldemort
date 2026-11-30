@@ -93,8 +93,10 @@ fn the_type_table_matches_pg_type() {
             pair[1].as_str().unwrap().to_string(),
         );
     }
+    // 基準の pg_type が短く作られていないこと（表の型は全部、Postgres の pg_type に行がある。Postgres 16 では、
+    // OID が pg_type_oid_below〔6000〕より小さい型は 191 行）。
     assert!(
-        pg_types.len() > 400,
+        pg_types.len() >= types::builtin_types().len(),
         "pg_type の行が少ない（{}）",
         pg_types.len()
     );

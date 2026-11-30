@@ -15,8 +15,9 @@
 //! `bit`・スナップショットの型は、asyncpg が独自の値（`Record`・`Range`・`Point`・`BitString` など）を作るので、
 //! **Python と違う形になる**（HANDBACK の「Python と変えたところ」）。
 //!
-//! 型の名前（列の `type`）は `pg_type.typname`（asyncpg の名前と同じ。表に無い型は、その場で `pg_type` を引く）。
-//! 表の OID と名前は、基準 `sql_cells` の `pg_type`（CI の Postgres 16 の `pg_catalog.pg_type`）で確かめる。
+//! 型の名前（列の `type`）は asyncpg の `Type.name`（[`display_name`]）。配列でなければ `pg_type.typname`、配列は
+//! 「中の型[]」の形（`_int4` → `int4[]`）。表に無い型は、その場で `pg_type` を引く。
+//! 表の OID と名前（`typname`）は、基準 `sql_cells` の `pg_type`（CI の Postgres 16 の `pg_catalog.pg_type`）で確かめる。
 
 use chrono::{Datelike, NaiveDate};
 
@@ -233,6 +234,24 @@ pub fn lookup(oid: u32) -> Option<(&'static str, Kind)> {
 /// その OID の読み方（表に無ければ [`Kind::Fallback`]）。
 pub fn kind_of(oid: u32) -> Kind {
     lookup(oid).map_or(Kind::Fallback, |(_, kind)| kind)
+}
+
+/// asyncpg が自前の読み方を持っていて `pg_type` を調べない型のうち、`typelem` が 0 でないもの（`name`・`point`・`lseg`・
+/// `box`・`line`）。配列ではないので、名前に `[]` が付かない。
+const ELEMENT_BUT_NOT_ARRAY: [u32; 5] = [19, 600, 601, 603, 628];
+
+/// 列の型の名前（asyncpg の `Type.name`）。`typname` は `pg_type.typname`、`has_element` は `pg_type.typelem` が
+/// 0 でないこと（表の型なら [`Kind::Array`]）。
+///
+/// asyncpg は、自前の読み方を持たない型を `pg_type` で調べ、`typelem` が 0 でなければ名前を「中の型[]」の形に直す
+/// （`asyncpg/protocol/codecs/base.pyx` の `add_types`。先頭の `_` を 1 つ落として `[]` を足す）。配列（`_int4` →
+/// `int4[]`）のほか、`int2vector`・`oidvector` もこの形になる（`int2vector[]`）。自前の読み方を持つ配列（`_text`・
+/// `_oid`）も、同じ形の名前（`text[]`・`oid[]`）で持っている。
+pub fn display_name(oid: u32, typname: &str, has_element: bool) -> String {
+    if !has_element || ELEMENT_BUT_NOT_ARRAY.contains(&oid) {
+        return typname.to_string();
+    }
+    format!("{}[]", typname.strip_prefix('_').unwrap_or(typname))
 }
 
 impl Kind {
@@ -818,6 +837,28 @@ mod tests {
         assert_eq!(kind_of(99_999), Kind::Fallback);
         assert_eq!(Kind::Array(1033).format(), Format::Text);
         assert_eq!(Kind::Array(23).format(), Format::Binary);
+    }
+
+    /// 列の型の名前が asyncpg と同じ形（配列は「中の型[]」。`typelem` があっても配列でない型はそのまま）。
+    #[test]
+    fn display_names_follow_asyncpg() {
+        assert_eq!(display_name(23, "int4", false), "int4");
+        assert_eq!(display_name(1007, "_int4", true), "int4[]");
+        assert_eq!(display_name(22, "int2vector", true), "int2vector[]");
+        assert_eq!(display_name(1006, "_int2vector", true), "int2vector[]");
+        assert_eq!(display_name(1017, "_point", true), "point[]");
+        // 落とす `_` は先頭の 1 つだけ。
+        assert_eq!(display_name(99_999, "__odd", true), "_odd[]");
+        // `typelem` はあるが、asyncpg が自前の読み方を持つので `pg_type` を調べない型。
+        for (oid, name) in [
+            (19, "name"),
+            (600, "point"),
+            (601, "lseg"),
+            (603, "box"),
+            (628, "line"),
+        ] {
+            assert_eq!(display_name(oid, name, true), name);
+        }
     }
 
     /// asyncpg の numeric の組み方（指数と、表示の桁の合わせ方）。

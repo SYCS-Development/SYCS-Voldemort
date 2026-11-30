@@ -482,17 +482,19 @@ impl PgConnection {
         format!("__asyncpg_{prefix}_{:x}__", self.counter)
     }
 
-    /// 表に無い型の名前（`pg_type.typname`。asyncpg の型の調べ方と同じく、同じ接続で引く）。
+    /// 表に無い型の名前（asyncpg の型の調べ方と同じく、同じ接続で `pg_type` を引く。`typelem` が 0 でなければ
+    /// 「中の型[]」の形にする。[`types::display_name`]）。
     async fn type_name(&mut self, oid: u32, timeout: f64) -> Result<String, DbError> {
-        let query = "SELECT typname::text FROM pg_catalog.pg_type WHERE oid = $1::text::oid";
+        let query =
+            "SELECT typname::text, typelem <> 0 FROM pg_catalog.pg_type WHERE oid = $1::text::oid";
         let args = [Arg::Text(oid.to_string())];
         let rows = self.query(query, &args, timeout).await?;
-        let name = rows
-            .first()
-            .and_then(|row| row.first())
-            .map(|(_, value)| value.clone());
-        Ok(match name {
-            Some(PyValue::Str(name)) => name,
+        let Some(row) = rows.first() else {
+            return Ok(oid.to_string());
+        };
+        let has_element = matches!(row.get(1), Some((_, PyValue::Bool(true))));
+        Ok(match row.first() {
+            Some((_, PyValue::Str(name))) => types::display_name(oid, name, has_element),
             _ => oid.to_string(),
         })
     }
@@ -558,7 +560,10 @@ impl PgConnection {
         let mut kinds = Vec::with_capacity(described.fields.len());
         for field in &described.fields {
             let (type_name, kind) = match types::lookup(field.type_oid) {
-                Some((name, kind)) => (name.to_string(), kind),
+                Some((name, kind)) => {
+                    let has_element = matches!(kind, Kind::Array(_));
+                    (types::display_name(field.type_oid, name, has_element), kind)
+                }
                 None => (
                     self.type_name(field.type_oid, timeout).await?,
                     Kind::Fallback,
