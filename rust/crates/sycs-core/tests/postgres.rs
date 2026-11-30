@@ -652,3 +652,102 @@ async fn locked_rows_are_skipped_without_waiting() {
         "ロック中の依頼を拾った"
     );
 }
+
+/// 置いた依頼を、行の形（番号の順に `[用途, 畳む鍵, 中身]`）で読む。
+async fn signal_rows(pool: &PgPool) -> Vec<(String, Option<String>, String)> {
+    sqlx::query_as("SELECT task, dedupe_key, payload FROM dev_signal ORDER BY id")
+        .fetch_all(pool)
+        .await
+        .unwrap()
+}
+
+/// 表が無ければ作り、あれば何もせず、作った表に置いて取り出せること（管理画面は Alembic を待たずに立ち上がる）。
+#[tokio::test]
+#[ignore = "Postgres が要る（SYCS_TEST_DATABASE_URL）"]
+async fn the_table_is_made_on_first_use_and_left_alone_after() {
+    let pool = isolated_pool("signal_ensure").await;
+    sqlx::query("DROP TABLE dev_signal")
+        .execute(&pool)
+        .await
+        .unwrap();
+    signals::ensure_table(&pool).await.unwrap();
+    signals::write(&pool, "sticky", "{}", false).await.unwrap();
+    signals::ensure_table(&pool).await.unwrap();
+    assert_eq!(signals::pending(&pool).await.unwrap(), ["sticky"]);
+    let taken = signals::claim(&pool, signals::CLAIM_BATCH).await.unwrap();
+    assert_eq!(taken.len(), 1);
+    assert_eq!(taken[0].task, "sticky");
+}
+
+/// 用途ごとに畳む依頼は 1 行（中身だけ差し替わり、番号は最初のまま）、サーバーごとの依頼は 1 回ごとに別の行。
+///
+/// 畳み方がずれると、2 つのサーバーの管理者が続けて押したときに、先の依頼が黙って消える。
+#[tokio::test]
+#[ignore = "Postgres が要る（SYCS_TEST_DATABASE_URL）"]
+async fn writes_collapse_by_task_and_stay_apart_per_guild() {
+    let pool = isolated_pool("signal_write").await;
+    signals::write(&pool, "news_feeds", "a", false)
+        .await
+        .unwrap();
+    signals::write(&pool, "eq_replay", "b", true).await.unwrap();
+    signals::write(&pool, "news_feeds", "c", false)
+        .await
+        .unwrap();
+    signals::write(&pool, "eq_replay", "d", true).await.unwrap();
+    // 置かれた順が、文字の順とも、その逆とも違うようにする（最後に、文字の順では最後に来る用途を置く）。
+    signals::write(&pool, "sticky", "e", false).await.unwrap();
+    let row = |task: &str, key: Option<&str>, payload: &str| {
+        (
+            task.to_string(),
+            key.map(str::to_string),
+            payload.to_string(),
+        )
+    };
+    assert_eq!(
+        signal_rows(&pool).await,
+        [
+            row("news_feeds", Some("news_feeds"), "c"),
+            row("eq_replay", None, "b"),
+            row("eq_replay", None, "d"),
+            row("sticky", Some("sticky"), "e"),
+        ]
+    );
+    // 差し替えたときは、置く文を流さない（流すと一意制約に当たって、番号が 1 つ無駄に進み、Postgres のログに誤りが残る）。
+    // 置けた 4 行の番号が 1 から続いていれば、差し替え（3 回目）は番号を使っていない。
+    let ids: Vec<(i64,)> = sqlx::query_as("SELECT id FROM dev_signal ORDER BY id")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(ids, [(1,), (2,), (3,), (4,)]);
+    // 待っている用途は文字の順（同じ用途が複数あればその数だけ。置かれた順でも、その逆でもない）。
+    assert_eq!(
+        signals::pending(&pool).await.unwrap(),
+        ["eq_replay", "eq_replay", "news_feeds", "sticky"]
+    );
+    // 取り出すと、置かれた順に出る。
+    let taken = signals::claim(&pool, signals::CLAIM_BATCH).await.unwrap();
+    let payloads: Vec<&str> = taken.iter().map(|s| s.payload.as_str()).collect();
+    assert_eq!(payloads, ["c", "b", "d", "e"]);
+    assert!(signals::pending(&pool).await.unwrap().is_empty());
+}
+
+/// 同じ用途を同時に置いても、片方が落ちず（一意制約に当たった側は黙って終わり）、1 行だけ残ること。
+#[tokio::test]
+#[ignore = "Postgres が要る（SYCS_TEST_DATABASE_URL）"]
+async fn racing_writes_of_one_task_leave_one_row() {
+    let pool = isolated_pool("signal_race").await;
+    let mut tasks = Vec::new();
+    for n in 0..8 {
+        let pool = pool.clone();
+        tasks.push(tokio::spawn(async move {
+            signals::write(&pool, "sticky", &n.to_string(), false).await
+        }));
+    }
+    for task in tasks {
+        task.await.unwrap().unwrap();
+    }
+    let rows = signal_rows(&pool).await;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].0, "sticky");
+    assert_eq!(rows[0].1.as_deref(), Some("sticky"));
+}

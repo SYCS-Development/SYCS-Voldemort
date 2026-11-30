@@ -80,6 +80,9 @@ GENERATORS = [
     # Netdata が読む /metrics の接続元の判定と本文（prometheus）。どちらも道具が自分の隣に書き出す。
     ("admin_monitor", ".", ["rust/apps/admin/tests/fixtures/monitor/generate.py"], None, False),
     ("admin_prometheus", ".", ["rust/apps/admin/tests/fixtures/prometheus/generate.py"], None, False),
+    # 管理画面の開発者パネルのうち中で済むもの（A8）: 概要・ログ・設定の書き出しと取り込み・DJAudio のキャッシュ・
+    # Bot への依頼（偽物の Discord と、SQLite に向けた本物の dev_signals・settings_pg）。道具が自分の隣に書き出す。
+    ("admin_dev_local", ".", ["rust/apps/admin/tests/fixtures/dev_local/generate.py"], None, False),
 ]
 
 
