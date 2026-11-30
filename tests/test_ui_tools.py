@@ -312,6 +312,39 @@ class WiringTests(unittest.TestCase):
                 self.assertNotRegex(line, r"\b(playwright|jinja2|markupsafe|PIL)\b", f"{name}: {line}")
 
 
+class SteadyPictureTests(unittest.TestCase):
+    """同じ画面を撮れば、毎回同じ絵になること（ブラウザ無しで確かめられる分）。"""
+
+    # 画面の class を書いているファイル（Tailwind が class を拾う先と同じ。管理画面のテンプレートと JS は下で足す）。
+    SOURCES = (
+        "webapp/static/index.html",
+        "webapp/static/app.js",
+        "docker/nginx/web-not-found.html",
+        "rust/apps/cdn/src/page.rs",
+    )
+    # 待ちの輪（daisyUI の loading）を書いた class の並び（引用符から引用符まで）。
+    SPINNER = re.compile(r"""["'`]([^"'`\n]*\bloading loading-[a-z]+[^"'`\n]*)["'`]""")
+
+    def test_spinners_are_hidden_when_motion_is_reduced(self):
+        """待ちの輪には motion-reduce:hidden が付いていること。
+
+        輪は SVG の中で回っていて、CSS の animation を止めても止まらない。撮る道具は「動きを抑える」設定で撮るので、
+        付け忘れると、その場面は撮るたびに違う絵になる（2026-12-01 に、管理画面の部品の見本の場面が、6 回撮り直しても
+        落ち着かなかった）。動きを抑える設定の人には、輪を出さず、横の文だけを見せる。
+        """
+        paths = [ROOT / relative for relative in self.SOURCES]
+        paths += sorted((ROOT / "webapp_admin" / "templates").glob("*.html"))
+        paths += sorted((ROOT / "webapp_admin" / "static" / "js").rglob("*.js"))
+        found, missing = 0, []
+        for path in paths:
+            for classes in self.SPINNER.findall(path.read_text(encoding="utf-8")):
+                found += 1
+                if "motion-reduce:hidden" not in classes.split():
+                    missing.append(f"{path.relative_to(ROOT).as_posix()}: {classes}")
+        self.assertGreater(found, 4, "待ちの輪が見つからない（探し方が古い）")
+        self.assertEqual(missing, [])
+
+
 class CompareTests(unittest.TestCase):
     """比べる道具の、絵を使わない部分。"""
 

@@ -63,10 +63,13 @@ export function clear(node) {
   return node;
 }
 
-/** 読み込み中の印（回る輪と文）。置いた場所の幅いっぱいに、真ん中へ寄せて出す。 */
+/** 読み込み中の印（回る輪と文）。置いた場所の幅いっぱいに、真ん中へ寄せて出す。
+
+    動きを抑える設定の人には、輪を出さず、文だけにする（motion-reduce:hidden）。daisyUI の輪は SVG の中で
+    回っていて、CSS の animation を止める書き方（motion-reduce:animate-none）では止まらない。 */
 export function loading(message = "読み込み中…") {
   return el("div", { class: "flex items-center justify-center gap-3 p-8 text-sm text-base-content/70" },
-    el("span", { class: "loading loading-spinner loading-sm text-primary" }), message);
+    el("span", { class: "loading loading-spinner loading-sm text-primary motion-reduce:hidden" }), message);
 }
 
 /* 入力欄1つぶんの枠。ラベル・入力欄・補足を縦に並べる。

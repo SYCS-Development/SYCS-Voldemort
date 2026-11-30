@@ -140,7 +140,7 @@ export function mount(win) {
        あるので、そちらが遠い/落ちているときは数秒から数十秒かかる。無言で
        止まると、押せていないと思って押し直すことになる。 */
     deleteButton.disabled = true;
-    deleteButton.replaceChildren(el("span", { class: "loading loading-spinner loading-xs" }),
+    deleteButton.replaceChildren(el("span", { class: "loading loading-spinner loading-xs motion-reduce:hidden" }),
                                  document.createTextNode("削除中…"));
     try {
       const result = await api.del(`${ENDPOINT}?confirm=${encodeURIComponent(confirmInput.value.trim())}`);

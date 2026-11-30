@@ -86,7 +86,7 @@
 | 知らせ（浮かせる） | `toast` の中に `alert` |
 | 小さな印 | `badge`（`badge-primary`・`badge-soft badge-success` …） |
 | 数の表示 | `stats` の中に `stat`（`stat-title`・`stat-value`・`stat-desc`） |
-| 待ち | `loading loading-spinner`（線なら `progress`） |
+| 待ち | `loading loading-spinner motion-reduce:hidden`（線なら `progress`）。横に必ず文（「読み込み中…」）を置く |
 | 中身がまだ無い | `skeleton` |
 | 補足の吹き出し | `tooltip` ＋ `data-tip="…"` |
 | 区切り | `divider` |
@@ -106,6 +106,9 @@
 - **開閉・ダイアログ・メニュー**は、ブラウザの部品（`<details>`・`<dialog>`）を使う。フォーカスの扱いや
   Esc で閉じる動きを、自前で書き直さない。
 - **動き**は `transition-*`・`duration-*`・`animate-*`。動きを抑える設定の人には `motion-reduce:` で止める。
+  待ちの輪（`loading`）だけは止められない（SVG の中で回っていて、CSS の animation ではない）ので、
+  `motion-reduce:hidden` で輪を出さず、横の文だけにする。画面を撮る道具は「動きを抑える」設定で撮るので、
+  これを付け忘れると、その場面は撮るたびに違う絵になる。
 - **dark:** は、色のほか（絵を替える・影を消す）にだけ使う。色は役割の名前で書けば足りる。
 
 ## 6. 確かめ方
