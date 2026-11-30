@@ -62,8 +62,7 @@ fn unreadable(what: &str, text: &str, error: impl std::fmt::Display) -> Crash {
 
 /// `YYYY-MM-DD` の文字（`to_char` が書いたもの）を日付に。
 fn date_of(text: &str) -> Result<NaiveDate, Crash> {
-    NaiveDate::parse_from_str(text, "%Y-%m-%d")
-        .map_err(|e| unreadable("日付", text, e))
+    NaiveDate::parse_from_str(text, "%Y-%m-%d").map_err(|e| unreadable("日付", text, e))
 }
 
 /// numeric の文字を float に（Python の `float(Decimal)`。どちらも 10 進の文字から最も近い倍精度にする）。

@@ -48,7 +48,14 @@ const INSERT_SQL: &str = "INSERT INTO metal_price_daily \
     VALUES ($1, $2, ($3)::text::date, ($4)::text::numeric, ($5)::text::numeric)";
 
 /// 表の形の 1 列（名前・型・文字の長さ・数の桁・小数の桁・null を許すか）。
-type Column = (String, String, Option<i32>, Option<i32>, Option<i32>, String);
+type Column = (
+    String,
+    String,
+    Option<i32>,
+    Option<i32>,
+    Option<i32>,
+    String,
+);
 
 fn read(name: &str) -> Value {
     let path = format!("{DIR}/{name}");
@@ -253,7 +260,11 @@ async fn the_schema_check_reads_alembic_version() {
         check_schema(&pool).await.unwrap(),
         SchemaCheck::Other(Vec::new())
     );
-    run(&pool, "INSERT INTO alembic_version (version_num) VALUES ('0004')").await;
+    run(
+        &pool,
+        "INSERT INTO alembic_version (version_num) VALUES ('0004')",
+    )
+    .await;
     assert_eq!(
         check_schema(&pool).await.unwrap(),
         SchemaCheck::Other(vec!["0004".to_string()])
@@ -262,7 +273,11 @@ async fn the_schema_check_reads_alembic_version() {
     run(&pool, "UPDATE alembic_version SET version_num = '0005'").await;
     assert_eq!(check_schema(&pool).await.unwrap(), SchemaCheck::Current);
     assert!(startup_schema_check(&pool).await);
-    run(&pool, "INSERT INTO alembic_version (version_num) VALUES ('0006')").await;
+    run(
+        &pool,
+        "INSERT INTO alembic_version (version_num) VALUES ('0006')",
+    )
+    .await;
     let both = vec!["0005".to_string(), "0006".to_string()];
     assert_eq!(check_schema(&pool).await.unwrap(), SchemaCheck::Other(both));
     assert!(!startup_schema_check(&pool).await);

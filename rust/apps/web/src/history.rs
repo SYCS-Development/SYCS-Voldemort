@@ -307,7 +307,10 @@ mod tests {
         let history: History = vec![
             ("gold".to_string(), vec![point("2026-11-27", 7123.0, None)]),
             ("silver".to_string(), Vec::new()),
-            ("copper".to_string(), vec![point("2026-11-26", 0.0001, Some(-1.5))]),
+            (
+                "copper".to_string(),
+                vec![point("2026-11-26", 0.0001, Some(-1.5))],
+            ),
         ];
         let text = sycs_core::python_json::dumps(
             &history_json(&history).unwrap(),

@@ -336,15 +336,22 @@ mod tests {
                 r#""platinum":{"date":"2026-11-26","price_per_gram":7123.0,"delta_from_previous":null}}"#
             )
         );
-        let numbers = json!({"silver": {"date": "x", "price_per_gram": 265, "delta_from_previous": true}});
+        let numbers =
+            json!({"silver": {"date": "x", "price_per_gram": 265, "delta_from_previous": true}});
         let silver = &public_latest(&numbers).unwrap()["silver"];
         assert_eq!(
             dumps(silver, COMPACT),
             r#"{"date":"x","price_per_gram":265.0,"delta_from_previous":1.0}"#
         );
-        assert_eq!(public_latest(&json!([])).unwrap_err().kind, "AttributeError");
+        assert_eq!(
+            public_latest(&json!([])).unwrap_err().kind,
+            "AttributeError"
+        );
         let not_a_row = json!({"gold": "21345.6789"});
-        assert_eq!(public_latest(&not_a_row).unwrap_err().kind, "AttributeError");
+        assert_eq!(
+            public_latest(&not_a_row).unwrap_err().kind,
+            "AttributeError"
+        );
         let nan = json!({"gold": {"price_per_gram": "NaN"}});
         assert_eq!(public_latest(&nan).unwrap_err().kind, "ValueError");
         let list = json!({"gold": {"price_per_gram": []}});

@@ -712,7 +712,9 @@ mod tests {
     /// pydantic-core の bool の読み方（決まった語だけ。大文字小文字は問わない。空白は落とさない）。
     #[test]
     fn booleans_are_read_like_pydantic() {
-        for word in ["1", "t", "T", "y", "Y", "on", "On", "yes", "YES", "true", "True"] {
+        for word in [
+            "1", "t", "T", "y", "Y", "on", "On", "yes", "YES", "true", "True",
+        ] {
             assert_eq!(parse_bool(word), Some(true), "{word:?}");
         }
         for word in ["0", "f", "n", "N", "no", "off", "OFF", "false", "False"] {
@@ -724,7 +726,10 @@ mod tests {
         let all = Field::query("all");
         let mut errors = Vec::new();
         assert_eq!(bool_value(&mut errors, all, None, Some(false)), Some(false));
-        assert_eq!(bool_value(&mut errors, all, Some("maybe"), Some(false)), None);
+        assert_eq!(
+            bool_value(&mut errors, all, Some("maybe"), Some(false)),
+            None
+        );
         let want = json!({"type": "bool_parsing", "loc": ["query", "all"], "msg": BOOL_PARSING, "input": "maybe"});
         assert_eq!(errors, [want]);
     }

@@ -4252,8 +4252,10 @@ dependencies = [
  "redis",
  "rustix",
  "serde_json",
+ "sqlx",
  "sycs-core",
  "sycs-web",
+ "tempfile",
  "tokio",
  "tracing",
 ]

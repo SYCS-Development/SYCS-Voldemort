@@ -575,9 +575,18 @@ mod tests {
         let zero = parse_date("0000-01-01").unwrap();
         assert!(!in_python_range(zero));
         assert!(in_python_range(day("0001-01-01")));
-        assert_eq!(minus_days(day("2026-11-28"), 364).unwrap(), day("2025-11-29"));
-        assert_eq!(minus_days(day("2026-11-28"), 3649).unwrap(), day("2016-12-01"));
-        assert_eq!(minus_days(day("2026-11-28"), -1).unwrap(), day("2026-11-29"));
+        assert_eq!(
+            minus_days(day("2026-11-28"), 364).unwrap(),
+            day("2025-11-29")
+        );
+        assert_eq!(
+            minus_days(day("2026-11-28"), 3649).unwrap(),
+            day("2016-12-01")
+        );
+        assert_eq!(
+            minus_days(day("2026-11-28"), -1).unwrap(),
+            day("2026-11-29")
+        );
         assert_eq!(minus_days(day("0001-01-02"), 1).unwrap(), day("0001-01-01"));
         let overflow = minus_days(day("0001-01-01"), 1).unwrap_err();
         assert_eq!(overflow.kind, "OverflowError");

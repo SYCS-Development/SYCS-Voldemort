@@ -85,7 +85,10 @@ fn day(text: &str) -> NaiveDate {
 /// ならその例外。ほかは `read` で読む）。
 fn answer<T>(service: &Value, name: &str, read: impl Fn(&Value) -> T) -> Result<T, Crash> {
     match service.get(name) {
-        None => Err(Crash::new("NotInTheCase", format!("例に書いていない {name}"))),
+        None => Err(Crash::new(
+            "NotInTheCase",
+            format!("例に書いていない {name}"),
+        )),
         Some(spec) if spec.get("$raise").is_some() => Err(Crash::new(
             spec["$raise"].as_str().unwrap(),
             spec["message"].as_str().unwrap_or_default(),

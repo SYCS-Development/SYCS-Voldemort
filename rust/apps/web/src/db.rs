@@ -131,7 +131,9 @@ impl SchemaCheck {
 
 /// `alembic_version` を読む（Python の `init_db` の代わり。移行はしない）。
 pub async fn check_schema(pool: &PgPool) -> Result<SchemaCheck, sqlx::Error> {
-    let exists: bool = sqlx::query_scalar(ALEMBIC_TABLE_SQL).fetch_one(pool).await?;
+    let exists: bool = sqlx::query_scalar(ALEMBIC_TABLE_SQL)
+        .fetch_one(pool)
+        .await?;
     if !exists {
         return Ok(SchemaCheck::Missing);
     }
