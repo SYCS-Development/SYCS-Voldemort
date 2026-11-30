@@ -1,9 +1,10 @@
-"""Web を Python から Rust へ入れ替える口（rust-05 の W3-9）の、ファイルどうしの噛み合わせのテスト。
+"""Web（Rust）のイメージと、compose・CI の確かめ・nginx の設定の噛み合わせのテスト。
 
-切り替えは「環境変数 3 つで、同じ名前のコンテナのイメージを入れ替える」形（docs/UPGRADE.ja.md の 8.。Bot・管理画面と
-同じ）。この形は、compose・Rust の Web のイメージ・CI の確かめ・nginx の設定が同じ前提を持っていて初めて成り立つ。
-どれか 1 つだけを書き換えると、CI は全部通ったまま、本番で切り替えた瞬間に Web が起動しなくなる（か、起動しても
-nginx から届かない・ログや鍵を書けない）。その前提を、文字のまま読んで確かめる（docker も compose も動かさない）。
+compose の sycs-voldemort-web は、CI が作って GHCR に置いたイメージを取ってくる（本番のサーバーでは作らない）。
+この形は、compose・イメージ・CI の確かめ・nginx の設定が同じ前提を持っていて初めて成り立つ。どれか 1 つだけを
+書き換えると、CI は全部通ったまま、本番で Web が起動しなくなる（か、起動しても nginx から届かない・ログや鍵を
+書けない）。その前提を、文字のまま読んで確かめる（docker も compose も動かさない）。全部のサービスに共通の
+決まりは tests/test_compose_images.py。
 """
 
 import re
@@ -54,27 +55,19 @@ def compose_environment(service: str) -> set[str]:
 
 
 class WebCutoverWiringTests(unittest.TestCase):
-    """compose・イメージ・CI の確かめ・文書が、同じ切り替え方を前提にしていること。"""
+    """compose・イメージ・CI の確かめ・文書が、同じ前提を持っていること。"""
 
-    def test_the_default_is_still_python_built_here(self):
-        """何も足さなければ、これまでどおり Python の Web をこのサーバーで作って動かす（既定を変えない）。"""
+    def test_compose_pulls_the_published_image(self):
+        """compose は、CI が置いた Rust の Web を取ってくる（作らない。環境変数で版を決め打ちにできる）。"""
         service = web_service()
-        self.assertIn("    image: ${WEB_IMAGE:-sycs-voldemort-web:local}\n", service)
-        self.assertIn("    pull_policy: ${WEB_PULL_POLICY:-build}\n", service)
-        self.assertIn("      dockerfile: ${WEB_DOCKERFILE:-Dockerfile}\n", service)
+        self.assertIn("    image: ${WEB_IMAGE:-ghcr.io/sukun-inu/sycs-voldemort-web-rs:main}\n", service)
+        self.assertIn("    pull_policy: ${WEB_PULL_POLICY:-always}\n", service)
         self.assertIn("    container_name: sycs-voldemort-web\n", service)
 
-    def test_the_rust_image_is_started_with_the_python_command(self):
-        """compose の command（Python のもの）が、そのまま Rust のイメージに渡る。CI はその command で起こして確かめる。
-
-        compose の command だけを書き換えると、CI の確かめは古い command のまま通り、本番で初めて食い違う。
-        """
-        found = re.search(r"^    command: (.+)$", web_service(), re.MULTILINE)
-        assert found is not None
-        command = found.group(1)
-        self.assertEqual(command, "python web_main.py")
-        self.assertIn(f'"$IMAGE" {command} >/dev/null', read(SMOKE))
-        # 引数を読まずに起動するのは、ENTRYPOINT が実行ファイルそのものだから（CMD だと command に置き換えられる）。
+    def test_the_smoke_starts_it_the_way_compose_does(self):
+        """compose は command を付けない。CI の確かめも、command を付けずに（ENTRYPOINT のまま）起こす。"""
+        self.assertNotRegex(web_service().split("\n  #", 1)[0], r"(?m)^    command:")
+        self.assertIn('"$IMAGE" >/dev/null', read(SMOKE))
         self.assertIn('ENTRYPOINT ["/usr/local/bin/sycs-webapp"]', read(DOCKERFILE))
 
     def test_the_image_builds_the_binary_the_entrypoint_names(self):
@@ -117,30 +110,24 @@ class WebCutoverWiringTests(unittest.TestCase):
         self.assertIn("      - VAPID_KEYS_DIR=/shared/vapid\n", service)
         self.assertIn("      - POSTGRES_PASSWORD_FILE=/shared/postgres_password\n", service)
 
-    def test_nginx_keeps_pointing_at_the_same_container_and_port(self):
-        """nginx の上流は、Python でも Rust でも同じ名前・同じ口（sycs-voldemort-web:8000）。nginx は触らない。"""
+    def test_nginx_is_the_only_way_in(self):
+        """Web はホストに口を出さない。外からは nginx（上流は sycs-voldemort-web:8000）を通してだけ届く。"""
         text = read(COMPOSE)
         self.assertIn("      - SYCS_WEB_UPSTREAM=${NGINX_WEB_UPSTREAM:-sycs-voldemort-web:8000}\n", text)
         service = web_service()
-        self.assertIn('      - "${WEB_HOST_PORT:-8001}:8000"\n', service)
-        # compose は WEB_PORT を渡さない。Rust の既定の口が 8000 であること。
+        self.assertNotRegex(service.split("\n  #", 1)[0], r"(?m)^    ports:")
+        # compose は WEB_PORT を渡さない。Rust の既定の口が、nginx の上流と同じ 8000 であること。
         self.assertNotIn("WEB_PORT", compose_environment(service))
         self.assertIn("const DEFAULT_PORT: u16 = 8000;", read(WEB_MAIN))
         self.assertIn("EXPOSE 8000\n", read(DOCKERFILE))
 
-    def test_ci_publishes_the_image_the_guide_tells_to_pull(self):
-        """CI が GHCR に置く名前と、UPGRADE の手順に書いた名前・環境変数が同じ。"""
+    def test_ci_publishes_the_image_compose_pulls(self):
+        """CI が GHCR に置く名前と、compose が取ってくる名前が同じ。版の決め打ちの仕方が文書にある。"""
         workflow = read(RUST_WORKFLOW)
         self.assertIn('"sycs-web-rs:final sycs-voldemort-web-rs"', workflow)
         self.assertIn("sh docker/web-rs-smoke.sh sycs-web-rs:final", workflow)
         self.assertRegex(workflow, r"needs: \[[^\]]*web-app-image[^\]]*\]")
-        guide = read(UPGRADE)
-        for line in (
-            "`WEB_IMAGE=ghcr.io/sukun-inu/sycs-voldemort-web-rs:main`",
-            "`WEB_PULL_POLICY=always`",
-            "`WEB_DOCKERFILE=docker/web-rs.Dockerfile`",
-        ):
-            self.assertIn(line, guide)
+        self.assertIn("`WEB_IMAGE`", read(UPGRADE))
 
     def test_every_variable_compose_passes_is_read_or_named_as_unread(self):
         """compose が Web に渡す環境変数は、Rust の Web が読むか、「読まない」と文書に書いてあるかのどちらか。

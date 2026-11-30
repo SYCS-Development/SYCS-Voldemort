@@ -1,9 +1,9 @@
-"""管理画面を Python から Rust へ入れ替える口（rust-06 の A11）の、ファイルどうしの噛み合わせのテスト。
+"""管理画面（Rust）のイメージと、compose・CI の確かめ・nginx の設定の噛み合わせのテスト。
 
-切り替えは「環境変数 3 つで、同じ名前のコンテナのイメージを入れ替える」形（docs/UPGRADE.ja.md の 7.）。この形は、
-compose・Rust の管理画面のイメージ・CI の確かめ・nginx の設定の 4 つが同じ前提を持っていて初めて成り立つ。
-どれか 1 つだけを書き換えると、CI は全部通ったまま、本番で切り替えた瞬間に管理画面が起動しなくなる。
-その前提を、文字のまま読んで確かめる（docker も compose も動かさない）。
+compose の sycs-voldemort-admin は、CI が作って GHCR に置いたイメージを取ってくる（本番のサーバーでは作らない）。
+この形は、compose・イメージ・CI の確かめ・nginx の設定が同じ前提を持っていて初めて成り立つ。どれか 1 つだけを
+書き換えると、CI は全部通ったまま、本番で管理画面が起動しなくなる。その前提を、文字のまま読んで確かめる
+（docker も compose も動かさない）。全部のサービスに共通の決まりは tests/test_compose_images.py。
 """
 
 import re
@@ -27,27 +27,19 @@ def admin_service() -> str:
 
 
 class AdminCutoverWiringTests(unittest.TestCase):
-    """compose・イメージ・CI の確かめ・文書が、同じ切り替え方を前提にしていること。"""
+    """compose・イメージ・CI の確かめ・文書が、同じ前提を持っていること。"""
 
-    def test_the_default_is_still_python_built_here(self):
-        """何も足さなければ、これまでどおり Python の管理画面をこのサーバーで作って動かす（既定を変えない）。"""
+    def test_compose_pulls_the_published_image(self):
+        """compose は、CI が置いた Rust の管理画面を取ってくる（作らない。環境変数で版を決め打ちにできる）。"""
         service = admin_service()
-        self.assertIn("    image: ${ADMIN_IMAGE:-sycs-voldemort-admin:local}\n", service)
-        self.assertIn("    pull_policy: ${ADMIN_PULL_POLICY:-build}\n", service)
-        self.assertIn("      dockerfile: ${ADMIN_DOCKERFILE:-Dockerfile}\n", service)
+        self.assertIn("    image: ${ADMIN_IMAGE:-ghcr.io/sukun-inu/sycs-voldemort-admin-rs:main}\n", service)
+        self.assertIn("    pull_policy: ${ADMIN_PULL_POLICY:-always}\n", service)
         self.assertIn("    container_name: sycs-voldemort-admin\n", service)
 
-    def test_the_rust_image_is_started_with_the_python_command(self):
-        """compose の command（Python のもの）が、そのまま Rust のイメージに渡る。CI はその command で起こして確かめる。
-
-        compose の command だけを書き換えると、CI の確かめは古い command のまま通り、本番で初めて食い違う。
-        """
-        found = re.search(r"^    command: (.+)$", admin_service(), re.MULTILINE)
-        assert found is not None
-        command = found.group(1)
-        self.assertEqual(command, "python admin_main.py")
-        self.assertIn(f'"$IMAGE" {command} >/dev/null', SMOKE.read_text(encoding="utf-8"))
-        # 引数を読まずに起動するのは、ENTRYPOINT が sycs-admin そのものだから（CMD だと command に置き換えられる）。
+    def test_the_smoke_starts_it_the_way_compose_does(self):
+        """compose は command を付けない。CI の確かめも、command を付けずに（ENTRYPOINT のまま）起こす。"""
+        self.assertNotRegex(admin_service(), r"(?m)^    command:")
+        self.assertIn('"$IMAGE" >/dev/null', SMOKE.read_text(encoding="utf-8"))
         self.assertIn('ENTRYPOINT ["/usr/local/bin/sycs-admin"]', DOCKERFILE.read_text(encoding="utf-8"))
 
     def test_the_image_carries_what_the_admin_reads_at_start(self):
@@ -63,24 +55,20 @@ class AdminCutoverWiringTests(unittest.TestCase):
         self.assertNotIn("ADMIN_TEMPLATES_DIR", service)
         self.assertNotIn("ADMIN_STATIC_DIR", service)
 
-    def test_nginx_keeps_pointing_at_the_same_container(self):
-        """nginx の上流は、Python でも Rust でも同じ名前（sycs-voldemort-admin）。切り替えで nginx を触らない。"""
+    def test_nginx_is_the_only_way_in(self):
+        """管理画面はホストに口を出さない。外からは nginx（上流は sycs-voldemort-admin:5001）を通してだけ届く。"""
+        self.assertNotRegex(admin_service(), r"(?m)^    ports:")
         text = COMPOSE.read_text(encoding="utf-8")
         self.assertIn("      - SYCS_ADMIN_UPSTREAM=${NGINX_ADMIN_UPSTREAM:-sycs-voldemort-admin:5001}\n", text)
+        self.assertIn("      - ADMIN_PORT=5001\n", admin_service())
 
-    def test_ci_publishes_the_image_the_guide_tells_to_pull(self):
-        """CI が GHCR に置く名前と、UPGRADE の手順に書いた名前・環境変数が同じ。"""
+    def test_ci_publishes_the_image_compose_pulls(self):
+        """CI が GHCR に置く名前と、compose が取ってくる名前が同じ。版の決め打ちの仕方が文書にある。"""
         workflow = RUST_WORKFLOW.read_text(encoding="utf-8")
         self.assertIn('"sycs-admin-rs:final sycs-voldemort-admin-rs"', workflow)
         self.assertIn("sh docker/admin-rs-smoke.sh sycs-admin-rs:final", workflow)
         self.assertRegex(workflow, r"needs: \[[^\]]*admin-image[^\]]*\]")
-        guide = UPGRADE.read_text(encoding="utf-8")
-        for line in (
-            "`ADMIN_IMAGE=ghcr.io/sukun-inu/sycs-voldemort-admin-rs:main`",
-            "`ADMIN_PULL_POLICY=always`",
-            "`ADMIN_DOCKERFILE=docker/admin-rs.Dockerfile`",
-        ):
-            self.assertIn(line, guide)
+        self.assertIn("`ADMIN_IMAGE`", UPGRADE.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
