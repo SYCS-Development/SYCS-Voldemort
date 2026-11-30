@@ -13043,7 +13043,7 @@
   },
   {
    "name": "date_refused_numbers",
-   "note": "0 時ちょうどでない UNIX 時刻（整数・小数）、+ の付いた数、指数の形（見立て）",
+   "note": "0 時ちょうどでない UNIX 時刻（整数・小数）と、指数の形は断る。+ の付いた数は UNIX 時刻として受ける（+86400 は 1970-01-02。断ると見立てていて、基準で分かった。小数の +86400.0 と、0 時でない +86400.5 も確かめる）",
    "service": {
     "load_history": {
      "gold": [
@@ -13487,12 +13487,214 @@
        "detail": "end: Input should be a valid date or datetime, input is too short"
       }
      }
+    },
+    {
+     "request": {
+      "method": "GET",
+      "target": "/api/prices/history?end=%2B86400.0",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 200,
+      "headers": [
+       [
+        "cache-control",
+        "public, max-age=20, s-maxage=20, stale-while-revalidate=20"
+       ],
+       [
+        "content-length",
+        "859"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "application/json"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "body": "{\"timezone\":\"Asia/Tokyo\",\"snapshot_policy\":\"daily_at_jst_midnight\",\"range_start\":\"1969-01-03\",\"range_end\":\"1970-01-02\",\"days\":365,\"all_time\":false,\"custom_range\":true,\"metals\":{\"gold\":[{\"date\":\"2026-11-25\",\"price_per_gram\":21400.0,\"delta_from_previous\":null},{\"date\":\"2026-11-26\",\"price_per_gram\":21469.1289,\"delta_from_previous\":69.1289},{\"date\":\"2026-11-27\",\"price_per_gram\":21345.6789,\"delta_from_previous\":-123.45}],\"silver\":[{\"date\":\"2026-11-27\",\"price_per_gram\":265.4321,\"delta_from_previous\":1.23}],\"platinum\":[{\"date\":\"2026-11-26\",\"price_per_gram\":7123.0,\"delta_from_previous\":null}]},\"latest\":{\"gold\":{\"date\":\"2026-11-27\",\"price_per_gram\":21345.6789,\"delta_from_previous\":-123.45},\"silver\":{\"date\":\"2026-11-27\",\"price_per_gram\":265.4321,\"delta_from_previous\":1.23},\"platinum\":{\"date\":\"2026-11-26\",\"price_per_gram\":7123.0,\"delta_from_previous\":null}}}",
+      "json": {
+       "timezone": "Asia/Tokyo",
+       "snapshot_policy": "daily_at_jst_midnight",
+       "range_start": "1969-01-03",
+       "range_end": "1970-01-02",
+       "days": 365,
+       "all_time": false,
+       "custom_range": true,
+       "metals": {
+        "gold": [
+         {
+          "date": "2026-11-25",
+          "price_per_gram": 21400.0,
+          "delta_from_previous": null
+         },
+         {
+          "date": "2026-11-26",
+          "price_per_gram": 21469.1289,
+          "delta_from_previous": 69.1289
+         },
+         {
+          "date": "2026-11-27",
+          "price_per_gram": 21345.6789,
+          "delta_from_previous": -123.45
+         }
+        ],
+        "silver": [
+         {
+          "date": "2026-11-27",
+          "price_per_gram": 265.4321,
+          "delta_from_previous": 1.23
+         }
+        ],
+        "platinum": [
+         {
+          "date": "2026-11-26",
+          "price_per_gram": 7123.0,
+          "delta_from_previous": null
+         }
+        ]
+       },
+       "latest": {
+        "gold": {
+         "date": "2026-11-27",
+         "price_per_gram": 21345.6789,
+         "delta_from_previous": -123.45
+        },
+        "silver": {
+         "date": "2026-11-27",
+         "price_per_gram": 265.4321,
+         "delta_from_previous": 1.23
+        },
+        "platinum": {
+         "date": "2026-11-26",
+         "price_per_gram": 7123.0,
+         "delta_from_previous": null
+        }
+       }
+      }
+     }
+    },
+    {
+     "request": {
+      "method": "GET",
+      "target": "/api/prices/history?end=%2B86400.5",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 422,
+      "headers": [
+       [
+        "content-length",
+        "89"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "application/json"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "body": "{\"detail\":\"end: Datetimes provided to dates should have zero time - e.g. be exact dates\"}",
+      "json": {
+       "detail": "end: Datetimes provided to dates should have zero time - e.g. be exact dates"
+      }
+     }
     }
    ]
   },
   {
    "name": "date_year_zero",
-   "note": "0000 年は speedate は読めるが Python の date にできない（見立てでは pydantic が例外を拾わず、素の 500）",
+   "note": "0000 年は speedate は読めるが Python の date にできない。pydantic は date を作るときの ValueError を拾って、date_parsing の 422 にする（500 と見立てていて、基準で分かった）。0 時の日時と UNIX 時刻で年 0 になる形も同じ文になる見立て",
    "service": {
     "load_history": {
      "gold": [
@@ -13637,6 +13839,148 @@
       "body": "{\"detail\":\"start: Input should be a valid date in the format YYYY-MM-DD, year 0 is out of range\"}",
       "json": {
        "detail": "start: Input should be a valid date in the format YYYY-MM-DD, year 0 is out of range"
+      }
+     }
+    },
+    {
+     "request": {
+      "method": "GET",
+      "target": "/api/prices/history?start=0000-12-31T00:00:00",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 422,
+      "headers": [
+       [
+        "content-length",
+        "97"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "application/json"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "body": "{\"detail\":\"start: Input should be a valid date in the format YYYY-MM-DD, year 0 is out of range\"}",
+      "json": {
+       "detail": "start: Input should be a valid date in the format YYYY-MM-DD, year 0 is out of range"
+      }
+     }
+    },
+    {
+     "request": {
+      "method": "GET",
+      "target": "/api/prices/history?end=-62167219200000",
+      "client": "198.51.100.7",
+      "headers": [
+       [
+        "accept-encoding",
+        "identity"
+       ],
+       [
+        "user-agent",
+        "sycs-fixture"
+       ]
+      ]
+     },
+     "calls": [],
+     "response": {
+      "status": 422,
+      "headers": [
+       [
+        "content-length",
+        "95"
+       ],
+       [
+        "content-security-policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; manifest-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+       ],
+       [
+        "content-type",
+        "application/json"
+       ],
+       [
+        "cross-origin-opener-policy",
+        "same-origin"
+       ],
+       [
+        "cross-origin-resource-policy",
+        "same-origin"
+       ],
+       [
+        "permissions-policy",
+        "geolocation=(), microphone=(), camera=()"
+       ],
+       [
+        "referrer-policy",
+        "no-referrer"
+       ],
+       [
+        "strict-transport-security",
+        "max-age=31536000; includeSubDomains"
+       ],
+       [
+        "vary",
+        "Accept-Encoding"
+       ],
+       [
+        "x-content-type-options",
+        "nosniff"
+       ],
+       [
+        "x-frame-options",
+        "DENY"
+       ]
+      ],
+      "body": "{\"detail\":\"end: Input should be a valid date in the format YYYY-MM-DD, year 0 is out of range\"}",
+      "json": {
+       "detail": "end: Input should be a valid date in the format YYYY-MM-DD, year 0 is out of range"
       }
      }
     }

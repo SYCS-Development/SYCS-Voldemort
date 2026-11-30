@@ -760,7 +760,8 @@ mod tests {
             assert_eq!(date_value(&mut errors, start, Some(text)), None, "{text:?}");
         }
         let msgs: Vec<&str> = errors.iter().map(|e| e["msg"].as_str().unwrap()).collect();
-        let year_zero = "Input should be a valid date in the format YYYY-MM-DD, year 0 is out of range";
+        let year_zero =
+            "Input should be a valid date in the format YYYY-MM-DD, year 0 is out of range";
         assert_eq!(
             msgs,
             [
