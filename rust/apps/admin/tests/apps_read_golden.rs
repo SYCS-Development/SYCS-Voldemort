@@ -4,7 +4,8 @@
 //! 基準は `fixtures/apps_read/expected.json`（本物の管理画面を偽物の Discord・読み上げの API に当て、設定を決めて
 //! 回した答え）。ここでも同じ答え方の偽物（`support::FakeDiscord` を 2 つ）を立て、時刻・CSRF の印・インシデントの ID
 //! を同じ並びにし、例の設定を置き場に入れて、同じ要求を [`AdminApp::respond`] に渡す。比べるのは要求ごとの状態・
-//! 見出しの全部・本文（バイトまで）・偽物に届いた要求と、例ごとに足した数と `incidents.jsonl` の行。
+//! 見出しの全部・本文（バイトまで。公開トップの HTML は class とスタイルシートを除いて。`support::compare_reply`）・
+//! 偽物に届いた要求と、例ごとに足した数と `incidents.jsonl` の行。
 
 mod support;
 

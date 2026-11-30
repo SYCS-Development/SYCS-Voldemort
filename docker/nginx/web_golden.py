@@ -5,7 +5,10 @@ docker/nginx/smoke.sh が、作ったばかりの nginx のイメージを立て
     python3 docker/nginx/web_golden.py <nginx の Web の URL> <nginx に渡した許すホスト> <expected.json>...
 
 基準は rust/apps/web/tests/fixtures/ の static_files と web_shell の expected.json。本物の Python の Web に
-同じ要求を送った答え（Python の Web を 2026-11-30 に消す前に作って、固定したもの。作り直す道具は無い）。
+同じ要求を送った答え（Python の Web を 2026-11-30 に消す前に作って、固定したもの。Python から作り直す道具は無い）。
+ただし、Web の静的ファイルの中身で決まる値（本文の sha256・長さ・Content-Length。答えに "body_of" の印が
+あるもの）は、tools/web_goldens.py が今の webapp/static から作り直す（CI の Format）。印は本文の出どころの
+覚え書きで、ここでは読まない。
 要求ごとに、記録された要求（method・target・見出し）をそのまま nginx に送り、次を比べる:
 
 - 状態

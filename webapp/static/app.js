@@ -6,29 +6,65 @@
 const APP_SCRIPT_URL = document.currentScript ? document.currentScript.src : "";
 const APP_BASE = APP_SCRIPT_URL ? new URL("../", APP_SCRIPT_URL) : new URL("./", document.baseURI);
 
+// 金属ごとの表示。色はテーマ（tools/tailwind/theme.css）の金属の色を使う:
+//   colorVar   グラフの線の色を読む CSS 変数（配色を切り替えると値が変わる。fallbackColor は CSS が読めないとき）
+//   textClass  文字の色の class（Tailwind が拾えるように、完全な名前で書く）
 const METALS = {
   gold: {
     label: "金 (Gold)",
     icon: "bi-coin",
-    lineColor: "#B28704",
-    fillColor: "rgba(178,135,4,0.18)",
+    colorVar: "--metal-gold",
+    fallbackColor: "#8a6100",
+    textClass: "text-gold",
     containerId: "goldChart",
   },
   silver: {
     label: "銀 (Silver)",
     icon: "bi-award",
-    lineColor: "#5D6A75",
-    fillColor: "rgba(93,106,117,0.18)",
+    colorVar: "--metal-silver",
+    fallbackColor: "#586578",
+    textClass: "text-silver",
     containerId: "silverChart",
   },
   platinum: {
     label: "プラチナ (Platinum)",
     icon: "bi-gem",
-    lineColor: "#0A7D88",
-    fillColor: "rgba(10,125,136,0.18)",
+    colorVar: "--metal-platinum",
+    fallbackColor: "#00696f",
+    textClass: "text-platinum",
     containerId: "platinumChart",
   },
 };
+
+// 上げ・下げ・横ばいの見た目（class は完全な名前で書く。"badge-" + kind のように組み立てると Tailwind が拾えない）。
+//   pill   価格の横の小さな印（前日差・予測の幅）
+//   chip   予測の見出しの印（USD/JPY 週次）
+//   text   文字だけ（値段の帯・予測の根拠の値）
+const TREND_STYLES = {
+  up: {
+    pill: "badge badge-soft badge-success gap-1 font-semibold",
+    chip: "badge badge-soft badge-success gap-1.5",
+    text: "text-success",
+  },
+  down: {
+    pill: "badge badge-soft badge-error gap-1 font-semibold",
+    chip: "badge badge-soft badge-error gap-1.5",
+    text: "text-error",
+  },
+  flat: {
+    pill: "badge badge-ghost gap-1 font-semibold",
+    chip: "badge gap-1.5 text-base-content/70",
+    text: "text-base-content/60",
+  },
+};
+
+function trendOf(value) {
+  return value > 0 ? "up" : value < 0 ? "down" : "flat";
+}
+
+// 価格の字の大きさ。予測のレンジ表示は数値が長くなるため、点の値より小さくして折り返しに耐えるようにする。
+const WIDGET_PRICE_CLASS = "text-2xl font-bold tracking-tight tabular-nums sm:text-3xl";
+const WIDGET_PRICE_RANGE_CLASS = "text-xl font-bold tabular-nums sm:text-2xl";
 
 // metalKeyごとに { chart, priceSeries, deltaSeries, forecastSeries, maSeries, forecastBoundary } を保持する。
 const charts = {};
@@ -211,8 +247,10 @@ function escapeHtml(value) {
     .replaceAll("'", "&#039;");
 }
 
+// 待ちの印（daisyUI の loading）は、SVG の中の動き（SMIL）で回っていて、CSS からは止められない。動きを抑える設定の
+// 人には出さない（motion-reduce:hidden。隣に「…中」の文があるので、待っていることは文で分かる）。
 function loadingInlineMarkup(text) {
-  return `<span class="d-inline-flex align-items-center gap-2"><span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>${escapeHtml(text)}</span>`;
+  return `<span class="inline-flex items-center gap-2"><span class="loading loading-spinner loading-xs motion-reduce:hidden" role="status" aria-hidden="true"></span>${escapeHtml(text)}</span>`;
 }
 
 function setMarketView(view) {
@@ -224,8 +262,7 @@ function setMarketView(view) {
 
   const normalizedView = view === "forecast" ? "forecast" : "summary";
   const isSummary = normalizedView === "summary";
-  summaryButton.classList.toggle("is-active", isSummary);
-  forecastButton.classList.toggle("is-active", !isSummary);
+  // 選んでいる側の見た目は aria-selected から付く（daisyUI の tab と aria-selected: の class）。
   summaryButton.setAttribute("aria-selected", isSummary ? "true" : "false");
   forecastButton.setAttribute("aria-selected", isSummary ? "false" : "true");
   summaryButton.setAttribute("tabindex", isSummary ? "0" : "-1");
@@ -277,23 +314,118 @@ function getPreferredTheme() {
   return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
-// Chart.jsはCSSを見てくれないため、テーマ切り替え時は軸・凡例の色をJS側で明示的に渡し直す。
+// 配色（"light"・"dark"）と、<html data-theme> に付ける daisyUI のテーマの名前（tools/tailwind/theme.css）。
+// 保存する値（metalDailyTheme）は以前と同じ "light"・"dark" のまま。
+const THEME_NAMES = { light: "sycs-light", dark: "sycs-dark" };
+
+function currentTheme() {
+  return document.documentElement.getAttribute("data-theme") === THEME_NAMES.dark ? "dark" : "light";
+}
+
+// テーマの色を、そのときの配色で読む（CSS 変数。値は theme.css に書いた色）。CSS が読めていないときは fallback。
+function readThemeColor(name, fallback) {
+  try {
+    const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    return value || fallback;
+  } catch (_) {
+    return fallback;
+  }
+}
+
+let colorProbe = null;
+
+// 色を [r, g, b] にする。テーマの色は #rgb・#rrggbb で書いてあるので、まずそれを読む。ほかの書き方
+// （oklch() など）に変わっても崩れないように、読めないものは 1 画素の canvas に塗って取り出す。
+function colorToRgb(color) {
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color);
+  if (hex) {
+    const digits = hex[1].length === 3 ? hex[1].replace(/./g, (digit) => digit + digit) : hex[1];
+    const number = parseInt(digits, 16);
+    return [(number >> 16) & 255, (number >> 8) & 255, number & 255];
+  }
+  try {
+    if (!colorProbe) {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1;
+      canvas.height = 1;
+      colorProbe = canvas.getContext("2d", { willReadFrequently: true });
+    }
+    colorProbe.clearRect(0, 0, 1, 1);
+    colorProbe.fillStyle = "#000000";
+    colorProbe.fillStyle = color;
+    colorProbe.fillRect(0, 0, 1, 1);
+    const [red, green, blue] = colorProbe.getImageData(0, 0, 1, 1).data;
+    return [red, green, blue];
+  } catch (_) {
+    return [128, 128, 128];
+  }
+}
+
+// Lightweight Charts は CSS の color-mix() を読めないので、透かした色は rgba() で渡す。
+function withAlpha(color, alpha) {
+  const [red, green, blue] = colorToRgb(color);
+  return `rgba(${red}, ${green}, ${blue}, ${alpha})`;
+}
+
+// Lightweight Chartsはcanvasに描くためCSSを見てくれない。テーマの色（CSS 変数）をここで読み、配色を切り替えたら
+// applyChartsTheme() で全部の系列と軸に渡し直す。予測の境界線・帯（プリミティブ）も描くたびにここの色を使う。
 function getChartThemeColors() {
-  const isDark = document.documentElement.getAttribute("data-bs-theme") === "dark";
+  const content = readThemeColor("--color-base-content", "#1f1f1f");
+  const primary = readThemeColor("--color-primary", "#0b57d0");
+  const success = readThemeColor("--color-success", "#146c2e");
+  const error = readThemeColor("--color-error", "#b3261e");
+  const metals = {};
+  Object.entries(METALS).forEach(([key, meta]) => {
+    const line = readThemeColor(meta.colorVar, meta.fallbackColor);
+    metals[key] = { line, fill: withAlpha(line, 0.18) };
+  });
+  let fontFamily = "";
+  try {
+    fontFamily = getComputedStyle(document.body || document.documentElement).fontFamily;
+  } catch (_) {}
   return {
-    text: isDark ? "#98a2b3" : "#5c6b7a",
-    grid: isDark ? "rgba(255, 255, 255, 0.08)" : "rgba(0, 0, 0, 0.06)",
-    background: isDark ? "#1e222a" : "#ffffff",
-    crosshair: isDark ? "#5c6b7a" : "#9aa4b5",
+    text: withAlpha(content, 0.7),
+    grid: withAlpha(content, 0.08),
+    background: readThemeColor("--color-base-100", "#ffffff"),
+    crosshair: withAlpha(content, 0.35),
+    fontFamily: fontFamily || "system-ui, sans-serif",
+    movingAverage: primary,
+    deltaUp: withAlpha(success, 0.55),
+    deltaDown: withAlpha(error, 0.55),
+    boundary: error,
+    boundaryText: readThemeColor("--color-error-content", "#ffffff"),
+    bandFill: withAlpha(primary, 0.14),
+    bandEdge: withAlpha(primary, 0.45),
+    metals,
   };
 }
 
+let chartPalette = null;
+
+function currentChartPalette() {
+  if (!chartPalette) {
+    chartPalette = getChartThemeColors();
+  }
+  return chartPalette;
+}
+
+// 前日差の棒は、点ごとに色を持つ（上げ・下げ）。配色を切り替えたら、同じ値で色だけ塗り直す。
+function colorDeltaPoints(points, palette) {
+  return points.map(({ time, value }) => ({
+    time,
+    value,
+    color: value >= 0 ? palette.deltaUp : palette.deltaDown,
+  }));
+}
+
 function applyChartsTheme() {
-  const colors = getChartThemeColors();
-  Object.values(charts).forEach((entry) => {
+  chartPalette = getChartThemeColors();
+  const colors = chartPalette;
+  Object.entries(charts).forEach(([metalKey, entry]) => {
     if (!entry?.chart) {
       return;
     }
+    const metalColors = colors.metals[metalKey];
     entry.chart.applyOptions({
       layout: {
         textColor: colors.text,
@@ -304,20 +436,31 @@ function applyChartsTheme() {
         horzLines: { color: colors.grid },
       },
       crosshair: {
-        vertLine: { color: colors.crosshair },
-        horzLine: { color: colors.crosshair },
+        vertLine: { color: colors.crosshair, labelBackgroundColor: metalColors.line },
+        horzLine: { color: colors.crosshair, labelBackgroundColor: metalColors.line },
       },
     });
+    entry.priceSeries.applyOptions({ lineColor: metalColors.line, topColor: metalColors.fill });
+    entry.forecastSeries.applyOptions({ color: metalColors.line });
+    entry.maSeries.applyOptions({ color: colors.movingAverage });
+    if (Array.isArray(entry.deltaData)) {
+      entry.deltaData = colorDeltaPoints(entry.deltaData, colors);
+      entry.deltaSeries.setData(entry.deltaData);
+    }
   });
 }
 
 function applyTheme(theme) {
-  document.documentElement.setAttribute("data-bs-theme", theme);
+  document.documentElement.setAttribute("data-theme", theme === "dark" ? THEME_NAMES.dark : THEME_NAMES.light);
+  // ブラウザの枠（アドレスバーなど）の色も、上の帯（base-100）に合わせる。
+  document
+    .querySelector('meta[name="theme-color"]')
+    ?.setAttribute("content", readThemeColor("--color-base-100", theme === "dark" ? "#1e1f20" : "#ffffff"));
   const toggle = document.getElementById("themeToggle");
   if (toggle) {
     const icon = toggle.querySelector("i");
     if (icon) {
-      icon.className = theme === "dark" ? "bi bi-sun" : "bi bi-moon-stars";
+      icon.className = theme === "dark" ? "bi bi-sun text-lg" : "bi bi-moon-stars text-lg";
     }
     toggle.setAttribute("aria-pressed", theme === "dark" ? "true" : "false");
   }
@@ -330,7 +473,7 @@ function initializeThemeToggle() {
   const toggle = document.getElementById("themeToggle");
   if (toggle) {
     toggle.addEventListener("click", () => {
-      const next = document.documentElement.getAttribute("data-bs-theme") === "dark" ? "light" : "dark";
+      const next = currentTheme() === "dark" ? "light" : "dark";
       setStoredTheme(next);
       applyTheme(next);
     });
@@ -346,8 +489,10 @@ function initializeThemeToggle() {
   }
 }
 
+// チャートの道具のボタンは data-chart（どの金属か）と data-chart-action（何をするか）で探す。
+// 押している見た目は aria-pressed から付く（daisyUI の btn と aria-pressed: の class）。
 function initializeChartTools() {
-  document.querySelectorAll(".chart-ma-toggle").forEach((button) => {
+  document.querySelectorAll('[data-chart][data-chart-action="ma"]').forEach((button) => {
     button.addEventListener("click", () => {
       const entry = charts[button.dataset.chart];
       if (!entry?.maSeries) {
@@ -355,12 +500,11 @@ function initializeChartTools() {
       }
       const nextVisible = !entry.maSeries.options().visible;
       entry.maSeries.applyOptions({ visible: nextVisible });
-      button.classList.toggle("active", nextVisible);
       button.setAttribute("aria-pressed", nextVisible ? "true" : "false");
     });
   });
 
-  document.querySelectorAll(".chart-delta-toggle").forEach((button) => {
+  document.querySelectorAll('[data-chart][data-chart-action="delta"]').forEach((button) => {
     button.addEventListener("click", () => {
       const entry = charts[button.dataset.chart];
       if (!entry?.deltaSeries) {
@@ -368,12 +512,11 @@ function initializeChartTools() {
       }
       const nextVisible = !entry.deltaSeries.options().visible;
       entry.deltaSeries.applyOptions({ visible: nextVisible });
-      button.classList.toggle("active", nextVisible);
       button.setAttribute("aria-pressed", nextVisible ? "true" : "false");
     });
   });
 
-  document.querySelectorAll(".chart-zoom-reset").forEach((button) => {
+  document.querySelectorAll('[data-chart][data-chart-action="zoom-reset"]').forEach((button) => {
     button.addEventListener("click", () => {
       const entry = charts[button.dataset.chart];
       if (entry?.chart) {
@@ -383,32 +526,57 @@ function initializeChartTools() {
   });
 }
 
-// 「別ウィンドウで最大化」の代わりに、同一ページ内のフルスクリーンモーダルへ
-// .chart-block(チャート本体+統計バー)そのものをDOM移動する方式にしている。
+// 「別ウィンドウで最大化」の代わりに、同一ページ内の全画面のダイアログ（<dialog>）へ
+// data-chart-block の塊(チャート本体+統計バー)そのものをDOM移動する方式にしている。
 // Lightweight Chartsのインスタンスを再生成しないため、ズーム位置・Δ/MA7の表示状態・
 // 予測開始の境界線などがすべてそのまま維持される。autoSize:trueのResizeObserverが
 // コンテナのサイズ変化を検知して自動で拡縮するので、明示的なresize呼び出しも不要。
+// 移している間は塊に data-maximized を付ける（付いている間だけ、グラフが縦いっぱいに伸びる。index.html の class）。
 let maximizedChartState = null; // { metalKey, parent, nextSibling } | null
+
+// 塊を移すとグラフの幅が変わる。Lightweight Charts は幅が変わっても棒の間隔を保つので、見えている期間がずれていた
+// （全画面にすると左半分が空き、戻すと右の一部しか見えない）。移す前に見えていた範囲を、大きさが変わったあとに
+// 付け直す（ズームの状態を保つ、という拡大表示の約束どおりにする）。大きさが変わらなかったときは、少し待って外す。
+function keepVisibleRangeAcrossResize(metalKey) {
+  const timeScale = charts[metalKey]?.chart?.timeScale();
+  if (!timeScale || typeof timeScale.subscribeSizeChange !== "function") {
+    return;
+  }
+  const range = timeScale.getVisibleLogicalRange();
+  if (!range) {
+    return;
+  }
+  let timerId = null;
+  const restore = () => {
+    timeScale.unsubscribeSizeChange(restore);
+    window.clearTimeout(timerId);
+    timeScale.setVisibleLogicalRange(range);
+  };
+  timeScale.subscribeSizeChange(restore);
+  timerId = window.setTimeout(() => timeScale.unsubscribeSizeChange(restore), 1000);
+}
 
 function restoreMaximizedChartBlock() {
   if (!maximizedChartState) {
     return;
   }
-  const { parent, nextSibling } = maximizedChartState;
+  const { metalKey, parent, nextSibling } = maximizedChartState;
   const slot = document.getElementById("chartMaximizeSlot");
   const block = slot?.firstElementChild || null;
   maximizedChartState = null;
   if (block && parent) {
+    keepVisibleRangeAcrossResize(metalKey);
+    block.removeAttribute("data-maximized");
     parent.insertBefore(block, nextSibling || null);
   }
 }
 
 function openChartMaximize(metalKey) {
   const meta = METALS[metalKey];
-  const block = document.querySelector(`.chart-block[data-chart-block="${metalKey}"]`);
+  const block = document.querySelector(`[data-chart-block="${metalKey}"]`);
   const modalEl = document.getElementById("chartMaximizeModal");
   const slot = document.getElementById("chartMaximizeSlot");
-  if (!meta || !block || !modalEl || !slot || typeof bootstrap === "undefined") {
+  if (!meta || !block || !modalEl || !slot || typeof modalEl.showModal !== "function") {
     return;
   }
 
@@ -420,6 +588,8 @@ function openChartMaximize(metalKey) {
     parent: block.parentElement,
     nextSibling: block.nextElementSibling,
   };
+  keepVisibleRangeAcrossResize(metalKey);
+  block.setAttribute("data-maximized", "");
   slot.append(block);
 
   const titleEl = document.getElementById("chartMaximizeModalTitle");
@@ -428,27 +598,29 @@ function openChartMaximize(metalKey) {
     titleEl.textContent = meta.label;
   }
   if (iconEl) {
-    iconEl.className = `bi ${meta.icon || "bi-graph-up"}`;
+    iconEl.className = `bi ${meta.icon || "bi-graph-up"} ${meta.textClass}`;
   }
 
-  bootstrap.Modal.getOrCreateInstance(modalEl).show();
+  if (!modalEl.open) {
+    modalEl.showModal();
+  }
 }
 
 function initializeChartMaximize() {
-  document.querySelectorAll(".chart-maximize-btn").forEach((button) => {
+  document.querySelectorAll('[data-chart][data-chart-action="maximize"]').forEach((button) => {
     button.addEventListener("click", () => openChartMaximize(button.dataset.chart));
   });
 
-  // モーダルを閉じた瞬間(バックドロップクリック・ESC・×ボタンいずれも同じイベント)に
+  // ダイアログを閉じた瞬間(ESC・×ボタンのどちらも close が来る)に
   // 元の位置へ戻す。開いている間にウィンドウが閉じられる操作は無いため、この1箇所で十分。
   const modalEl = document.getElementById("chartMaximizeModal");
   if (modalEl) {
-    modalEl.addEventListener("hidden.bs.modal", restoreMaximizedChartBlock);
+    modalEl.addEventListener("close", restoreMaximizedChartBlock);
   }
 }
 
 function initializeMarketToggle() {
-  const buttons = document.querySelectorAll(".market-toggle-button[data-market-view]");
+  const buttons = document.querySelectorAll("[data-market-view]");
   if (!buttons.length) {
     return;
   }
@@ -464,7 +636,7 @@ function initializeMarketToggle() {
       event.preventDefault();
       const nextView = event.key === "ArrowRight" ? "forecast" : "summary";
       setMarketView(nextView);
-      document.querySelector(`.market-toggle-button[data-market-view="${nextView}"]`)?.focus();
+      document.querySelector(`[data-market-view="${nextView}"]`)?.focus();
     });
   });
 
@@ -478,14 +650,14 @@ function compareIsoDate(a, b) {
   return a < b ? -1 : 1;
 }
 
+// 読み込み中の幕は、カードの aria-busy から出る（index.html の group-aria-busy/metal:opacity-100）。
 function setChartLoadingState(isLoading) {
   Object.values(METALS).forEach(({ containerId }) => {
     const container = document.getElementById(containerId);
-    const card = container?.closest(".market-widget");
+    const card = container?.closest("article[data-metal]");
     if (!card) {
       return;
     }
-    card.classList.toggle("is-loading", !!isLoading);
     card.setAttribute("aria-busy", isLoading ? "true" : "false");
   });
 }
@@ -519,7 +691,7 @@ function setCalcLoadingState() {
   if (result) {
     result.setAttribute("aria-busy", "true");
     result.innerHTML =
-      '<div class="d-inline-flex align-items-center gap-2 text-muted small"><span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>計算中...</div>';
+      '<div class="inline-flex items-center gap-2 text-sm text-base-content/70"><span class="loading loading-spinner loading-xs motion-reduce:hidden" role="status" aria-hidden="true"></span>計算中...</div>';
   }
 }
 
@@ -532,19 +704,19 @@ function buildTicker(latest) {
     .map(([key, meta]) => {
       const data = latest[key] || {};
       const delta = data.delta_from_previous;
-      const deltaClass = delta > 0 ? "is-up" : delta < 0 ? "is-down" : "is-flat";
+      const trend = TREND_STYLES[trendOf(delta)];
       const deltaIcon = delta > 0 ? "bi-caret-up-fill" : delta < 0 ? "bi-caret-down-fill" : "bi-dash";
       return `
-        <span class="price-ticker-item" data-metal="${key}">
-          <i class="bi ${meta.icon || "bi-gem"}" aria-hidden="true"></i>
-          <span class="price-ticker-label">${meta.label}</span>
-          <span class="price-ticker-value">${formatYen(data.price_per_gram)}</span>
-          <span class="price-ticker-delta ${deltaClass}"><i class="bi ${deltaIcon}"></i>${formatDelta(delta)}</span>
+        <span class="flex shrink-0 items-center gap-2 border-e border-base-300 px-5 py-2.5 text-sm whitespace-nowrap" data-metal="${key}">
+          <i class="bi ${meta.icon || "bi-gem"} ${meta.textClass}" aria-hidden="true"></i>
+          <span class="font-medium text-base-content/70">${meta.label}</span>
+          <span class="font-semibold tabular-nums">${formatYen(data.price_per_gram)}</span>
+          <span class="inline-flex items-center gap-0.5 text-xs font-semibold tabular-nums ${trend.text}"><i class="bi ${deltaIcon}"></i>${formatDelta(delta)}</span>
         </span>
       `;
     })
     .join("");
-  // マーキー表示のため2セット連結し、CSSアニメーションで-50%スクロールしてループさせる。
+  // マーキー表示のため2セット連結し、CSSアニメーション(animate-marquee)で-50%スクロールしてループさせる。
   track.innerHTML = itemsHtml + itemsHtml;
 }
 
@@ -576,9 +748,9 @@ function renderForecastReasonBox(noteEl, metalKey, item) {
   }
 
   const title = document.createElement("div");
-  title.className = "market-widget-forecast-note-title";
+  title.className = "mb-1 flex items-center gap-1.5 text-xs font-semibold";
   const icon = document.createElement("i");
-  icon.className = "bi bi-lightbulb";
+  icon.className = "bi bi-lightbulb text-primary";
   icon.setAttribute("aria-hidden", "true");
   const titleText = document.createElement("span");
   titleText.textContent = "予測の根拠";
@@ -591,21 +763,32 @@ function renderForecastReasonBox(noteEl, metalKey, item) {
   // 以前は全部を同じ箇条書きで並べていたため、「項目はほぼプラスなのに予測はマイナス」
   // という状態が理解不能に見えていた。
   const ROLE_LABEL = { primary: "決定要因", signal: "寄与シグナル", reference: "参考値" };
+  // 役割ごとの見た目（class は完全な名前で書く）。参考値は「今回の計算に効いていない」ことが一目で分かるよう控えめにする。
+  const ROLE_STYLE = {
+    primary: { badge: "badge badge-sm badge-primary shrink-0", label: "font-bold", value: "font-bold" },
+    signal: { badge: "badge badge-sm badge-outline badge-primary shrink-0", label: "font-semibold", value: "font-bold" },
+    reference: {
+      badge: "badge badge-sm shrink-0 text-base-content/70",
+      label: "font-semibold opacity-65",
+      value: "font-semibold opacity-65",
+    },
+  };
 
   const buildBreakdownList = () => {
     const list = document.createElement("ul");
-    list.className = "market-widget-forecast-note-list is-structured";
+    list.className = "mt-1 divide-y divide-base-300";
     breakdown.slice(0, 9).forEach((row) => {
       const role = ROLE_LABEL[row.role] ? row.role : "reference";
+      const style = ROLE_STYLE[role];
       const listItem = document.createElement("li");
-      listItem.className = `forecast-driver forecast-driver-${role}`;
+      listItem.className = "flex flex-wrap items-baseline gap-x-2 gap-y-1 py-1.5";
 
       const badge = document.createElement("span");
-      badge.className = "forecast-driver-role";
+      badge.className = style.badge;
       badge.textContent = ROLE_LABEL[role];
 
       const label = document.createElement("span");
-      label.className = "forecast-driver-label";
+      label.className = `text-base-content ${style.label}`;
       label.textContent = row.label ?? "";
 
       listItem.append(badge, label);
@@ -613,15 +796,14 @@ function renderForecastReasonBox(noteEl, metalKey, item) {
       const value = row.value_pct_per_day;
       if (typeof value === "number" && Number.isFinite(value)) {
         const valueEl = document.createElement("span");
-        const cls = value > 0 ? "is-up" : value < 0 ? "is-down" : "is-flat";
-        valueEl.className = `forecast-driver-value ${cls}`;
+        valueEl.className = `tabular-nums ${style.value} ${TREND_STYLES[trendOf(value)].text}`;
         valueEl.textContent = `${value > 0 ? "+" : ""}${value.toFixed(3)}%/日`;
         listItem.append(valueEl);
       }
 
       if (row.detail) {
         const detail = document.createElement("span");
-        detail.className = "forecast-driver-detail";
+        detail.className = "basis-full text-xs text-base-content/60";
         detail.textContent = row.detail;
         listItem.append(detail);
       }
@@ -632,7 +814,7 @@ function renderForecastReasonBox(noteEl, metalKey, item) {
 
   const buildPlainList = () => {
     const list = document.createElement("ul");
-    list.className = "market-widget-forecast-note-list";
+    list.className = "mt-1 list-disc space-y-0.5 ps-5";
     // 旧キャッシュ(構造化内訳が無い)向けのフォールバック表示。
     drivers.slice(0, 9).forEach((driver) => {
       const listItem = document.createElement("li");
@@ -646,15 +828,22 @@ function renderForecastReasonBox(noteEl, metalKey, item) {
 
   if (summary) {
     const summaryEl = document.createElement("p");
-    summaryEl.className = "market-widget-forecast-note-summary";
+    summaryEl.className = "text-base-content/70";
     summaryEl.textContent = summary;
     noteEl.append(summaryEl);
 
     if (drivers.length > 0 || breakdown.length > 0) {
+      // 開閉はブラウザの <details>。印（▸）は向きが変わるアイコンにする（開いている間は下を向く）。
       const details = document.createElement("details");
-      details.className = "market-widget-forecast-note-details";
+      details.className = "group/details mt-1";
       const detailsLabel = document.createElement("summary");
-      detailsLabel.textContent = "詳細を見る";
+      detailsLabel.className =
+        "inline-flex min-h-10 cursor-pointer list-none items-center gap-1 rounded-field py-1 pe-2 text-xs font-semibold text-primary focus-visible:outline-2 focus-visible:outline-primary sm:min-h-0 [&::-webkit-details-marker]:hidden";
+      const detailsIcon = document.createElement("i");
+      detailsIcon.className =
+        "bi bi-chevron-right transition-transform group-open/details:rotate-90 motion-reduce:transition-none";
+      detailsIcon.setAttribute("aria-hidden", "true");
+      detailsLabel.append(detailsIcon, document.createTextNode("詳細を見る"));
       details.append(detailsLabel, buildList());
       noteEl.append(details);
     }
@@ -680,9 +869,10 @@ function updateMarketWidgets() {
     if (isForecast) {
       const item = forecast[key];
       if (!item) {
+        priceEl.className = WIDGET_PRICE_CLASS;
         priceEl.textContent = "-";
         deltaEl.textContent = "-";
-        deltaEl.className = "market-widget-delta-pill";
+        deltaEl.className = TREND_STYLES.flat.pill;
         metaEl.textContent = "予測データがありません";
         if (noteEl) {
           noteEl.hidden = true;
@@ -702,25 +892,24 @@ function updateMarketWidgets() {
       const intervalPct = Math.round(Number(item.interval_prob || 0.8) * 100);
 
       if (hasRange) {
-        priceEl.classList.add("is-range");
+        priceEl.className = WIDGET_PRICE_RANGE_CLASS;
         priceEl.textContent = `${formatYenPlain(lower)} 〜 ${formatYenPlain(upper)} 円/g`;
         // レンジが0をまたぐなら向きを断定しない。
         const straddles = Number(lowerPct) < 0 && Number(upperPct) > 0;
-        const rangeClass = straddles ? "is-flat" : Number(lowerPct) > 0 ? "is-up" : "is-down";
+        const rangeTrend = straddles ? "flat" : Number(lowerPct) > 0 ? "up" : "down";
         const rangeIcon = straddles
           ? "bi-arrows-expand-vertical"
           : Number(lowerPct) > 0 ? "bi-arrow-up-short" : "bi-arrow-down-short";
-        deltaEl.className = `market-widget-delta-pill ${rangeClass}`;
+        deltaEl.className = TREND_STYLES[rangeTrend].pill;
         deltaEl.innerHTML =
           `<i class="bi ${rangeIcon}"></i>${intervalPct}%の確率で ` +
           `${formatPercent(Number(lowerPct), 1)} 〜 ${formatPercent(Number(upperPct), 1)}`;
       } else {
         // 区間を持たない旧キャッシュ向けのフォールバック。
-        priceEl.classList.remove("is-range");
-        const deltaClass = changePct > 0 ? "is-up" : changePct < 0 ? "is-down" : "is-flat";
+        priceEl.className = WIDGET_PRICE_CLASS;
         const deltaIcon = changePct > 0 ? "bi-arrow-up-short" : changePct < 0 ? "bi-arrow-down-short" : "bi-dash";
         priceEl.textContent = formatYen(item.projected_price_per_gram);
-        deltaEl.className = `market-widget-delta-pill ${deltaClass}`;
+        deltaEl.className = TREND_STYLES[trendOf(changePct)].pill;
         deltaEl.innerHTML = `<i class="bi ${deltaIcon}"></i>予測変化: ${formatPercent(changePct, 3)}`;
       }
 
@@ -732,15 +921,14 @@ function updateMarketWidgets() {
     } else {
       const data = latest[key] || {};
       const delta = data.delta_from_previous;
-      const deltaClass = delta > 0 ? "is-up" : delta < 0 ? "is-down" : "is-flat";
       const deltaIcon = delta > 0 ? "bi-arrow-up-short" : delta < 0 ? "bi-arrow-down-short" : "bi-dash";
 
-      // 予測のレンジ表示で付けた小さい字を戻す。ここで外していなかったので、
+      // 予測のレンジ表示で付けた小さい字を戻す。ここで戻していなかったので、
       // 一度でも「1週間予測」を見たあとは、最新価格へ戻しても価格が
-      // 1.25rem のまま（本来 1.7rem）表示され続けていた。
-      priceEl.classList.remove("is-range");
+      // 小さい字のまま表示され続けていた。
+      priceEl.className = WIDGET_PRICE_CLASS;
       priceEl.textContent = formatYen(data.price_per_gram);
-      deltaEl.className = `market-widget-delta-pill ${deltaClass}`;
+      deltaEl.className = TREND_STYLES[trendOf(delta)].pill;
       deltaEl.innerHTML = `<i class="bi ${deltaIcon}"></i>前日差: ${formatDelta(delta)}`;
       metaEl.textContent = `基準日: ${data.date || "-"}`;
       if (noteEl) {
@@ -807,13 +995,14 @@ function updateForecastMeta(payload) {
   const generatedAt = formatJstDateTime(payload?.generated_at);
   const fxAvailable = !!usdJpy.available;
   const fxValue = Number(usdJpy.weekly_change_pct || 0);
-  const fxClass = fxAvailable ? (fxValue > 0 ? "is-up" : fxValue < 0 ? "is-down" : "") : "";
+  const fxChip = TREND_STYLES[fxAvailable ? trendOf(fxValue) : "flat"].chip;
   const fxText = fxAvailable ? formatPercent(fxValue, 2) : "取得失敗";
+  const plainChip = TREND_STYLES.flat.chip;
 
   meta.innerHTML = [
-    `<span class="forecast-meta-chip"><i class="bi bi-clock-history" aria-hidden="true"></i>生成 ${escapeHtml(generatedAt)} (JST)</span>`,
-    `<span class="forecast-meta-chip"><i class="bi bi-calendar-range" aria-hidden="true"></i>予測期間 ${horizonDays}日</span>`,
-    `<span class="forecast-meta-chip ${fxClass}"><i class="bi bi-currency-exchange" aria-hidden="true"></i>USD/JPY週次 ${escapeHtml(fxText)}</span>`,
+    `<span class="${plainChip}"><i class="bi bi-clock-history" aria-hidden="true"></i>生成 ${escapeHtml(generatedAt)} (JST)</span>`,
+    `<span class="${plainChip}"><i class="bi bi-calendar-range" aria-hidden="true"></i>予測期間 ${horizonDays}日</span>`,
+    `<span class="${fxChip}"><i class="bi bi-currency-exchange" aria-hidden="true"></i>USD/JPY週次 ${escapeHtml(fxText)}</span>`,
   ].join("");
   updateForecastSourceFooter(payload);
 }
@@ -882,16 +1071,19 @@ function fillMetalSelector() {
 
 function renderPurityResult(payload) {
   const rows = Object.entries(payload.by_purity || {})
-    .map(([grade, value]) => `<tr><td>${escapeHtml(grade)}</td><td>${formatYenInt(value)}</td></tr>`)
+    .map(
+      ([grade, value]) =>
+        `<tr class="hover:bg-base-200"><td>${escapeHtml(grade)}</td><td class="text-end tabular-nums">${formatYenInt(value)}</td></tr>`
+    )
     .join("");
   document.getElementById("calcResult").innerHTML = `
-    <div class="table-responsive">
-      <table class="table table-striped table-hover align-middle mb-0">
+    <div class="overflow-x-auto rounded-box border border-base-300">
+      <table class="table table-zebra">
         <thead>
-          <tr><th>純度</th><th>価格</th></tr>
+          <tr><th>純度</th><th class="text-end">価格</th></tr>
         </thead>
         <tbody>
-          <tr><td>純金属換算</td><td>${formatYenInt(payload.pure_value)}</td></tr>
+          <tr class="hover:bg-base-200"><td class="font-semibold">純金属換算</td><td class="text-end font-semibold tabular-nums">${formatYenInt(payload.pure_value)}</td></tr>
           ${rows}
         </tbody>
       </table>
@@ -1014,13 +1206,9 @@ function toDeltaSeriesData(dailyAxis, deltas) {
     if (value === null || value === undefined) {
       return;
     }
-    points.push({
-      time: date,
-      value,
-      color: value >= 0 ? "rgba(26, 187, 156, 0.55)" : "rgba(231, 76, 60, 0.55)",
-    });
+    points.push({ time: date, value });
   });
-  return points;
+  return colorDeltaPoints(points, currentChartPalette());
 }
 
 // Lightweight ChartsのTime型は "YYYY-MM-DD" 文字列で渡すと内部でBusinessDayオブジェクトに
@@ -1052,28 +1240,29 @@ function initializeChartTooltip(metalKey, chart, priceSeries, deltaSeries) {
     }
 
     const isoDate = lightweightTimeToIsoDate(param.time);
-    let html = `<div class="chart-tooltip-date">${escapeHtml(isoDate || "")}</div>` +
-      `<div class="chart-tooltip-price">${escapeHtml(formatYen(priceData.value))}</div>`;
+    let html = `<div class="mb-0.5 text-base-content/60">${escapeHtml(isoDate || "")}</div>` +
+      `<div class="text-sm font-bold tabular-nums">${escapeHtml(formatYen(priceData.value))}</div>`;
 
     if (deltaSeries.options().visible) {
       const deltaData = param.seriesData.get(deltaSeries);
       if (deltaData) {
-        const deltaClass = deltaData.value >= 0 ? "text-success" : "text-danger";
-        html += `<div class="chart-tooltip-delta ${deltaClass}">前日差: ${escapeHtml(formatDelta(deltaData.value))}</div>`;
+        const deltaClass = deltaData.value >= 0 ? "text-success" : "text-error";
+        html += `<div class="mt-0.5 font-semibold tabular-nums ${deltaClass}">前日差: ${escapeHtml(formatDelta(deltaData.value))}</div>`;
       }
     }
 
     tooltipEl.innerHTML = html;
     tooltipEl.hidden = false;
 
+    // 位置はカーソルで決まる（実行時にしか決まらない値なので、ここで style に入れる）。
     const containerWidth = container.clientWidth;
     const tooltipWidth = tooltipEl.offsetWidth;
     let left = param.point.x + 14;
     if (left + tooltipWidth > containerWidth) {
       left = param.point.x - tooltipWidth - 14;
     }
-    tooltipEl.style.left = `${Math.max(0, left)}px`;
-    tooltipEl.style.top = `${Math.max(0, param.point.y - 10)}px`;
+    tooltipEl.style.setProperty("left", `${Math.max(0, left)}px`);
+    tooltipEl.style.setProperty("top", `${Math.max(0, param.point.y - 10)}px`);
   });
 
   container.addEventListener("mouseleave", () => {
@@ -1084,8 +1273,8 @@ function initializeChartTooltip(metalKey, chart, priceSeries, deltaSeries) {
 // 「1週間予測」表示時、実績データと予測データが同じ線でつながって見えるため、予測値を
 // 本日の実績と誤認しやすいというフィードバックを受けて追加した境界線プリミティブ。
 // Lightweight Charts v5のプラグインAPI(attachPrimitive)で価格系列に重ね描画する。
-const FORECAST_BOUNDARY_COLOR = "#e74c3c"; // CSS変数 --down と同じ赤(テーマ間で不変)。
-
+// 色はテーマの error（線と札）と error-content（札の字）。描くたびに currentChartPalette() から読むので、
+// 配色を切り替えると次に描くときから新しい色になる。
 function createForecastBoundaryPrimitive() {
   let chartRef = null;
   let requestUpdateFn = null;
@@ -1119,8 +1308,9 @@ function createForecastBoundaryPrimitive() {
             return;
           }
           target.useMediaCoordinateSpace(({ context, mediaSize }) => {
+            const palette = currentChartPalette();
             context.save();
-            context.strokeStyle = FORECAST_BOUNDARY_COLOR;
+            context.strokeStyle = palette.boundary;
             context.lineWidth = 1.5;
             context.setLineDash([4, 3]);
             context.beginPath();
@@ -1130,16 +1320,21 @@ function createForecastBoundaryPrimitive() {
 
             context.setLineDash([]);
             const label = "予測開始";
-            context.font =
-              "600 11px 'Segoe UI', 'Hiragino Kaku Gothic ProN', 'Hiragino Sans', Meiryo, sans-serif";
+            context.font = `600 11px ${palette.fontFamily}`;
             const textWidth = context.measureText(label).width;
             const paddingX = 6;
             const boxWidth = textWidth + paddingX * 2;
             const boxHeight = 18;
             const boxX = Math.max(2, Math.min(x - boxWidth / 2, mediaSize.width - boxWidth - 2));
-            context.fillStyle = FORECAST_BOUNDARY_COLOR;
-            context.fillRect(boxX, 2, boxWidth, boxHeight);
-            context.fillStyle = "#ffffff";
+            context.fillStyle = palette.boundary;
+            context.beginPath();
+            if (typeof context.roundRect === "function") {
+              context.roundRect(boxX, 2, boxWidth, boxHeight, 4);
+            } else {
+              context.rect(boxX, 2, boxWidth, boxHeight);
+            }
+            context.fill();
+            context.fillStyle = palette.boundaryText;
             context.textBaseline = "middle";
             context.fillText(label, boxX + paddingX, 2 + boxHeight / 2 + 1);
             context.restore();
@@ -1183,9 +1378,7 @@ function createForecastBoundaryPrimitive() {
 // 点予測はランダムウォークに負けることが実測で分かったため、UI上も「幅」を主役にする。
 // 境界線プリミティブと同じ Lightweight Charts v5 のプラグイン方式。価格→座標の変換に
 // series.priceToCoordinate() を使うため、価格系列に attach して用いる。
-const FORECAST_BAND_FILL = "rgba(52, 152, 219, 0.16)";
-const FORECAST_BAND_EDGE = "rgba(52, 152, 219, 0.45)";
-
+// 色はテーマの primary を透かしたもの（境界線と同じく、描くたびに currentChartPalette() から読む）。
 function createForecastBandPrimitive() {
   let chartRef = null;
   let seriesRef = null;
@@ -1222,6 +1415,7 @@ function createForecastBandPrimitive() {
             return;
           }
           target.useMediaCoordinateSpace(({ context }) => {
+            const palette = currentChartPalette();
             context.save();
             context.beginPath();
             context.moveTo(coords[0].x, coords[0].upper);
@@ -1232,10 +1426,10 @@ function createForecastBandPrimitive() {
               context.lineTo(coords[i].x, coords[i].lower);
             }
             context.closePath();
-            context.fillStyle = FORECAST_BAND_FILL;
+            context.fillStyle = palette.bandFill;
             context.fill();
 
-            context.strokeStyle = FORECAST_BAND_EDGE;
+            context.strokeStyle = palette.bandEdge;
             context.lineWidth = 1;
             context.setLineDash([3, 3]);
             for (const edge of ["upper", "lower"]) {
@@ -1363,6 +1557,7 @@ function renderMetalChart(metalKey, history, dailyAxis, forecastItem = null, his
   if (existing) {
     existing.priceSeries.setData(priceData);
     existing.deltaSeries.setData(deltaData);
+    existing.deltaData = deltaData;
     existing.forecastSeries.setData(forecastData);
     existing.forecastSeries.applyOptions({ visible: currentMarketView === "forecast" });
     existing.maSeries.setData(maData);
@@ -1379,7 +1574,8 @@ function renderMetalChart(metalKey, history, dailyAxis, forecastItem = null, his
     return;
   }
 
-  const themeColors = getChartThemeColors();
+  const themeColors = currentChartPalette();
+  const metalColors = themeColors.metals[metalKey];
   const LC = window.LightweightCharts;
   const chart = LC.createChart(container, {
     // autoSize: コンテナのResizeObserverをライブラリ側が内蔵しており、サイドバー開閉や
@@ -1388,8 +1584,8 @@ function renderMetalChart(metalKey, history, dailyAxis, forecastItem = null, his
     layout: {
       textColor: themeColors.text,
       background: { type: "solid", color: themeColors.background },
-      fontFamily:
-        "'Segoe UI', 'Hiragino Kaku Gothic ProN', 'Hiragino Sans', Meiryo, -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif",
+      // 字は画面と同じ書体（テーマの font-sans。端末の書体）。
+      fontFamily: themeColors.fontFamily,
       attributionLogo: false,
     },
     grid: {
@@ -1398,8 +1594,8 @@ function renderMetalChart(metalKey, history, dailyAxis, forecastItem = null, his
     },
     crosshair: {
       mode: LC.CrosshairMode.Normal,
-      vertLine: { color: themeColors.crosshair, labelBackgroundColor: meta.lineColor },
-      horzLine: { color: themeColors.crosshair, labelBackgroundColor: meta.lineColor },
+      vertLine: { color: themeColors.crosshair, labelBackgroundColor: metalColors.line },
+      horzLine: { color: themeColors.crosshair, labelBackgroundColor: metalColors.line },
     },
     rightPriceScale: { borderVisible: false },
     timeScale: {
@@ -1413,8 +1609,8 @@ function renderMetalChart(metalKey, history, dailyAxis, forecastItem = null, his
 
   const priceSeries = chart.addSeries(LC.AreaSeries, {
     lineType: LC.LineType.WithSteps,
-    lineColor: meta.lineColor,
-    topColor: meta.fillColor,
+    lineColor: metalColors.line,
+    topColor: metalColors.fill,
     bottomColor: "rgba(0, 0, 0, 0)",
     lineWidth: 2,
     priceScaleId: "right",
@@ -1437,7 +1633,7 @@ function renderMetalChart(metalKey, history, dailyAxis, forecastItem = null, his
   });
 
   const forecastSeries = chart.addSeries(LC.LineSeries, {
-    color: meta.lineColor,
+    color: metalColors.line,
     lineStyle: LC.LineStyle.Dashed,
     lineWidth: 2,
     priceScaleId: "right",
@@ -1447,7 +1643,7 @@ function renderMetalChart(metalKey, history, dailyAxis, forecastItem = null, his
   });
 
   const maSeries = chart.addSeries(LC.LineSeries, {
-    color: "#3498db",
+    color: themeColors.movingAverage,
     lineStyle: LC.LineStyle.Dashed,
     lineWidth: 1,
     priceScaleId: "right",
@@ -1481,6 +1677,7 @@ function renderMetalChart(metalKey, history, dailyAxis, forecastItem = null, his
     deltaSeries,
     forecastSeries,
     maSeries,
+    deltaData,
     forecastBoundary: supportsPrimitives ? forecastBoundary : null,
     forecastBand: supportsPrimitives ? forecastBand : null,
     forecastStartDate,
@@ -1577,7 +1774,7 @@ function setPushButtonState({ subscribed, disabled }) {
   button.textContent = subscribed ? "Push通知を無効化" : "Push通知を有効化";
   const dot = document.getElementById("notifyDot");
   if (dot) {
-    dot.classList.toggle("d-none", !subscribed);
+    dot.hidden = !subscribed;
   }
 }
 
@@ -1782,14 +1979,13 @@ function syncRangeUi(state) {
   if (label) {
     label.textContent = getRangeLabel(state);
   }
-  document.querySelectorAll(".range-preset-btn").forEach((button) => {
+  document.querySelectorAll("[data-range-days]").forEach((button) => {
     const isMatch =
       (state.mode === "all" && button.dataset.rangeDays === "all") ||
       (state.mode === "preset" && button.dataset.rangeDays === String(state.days));
-    button.classList.toggle("is-active", isMatch);
     // 同じ見た目のトグル（移動平均・前日差）は aria-pressed を更新している。
-    // ここだけクラスの付け替えで済ませていたため、読み上げでは、どの期間が
-    // 選ばれているのか分からなかった。
+    // 以前はここだけクラスの付け替えで済ませていたため、読み上げでは、どの期間が
+    // 選ばれているのか分からなかった。いまは選んでいる見た目も aria-pressed から付く。
     button.setAttribute("aria-pressed", String(isMatch));
   });
   if (state.mode === "custom") {
@@ -1804,13 +2000,66 @@ function syncRangeUi(state) {
   }
 }
 
-function closeRangeDropdown() {
-  const button = document.getElementById("rangeDropdownButton");
-  if (!button || typeof bootstrap === "undefined") {
+// 開くメニュー（期間の選択・通知）は <details class="dropdown">。<summary> を押すと開け閉めし、開いているかどうかは
+// <summary> が支援技術に伝える（aria-expanded は書かない）。<details> は自分では閉じないので、ここで足す:
+//   - 外を押したら閉じる（中を押しても閉じない。通知のメニューでボタンを押しても、開いたまま結果を読めるように）
+//   - Esc で閉じて、開いたボタン（<summary>）にフォーカスを戻す
+//   - 片方を開いたら、もう片方を閉じる
+// popover 属性を使わないのは、対応の下限（Chrome 111・Safari 16.4・Firefox 128。browser-check.js）で動かないため。
+const DROPDOWN_MENU_SELECTOR = "details.dropdown";
+
+// メニューを閉じる。フォーカスが中に残っていたら（選んで閉じたときなど）、開いたボタンに戻す（隠れた要素に
+// フォーカスを残さない）。外を押して閉じたときは、押した先にフォーカスが移っているので、そのままにする。
+function closeDropdownMenu(menu, { restoreFocus = false } = {}) {
+  if (!menu || !menu.open) {
     return;
   }
-  const instance = bootstrap.Dropdown.getOrCreateInstance(button);
-  instance.hide();
+  const focusWasInside = menu.contains(document.activeElement);
+  menu.open = false;
+  if (restoreFocus || focusWasInside) {
+    menu.querySelector("summary")?.focus();
+  }
+}
+
+function initializeDropdownMenus() {
+  const menus = Array.from(document.querySelectorAll(DROPDOWN_MENU_SELECTOR));
+  if (!menus.length) {
+    return;
+  }
+  menus.forEach((menu) => {
+    menu.addEventListener("toggle", () => {
+      if (!menu.open) {
+        return;
+      }
+      menus.forEach((other) => {
+        if (other !== menu) {
+          closeDropdownMenu(other);
+        }
+      });
+    });
+  });
+  // 押した要素が、押したあとの処理で書き換わって外れることがあるので、押した時点の道すじ（composedPath）で見る。
+  document.addEventListener("click", (event) => {
+    const path = event.composedPath();
+    menus.forEach((menu) => {
+      if (menu.open && !path.includes(menu)) {
+        closeDropdownMenu(menu);
+      }
+    });
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") {
+      return;
+    }
+    const openMenu = menus.find((menu) => menu.open);
+    if (openMenu) {
+      closeDropdownMenu(openMenu, { restoreFocus: true });
+    }
+  });
+}
+
+function closeRangeDropdown() {
+  closeDropdownMenu(document.getElementById("rangeDropdown"));
 }
 
 function applyRangeState(state) {
@@ -1852,7 +2101,7 @@ function restoreStoredRangeState() {
   syncRangeUi(state);
 }
 
-document.querySelectorAll(".range-preset-btn").forEach((button) => {
+document.querySelectorAll("[data-range-days]").forEach((button) => {
   button.addEventListener("click", () => {
     const { rangeDays } = button.dataset;
     applyRangeState(rangeDays === "all" ? { mode: "all" } : { mode: "preset", days: Number(rangeDays) });
@@ -1929,6 +2178,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 initializeThemeToggle();
+initializeDropdownMenus();
 initializeMarketToggle();
 initializeChartTools();
 initializeChartMaximize();

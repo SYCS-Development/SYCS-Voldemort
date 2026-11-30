@@ -1,8 +1,17 @@
 //! 断るときの文面とページ。Python の `services/djaudio_cdn.py`（文面・`render_link_error_page`・`wants_json`）と、
 //! 管理画面の `webapp_admin/app.py`（`_http_exception_response` のコードごとの文・`_error_response` の振り分け）。
 //!
-//! ページは外の資材（CSS・スクリプト）に一切頼らない（配信のホストには `/dlaudio/` しか通っていないので、
-//! 管理画面の `/static/` は届かない）。文字は Python の f-string と 1 文字も違わないこと（基準が確かめる）。
+//! ページの見た目は、管理画面と同じ CSS（Tailwind CSS と daisyUI）の class だけで付ける。インラインの `<style>` は
+//! CSP（`style-src 'self'`）に止められて、本番では飾りなしの素の文字で出ていた。
+//!
+//! CSS と、対応していないブラウザ向けの案内のスクリプトは、**`/dlaudio/static/` の下から読む**
+//! （`/dlaudio/static/app.css`・`/dlaudio/static/browser-check.js`。nginx が、管理画面の `/static/css/app.css`・
+//! `/static/js/browser-check.js` と同じファイルを返す。`docker/nginx/sycs.conf.template`）。配信のリンクを外へ
+//! 出しているホストには `/dlaudio/` の下しか通していないことがあり、そこでは管理画面の `/static/` が届かない。
+//! CSS が届かなくても、文は読める。
+//!
+//! 題・見出し・文は Python の f-string と 1 文字も違わないこと。ページの形（class と読み込むもの）は画面の作り直しで
+//! 変えたので、基準（`tests/fixtures/dlaudio/expected.json`）の本文も、同じ形に直してある。
 
 use crate::python::html_escape;
 
@@ -78,31 +87,22 @@ const PAGE_HEAD: &str = "<!doctype html>
 <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">
 <title>";
 
-const PAGE_STYLE: &str = r#" - DJAudio-DL</title>
-<style>
-  :root { color-scheme: dark light; }
-  body {
-    margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
-    background: #10120f; color: #e9ece4;
-    font-family: "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", "Meiryo", system-ui, sans-serif;
-    padding: 24px;
-  }
-  .card {
-    max-width: 420px; width: 100%; background: #181c15; border: 1px solid #2c3126;
-    border-radius: 16px; padding: 32px 28px; text-align: center;
-  }
-  h1 { font-size: 20px; margin: 0 0 12px; }
-  /* 番号は見出しと同じ行に置く。別の行に「DJAudio-DL ・ 410」と出していた
-     ころは、区切りの中黒だけが浮いて見えた。
-     番号と見出しの間隔は h1 の中の空白1つぶんだけで、ここでは足さない。 */
-  h1 .code { font-family: ui-monospace, "SF Mono", Consolas, monospace;
-              letter-spacing: .08em; color: #7fbf8f; }
-  p { font-size: 14.5px; line-height: 1.7; color: #b7bfae; margin: 0; }
-</style>
+/// 題のあとから番号の前まで。中央のカード（管理画面のエラーのページと同じ形）に、番号つきの見出しと文を置く。
+///
+/// class は `webapp_admin/tailwind.css` がこのファイルから拾う（完全な名前で書く）。番号は見出しと同じ行に置く
+/// （別の行に「DJAudio-DL ・ 410」と出していたころは、区切りの中黒だけが浮いて見えた）。番号と見出しの間隔は
+/// h1 の中の空白 1 つぶんだけ。
+const PAGE_CARD: &str = r#" - DJAudio-DL</title>
+<link rel="stylesheet" href="/dlaudio/static/app.css">
+<script src="/dlaudio/static/browser-check.js"></script>
 </head>
-<body>
-  <div class="card">
-    <h1><span class="code">"#;
+<body class="flex min-h-dvh items-center justify-center bg-base-200 px-4 py-10 text-base-content antialiased">
+  <div class="card w-full max-w-md bg-base-100 px-6 py-10 text-center shadow-sm sm:px-10">
+    <h1 class="text-2xl font-normal tracking-tight"><span class="font-medium text-primary tabular-nums">"#;
+
+/// 見出しのあとから文の前まで。
+const PAGE_MESSAGE: &str = r#"</h1>
+    <p class="mt-3 text-sm/6 text-base-content/70">"#;
 
 /// 配信のリンクをブラウザで開いた人に見せる案内のページ。Python の `render_link_error_page`。
 ///
@@ -114,14 +114,14 @@ pub fn render_link_error_page(status: u16, detail: &str) -> String {
     } else {
         detail
     });
-    let mut page = String::with_capacity(PAGE_HEAD.len() + PAGE_STYLE.len() + 512);
+    let mut page = String::with_capacity(PAGE_HEAD.len() + PAGE_CARD.len() + 640);
     page.push_str(PAGE_HEAD);
     page.push_str(&title);
-    page.push_str(PAGE_STYLE);
+    page.push_str(PAGE_CARD);
     page.push_str(&status.to_string());
     page.push_str("</span> ");
     page.push_str(&title);
-    page.push_str("</h1>\n    <p>");
+    page.push_str(PAGE_MESSAGE);
     page.push_str(&message);
     page.push_str("</p>\n  </div>\n</body>\n</html>");
     page
@@ -131,17 +131,25 @@ pub fn render_link_error_page(status: u16, detail: &str) -> String {
 mod tests {
     use super::*;
 
-    /// 番号と見出しが同じ行に並び、文が `<p>` に入り、外の資材も管理画面へのリンクも無いこと。
+    /// 番号と見出しが同じ行に並び、文が `<p>` に入ること。読み込むのは管理画面と同じ CSS とブラウザの確かめの
+    /// スクリプトの 1 本ずつだけで、CSP に止められるインラインのスタイルも、管理画面へのリンクも無いこと。
     #[test]
-    fn the_page_stands_on_its_own() {
+    fn the_page_reads_only_the_shared_stylesheet() {
         let page = render_link_error_page(410, LINK_EXPIRED);
         assert!(page.starts_with("<!doctype html>\n<html lang=\"ja\">"));
         assert!(page.contains("<title>リンクの有効期限切れ - DJAudio-DL</title>"));
-        assert!(
-            page.contains("<h1><span class=\"code\">410</span> リンクの有効期限切れ</h1>\n    <p>")
-        );
+        let heading = format!("{PAGE_CARD}410</span> リンクの有効期限切れ{PAGE_MESSAGE}");
+        assert!(page.contains(&heading));
         assert!(page.ends_with("</p>\n  </div>\n</body>\n</html>"));
-        for absent in ["<link", "<script", "/static/", "/admin/"] {
+        for wanted in [
+            r#"<link rel="stylesheet" href="/dlaudio/static/app.css">"#,
+            r#"<script src="/dlaudio/static/browser-check.js"></script>"#,
+        ] {
+            assert_eq!(page.matches(wanted).count(), 1, "{wanted}");
+        }
+        assert_eq!(page.matches("<link").count(), 1);
+        assert_eq!(page.matches("<script").count(), 1);
+        for absent in ["<style", "style=", "/admin/"] {
             assert!(!page.contains(absent), "{absent}");
         }
     }
@@ -152,10 +160,10 @@ mod tests {
         let page = render_link_error_page(404, "<script>alert(1)</script>");
         assert!(page.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
         assert!(!page.contains("<script>"));
-        assert!(
-            render_link_error_page(418, "").contains("<p>この操作を完了できませんでした。</p>")
-        );
-        assert!(render_link_error_page(418, "").contains("エラーが発生しました</h1>"));
+        let blank = render_link_error_page(418, "");
+        let fallback = format!("{PAGE_MESSAGE}この操作を完了できませんでした。</p>");
+        assert!(blank.contains(&fallback));
+        assert!(blank.contains("エラーが発生しました</h1>"));
     }
 
     /// JSON を返すのは、application/json を求めて text/html を求めない相手だけであること。

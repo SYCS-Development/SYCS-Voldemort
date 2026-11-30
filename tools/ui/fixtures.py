@@ -17,6 +17,10 @@ Rust の管理画面のテストの基準（rust/apps/admin/tests/fixtures/*/exp
 基準は「本物のアプリが、その要求に返した答え」なので、画面は本番と同じ形のデータで描かれる。同じ道すじの答えが
 いくつもあるときは、いちばん中身の多い 200 の答えを使う（設定が全部入った例を選ぶため）。
 
+それだと「値を読み取れませんでした」の誤りつきの例（誤りの文のぶん長い）を選ぶ設定のパネルがあるので、そのパネルは
+誤りの無い答えでも撮る（admin-app-<ID>-loaded）。場面の "answers" に、その場面だけ差し替える答えを書く。書き込みの
+検証の誤り（422）を撮る場面は、基準（apps_write）の 422 の答えを "answers" に入れる。
+
 ■ 配信（/dlaudio）の案内のページ
 
 配信は Rust が HTML を組み立てる（rust/apps/cdn/src/page.rs）ので、ここでは動かせない。Rust のテストの基準
@@ -352,9 +356,9 @@ def url_for(name: str, **params: object) -> str:
     return found
 
 
-def admin_api_index(root: Path) -> dict[str, tuple[int, str, str]]:
-    """管理画面の API の答え（道すじ → 状態・型・本文）。Rust のテストの基準から、GET の 200 を集める。"""
-    index: dict[str, tuple[int, str, str]] = {}
+def admin_api_answers(root: Path) -> list[tuple[str, str, str]]:
+    """Rust のテストの基準に入っている、管理画面の API の GET の 200 の答え（道すじ・型・本文）。基準に書かれた順。"""
+    answers: list[tuple[str, str, str]] = []
     for name in ADMIN_GOLDENS:
         path = root / ADMIN_FIXTURES / name / "expected.json"
         if not path.is_file():
@@ -371,11 +375,103 @@ def admin_api_index(root: Path) -> dict[str, tuple[int, str, str]]:
                 wanted = request.get("method", "GET") == "GET" and response.get("status") == 200
                 if not wanted or "/admin/api/" not in target or not isinstance(body, str):
                     continue
-                route = urlsplit(target).path
                 kind = dict(response.get("headers", [])).get("content-type", "application/json")
-                if route not in index or len(body) > len(index[route][2]):
-                    index[route] = (200, kind, body)
+                answers.append((urlsplit(target).path, kind, body))
+    return answers
+
+
+def admin_api_index(root: Path) -> dict[str, tuple[int, str, str]]:
+    """管理画面の API の答え（道すじ → 状態・型・本文）。Rust のテストの基準から、GET の 200 を集める。"""
+    index: dict[str, tuple[int, str, str]] = {}
+    for route, kind, body in admin_api_answers(root):
+        if route not in index or len(body) > len(index[route][2]):
+            index[route] = (200, kind, body)
     return index
+
+
+def admin_replies(root: Path, wanted: list[list[str]]) -> list[dict]:
+    """書き込みの要求（POST）に、この順に返す答え。Rust のテストの基準の、名前を指した場合の最初の段から取る。
+
+    wanted は [基準の名前, 場合の名前] の並び。撮る道具は、ふだん書き込みの要求に 405 を返す（同じ道すじでも、答えは
+    要求の中身しだいで変わるので、道すじだけでは選べない）。押したあとの姿（結果の表・誤り）を撮る場面だけ、どの答えを
+    返すかを名前で決めておく。要求に書いてある SQL（sql）も添える（撮る前に、エディタへ同じ SQL を入れるため）。
+    見つからない名前は飛ばす（基準の無い木を撮るとき）。
+    """
+    replies: list[dict] = []
+    documents: dict[str, dict] = {}
+    for golden, name in wanted:
+        if golden not in documents:
+            path = root / ADMIN_FIXTURES / golden / "expected.json"
+            documents[golden] = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+        case = next((case for case in documents[golden].get("cases", []) if case.get("name") == name), None)
+        if case is None:
+            continue
+        step = (case.get("steps") or [case])[0]
+        request, response = step.get("request") or {}, step.get("response") or {}
+        if not isinstance(response.get("body"), str):
+            continue
+        try:
+            sql = json.loads(request.get("body") or "{}").get("sql")
+        except (ValueError, AttributeError):
+            sql = None
+        replies.append(
+            {
+                "method": request.get("method", "GET"),
+                "path": urlsplit(request.get("target") or "").path,
+                "status": response.get("status", 200),
+                "kind": dict(response.get("headers", [])).get("content-type", "application/json"),
+                "body": response["body"],
+                "sql": sql if isinstance(sql, str) else None,
+            }
+        )
+    return replies
+
+
+def panel_errors(body: str) -> dict:
+    """設定のパネルの答えの「値を読み取れなかった項目」（errors）。パネルの答えでなければ空。"""
+    try:
+        document = json.loads(body)
+    except ValueError:
+        return {}
+    errors = document.get("errors") if isinstance(document, dict) else None
+    return errors if isinstance(errors, dict) else {}
+
+
+def admin_api_loaded(root: Path) -> dict[str, tuple[int, str, str]]:
+    """値がふつうに入った、設定のパネルの答え（道すじ → 状態・型・本文）。
+
+    admin_api_index はいちばん中身の多い答えを選ぶので、「値を読み取れませんでした」の誤りつきの例（誤りの文のぶん
+    長い）を選ぶ道すじがある。その道すじだけ、誤りの無い答えのうち、いちばん中身の多いものを返す（値が入った姿も
+    撮るため）。
+    """
+    index = admin_api_index(root)
+    loaded: dict[str, tuple[int, str, str]] = {}
+    for route, kind, body in admin_api_answers(root):
+        if not panel_errors(index[route][2]) or panel_errors(body):
+            continue
+        if route not in loaded or len(body) > len(loaded[route][2]):
+            loaded[route] = (200, kind, body)
+    return loaded
+
+
+# 書き込みの答え（検証の誤りの 422）を取り出す基準。撮る道具は書き込みを受けないので、ふだんは使わない。
+ADMIN_WRITE_GOLDEN = "apps_write"
+
+
+def admin_api_rejection(root: Path, case_name: str) -> tuple[int, str, str] | None:
+    """Rust のテストの基準（apps_write）の、名前の付いた例が返した 422 の答え（状態・型・本文）。無ければ None。"""
+    path = root / ADMIN_FIXTURES / ADMIN_WRITE_GOLDEN / "expected.json"
+    if not path.is_file():
+        return None
+    for case in json.loads(path.read_text(encoding="utf-8")).get("cases", []):
+        if case.get("name") != case_name:
+            continue
+        for step in case.get("steps") or [case]:
+            response = step.get("response") or {}
+            if response.get("status") == 422 and isinstance(response.get("body"), str):
+                kind = dict(response.get("headers", [])).get("content-type", "application/json")
+                return (422, kind, response["body"])
+    return None
 
 
 def app_ids(index: dict[str, tuple[int, str, str]]) -> list[str]:
@@ -392,6 +488,12 @@ def app_ids(index: dict[str, tuple[int, str, str]]) -> list[str]:
 CDN_GOLDEN = Path("rust") / "apps" / "cdn" / "tests" / "fixtures" / "dlaudio" / "expected.json"
 # 撮る案内のページ（状態）。5 種類あるが、作りは同じなので 2 つだけ撮る。
 CDN_STATUSES = (410, 404)
+# 案内のページが読む CSS とスクリプト（URL → 管理画面の静的ファイルの置き場からの道すじ）。nginx が、管理画面の
+# /static/ と同じファイルを /dlaudio/static/ の下からも返す（docker/nginx/sycs.conf.template と同じ並び）。
+CDN_ASSETS = {
+    "/dlaudio/static/app.css": "css/app.css",
+    "/dlaudio/static/browser-check.js": "js/browser-check.js",
+}
 
 
 def cdn_pages(root: Path) -> dict[int, tuple[list[list[str]], str]]:
@@ -419,35 +521,253 @@ VIEWPORTS = {"desktop": (1440, 900), "mobile": (390, 844)}
 # ウィンドウが開いたことの目印（閉じるボタン）。class は見た目の都合で変わるので、役割を書いた属性で探す。
 WINDOW_READY = 'button[aria-label="閉じる"]'
 SCHEMES = ("light", "dark")
+# ウィンドウの中のタブ。1 つずつ押して、そのたびに撮る（タブの中身も絵に残すため）。
+TABS = '[role="tab"]'
+# 対応していないブラウザのふり（CSS の機能を聞かれたら「無い」と答える）。ページのスクリプトより先に入れる。
+# browser-check.js が、画面の代わりに「使用できません」の案内を出すことを撮る。
+OLD_BROWSER = "Object.defineProperty(window.CSS, 'supports', { value: function () { return false; } });"
+# SQL エディタを操作したあとの姿（名前・すること・実行に返す答え〔sql_api の基準の場合の名前を、押す順に〕）。
+#   result   … 値の種類がそろった結果の表（NULL・数・長い文字・JSON・配列）。窓は最大化して撮る
+#   error    … SQL の誤り（状態・位置・詳細・ヒントが全部ある）
+#   confirm  … 書き込みに切り替える前の、確かめのダイアログ
+#   history  … 書き込みに切り替えて、コミットした文と、途中で誤った文を流したあとの履歴（成功と失敗の印）
+#   tree     … 木で表を開いて列を出し、その表の定義（DDL）を出したところ（木はスマホ幅では畳むので、そこは押さない）
+#   suggest  … エディタで打ちかけた名前の、入力補完の候補（Ctrl+Space）
+SQL_SCENES = (
+    # 列が多いので、窓を最大化してから流す（スマホ幅は、もとから画面いっぱい）
+    ("admin-app-sql-result", ["maximize_window", "sql_run"], ["query_cells"]),
+    ("admin-app-sql-error", ["sql_run"], ["query_error_all_fields"]),
+    ("admin-app-sql-confirm", ["sql_write_mode"], []),
+    (
+        "admin-app-sql-history",
+        ["sql_write_mode", "sql_confirm_write", "sql_run", "sql_run", "sql_history"],
+        ["query_write_commit", "query_error_mid_batch"],
+    ),
+    ("admin-app-sql-tree", ["sql_open_table"], []),
+    ("admin-app-sql-suggest", ["sql_suggest"], []),
+)
+# 設定のパネル（forms/panel.js）の、押したあとの姿（名前・アプリ・すること・書き込みに返す 422 の例の名前）。
+#   dirty    … 値を書き換えて、保存していない（帯の文と、窓の題の印）
+#   invalid  … 保存・追加に、検証の誤り（422）が返った（欄の下の赤い文・帯の文・知らせ）。422 の答えは、ブラウザの
+#              コンソールに「Failed to load resource: … 422」と出る（わざと失敗させる場面なので、出てよい）
+#   confirm  … 一覧の行を消す前の、確かめのダイアログ
+PANEL_ACTION_SCENES = (
+    ("admin-app-djaudio-dirty", "djaudio", ["edit_first_field"], None),
+    ("admin-app-djaudio-invalid", "djaudio", ["edit_first_field", "save_panel"], ("PUT", "", "djaudio_out_of_range")),
+    (
+        "admin-app-news-feeds-invalid",
+        "news-feeds",
+        ["add_to_collection"],
+        ("POST", "/collections/feeds", "news_add_invalid"),
+    ),
+    ("admin-app-reaction-roles-confirm", "reaction-roles", ["open_remove_confirm"], None),
+)
 
 
-def scenes(root: Path) -> list[dict]:
-    """撮る場面の一覧（名前・開く URL・開いたあとにすること・ページ全体を撮るか）。"""
+def web_scenes(root: Path) -> list[dict]:
+    """貴金属サイトと、案内のページ（無い URL・配信）と、対応していないブラウザの場面。"""
     listing: list[dict] = [
         {"name": "web-home", "url": f"{WEB_ORIGIN}/", "full_page": True},
         {"name": "web-index-html", "url": f"{WEB_ORIGIN}/index.html", "full_page": False},
         {"name": "web-faq-open", "url": f"{WEB_ORIGIN}/", "full_page": True, "actions": ["open_first_faq"]},
         {"name": "web-calculator", "url": f"{WEB_ORIGIN}/", "full_page": True, "actions": ["calculate_gold"]},
+        # 開いたときにしか見えないもの（メニュー・全画面のグラフ・切り替えたあと・開いた節）。
+        {"name": "web-range-menu", "url": f"{WEB_ORIGIN}/", "full_page": False, "actions": ["open_range_menu"]},
+        {"name": "web-notify-menu", "url": f"{WEB_ORIGIN}/", "full_page": False, "actions": ["open_notify_menu"]},
+        {"name": "web-chart-maximize", "url": f"{WEB_ORIGIN}/", "full_page": False, "actions": ["maximize_gold_chart"]},
+        {"name": "web-summary-view", "url": f"{WEB_ORIGIN}/", "full_page": True, "actions": ["show_summary_view"]},
+        # 配色の切り替えボタンを押したあと（OS の配色の逆になる。グラフの色も付け直る）。
+        {"name": "web-theme-toggle", "url": f"{WEB_ORIGIN}/", "full_page": False, "actions": ["toggle_theme"]},
+        {
+            "name": "web-forecast-details",
+            "url": f"{WEB_ORIGIN}/",
+            "full_page": True,
+            "actions": ["open_forecast_details"],
+        },
     ]
+    if (root / "webapp" / "static" / "browser-check.js").is_file():
+        listing.append({"name": "web-unsupported", "url": f"{WEB_ORIGIN}/", "full_page": False, "init": OLD_BROWSER})
+        listing.append(
+            {"name": "admin-unsupported", "url": f"{ADMIN_ORIGIN}/admin/login", "full_page": False, "init": OLD_BROWSER}
+        )
     if (root / WEB_NOT_FOUND).is_file():
         listing.append({"name": "web-not-found", "url": f"{WEB_ORIGIN}/no-such-page", "full_page": True})
     pages = cdn_pages(root)
     for status in CDN_STATUSES:
         if status in pages:
             listing.append({"name": f"cdn-{status}", "url": f"{ADMIN_ORIGIN}/dlaudio/ui/{status}", "full_page": True})
+    return listing
+
+
+def page_scenes() -> list[dict]:
+    """管理画面の、テンプレート 1 枚で成り立つページ（公開ページ・ログインまわり・エラー）の場面。"""
+    listing: list[dict] = []
     for route, page in ADMIN_PAGES.items():
         if page["template"] == "shell.html":
             continue
         name = "admin-" + (route.strip("/").replace("/", "-") or "landing")
         listing.append({"name": name, "url": f"{ADMIN_ORIGIN}{route}", "full_page": True})
-    listing.append({"name": "admin-shell-start", "url": f"{ADMIN_ORIGIN}/admin/overview", "full_page": False})
-    for app_id in app_ids(admin_api_index(root)):
+    # ランディングの、スマホ用のナビを開いた状態（開いたナビは上の帯の下に重なるので、画面の分だけ撮る）。
+    # パソコンの幅には開閉のボタンが無い（ナビが帯に並んでいる）ので、開かずにそのまま撮る。
+    listing.append(
+        {
+            "name": "admin-landing-menu-open",
+            "url": f"{ADMIN_ORIGIN}/",
+            "full_page": False,
+            "actions": ["open_landing_menu"],
+        }
+    )
+    return listing
+
+
+def wallpaper_scenes() -> list[dict]:
+    """壁紙の場面（利用者ごとに選ぶ壁紙。操作は screens.py の「壁紙」の塊）。
+
+    - admin-shell-wallpaper         壊れた値を覚えさせて開き直し（捨てて既定になる）、選ぶダイアログを開いた姿
+    - admin-shell-wallpaper-picked  用意した壁紙（夕焼け）を選んで閉じ、開き直した姿（覚えた値が起動で敷かれる）
+    - admin-shell-wallpaper-image   画像でないファイルで知らせが出るのを見てから、画像を選んで閉じ、開き直した姿
+    """
+    url = f"{ADMIN_ORIGIN}/admin/overview"
+    return [
+        {
+            "name": "admin-shell-wallpaper",
+            "url": url,
+            "full_page": False,
+            "actions": ["seed_broken_wallpaper", "open_wallpaper"],
+        },
+        {"name": "admin-shell-wallpaper-picked", "url": url, "full_page": False, "actions": ["pick_wallpaper"]},
+        {"name": "admin-shell-wallpaper-image", "url": url, "full_page": False, "actions": ["pick_wallpaper_image"]},
+    ]
+
+
+def desktop_scenes(root: Path) -> list[dict]:
+    """管理画面のデスクトップ（スタート・ウィンドウ・タスクバー）と、アプリごとのウィンドウの場面。"""
+    overview = f"{ADMIN_ORIGIN}/admin/overview"
+    listing: list[dict] = [
+        {"name": "admin-shell-start", "url": overview, "full_page": False},
+        {"name": "admin-shell-user-menu", "url": overview, "full_page": False, "actions": ["open_user_menu"]},
+    ]
+    ids = app_ids(admin_api_index(root))
+    # デスクトップの操作のあとの姿（窓を最大化した・窓の上でスタートを開いた・動かす／開く／最小化／閉じるを
+    # ひととおりした・小さな部品の見本）。中身が動かない（定期的に描き直さない）設定のパネルの窓を使う。
+    if {"logging", "welcome", "vc-notify"} <= set(ids):
+        for name, action in (
+            ("admin-shell-maximized", "maximize_window"),
+            ("admin-shell-window-start", "open_start_menu"),
+            ("admin-shell-operate", "operate_windows"),
+            ("admin-shell-parts", "show_parts"),
+        ):
+            listing.append(
+                {
+                    "name": name,
+                    "url": f"{overview}#logging",
+                    "full_page": False,
+                    "wait_for": WINDOW_READY,
+                    "actions": [action],
+                }
+            )
+    for app_id in ids:
         listing.append(
             {
                 "name": f"admin-app-{app_id}",
-                "url": f"{ADMIN_ORIGIN}/admin/overview#{app_id}",
+                "url": f"{overview}#{app_id}",
                 "full_page": False,
                 "wait_for": WINDOW_READY,
+                "each": TABS,
             }
         )
+    return listing + app_state_scenes(ids) + panel_scenes(root, ids, overview)
+
+
+def app_state_scenes(ids: list[str]) -> list[dict]:
+    """アプリの中で押したあとの姿の場面（書き込みの手前まで。消すボタンや実行のボタンの先は撮らない）。"""
+    overview = f"{ADMIN_ORIGIN}/admin/overview"
+    listing: list[dict] = []
+    # 利用者 1 人の詳細を開いた・消す前の確かめのサーバー ID を打った。
+    for app_id, name, action in (
+        ("user-state", "admin-app-user-state-detail", "open_user_detail"),
+        ("guild-data", "admin-app-guild-data-confirm", "type_guild_id"),
+    ):
+        if app_id in ids:
+            listing.append(
+                {
+                    "name": name,
+                    "url": f"{overview}#{app_id}",
+                    "full_page": False,
+                    "wait_for": WINDOW_READY,
+                    "actions": [action],
+                }
+            )
+    # 開発者パネルの、押したあとの姿（ギルドを選んだ・地震の一覧から選んだ・設定を表示した・ユーザーを調べた・
+    # ログがテキストへ倒れた・書き込みが 405 で断られた）と、誤りと空の姿。どちらもタブを 1 つずつ押して撮る。
+    if "dev" in ids:
+        for name, action in (("admin-app-dev-operated", "operate_dev"), ("admin-app-dev-errors", "dev_errors")):
+            listing.append(
+                {
+                    "name": name,
+                    "url": f"{overview}#dev",
+                    "full_page": False,
+                    "wait_for": WINDOW_READY,
+                    "actions": [action],
+                    "each": TABS,
+                }
+            )
+    if "sql" in ids:
+        for name, actions, cases in SQL_SCENES:
+            listing.append(
+                {
+                    "name": name,
+                    "url": f"{overview}#sql",
+                    "full_page": False,
+                    "wait_for": WINDOW_READY,
+                    "actions": actions,
+                    "replies": [["sql_api", case] for case in cases],
+                }
+            )
     return listing
+
+
+def panel_scenes(root: Path, ids: list[str], overview: str) -> list[dict]:
+    """設定のパネル（forms/panel.js）の、値がふつうに入った姿と、押したあとの姿の場面。
+
+    "answers" は、その場面だけ差し替える答え（「方法 道すじ」→ 状態・型・本文）。
+    """
+    listing: list[dict] = []
+    # アプリの場面で「値を読み取れませんでした」の誤りつきの答えを選んだパネルは、値がふつうに入った答えでも撮る
+    loaded = admin_api_loaded(root)
+    for app_id in ids:
+        route = f"/admin/api/apps/{app_id}"
+        if route in loaded:
+            listing.append(
+                {
+                    "name": f"admin-app-{app_id}-loaded",
+                    "url": f"{overview}#{app_id}",
+                    "full_page": False,
+                    "wait_for": WINDOW_READY,
+                    "each": TABS,
+                    "answers": {f"GET {route}": loaded[route]},
+                }
+            )
+    for name, app_id, actions, rejection in PANEL_ACTION_SCENES:
+        if app_id not in ids:
+            continue
+        scene = {
+            "name": name,
+            "url": f"{overview}#{app_id}",
+            "full_page": False,
+            "wait_for": WINDOW_READY,
+            "actions": actions,
+        }
+        if rejection:
+            method, suffix, case_name = rejection
+            answer = admin_api_rejection(root, case_name)
+            if answer is None:  # 基準にその例が無い（撮っても、書き込みが 405 で返るだけの絵になる）
+                continue
+            scene["answers"] = {f"{method} /admin/api/apps/{app_id}{suffix}": answer}
+        listing.append(scene)
+    return listing
+
+
+def scenes(root: Path) -> list[dict]:
+    """撮る場面の一覧（名前・開く URL・開いたあとにすること・ページ全体を撮るか）。"""
+    return web_scenes(root) + page_scenes() + desktop_scenes(root) + wallpaper_scenes()

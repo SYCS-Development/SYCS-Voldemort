@@ -1,14 +1,39 @@
 /* ウィンドウマネージャ本体。
    ウィンドウの開閉・重なり順・タスクバー・スタートメニュー・配置の保存を持つ。
-   中身の描画は forms/panel.js に委ねる。 */
+   中身の描画は forms/panel.js に委ねる。
+
+   見た目は Tailwind と daisyUI の class（シェルの骨は templates/shell.html。決まりは docs/DESIGN_SYSTEM.ja.md）。
+   壁紙は wm/wallpaper.js。状態は data 属性で持つ:
+     #desktop[data-has-windows]  … 窓が 1 つ以上ある（壁紙の案内を隠す）
+     #desktop[data-interacting]  … 窓を動かしている・大きさを変えている最中（窓の中身にポインタを渡さない）
+     #desktop[data-wallpaper="image"] … 自分の画像を壁紙にしている（wallpaper.js が付け外しする）
+     タスクバーのボタン[data-active]・[data-minimized] … 手前の窓・最小化した窓
+     メニュー[data-closing]       … 消える動きの最中 */
 
 import { el, icon, clear } from "../lib/dom.js";
-import { DUR, EASE_IN, play, stopAnimations } from "../lib/motion.js";
+import { DUR, EASE_IN, EASE_OUT, play, stopAnimations } from "../lib/motion.js";
 import { toast } from "../lib/toast.js";
 import { AppWindow } from "./window.js";
+import { openWallpaperDialog } from "./wallpaper.js";
 import { mountPanel } from "../forms/panel.js";
 
 const LAYOUT_KEY = "voldemort.desktop.layout.v1";
+
+/* タスクバーの、開いている窓のボタン。手前の窓は色の付いた地（secondary）、最小化した窓は薄くする。
+   スマホの幅では窓が画面いっぱいになり、裏の窓のことはこのボタンでしか分からないので、題が読める幅を取る
+   （32 だと「地震アラート」「TTS 読み上げ」が切れた）。 */
+const PILL_CLASS =
+  "btn btn-ghost max-w-48 shrink-0 gap-2 px-3 font-normal " +
+  "data-[active]:bg-secondary data-[active]:font-medium data-[active]:text-secondary-content " +
+  "data-[minimized]:opacity-60 max-md:max-w-40";
+/* ボタンの中の、未保存の印。窓の題の印（wm/window.js の dirtyEl）と同じ作り（● の字は見せずに、丸を描く）。
+   題の字（省略される）の外に置く: 字の後ろに足すと、題が長いときに印ごと省略されて見えなくなる。 */
+const PILL_DIRTY_CLASS = "status status-warning shrink-0 overflow-hidden text-[0px]";
+/* スタートメニューのアプリ 1 つ（丸い印と名前を縦に並べる）。 */
+const TILE_CLASS =
+  "flex flex-col items-center gap-2 rounded-box px-1 py-3 text-center text-xs leading-snug text-base-content " +
+  "transition-colors duration-100 hover:bg-base-content/5 focus-visible:bg-base-content/5 " +
+  "focus-visible:outline-2 focus-visible:outline-primary active:bg-base-content/10 motion-reduce:transition-none";
 
 export class Desktop {
   /** 閉じる動きの世代。開き直されたときに、古い動きの後始末で隠さないための番号。 */
@@ -76,14 +101,14 @@ export class Desktop {
     this.#addTaskbarPill(win, app);
     this.focus(win);
     this.closeStartMenu();
-    this.root.classList.add("has-windows");
+    this.root.dataset.hasWindows = "";
     this.#syncHash();
     this.persist();
 
     mountPanel(win, app).catch((error) => {
       console.error(error);
       clear(win.body).append(
-        el("div", { class: "empty" }, `画面を読み込めませんでした（${error.message}）`)
+        el("div", { class: "alert alert-soft alert-error" }, `画面を読み込めませんでした（${error.message}）`)
       );
     });
 
@@ -113,7 +138,7 @@ export class Desktop {
     win.el.style.zIndex = String(this.zIndex);
     this.focused = win;
     for (const other of this.windows.values()) {
-      other.el.classList.toggle("is-focused", other === win);
+      other.el.toggleAttribute("data-focused", other === win);
     }
     this.updateTaskbar();
     this.#syncHash();
@@ -144,13 +169,13 @@ export class Desktop {
            { duration: DUR.fast, easing: EASE_IN }).then(() => pill.remove());
     }
     if (this.focused === win) this.focusNext(win);
-    this.root.classList.toggle("has-windows", this.windows.size > 0);
+    this.root.toggleAttribute("data-has-windows", this.windows.size > 0);
     this.updateTaskbar();
     this.persist();
   }
 
   setInteracting(active) {
-    this.root.classList.toggle("is-interacting", active);
+    this.root.toggleAttribute("data-interacting", active);
   }
 
   /* ── タスクバー ───────────────────────────────────────── */
@@ -159,7 +184,7 @@ export class Desktop {
     const pill = el(
       "button",
       {
-        class: "taskbar-app",
+        class: PILL_CLASS,
         type: "button",
         onclick: () => {
           if (win.minimized) win.restore();
@@ -167,11 +192,14 @@ export class Desktop {
           else win.focus();
         },
       },
-      icon(app.icon),
-      el("span", { text: app.title })
+      icon(app.icon, "size-4"),
+      el("span", { class: "truncate", text: app.title }),
+      el("span", { class: PILL_DIRTY_CLASS, hidden: true, title: "未保存の変更があります" }, "●")
     );
     win.pill = pill;
     this.taskbarApps.append(pill);
+    play(pill, [{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }],
+         { duration: DUR.base, easing: EASE_OUT });
   }
 
   updateTaskbar() {
@@ -180,13 +208,14 @@ export class Desktop {
       const active = this.focused === win && !win.minimized;
       // 狭い画面ではピルの帯が横スクロールする。今使っているウィンドウの
       // ピルが画面外にいると押せないので、見える位置まで送る。
-      if (active && !win.pill.classList.contains("is-active")) {
+      if (active && !win.pill.hasAttribute("data-active")) {
         win.pill.scrollIntoView({ block: "nearest", inline: "nearest" });
       }
-      win.pill.classList.toggle("is-active", active);
-      win.pill.classList.toggle("is-minimized", win.minimized);
-      const label = win.pill.querySelector("span");
-      label.textContent = win.dirty ? `${win.title} ●` : win.title;
+      win.pill.toggleAttribute("data-active", active);
+      win.pill.toggleAttribute("data-minimized", win.minimized);
+      const [label, dirty] = win.pill.querySelectorAll("span");
+      label.textContent = win.title;
+      dirty.hidden = !win.dirty;
     }
   }
 
@@ -194,42 +223,38 @@ export class Desktop {
 
   #buildStartMenu() {
     clear(this.startGroups);
-    let index = 0;
+    /** 絞り込みで出し入れするもの（グループと、その中のアプリのボタン）。 */
+    this.startEntries = [];
     for (const group of this.groups) {
-      this.startGroups.append(
+      const tiles = group.apps.map((app) => el(
+        "button",
+        {
+          class: TILE_CLASS,
+          type: "button",
+          dataset: { appId: app.id, appTitle: app.title },
+          onclick: () => this.open(app.id),
+        },
+        // 数の印（未読など）は、丸い印の右上に重ねる（daisyUI の indicator）
         el(
-          "div",
-          { class: "start-group" },
-          el("p", { class: "start-group-label", text: group.label }),
-          el(
-            "div",
-            { class: "start-tiles" },
-            group.apps.map((app) => {
-              const tile = el(
-                "button",
-                {
-                  class: "app-tile",
-                  type: "button",
-                  dataset: { appId: app.id, appTitle: app.title },
-                  onclick: () => this.open(app.id),
-                },
-                el(
-                  "span",
-                  { class: "app-tile-icon" },
-                  icon(app.icon),
-                  app.badge ? el("span", { class: "app-tile-badge", text: String(app.badge) }) : null
-                ),
-                el("span", { text: app.title })
-              );
-              // 開くときに左上から順に立ち上がる（motion.css がこの値を遅延に使う）
-              tile.style.setProperty("--i", String(index++));
-              return tile;
-            })
-          )
-        )
+          "span",
+          { class: "indicator" },
+          app.badge ? el("span", { class: "indicator-item badge badge-sm badge-error", text: String(app.badge) }) : null,
+          el("span", { class: "grid size-12 place-items-center rounded-full bg-secondary text-secondary-content" },
+             icon(app.icon, "size-5"))
+        ),
+        el("span", { class: "break-words", text: app.title })
+      ));
+      const groupEl = el(
+        "div",
+        { class: "flex flex-col gap-1" },
+        el("p", { class: "px-2 text-xs font-medium text-base-content/60", text: group.label }),
+        el("div", { class: "grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-1" }, tiles)
       );
+      this.startEntries.push({ group: groupEl, tiles });
+      this.startGroups.append(groupEl);
     }
-    this.emptyEl = el("p", { class: "start-empty", text: "一致するアプリがありません。", hidden: true });
+    this.emptyEl = el("p", { class: "py-8 text-center text-sm text-base-content/60",
+                             text: "一致するアプリがありません。", hidden: true });
     this.startGroups.append(this.emptyEl);
   }
 
@@ -248,28 +273,32 @@ export class Desktop {
 
   /** 閉じる動きの最中は「開いている」とは数えない（押し直しで開き直せるように）。 */
   #isOpen(node) {
-    return !node.hidden && !node.classList.contains("is-closing");
+    return !node.hidden && !node.dataset.closing;
   }
 
+  /** 出す。出どころ（スタートボタン・トレイ）の側から、少しだけ立ち上がる。 */
   #showMenu(node) {
     stopAnimations(node);
-    node.classList.remove("is-closing");
-    node.dataset.closing = "";
+    const wasHidden = node.hidden;
+    delete node.dataset.closing;
     node.hidden = false;
+    if (wasHidden) {
+      play(node, [{ opacity: 0, transform: "translateY(8px) scale(.98)" }, { opacity: 1, transform: "none" }],
+           { duration: DUR.base, easing: EASE_OUT });
+    }
   }
 
   /** 消える動きを見せてから hidden にする。途中で開き直されたら隠さない。 */
   #hideMenu(node) {
-    if (node.hidden || node.classList.contains("is-closing")) return;
+    if (node.hidden || node.dataset.closing) return;
     const token = String(++Desktop.#menuTicket);
     node.dataset.closing = token;
-    node.classList.add("is-closing");
     play(node, [{ opacity: 1, transform: "none" },
-                { opacity: 0, transform: "translateY(8px) scale(.98)" }],
+                { opacity: 0, transform: "translateY(4px) scale(.98)" }],
          { duration: DUR.fast, easing: EASE_IN }).then(() => {
       if (node.dataset.closing !== token) return;
       node.hidden = true;
-      node.classList.remove("is-closing");
+      delete node.dataset.closing;
     });
   }
 
@@ -291,9 +320,9 @@ export class Desktop {
   #filterStartMenu(query) {
     const q = query.trim().toLowerCase();
     let visible = 0;
-    for (const group of this.startGroups.querySelectorAll(".start-group")) {
+    for (const { group, tiles } of this.startEntries) {
       let shown = 0;
-      for (const tile of group.querySelectorAll(".app-tile")) {
+      for (const tile of tiles) {
         const match = !q || tile.dataset.appTitle.toLowerCase().includes(q);
         tile.hidden = !match;
         if (match) shown += 1;
@@ -312,18 +341,43 @@ export class Desktop {
     if (!button || !menu) return;
     this.userButton = button;
     this.userMenu = menu;
+    this.#addWallpaperItem(menu);
     button.addEventListener("click", () => {
       if (this.#isOpen(menu)) {
         this.closeUserMenu();
         return;
       }
       const rect = button.getBoundingClientRect();
+      // 下は、タスクバーの上の端から 8px 空ける（スタートメニューと同じすき間。ボタンの上の端から測ると、
+      // ボタンがタスクバーの中に 4px 下がっているぶん、すき間が半分になる）。
+      const bar = (button.closest("footer") ?? button).getBoundingClientRect();
       menu.style.right = `${Math.round(Math.max(8, window.innerWidth - rect.right))}px`;
-      menu.style.bottom = `${Math.round(window.innerHeight - rect.top + 8)}px`;
+      menu.style.bottom = `${Math.round(window.innerHeight - bar.top + 8)}px`;
       this.#showMenu(menu);
       button.setAttribute("aria-expanded", "true");
       this.#openBackdrop(() => this.closeUserMenu());
     });
+  }
+
+  /** 「壁紙を変える」の行を、ログアウトの上に差し込む（テンプレートの要素は増やさない決まりなので、ここで足す）。
+      見た目は、隣の行の class をそのまま使う（<a> ではなく <button> なので、指の形のカーソルだけ足す）。 */
+  #addWallpaperItem(menu) {
+    const logout = menu.querySelector("a:last-of-type");
+    if (!logout) return;
+    const item = el(
+      "button",
+      {
+        class: `${logout.className} cursor-pointer`,
+        type: "button",
+        onclick: () => {
+          this.closeUserMenu();
+          openWallpaperDialog({ returnFocus: this.userButton });
+        },
+      },
+      icon("bi-display", "size-4 opacity-70"),
+      "壁紙を変える"
+    );
+    logout.before(item);
   }
 
   closeUserMenu() {
@@ -335,7 +389,8 @@ export class Desktop {
 
   #openBackdrop(onClose) {
     this.#closeBackdrop();
-    this.backdrop = el("div", { class: "menu-backdrop", onclick: () => { onClose(); this.#closeBackdrop(); } });
+    // 外を押したら閉じるための、透明な幕（タスクバーより上、メニューより下）
+    this.backdrop = el("div", { class: "fixed inset-0 z-40", onclick: () => { onClose(); this.#closeBackdrop(); } });
     document.body.append(this.backdrop);
   }
 

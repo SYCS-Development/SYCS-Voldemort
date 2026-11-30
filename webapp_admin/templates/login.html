@@ -8,56 +8,54 @@
   <link rel="icon" type="image/png"  href="{{ admin_asset_url('favicon.png') }}">
   <link rel="icon" type="image/webp" href="{{ admin_asset_url('admin-icon.webp') }}">
   <link rel="apple-touch-icon"       href="{{ admin_asset_url('favicon.png') }}">
-  <link rel="stylesheet" href="{{ admin_asset_url('css/tokens.css') }}">
-  <link rel="stylesheet" href="{{ admin_asset_url('css/base.css') }}">
-  <link rel="stylesheet" href="{{ admin_asset_url('css/components.css') }}">
-  <link rel="stylesheet" href="{{ admin_asset_url('css/page.css') }}">
+  <link rel="stylesheet" href="{{ admin_asset_url('css/app.css') }}">
+  <script src="{{ admin_asset_url('js/browser-check.js') }}" data-ui-extra></script>
 </head>
-<body class="aero-page auth-page">
-  <main class="login-card lens" data-specular>
-    <div>
-      <img class="login-logo-image" src="{{ admin_asset_url('admin-icon.webp') }}" width="64" height="64" alt="">
+<body class="flex min-h-dvh items-center justify-center bg-base-200 px-4 py-10 text-base-content antialiased">
+  <main class="card w-full max-w-md bg-base-100 px-6 py-10 text-center shadow-sm sm:px-10" data-specular>
+    <div class="mb-6">
+      <img class="mx-auto block size-16 rounded-2xl shadow-sm" src="{{ admin_asset_url('admin-icon.webp') }}" width="64" height="64" alt="">
     </div>
-    <h1 class="login-title">SYCS Voldemort</h1>
-    <p class="login-subtitle">Bot 管理ダッシュボード</p>
+    <h1 class="text-2xl font-normal tracking-tight sm:text-3xl">SYCS Voldemort</h1>
+    <p class="mt-2 text-sm text-base-content/70 sm:text-base">Bot 管理ダッシュボード</p>
 
     {% if messages %}
-    <div class="stack login-flash">
+    <div class="mt-6 flex flex-col gap-2">
       {% for cat, msg in messages %}
-      <div class="toast {{ 'danger' if cat in ('danger', 'error') else 'info' }}" role="status">
-        {{ icon('exclamation-circle-fill' if cat in ('danger', 'error') else 'info-circle-fill') }}
+      <div class="alert alert-soft {% if cat in ('danger', 'error') %}alert-error{% elif cat == 'warning' %}alert-warning{% elif cat == 'success' %}alert-success{% else %}alert-info{% endif %}" role="status">
+        {{ icon('exclamation-circle-fill' if cat in ('danger', 'error') else 'info-circle-fill', 'size-5 shrink-0 fill-current') }}
         <div class="grow">{{ msg }}</div>
       </div>
       {% endfor %}
     </div>
     {% endif %}
 
-    <div class="login-actions">
-      <a href="{{ url_for('auth.oauth_start') }}" class="btn btn-discord btn-lg btn-block">
+    <div class="mt-8 flex flex-col gap-3">
+      <a href="{{ url_for('auth.oauth_start') }}" class="btn btn-primary btn-lg btn-block">
         <svg width="18" height="18" viewBox="0 0 71 55" fill="currentColor" aria-hidden="true" focusable="false">
           <path d="M60.1 4.9A58.5 58.5 0 0 0 45.5.9a40.3 40.3 0 0 0-1.8 3.7 54.2 54.2 0 0 0-16.3 0A38.7 38.7 0 0 0 25.6.9 58.4 58.4 0 0 0 11 4.9C1.6 18.9-1 32.5.3 45.9A58.8 58.8 0 0 0 17.9 54a43.6 43.6 0 0 0 3.8-6.1 38.3 38.3 0 0 1-6-2.9l1.4-1.1a41.9 41.9 0 0 0 35.8 0l1.5 1.1a38.2 38.2 0 0 1-6 2.9 43.5 43.5 0 0 0 3.8 6.1A58.7 58.7 0 0 0 70.7 45.9C72.2 30.3 68 16.8 60.1 4.9ZM23.7 37.8c-3.5 0-6.4-3.2-6.4-7.2s2.8-7.2 6.4-7.2 6.5 3.3 6.4 7.2c0 4-2.8 7.2-6.4 7.2Zm23.6 0c-3.5 0-6.4-3.2-6.4-7.2s2.8-7.2 6.4-7.2 6.5 3.3 6.4 7.2c0 4-2.8 7.2-6.4 7.2Z"/>
         </svg>
         Discord でログイン
       </a>
 
-      <div class="login-links">
-        <a href="{{ url_for('guide') }}" class="btn">{{ icon('book') }}使い方ガイド</a>
+      <div class="flex flex-col gap-3 sm:flex-row">
+        <a href="{{ url_for('guide') }}" class="btn sm:flex-1">{{ icon('book', 'size-4 shrink-0 fill-current') }}使い方ガイド</a>
         {% if invite_url %}
-        <a href="{{ invite_url }}" class="btn" target="_blank" rel="noopener noreferrer">
-          {{ icon('plus-circle') }}Bot を招待
+        <a href="{{ invite_url }}" class="btn sm:flex-1" target="_blank" rel="noopener noreferrer">
+          {{ icon('plus-circle', 'size-4 shrink-0 fill-current') }}Bot を招待
         </a>
         {% endif %}
       </div>
     </div>
 
-    <p class="login-note">
-      {{ icon('info-circle') }}
+    <p class="mt-8 flex items-start justify-center gap-1.5 text-xs/5 text-base-content/70">
+      {{ icon('info-circle', 'mt-0.5 size-4 shrink-0 fill-current') }}
       Bot が参加しているサーバーで管理者権限が必要です。
     </p>
 
-    <div class="login-legal">
-      <a href="{{ url_for('terms') }}">利用規約</a>
-      <a href="{{ url_for('privacy') }}">プライバシーポリシー</a>
+    <div class="mt-4 flex flex-wrap justify-center gap-x-6 text-sm text-base-content/70">
+      <a class="link link-hover inline-block py-2.5" href="{{ url_for('terms') }}">利用規約</a>
+      <a class="link link-hover inline-block py-2.5" href="{{ url_for('privacy') }}">プライバシーポリシー</a>
     </div>
   </main>
 <script type="module" src="{{ admin_asset_url('js/aero.js') }}"></script>

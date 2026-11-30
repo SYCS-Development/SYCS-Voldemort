@@ -5,7 +5,7 @@ import * as api from "./lib/api.js";
 import { el, measureScrollbar } from "./lib/dom.js";
 import { toast } from "./lib/toast.js";
 import { Desktop } from "./wm/desktop.js";
-import { attachSpecular } from "./wm/specular.js";
+import { applyStoredWallpaper } from "./wm/wallpaper.js";
 
 function targetFromLocation() {
   // 設定ページへ直接アクセスした場合、サーバが /admin/overview?open=<id> へ寄せる。
@@ -22,7 +22,10 @@ function targetFromLocation() {
 }
 
 async function boot() {
-  // スクロールバーの太さを CSS へ渡す（送り先の外にある要素を揃えるため）
+  // 利用者が選んだ壁紙を、何より先に敷く（アプリ一覧を待つと、その間だけ既定の壁紙が見える）
+  applyStoredWallpaper();
+
+  // スクロールバーの太さを CSS 変数（--scrollbar）へ渡す（送り先の外にある要素を揃えるため）
   measureScrollbar();
 
   const target = targetFromLocation();
@@ -31,14 +34,15 @@ async function boot() {
   try {
     ({ groups } = await api.get("/admin/api/apps"));
   } catch (error) {
+    // 壁紙の上の方に、横の真ん中へ寄せて出す（スタートは使えないので、案内より目立たせる）
     document.getElementById("desktop").append(
-      el("div", { class: "empty" }, `アプリ一覧を取得できませんでした（${error.message}）`)
+      el("div", { class: "absolute inset-x-4 top-6 mx-auto max-w-lg alert alert-error shadow-lg" },
+         `アプリ一覧を取得できませんでした（${error.message}）`)
     );
     return;
   }
 
   const desktop = new Desktop({ groups });
-  attachSpecular();
 
   const layout = Desktop.loadLayout();
   if (layout.length) {

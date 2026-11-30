@@ -642,11 +642,13 @@ CPU / メモリ（`sycs_core::host`。psutil と同じ読み方）・SLA・Netda
 事故が起きるため。保存の結果は応答で画面に反映する（リダイレクトもリロードも
 しない）。
 
-CSS はトークン（`css/tokens.css`）を土台に、`base` / `components` / `page` /
-`desktop` / `motion` / `sql` / `public` に分かれる。アイコンは
+見た目は Tailwind CSS v4 と daisyUI 5 の class だけで付ける（自前の CSS は無い。決まりは
+[DESIGN_SYSTEM.ja.md](DESIGN_SYSTEM.ja.md)）。画面が読む CSS は、`tools/tailwind/build.py` が
+`webapp_admin/tailwind.css` から作る `css/app.css` の 1 本（リポジトリに入れる。CI の Format が作り直す）。アイコンは
 bootstrap-icons の2,000個から実際に使うものだけを抜いた SVG スプライト
-（`tools/build_icon_sprite.py` で再生成）。CSS/JS は nginx と管理画面のイメージを作るときに
-`scripts/minify_assets.py` が再帰的に圧縮する（イメージを作る途中の段だけで使う Python の小道具）。
+（`tools/build_icon_sprite.py` で再生成）。JS は nginx と管理画面のイメージを作るときに
+`scripts/minify_assets.py` が再帰的に圧縮する（イメージを作る途中の段だけで使う Python の小道具。`css/app.css` は
+Tailwind が最小化して作ったものなので、そのまま置く）。
 管理画面は、ページに書く資産の URL の版を、同じ置き場のファイルから決める（`ADMIN_STATIC_DIR`）。
 
 ---

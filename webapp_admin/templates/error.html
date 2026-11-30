@@ -7,24 +7,22 @@
   <title>エラー {{ code }} - SYCS Voldemort</title>
   <link rel="icon" type="image/png"  href="{{ admin_asset_url('favicon.png') }}">
   <link rel="icon" type="image/webp" href="{{ admin_asset_url('admin-icon.webp') }}">
-  <link rel="stylesheet" href="{{ admin_asset_url('css/tokens.css') }}">
-  <link rel="stylesheet" href="{{ admin_asset_url('css/base.css') }}">
-  <link rel="stylesheet" href="{{ admin_asset_url('css/components.css') }}">
-  <link rel="stylesheet" href="{{ admin_asset_url('css/page.css') }}">
+  <link rel="stylesheet" href="{{ admin_asset_url('css/app.css') }}">
+  <script src="{{ admin_asset_url('js/browser-check.js') }}" data-ui-extra></script>
 </head>
-<body class="aero-page">
-<main class="error-page">
-  <section class="error-card lens" data-specular>
-    <p class="error-code">{{ code }}</p>
-    <h1 class="error-message">{{ message }}</h1>
-    <p class="muted small">{{ description or "リクエストを処理できませんでした。" }}</p>
-    <div class="error-actions">
+<body class="bg-base-200 text-base-content antialiased">
+<main class="flex min-h-dvh items-center justify-center px-4 py-10">
+  <section class="card w-full max-w-md bg-base-100 px-6 py-10 text-center shadow-sm sm:px-10" data-specular>
+    <p class="text-6xl font-medium tracking-tight text-primary tabular-nums">{{ code }}</p>
+    <h1 class="mt-4 text-2xl font-normal tracking-tight">{{ message }}</h1>
+    <p class="mt-3 text-sm/6 text-base-content/70">{{ description or "リクエストを処理できませんでした。" }}</p>
+    <div class="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center">
       {# javascript: の疑似URLも onclick="" も、CSP（script-src 'self'、
          'unsafe-inline' も 'unsafe-hashes' も無い）に塞がれて押しても何も
          起きない。動きは data-history-back を目印に aero.js から結び付ける。
          JS が動かない環境では、このボタンごと出さない（下の hidden）。 #}
-      <button class="btn" type="button" data-history-back hidden>{{ icon('arrow-left') }}前のページへ</button>
-      <a class="btn btn-primary" href="{{ url_for('dashboard.index') }}">{{ icon('house-fill') }}管理画面へ</a>
+      <button class="btn" type="button" data-history-back hidden>{{ icon('arrow-left', 'size-4 shrink-0 fill-current') }}前のページへ</button>
+      <a class="btn btn-primary" href="{{ url_for('dashboard.index') }}">{{ icon('house-fill', 'size-4 shrink-0 fill-current') }}管理画面へ</a>
     </div>
   </section>
 </main>

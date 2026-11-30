@@ -4,8 +4,9 @@ nginx の前の Web では、Python が返していたもののうち、中身�
 （/static/…・書き換えた index.html と sw.js・manifest・予約の 404）を nginx が自分で返す（docker/nginx/）。
 Python の Web は 2026-11-30 に消した。nginx の答えが Python の答えと同じことは、消す前に Python から作って固定した
 基準（rust/apps/web/tests/fixtures/static_files・web_shell の expected.json）が持っていて、CI が作ったばかりの
-nginx のイメージに突き合わせる（docker/nginx/smoke.sh と web_golden.py）。ここでは nginx を立てずに確かめられる
-ことを確かめる:
+nginx のイメージに突き合わせる（docker/nginx/smoke.sh と web_golden.py）。基準のうち、静的ファイルの中身で決まる値
+（本文の sha256・長さ・Content-Length。答えに "body_of" の印があるもの）は、tools/web_goldens.py が今の webapp/static
+から作り直す（CI の Format）。ここでは nginx を立てずに確かめられることを確かめる:
 
 - 書き換えの script（docker/nginx/web_assets.sh）の出力が、Python の書き換え（消した webapp/asset_version.py の
   render_index_html・render_service_worker。ここに写してある）とバイトまで同じこと（本物の webapp/static と、
@@ -17,15 +18,19 @@ nginx のイメージに突き合わせる（docker/nginx/smoke.sh と web_golde
 - 画面（index.html）を返すのは / と /index.html だけで、無い URL は 404 と案内のページにすること（Python は、
   どんな URL にも画面を返していた。わざと変えた）。画面のスクリプトが、API の場所を自分の URL から決めること
 - 突き合わせの道具（docker/nginx/web_golden.py）が、食い違いを見落とさないこと
+- 基準の、静的ファイルの中身で決まる値が、今の webapp/static と合っていること。作り直す道具
+  （tools/web_goldens.py）の決まり（印の付け方・作り直し方・止まるとき）
 - 基準の例の文書と基準（static_files・web_shell）の形
 
 script は sh で回す（CI の ubuntu の runner と、変異テストの python:3.13-slim。どちらも dash と GNU sed で、
 nginx のイメージを作る段〔python:3.13-slim〕と同じ）。手元の PC では回さない。
 """
 
+import contextlib
 import gzip
 import hashlib
 import importlib.util
+import io
 import json
 import mimetypes
 import os
@@ -50,6 +55,7 @@ STATIC = ROOT / "webapp" / "static"
 APP_JS = STATIC / "app.js"
 FIXTURES = ROOT / "rust" / "apps" / "web" / "tests" / "fixtures"
 HOSTS_MAP = "sycs-web-hosts.map"
+WEB_GOLDENS = ROOT / "tools" / "web_goldens.py"
 
 
 def _load(path: Path, name: str) -> ModuleType:
@@ -497,6 +503,8 @@ class AllowedHostsMapTests(unittest.TestCase):
 # ======================================================================
 # 基準の / の答えの見出しのうち、場所ごとに付けるもの（sycs-web-security-headers.conf の 8 つではないもの）。
 SHELL_OWN_HEADERS = {"cache-control", "content-length", "content-type", "vary"}
+# 無い URL の案内のページ（docker/nginx/web-not-found.html）が読み込んでよいもの（?v= は付けても付けなくてもよい）。
+NOT_FOUND_PAGE_LOADS = {"/static/icons/metal-logo.svg", "/static/styles.css", "/static/browser-check.js"}
 
 
 def _golden(name: str) -> dict:
@@ -664,8 +672,10 @@ class NginxConfigTests(unittest.TestCase):
     def test_unknown_urls_get_the_not_found_page(self):
         """無い URL の答え（404）が、イメージに入れた案内のページであること。
 
-        案内のページは、ほかのファイルが壊れていても出るように、アイコンのほかは何も読み込まない（スクリプトも
-        持たない）。検索に載せない。戻る先は /。
+        案内のページが読み込むのは、焼き込んだ webapp/static のうち NOT_FOUND_PAGE_LOADS のものだけ（アイコン・
+        画面と同じ CSS・対応していないブラウザに「使用できません」と出すスクリプト。2026-12-01 に、インラインの
+        <style> をやめて画面と同じ CSS を読む形にし、スクリプトを 1 つ足した）。スクリプトは src で読むものだけで、
+        ページの中には書かない。検索に載せない。戻る先は /。
         """
         block = _location(self.web, "@sycs_web_page_not_found")
         for line in (
@@ -680,9 +690,17 @@ class NginxConfigTests(unittest.TestCase):
         self.assertIn("COPY docker/nginx/web-not-found.html /srv/web/shell/404.html\n", dockerfile)
         page = NOT_FOUND_PAGE.read_text(encoding="utf-8")
         self.assertIn('<meta name="robots" content="noindex" />', page)
-        self.assertNotIn("<script", page)
-        self.assertEqual(re.findall(r'(?:src|href)="([^"]*)"', page), ["/static/icons/metal-logo.svg", "/"])
-        self.assertTrue((STATIC / "icons" / "metal-logo.svg").is_file())
+        references = re.findall(r'(?:src|href)="([^"]*)"', page)
+        self.assertIn("/", references)
+        loaded = {reference.split("?", 1)[0] for reference in references if reference != "/"}
+        self.assertIn("/static/icons/metal-logo.svg", loaded)
+        self.assertLessEqual(loaded, NOT_FOUND_PAGE_LOADS)
+        for path in sorted(loaded):
+            self.assertTrue((STATIC / path.removeprefix("/static/")).is_file(), path)
+        for attributes, body in re.findall(r"<script\b([^>]*)>(.*?)</script>", page, re.DOTALL):
+            self.assertRegex(attributes, r'\bsrc="[^"]+"')
+            self.assertEqual(body.strip(), "", "案内のページの中にスクリプトを書いている")
+        self.assertEqual(page.count("<script"), len(re.findall(r"<script\b[^>]*>.*?</script>", page, re.DOTALL)))
 
     def test_the_golden_expects_the_page_only_at_the_root_and_index_html(self):
         """基準（Python の答え）が画面を返している URL のうち、/ と /index.html のほかは、404 に変えたと書いてあること。
@@ -880,6 +898,12 @@ class WebGoldenCompareTests(unittest.TestCase):
         """本文の違いを捕まえること。"""
         self.assertEqual(len(self._compare(NGINX_PAIRS, body=b"hellO")), 1)
 
+    def test_the_body_mark_is_only_a_note(self):
+        """答えの印（body_of。tools/web_goldens.py が付ける本文の出どころ）は比べるものでなく、読んでも落ちないこと。"""
+        expected = {**_expected(), "body_of": "static/styles.css"}
+        self.assertEqual(self.golden.compare(expected, (200, NGINX_PAIRS, b"hello"), {}), [])
+        self.assertEqual(len(self.golden.compare(expected, (200, NGINX_PAIRS, b"hellO"), {})), 1)
+
     def test_a_gzip_answer_is_decoded_before_comparing(self):
         """nginx が圧縮した本文は戻してから比べ、圧縮した答えの Accept-Ranges の有無は見ないこと。"""
         expected = _expected()
@@ -933,10 +957,310 @@ class WebGoldenCompareTests(unittest.TestCase):
 
 
 # ======================================================================
+# tools/web_goldens.py（基準のうち、静的ファイルの中身で決まる値の作り直し）
+# ======================================================================
+# 印の付かない 200 の答え（静的ファイルでないもの。FastAPI が出していた /docs・/redoc・/openapi.json）。
+NOT_FILE_ANSWERS = {"api_documents_are_not_served"}
+# 使い捨ての木の webapp/static に、BASE_FILES のほかに置くもの。2 つのアイコンは同じ中身（印は URL で決まる）。
+# アイコンには CR のバイトがある（文字のファイルでなければ、CR があってよい）。
+TOOL_EXTRA_FILES = {
+    "icons/a.png": b"\x89PNG\r\n\x1a\n" + bytes(range(32)),
+    "icons/b.png": b"\x89PNG\r\n\x1a\n" + bytes(range(32)),
+    "manifest.webmanifest": b'{\n  "name": "x"\n}\n',
+}
+CSS_TYPE = ["content-type", "text/css; charset=utf-8"]
+# 使い捨ての木の基準で、印が付くはずのもの（例の名前 → 印）。ほかの例（404・/docs）には付かない。
+TOOL_MARKS = {
+    "get": "static/styles.css",
+    "gzip": "static/styles.css",
+    "head": "static/styles.css",
+    "range": "static/styles.css",
+    "icon": "static/icons/b.png",
+    "page": "shell/index.html",
+    "elsewhere": "shell/index.html",
+    "worker": "shell/sw.js",
+    "manifest_range": "static/manifest.webmanifest",
+}
+
+
+def _response(status: int, body: bytes, headers: list, keep: bool = False, parsed: object = None) -> dict:
+    """基準の答え 1 つ（keep なら、基準を作った道具が小さい答えに入れていた本文そのもの〔body〕も持つ）。"""
+    response: dict = {"status": status, "headers": headers}
+    if keep:
+        response["body"] = body.decode("utf-8")
+    response["json"] = parsed
+    response["body_length"] = len(body)
+    response["body_sha256"] = hashlib.sha256(body).hexdigest()
+    return response
+
+
+def _case(name: str, method: str, target: str, response: dict) -> dict:
+    """基準の例 1 つ（要求 1 つ）。"""
+    request = {"method": method, "target": target, "client": "198.51.100.7", "headers": [["user-agent", "test"]]}
+    return {"name": name, "service": {}, "steps": [{"request": request, "calls": [], "response": response}]}
+
+
+def _sized(body: bytes, *headers: list) -> list:
+    """content-length と、ほかの見出し。"""
+    return [["content-length", str(len(body))], *headers]
+
+
+def _tool_documents(files: dict[str, bytes], index: bytes, worker: bytes) -> tuple[dict, dict]:
+    """使い捨ての木の基準（static_files, web_shell）。答えの形を全部 1 つずつ持つ。"""
+    styles, icon, manifest = files["styles.css"], files["icons/b.png"], files["manifest.webmanifest"]
+    missing, docs = b'{"detail":"Not Found"}', b"<html>docs</html>"
+    ranged = _response(206, styles[2:12], _sized(styles[2:12], ["content-range", f"bytes 2-11/{len(styles)}"]), True)
+    static = [
+        _case("get", "GET", "/static/styles.css?v=abc", _response(200, styles, _sized(styles, CSS_TYPE))),
+        _case("gzip", "GET", "/static/styles.css", _response(200, styles, [["content-encoding", "gzip"], CSS_TYPE])),
+        _case("head", "HEAD", "/static//styles.css", _response(200, b"", _sized(styles, CSS_TYPE), keep=True)),
+        _case("range", "GET", "/static/styles.css", ranged),
+        _case("icon", "GET", "/static/icons/%62.png", _response(200, icon, _sized(icon))),
+        _case("missing", "GET", "/static/x.css", _response(404, missing, _sized(missing), True, json.loads(missing))),
+    ]
+    part = _response(206, manifest[:4], _sized(manifest[:4], ["content-range", f"bytes 0-3/{len(manifest)}"]), True)
+    shell = [
+        _case("page", "GET", "/", _response(200, index, _sized(index))),
+        _case("elsewhere", "GET", "/settings", _response(200, index, _sized(index))),
+        _case("worker", "GET", "/%73w.js", _response(200, worker, _sized(worker))),
+        _case("docs", "GET", "/docs", _response(200, docs, _sized(docs), True)),
+        _case("manifest_range", "GET", "/manifest.webmanifest", part),
+    ]
+    head = {"generated_by": "test", "base_url": "http://testserver", "env": {"ALLOWED_HOSTS": "testserver"}}
+    return {**head, "cases": static}, {**head, "cases": shell}
+
+
+def _dump(document: dict) -> bytes:
+    """基準の書き方（インデント 1・ensure_ascii なし・末尾の改行 1 つ）。"""
+    return (json.dumps(document, ensure_ascii=False, indent=1) + "\n").encode("utf-8")
+
+
+class WebGoldensToolTests(unittest.TestCase):
+    """基準の、静的ファイルの中身で決まる値が今の webapp/static と合っていることと、作り直す道具の決まり。
+
+    styles.css は Tailwind のビルドの出力で、class を 1 つ変えるたびに styles.css と、版を入れた index.html・sw.js が
+    変わる。CI の Format が CSS を作り直したあとに道具を回し、Autofix が積む。道具が誤ると、smoke.sh の突き合わせが
+    落ちるか（値が違う）、黙って違う値で通る（見るべき答えに印が無い）。道具は使い捨ての木で回す（本物の基準を
+    書き換えるのは、本物の基準と webapp/static が合っているかを --check で見るときだけで、そのときも書き換えない）。
+    """
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        """道具を読み込む。"""
+        cls.tool = _load(WEB_GOLDENS, "web_goldens")
+
+    def setUp(self) -> None:
+        """使い捨ての置き場を作る。"""
+        self.tmp = tempfile.TemporaryDirectory(prefix="web-goldens-test-")
+        self.addCleanup(self.tmp.cleanup)
+        self.base = Path(self.tmp.name)
+
+    def _run(self, root: Path, *args: str) -> tuple[int, str]:
+        """道具を回し、（終わりの番号, 出したもの）を返す。"""
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = self.tool.main(["--root", str(root), *args])
+        return code, out.getvalue()
+
+    def _tree(self, name: str, annotate: bool = True) -> Path:
+        """使い捨ての木（webapp/static と、それに合った 2 つの基準）。annotate なら印も付けておく。"""
+        root = self.base / name
+        self._put(root, {**BASE_FILES, **TOOL_EXTRA_FILES})
+        index, worker = _python_render(root / "webapp" / "static")
+        static, shell = _tool_documents({**BASE_FILES, **TOOL_EXTRA_FILES}, index, worker)
+        for document, fixture in ((static, "static_files"), (shell, "web_shell")):
+            path = root / "rust" / "apps" / "web" / "tests" / "fixtures" / fixture / "expected.json"
+            path.parent.mkdir(parents=True)
+            path.write_bytes(_dump(document))
+        if annotate:
+            code, out = self._run(root, "--annotate")
+            self.assertEqual(code, 0, out)
+        return root
+
+    @staticmethod
+    def _put(root: Path, files: dict[str, bytes]) -> None:
+        """webapp/static にファイルを置く（バイトのまま）。"""
+        for name, content in files.items():
+            path = root / "webapp" / "static" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(content)
+
+    @staticmethod
+    def _goldens(root: Path) -> dict[str, bytes]:
+        """2 つの基準のバイト。"""
+        return {
+            name: (root / "rust" / "apps" / "web" / "tests" / "fixtures" / name / "expected.json").read_bytes()
+            for name in ("static_files", "web_shell")
+        }
+
+    @classmethod
+    def _answers(cls, root: Path) -> dict[str, dict]:
+        """2 つの基準の答え（例の名前 → 1 回目の答え）。"""
+        answers = {}
+        for raw in cls._goldens(root).values():
+            for case in json.loads(raw)["cases"]:
+                answers[case["name"]] = case["steps"][0]["response"]
+        return answers
+
+    def test_the_goldens_match_the_static_files(self):
+        """本物の基準が、今の webapp/static から作り直したものと同じこと（道具の --check と同じ判定）。
+
+        落ちたら、webapp/static を直したのに基準を作り直していない。python tools/web_goldens.py で作り直す（CI の
+        Format が作り直して、Autofix がブランチに積む）。
+        """
+        code, out = self._run(ROOT, "--check")
+        self.assertEqual(code, 0, out)
+
+    def test_format_regenerates_the_goldens_after_the_css(self):
+        """CI の Format が、CSS を作り直したあとに基準を作り直し、新しくできたファイルも差分に入れること。
+
+        順が逆だと、古い CSS の値が基準に残る（Autofix が積んだあとも、テストと突き合わせが落ちる）。新しいファイルを
+        差分に入れないと、初めて作った CSS が Autofix で積まれない。
+        """
+        workflow = (ROOT / ".github" / "workflows" / "format.yml").read_text(encoding="utf-8")
+        build, goldens = "\n          python tools/tailwind/build.py\n", "\n          python tools/web_goldens.py\n"
+        self.assertEqual((workflow.count(build), workflow.count(goldens)), (1, 1))
+        self.assertLess(workflow.index(build), workflow.index(goldens))
+        self.assertLess(workflow.index(goldens), workflow.index("name: Fail if anything changed"))
+        self.assertIn("xargs -0 -r git add --intent-to-add --\n", workflow)
+
+    def test_every_file_answer_is_marked(self):
+        """本物の基準の 200・206 の答えのうち、静的ファイルでないもの（/docs など）のほかに全部、印があること。
+
+        印の無い答えは作り直されないので、そのファイルを直すと smoke.sh の突き合わせが落ちる。file: の例の印は、
+        その名前のファイルを指すこと。
+        """
+        marked = 0
+        for name in ("static_files", "web_shell"):
+            for case in _golden(name)["cases"]:
+                for step in case["steps"]:
+                    mark = step["response"].get(self.tool.MARK)
+                    marked += mark is not None
+                    if case["name"].startswith("file:"):
+                        self.assertEqual(mark, "static/" + case["name"][len("file:") :], case["name"])
+                    if step["response"]["status"] in (200, 206):
+                        self.assertEqual(mark is None, case["name"] in NOT_FILE_ANSWERS, case["name"])
+        self.assertGreaterEqual(marked, 80)
+
+    def test_the_shell_is_rendered_like_web_assets(self):
+        """道具が版を入れた index.html・sw.js が、Python の書き換え（写し）とバイトまで同じこと。
+
+        写しと web_assets.sh が同じことは WebAssetsScriptTests が確かめるので、3 つが同じになる。本物の
+        webapp/static と、作った例の全部で。
+        """
+        for name, files in {"real": {n: (STATIC / n).read_bytes() for n in BASE_FILES}, **_synthetic_cases()}.items():
+            with self.subTest(name):
+                src = _write(self.base / f"render-{name}", files)
+                rendered = self.tool.render_shell(files)
+                self.assertEqual((rendered["shell/index.html"], rendered["shell/sw.js"]), _python_render(src))
+
+    def test_marks_are_put_by_the_content(self):
+        """--annotate が、今の値と中身の合うファイルに印を付け、値は変えないこと。
+
+        同じ中身のファイルが 2 つあれば、要求の URL（% を戻したもの）が指すほう。HEAD は content-length で合わせる。
+        200・206 でない答えと、合うファイルの無い答え（/docs）には付けない。
+        """
+        root = self._tree("annotate", annotate=False)
+        before = self._answers(root)
+        code, out = self._run(root, "--annotate")
+        self.assertEqual(code, 0, out)
+        after = self._answers(root)
+        marks = {name: answer["body_of"] for name, answer in after.items() if "body_of" in answer}
+        self.assertEqual(marks, TOOL_MARKS)
+        self.assertEqual({name: {k: v for k, v in a.items() if k != "body_of"} for name, a in after.items()}, before)
+        self.assertIn("docs の 1 回目", out)
+
+    def test_values_follow_the_files(self):
+        """CSS を変えると、その本文を返す答えの値が、答えの形ごとに作り直されること（ほかは変えない）。"""
+        root = self._tree("follow")
+        styles = b"body { color: blue; margin: 0; }\n"
+        self._put(root, {"styles.css": styles})
+        index, worker = _python_render(root / "webapp" / "static")
+        before = self._answers(root)
+        code, out = self._run(root)
+        self.assertEqual(code, 0, out)
+        got = self._answers(root)
+        for name, body in (("get", styles), ("page", index), ("elsewhere", index), ("worker", worker)):
+            with self.subTest(name):
+                headers = _sized(body, *before[name]["headers"][1:])
+                self.assertEqual(got[name], {**_response(200, body, headers), "body_of": TOOL_MARKS[name]})
+        self.assertEqual(got["gzip"]["headers"], before["gzip"]["headers"])
+        self.assertEqual((got["gzip"]["body_length"], got["gzip"]["body_sha256"]), (len(styles), _sha(styles)))
+        self.assertEqual(got["head"], {**before["head"], "headers": _sized(styles, CSS_TYPE)})
+        part = styles[2:12]
+        self.assertEqual(got["range"]["headers"], _sized(part, ["content-range", f"bytes 2-11/{len(styles)}"]))
+        self.assertEqual((got["range"]["body"], got["range"]["body_sha256"]), (part.decode(), _sha(part)))
+        for name in ("icon", "missing", "docs", "manifest_range"):
+            self.assertEqual(got[name], before[name], name)
+        self.assertEqual(self._run(root, "--check")[0], 0)
+
+    def test_check_reports_without_writing(self):
+        """--check は、作り直すと違う所を出して 1 で終わり、基準を書き換えないこと。"""
+        root = self._tree("check")
+        self._put(root, {"styles.css": b"p { margin: 0; }\n"})
+        before = self._goldens(root)
+        code, out = self._run(root, "--check")
+        self.assertEqual(code, 1, out)
+        self.assertIn("get の 1 回目", out)
+        self.assertEqual(self._goldens(root), before)
+
+    def test_a_marked_file_that_is_gone_stops_everything(self):
+        """印が指すファイルが無ければ、例の名前を出して 1 で終わり、ほかの値も書き換えないこと（黙って飛ばさない）。"""
+        root = self._tree("gone")
+        self._put(root, {"styles.css": b"p { margin: 0; }\n"})
+        (root / "webapp" / "static" / "icons" / "b.png").unlink()
+        before = self._goldens(root)
+        code, out = self._run(root)
+        self.assertEqual(code, 1, out)
+        self.assertIn("icon の 1 回目", out)
+        self.assertIn("static/icons/b.png", out)
+        self.assertEqual(self._goldens(root), before)
+
+    def test_unsafe_inputs_are_refused(self):
+        """作ると違う値になりうる形では、1 で終わって何も書き換えないこと。
+
+        書き方の違う基準（書き戻すと整形が変わる）・文字のファイルの CR（手元の Windows の CRLF）・印の無い基準
+        （黙って 0 件で通らない）・Range の範囲が収まらないほど短くなった本文・content-length のある gzip の答え。
+        """
+        for name in ("format", "crlf", "no_marks", "short", "gzip_length"):
+            with self.subTest(name):
+                root = self._tree(name, annotate=name != "no_marks")
+                self._break(root, name)
+                before = self._goldens(root)
+                code, out = self._run(root)
+                self.assertEqual(code, 1, out)
+                self.assertEqual(self._goldens(root), before)
+
+    def _break(self, root: Path, how: str) -> None:
+        """test_unsafe_inputs_are_refused の壊し方。"""
+        golden = root / "rust" / "apps" / "web" / "tests" / "fixtures" / "static_files" / "expected.json"
+        document = json.loads(golden.read_bytes())
+        if how == "format":
+            golden.write_text(json.dumps(document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
+        elif how == "crlf":
+            self._put(root, {"styles.css": b"body {\r\n  color: red;\r\n}\r\n"})
+        elif how == "short":
+            self._put(root, {"styles.css": b"p{}\n"})
+        elif how == "gzip_length":
+            gzipped = next(case for case in document["cases"] if case["name"] == "gzip")
+            gzipped["steps"][0]["response"]["headers"].append(["content-length", "9"])
+            golden.write_bytes(_dump(document))
+
+
+def _sha(body: bytes) -> str:
+    """本文の sha256。"""
+    return hashlib.sha256(body).hexdigest()
+
+
+# ======================================================================
 # 基準の例の文書と基準（static_files・web_shell）
 # ======================================================================
 class NginxFixtureCasesTests(unittest.TestCase):
-    """基準の例の文書（cases.json）と基準（expected.json）の形。どちらも固定したもの（作り直す道具は消した）。"""
+    """基準の例の文書（cases.json）と基準（expected.json）の形。
+
+    どちらも固定したもの（Python から作り直す道具は消した）。基準のうち、静的ファイルの中身で決まる値だけは
+    tools/web_goldens.py が作り直す（下の WebGoldensToolTests）。
+    """
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -990,9 +1314,16 @@ class NginxFixtureCasesTests(unittest.TestCase):
     def test_every_static_file_has_a_golden_case(self):
         """基準（static_files）が、webapp/static の全部のファイルと、全部の拡張子の gzip の例を持つこと。
 
-        基準を作った道具（消した）が、置き場のファイルから足していた例。基準は固定したので、webapp/static の
-        ファイルを足したり消したりしたら、基準の例も手で揃える（揃えないと、足したファイルを nginx が正しく
-        返すかを、誰も確かめなくなる）。
+        基準を作った道具（消した）が、置き場のファイルから足していた例。webapp/static のファイルを足したり
+        消したりしたら、基準の例も手で揃える（揃えないと、足したファイルを nginx が正しく返すかを、誰も確かめなく
+        なる）。足すときは、同じ拡張子の file: の例を写して名前・target・印（body_of）を変え、値は
+        tools/web_goldens.py に入れさせる（見出しは型・置き場・版の有無で決まり、同じ拡張子なら同じ）。
+
+        2026-12-01: Bootstrap（vendor/bootstrap/ の 2 つ）を消したので、その 2 つの例も消した。確かめていたこと
+        （置き場の下の深い道すじの CSS と JS を、型・大きさ・Cache-Control・Vary のとおりに返す）は、残るファイルの
+        例が同じ形で確かめている（vendor/bootstrap-icons/font/bootstrap-icons.min.css と
+        vendor/lightweight-charts/…js）。対応していないブラウザに案内を出す browser-check.js を足したので、その例を
+        足した（app.js の例を写したもの）。
         """
         names = [case["name"] for case in self.goldens["static_files"]["cases"]]
         files = sorted(path.relative_to(STATIC).as_posix() for path in STATIC.rglob("*") if path.is_file())

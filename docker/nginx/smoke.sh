@@ -9,6 +9,7 @@
 #
 # 最後に、nginx が自分で返す Web の答えを、Python の Web から作って固定した基準（rust/apps/web/tests/fixtures/
 # static_files・web_shell の expected.json）と 1 つ残らず突き合わせる（docker/nginx/web_golden.py。runner の python3 で回す）。
+# 基準のうち、静的ファイルの中身で決まる値は、tools/web_goldens.py が今の webapp/static から作り直したもの。
 # 許すホストは基準と同じ並び（基準の env の ALLOWED_HOSTS。web_golden.py が違えば止まる）を nginx に渡す。
 set -eu
 
@@ -134,7 +135,9 @@ fetch "$ADMIN/dlaudio"
 status_is 502 "/dlaudio"
 
 # 7. 管理画面の静的ファイル: 焼き込んだもの（最小化済み）を、管理画面と同じ見出しで返す。
-fetch "$ADMIN/static/css/base.css"
+#    CSS は Tailwind が作って最小化した css/app.css の 1 本（scripts/minify_assets.py は通さず、そのまま置く。
+#    先頭はライセンスの注釈 /*! tailwindcss …）。JS は scripts/minify_assets.py が最小化する（先頭の注釈が消える）。
+fetch "$ADMIN/static/css/app.css"
 status_is 200 "管理画面の静的ファイル"
 header_is content-type "text/css; charset=utf-8" "管理画面の静的ファイル"
 header_is cache-control "no-cache, max-age=0, must-revalidate" "管理画面の静的ファイル"
@@ -145,14 +148,39 @@ header_is referrer-policy "strict-origin-when-cross-origin" "管理画面の静�
 header_has content-security-policy "管理画面の静的ファイル"
 header_is vary "Cookie" "管理画面の静的ファイル"
 header_absent content-encoding "管理画面の静的ファイル"
-[ "$(head -c 2 "$work/body")" != "/*" ] || fail "管理画面の静的ファイル: 最小化されていない（先頭に注釈が残っている）"
+[ "$(head -c 15 "$work/body")" = "/*! tailwindcss" ] || fail "管理画面の CSS: Tailwind が作ったもの（先頭が /*! tailwindcss）ではない"
 fetch "$ADMIN/static/js/main.js"
 status_is 200 "管理画面の JS"
 header_is content-type "text/javascript; charset=utf-8" "管理画面の JS"
+[ "$(head -c 2 "$work/body")" != "/*" ] || fail "管理画面の JS: 最小化されていない（先頭に注釈が残っている）"
 
 # 8. 無い静的ファイルは管理画面へ回す（404 のページを Python と同じにするため。管理画面は居ないので 502）。
 fetch "$ADMIN/static/no-such-file.css"
 status_is 502 "無い静的ファイル"
+
+# 8b. 配信の案内のページが読む CSS とスクリプトは、/dlaudio/static/ の下からも、管理画面の /static/ と同じ中身・
+# 同じ見出しで返る（配信のリンクを外へ出しているホストには、/dlaudio/ の下しか通していないことがある）。
+# この 2 つのほかの /dlaudio/static/… は、配信へ回る（配信が「リンクが見つかりません」の 404 を返す）。
+fetch "$ADMIN/static/css/app.css"
+status_is 200 "管理画面の CSS"
+cp "$work/body" "$work/app.css"
+fetch "$ADMIN/dlaudio/static/app.css"
+status_is 200 "配信の案内の CSS"
+header_is content-type "text/css; charset=utf-8" "配信の案内の CSS"
+header_is cache-control "no-cache, max-age=0, must-revalidate" "配信の案内の CSS"
+header_is x-frame-options "DENY" "配信の案内の CSS"
+header_has content-security-policy "配信の案内の CSS"
+header_is vary "Cookie" "配信の案内の CSS"
+cmp -s "$work/body" "$work/app.css" || fail "配信の案内の CSS: 管理画面の /static/css/app.css と中身が違う"
+fetch "$ADMIN/static/js/browser-check.js"
+status_is 200 "ブラウザの確かめのスクリプト"
+cp "$work/body" "$work/browser-check.js"
+fetch "$ADMIN/dlaudio/static/browser-check.js"
+status_is 200 "配信の案内のスクリプト"
+header_is content-type "text/javascript; charset=utf-8" "配信の案内のスクリプト"
+cmp -s "$work/body" "$work/browser-check.js" || fail "配信の案内のスクリプト: 管理画面の /static/js/browser-check.js と中身が違う"
+fetch "$ADMIN/dlaudio/static/main.js"
+status_is 404 "配信の案内が読まないファイル"
 
 # 9. Web の静的ファイル: 版の無い URL は 5 分、版つきは 1 年。圧縮は大きさを問わない（Python と同じ）。
 fetch "$WEB/static/styles.css"

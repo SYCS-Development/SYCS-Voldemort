@@ -89,8 +89,8 @@ grep -E -q '/static/[^"]+\?v=[^"&-]+-[0-9a-f]+-[0-9a-f]+"' "$work/body" \
 echo "3. 静的ファイルの版に、時刻と大きさが付いている"
 
 # 4. 静的ファイルそのものは返さない（nginx が返す）。
-fetch "$BASE/static/css/base.css"
-[ "$(cat "$work/status")" = "404" ] || fail "/static/css/base.css: 状態が $(cat "$work/status")（404 のはず）"
+fetch "$BASE/static/css/app.css"
+[ "$(cat "$work/status")" = "404" ] || fail "/static/css/app.css: 状態が $(cat "$work/status")（404 のはず）"
 echo "4. /static のファイルは返さない（404）"
 
 # 5. ログインしていなければ、ログイン画面へ送る。

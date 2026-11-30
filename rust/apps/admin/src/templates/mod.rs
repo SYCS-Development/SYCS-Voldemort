@@ -3,8 +3,9 @@
 //!
 //! テンプレートは Python と同じファイル（`webapp_admin/templates/` の 10 枚）を起動のときに読み、minijinja で描く。
 //! 書き方の違い（エスケープ・`None` の形）は [`markup`] で Jinja2 に合わせ、`admin_asset_url`・`icon`・`url_for` は
-//! [`globals`] にある。どのページも、本物の Python が書いた HTML とバイトまで同じかを基準
-//! （`tests/fixtures/templates/`）で確かめる。
+//! [`globals`] にある。どのページも、本物の Python が書いた HTML と同じかを基準（`tests/fixtures/templates/`）で
+//! 確かめる。画面は Tailwind CSS と daisyUI で作り直したので、比べるのは class 属性・スタイルシートの `<link>`・
+//! `data-ui-extra` の行を除いたところ（それ以外はバイトまで。`tests/support/mod.rs` の `without_styling`）。
 //!
 //! Jinja2（starlette の `Jinja2Templates`）と揃えた設定:
 //!
@@ -486,7 +487,8 @@ mod tests {
             new_csrf_token: &mut token,
         };
         let body = pages.login(&mut visit, None).unwrap();
-        assert!(body.contains("<div class=\"grow\">x&lt;y</div>"));
+        // 知らせの文の要素の class は、画面の作り直しで変わるので見ない（基準との比べ方と同じ考え方）。
+        assert!(body.contains(">x&lt;y</div>"));
         assert_eq!(
             serde_json::to_string(stored.data()).unwrap(),
             format!(r#"{{"a":1,"b":2,"_csrf_token":"{}"}}"#, "t".repeat(64))
@@ -499,6 +501,41 @@ mod tests {
         };
         pages.logout_confirm(&mut visit).unwrap();
         assert_eq!(issued, 1);
+    }
+
+    /// 知らせの種類で、知らせの要素（`role="status"`）の開きタグが分かれること（danger と error は同じ、info は別）。
+    ///
+    /// 基準との突き合わせ（`tests/` の golden）は class を除いて比べるので、種類の見分けは class にしか出ない
+    /// （`toast danger`・`toast info` だったもの）。それが消えても golden では気づけないので、ここで見る。class の名前は
+    /// 画面の作り直しで変わるので問わない。
+    #[test]
+    fn flash_categories_keep_their_own_look() {
+        let pages = pages();
+        for page in [Page::Login, Page::GuildSelect] {
+            let tags: Vec<String> = ["danger", "error", "info"]
+                .into_iter()
+                .map(|category| {
+                    let mut stored = session(serde_json::json!({
+                        "_flashes": [[category, "m"]],
+                        "_csrf_token": "c"
+                    }));
+                    let mut token = || "never".to_string();
+                    let mut visit = Visit {
+                        session: &mut stored,
+                        is_embedded: false,
+                        new_csrf_token: &mut token,
+                    };
+                    let body = pages.render(page, &mut visit, Map::new()).unwrap();
+                    let role = body
+                        .find(" role=\"status\"")
+                        .unwrap_or_else(|| panic!("{page:?}: 知らせの要素が無い"));
+                    let open = body[..role].rfind('<').unwrap();
+                    body[open..role].to_string()
+                })
+                .collect();
+            assert_eq!(tags[0], tags[1], "{page:?}: danger と error は同じ見た目");
+            assert_ne!(tags[0], tags[2], "{page:?}: danger と info は別の見た目");
+        }
     }
 
     /// 知らせが無く印もあれば、描いてもセッションを書き換えないこと（starlette 1.x は Cookie を書き直さない）。

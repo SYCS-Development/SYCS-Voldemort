@@ -1,13 +1,20 @@
-"""管理画面と Web の静的ファイル（CSS・テンプレート・アイコンのスプライト）の決めごとのテスト。
+"""管理画面の静的ファイル（CSS・テンプレート・JS・アイコンのスプライト）と、画面の CSS を作る道具の決めごとのテスト。
 
-どれも、本番の nginx と Rust の管理画面のイメージに焼き込むファイル（webapp_admin/static・webapp_admin/templates・
-webapp/static）を文字のまま読んで確かめる（アプリは動かさない）。
+どれも、本番の nginx と Rust の管理画面のイメージに焼き込むファイル（webapp_admin/static・webapp_admin/templates）と、
+CSS を作る道具（tools/tailwind/）を文字のまま読んで確かめる（アプリも Tailwind も動かさない）。
 
 2026-11-30 まで tests/test_admin_api.py（Python の管理画面のテスト）の中にあった。Python の管理画面を消したので、
-アプリに頼らないものだけをここへ移した（中身は変えていない。アイコンのパネルの分だけ、読む先を Python のパネルの
-宣言から、Rust の管理画面が焼き込む schema.json に変えた）。
+アプリに頼らないものだけをここへ移した。
+
+2026-12-01 に画面を Tailwind CSS と daisyUI で作り直した（決まりは docs/DESIGN_SYSTEM.ja.md）。自前の CSS 8 本
+（tokens・base・components・desktop・motion・page・public・sql）の中を確かめていたテスト（余白と字の尺度・影と動きの
+段階・公開ページの CSS が共通の class を上書きしないこと）は、その CSS と一緒に消した。代わりに、画面が読む CSS が
+Tailwind の作った css/app.css の 1 本だけであること・インラインのスタイルが無いこと・class を拾う先・道具の版・
+テーマの 2 つが揃っていて文字が読めること・対応していないブラウザへの案内（browser-check.js）を確かめる。
+テンプレートの class が CSS にあること・文字の色の明るさは、以前と同じ考え方のまま、読む先を app.css とテーマに替えた。
 """
 
+import hashlib
 import json
 import re
 import sys
@@ -15,9 +22,53 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SPRITE = ROOT / "webapp_admin" / "static" / "icons" / "sprite.svg"
+ADMIN = ROOT / "webapp_admin"
+TEMPLATES = ADMIN / "templates"
+ADMIN_CSS = ADMIN / "static" / "css"
+ADMIN_JS = ADMIN / "static" / "js"
+TAILWIND = ROOT / "tools" / "tailwind"
+SPRITE = ADMIN / "static" / "icons" / "sprite.svg"
 # 設定パネルの宣言（Rust の管理画面が焼き込む。以前は Python の webapp_admin/schema/panels/ から作っていた）。
 SCHEMA = ROOT / "rust" / "apps" / "admin" / "tests" / "fixtures" / "schema" / "schema.json"
+# Tailwind が作った CSS の頭（ライセンスの注釈。tools/tailwind/build.py が --minify で作る）。
+TAILWIND_BANNER = "/*! tailwindcss"
+# <head> を持たない（ほかのテンプレートが取り込む）テンプレート。
+PARTIALS = {"_site_footer.html"}
+BROWSER_CHECK = "browser-check.js"
+# JS の注釈と文字列。左から順に読むので、文字列の中の // や、注釈の中の引用符で読み違えない。
+JS_COMMENTS_AND_STRINGS = re.compile(r"/\*.*?\*/|//[^\n]*|\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'", re.S)
+# テンプレートの注釈（Jinja の {# #} と HTML の <!-- -->）。
+TEMPLATE_COMMENTS = re.compile(r"\{#.*?#\}|<!--.*?-->", re.S)
+
+
+def _templates() -> dict[str, str]:
+    """テンプレートの名前 → 中身。"""
+    return {path.name: path.read_text(encoding="utf-8") for path in sorted(TEMPLATES.glob("*.html"))}
+
+
+def _scripts() -> dict[str, str]:
+    """管理画面の JS（static/js/ の下の全部）の、static/js/ からの道すじ → 中身。"""
+    return {
+        path.relative_to(ADMIN_JS).as_posix(): path.read_text(encoding="utf-8")
+        for path in sorted(ADMIN_JS.rglob("*.js"))
+    }
+
+
+def _head(text: str) -> str:
+    """<head> の中身（無ければ空）。"""
+    found = re.search(r"<head>(.*?)</head>", text, re.S)
+    return found.group(1) if found else ""
+
+
+def _theme_variables() -> dict[str, list[tuple[str, str]]]:
+    """tools/tailwind/theme.css の daisyUI のテーマ（名前 → 書いた順の (変数の名前, 値)）。"""
+    text = (TAILWIND / "theme.css").read_text(encoding="utf-8")
+    themes: dict[str, list[tuple[str, str]]] = {}
+    for block in re.findall(r'@plugin "\./vendor/daisyui-theme\.js" \{(.*?)\n\}', text, re.S):
+        name = re.search(r'^\s*name: "([^"]+)";', block, re.M)
+        assert name is not None, block[:80]
+        themes[name.group(1)] = re.findall(r"^\s*(--[\w-]+)\s*:\s*([^;]+);", block, re.M)
+    return themes
 
 
 def _icons(value: object) -> list[str]:
@@ -65,100 +116,141 @@ class IconTests(unittest.TestCase):
 
 
 class StylesheetTests(unittest.TestCase):
-    """テンプレートの class が、どこかの CSS で定義されていること。
+    """画面が読む CSS は、Tailwind が作った css/app.css の 1 本だけであること。"""
 
-    Bootstrap を外したあとも `badge-soft` や `ms-2` のような当時のクラスが
-    残っていて、見た目だけが無言で崩れていた。名前の付け間違いも同じ形で出る。
-    """
+    def test_the_only_css_is_the_tailwind_build(self):
+        """static/css/ にあるのは app.css だけで、Tailwind が作ったもの（先頭がライセンスの注釈）であること。
 
-    ADMIN = Path(__file__).resolve().parent.parent / "webapp_admin"
-    # 見た目を持たない、JS からも引かない純粋な目印（意図して許すもの）
-    ALLOWED = {"public", "aero-page", "auth-page"}
-
-    def _class_names(self, text: str) -> set[str]:
-        import re
-
-        names: set[str] = set()
-        for attr in re.findall(r'class="([^"]*)"', text):
-            attr = re.sub(r"\{[%{].*?[%}]\}", " ", attr)  # Jinja の式は数えない
-            names.update(attr.split())
-        return names
-
-    def test_no_undefined_classes_in_templates(self):
-        import re
-
-        css = " ".join(path.read_text(encoding="utf-8") for path in (self.ADMIN / "static" / "css").glob("*.css"))
-        js = " ".join(path.read_text(encoding="utf-8") for path in (self.ADMIN / "static" / "js").rglob("*.js"))
-        defined = set(re.findall(r"\.([A-Za-z][\w-]*)", css))
-
-        unknown: dict[str, set[str]] = {}
-        for path in (self.ADMIN / "templates").glob("*.html"):
-            for name in self._class_names(path.read_text(encoding="utf-8")):
-                if name in defined or name in self.ALLOWED:
-                    continue
-                # JS が掴むためだけの目印は CSS に無くてよい
-                if f'"{name}"' in js or f"'{name}'" in js or f".{name}" in js:
-                    continue
-                unknown.setdefault(name, set()).add(path.name)
-
-        self.assertEqual(
-            unknown,
-            {},
-            "CSS にもJSにも無い class がテンプレートに残っています: "
-            + ", ".join(f"{name}({'/'.join(sorted(files))})" for name, files in sorted(unknown.items())),
-        )
-
-    def test_public_pages_do_not_redefine_shared_classes(self):
-        """公開ページ用の CSS が、共通部品の名前を上書きしないこと。
-
-        以前 public.css が base.css の .row（汎用の横並び）をグリッドに
-        書き換えていて、公開ページで .row を使うと崩れる状態だった。
+        自前の CSS は消した。残っていると nginx がそれも配り、読み込みの直し漏れに気づけない。app.css は
+        tools/tailwind/build.py で作る（手で書かない。CI の Format が作り直す）。
         """
-        import re
+        self.assertEqual(sorted(path.name for path in ADMIN_CSS.iterdir()), ["app.css"])
+        text = (ADMIN_CSS / "app.css").read_text(encoding="utf-8")
+        self.assertTrue(text.startswith(TAILWIND_BANNER), f"app.css の頭が {text[:40]!r}")
 
-        css_dir = self.ADMIN / "static" / "css"
-        shared = set()
-        for name in ("base.css", "components.css"):
-            for selector in re.findall(
-                r"^\s*\.([A-Za-z][\w-]*)\s*[,{]", (css_dir / name).read_text(encoding="utf-8"), re.M
-            ):
-                shared.add(selector)
+    def test_pages_load_only_app_css(self):
+        """<head> のあるテンプレートは、スタイルシートを css/app.css の 1 本だけ読み込むこと。"""
+        for name, text in _templates().items():
+            with self.subTest(name):
+                links = re.findall(r"<link\b[^>]*\brel=\"stylesheet\"[^>]*>", TEMPLATE_COMMENTS.sub("", text))
+                if name in PARTIALS:
+                    self.assertEqual(links, [])
+                    continue
+                self.assertEqual(len(links), 1, links)
+                self.assertIn("admin_asset_url('css/app.css')", links[0])
 
-        public = (css_dir / "public.css").read_text(encoding="utf-8")
-        clashes = sorted(name for name in re.findall(r"^\s*\.([A-Za-z][\w-]*)\s*[,{]", public, re.M) if name in shared)
-        self.assertEqual(clashes, [], f"共通クラスを公開ページ CSS が上書きしています: {clashes}")
+    def test_nothing_else_points_at_a_css_file(self):
+        """テンプレートと JS が指す .css は css/app.css だけであること（消した CSS を、JS があとから読み込まない）。
+
+        注釈の中は数えない（JS の文字列の中は数える。読み込む道すじは文字列で書くので）。
+        """
+        found = {}
+        sources = {f"templates/{name}": TEMPLATE_COMMENTS.sub("", text) for name, text in _templates().items()}
+        for name, text in _scripts().items():
+            sources[f"static/js/{name}"] = re.sub(r"/\*.*?\*/|(?<![:\"'])//[^\n]*", "", text, flags=re.S)
+        for name, text in sources.items():
+            others = sorted(set(re.findall(r"[\w./-]*\.css\b", text)) - {"css/app.css", "/static/css/app.css"})
+            if others:
+                found[name] = others
+        self.assertEqual(found, {}, "css/app.css のほかの CSS を指している")
 
 
-class TextContrastTests(unittest.TestCase):
-    """本文に使う色が、背景に対して読める明るさを保っていること。
+class InlineStyleTests(unittest.TestCase):
+    """テンプレートと JS に、インラインのスタイル（<style> の要素と style 属性）が無いこと。
 
-    補助テキスト（タイムスタンプ・型名・カテゴリラベル・フッターのリンク）に
-    使っていた淡色トークンが、いずれも WCAG AA の 4.5:1 に届いていなかった
-    （管理画面 3.04:1 / 公開ページ 3.23:1 / PWA 3.06:1）。薄いほど上品に
-    見えるので、目視では気付きにくく、じわじわ薄くなりやすい。
-
-    色は3つの CSS で別々に定義されているので、実際のファイルから読んで測る。
+    管理画面は CSP（style-src 'self'）でインラインのスタイルを止めているので、書いても効かない。見た目は class だけで
+    付ける（docs/DESIGN_SYSTEM.ja.md の 1.）。JS から要素の style に値を入れるもの（element.style.setProperty()・
+    el.style.left = …）は属性ではないので CSP に止められず、実行時にしか決まらない値のために許している。
+    ここでは数えない。
     """
 
-    ROOT = Path(__file__).resolve().parent.parent
-    MIN_RATIO = 4.5
+    STYLE_ELEMENT = re.compile(r"<style\b", re.I)
+    # 属性としての style="…"（JS の文字列の中の HTML も）と、setAttribute("style", …)。
+    STYLE_ATTRIBUTE = re.compile(r"(?<![\w.$-])style\s*=\s*\\?[\"'`]|setAttribute\(\s*[\"'`]style[\"'`]", re.I)
 
-    # (説明, CSSファイル, トークン名, 想定する背景色) — 背景は同じ CSS の地の色
-    CASES = [
-        ("管理画面 淡色（ライト）", "webapp_admin/static/css/tokens.css", "--fg-subtle", "#ffffff", 0),
-        ("管理画面 淡色（ダーク）", "webapp_admin/static/css/tokens.css", "--fg-subtle", "#0d1117", 1),
-        ("管理画面 中間色（ライト）", "webapp_admin/static/css/tokens.css", "--fg-muted", "#ffffff", 0),
-        ("公開ページ 淡色（ライト）", "webapp_admin/static/css/public.css", "--ink-3", "#ffffff", 0),
-        ("公開ページ 淡色（ダーク）", "webapp_admin/static/css/public.css", "--ink-3", "#000000", 1),
-        ("PWA 淡色（ライト・本文地）", "webapp/static/styles.css", "--ink-soft", "#f7f7f7", 0),
-        ("PWA 淡色（ライト・カード）", "webapp/static/styles.css", "--ink-soft", "#ffffff", 0),
-        ("PWA 中間色（ライト）", "webapp/static/styles.css", "--ink-muted", "#ffffff", 0),
-    ]
+    def test_no_inline_styles(self):
+        sources = {f"templates/{name}": text for name, text in _templates().items()}
+        sources.update({f"static/js/{name}": text for name, text in _scripts().items()})
+        found = {}
+        for name, text in sources.items():
+            hits = self.STYLE_ELEMENT.findall(text) + self.STYLE_ATTRIBUTE.findall(text)
+            if hits:
+                found[name] = hits
+        self.assertEqual(found, {}, "インラインのスタイルがある（class で書く）")
+
+
+class TailwindToolTests(unittest.TestCase):
+    """CSS を作る道具（tools/tailwind/）と、管理画面の class を拾う先が、決めたとおりであること。"""
+
+    def test_admin_css_picks_classes_from_every_page(self):
+        """webapp_admin/tailwind.css が、テンプレート・JS・配信の案内のページから class を拾うこと。
+
+        Tailwind は自動で探さない（source(none)）。ここに無いファイルに書いた class は CSS に入らず、
+        見た目が無言で消える。
+        """
+        text = (ADMIN / "tailwind.css").read_text(encoding="utf-8")
+        self.assertIn('@import "tailwindcss" source(none);', text)
+        self.assertIn('@import "../tools/tailwind/theme.css";', text)
+        sources = set(re.findall(r'^@source "([^"]+)";', text, re.M))
+        self.assertLessEqual({"./templates", "./static/js", "../rust/apps/cdn/src/page.rs"}, sources)
+        for source in sorted(sources):
+            with self.subTest(source):
+                self.assertTrue((ADMIN / source).exists(), f"{source} が無い")
+
+    def test_vendor_files_match_the_pin(self):
+        """daisyUI の 2 ファイル（tools/tailwind/vendor/）の sha256 が、tools/tailwind/pin.json と同じであること。
+
+        build.py も作る前に確かめるが、CSS を作らない検査（このテスト）でも、置き換え忘れと書き換えに気づけるように。
+        """
+        files = json.loads((TAILWIND / "pin.json").read_text(encoding="utf-8"))["daisyui"]["files"]
+        self.assertEqual(sorted(files), sorted(path.name for path in (TAILWIND / "vendor").iterdir()))
+        for name, digest in files.items():
+            with self.subTest(name):
+                self.assertEqual(hashlib.sha256((TAILWIND / "vendor" / name).read_bytes()).hexdigest(), digest)
+
+    def test_both_themes_define_the_same_variables(self):
+        """sycs-light と sycs-dark が、同じ名前の変数を同じ数だけ持つこと。
+
+        片方にだけ足すと、もう片方の配色でその色が daisyUI の既定に落ちる（ライトの色がダークに混ざる）。
+        """
+        themes = _theme_variables()
+        self.assertEqual(sorted(themes), ["sycs-dark", "sycs-light"])
+        names = {theme: [name for name, _ in variables] for theme, variables in themes.items()}
+        for theme, listed in names.items():
+            with self.subTest(theme):
+                self.assertTrue(listed)
+                self.assertEqual(len(listed), len(set(listed)), f"{theme} に同じ変数が 2 回ある")
+        self.assertEqual(sorted(names["sycs-light"]), sorted(names["sycs-dark"]))
+
+
+class ThemeContrastTests(unittest.TestCase):
+    """文字の色が、地の色に対して読める明るさ（WCAG AA の 4.5:1）を保っていること。
+
+    以前、補助の文字に使っていた淡い色が 4.5:1 に届いていなかった（管理画面 3.04:1 / 公開ページ 3.23:1 /
+    PWA 3.06:1）。薄いほど上品に見えるので、目視では気づきにくく、じわじわ薄くなりやすい。いまの色はテーマ
+    （tools/tailwind/theme.css）にしか無いので、そこから読んで測る。補足の文字は text-base-content/70
+    （docs/DESIGN_SYSTEM.ja.md の 3.）なので、その濃さでも測る。
+    """
+
+    MIN_RATIO = 4.5
+    SURFACES = ("base-100", "base-200", "base-300")
+    # 色の面と、その上の文字（-content）。
+    ROLES = ("primary", "secondary", "accent", "neutral", "info", "success", "warning", "error")
+    # 地の上に、文字の色として置くもの（リンク・値上がりと値下がり・知らせの文字）。
+    TEXT_COLOURS = ("primary", "info", "success", "warning", "error")
+    # 補足の文字の濃さ（text-base-content/70）。
+    MUTED = 0.7
 
     @staticmethod
-    def _luminance(colour: str) -> float:
-        raw = colour.lstrip("#")
-        parts = [int(raw[i : i + 2], 16) / 255 for i in (0, 2, 4)]
+    def _channels(colour: str) -> list[int]:
+        raw = colour.strip().lstrip("#")
+        if not re.fullmatch(r"[0-9a-fA-F]{6}", raw):
+            raise AssertionError(f"#rrggbb でない色: {colour!r}")
+        return [int(raw[i : i + 2], 16) for i in (0, 2, 4)]
+
+    @classmethod
+    def _luminance(cls, colour: str) -> float:
+        parts = [value / 255 for value in cls._channels(colour)]
         linear = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in parts]
         return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
 
@@ -168,160 +260,161 @@ class TextContrastTests(unittest.TestCase):
         high, low = max(a, b), min(a, b)
         return (high + 0.05) / (low + 0.05)
 
-    def _token(self, css_path: str, name: str, occurrence: int) -> str:
-        """CSS から宣言を読む。occurrence 0 がライト、1 がダークの上書き。"""
-        text = (self.ROOT / css_path).read_text(encoding="utf-8")
-        found = re.findall(rf"{re.escape(name)}\s*:\s*(#[0-9a-fA-F]{{6}})", text)
-        self.assertGreater(len(found), occurrence, f"{css_path} に {name} の宣言が足りません: {found}")
-        return found[occurrence]
+    @classmethod
+    def _blend(cls, fore: str, back: str, alpha: float) -> str:
+        """半透明の文字を地に重ねた色（ブラウザと同じく、sRGB の値のまま混ぜる）。"""
+        mixed = [round(alpha * f + (1 - alpha) * b) for f, b in zip(cls._channels(fore), cls._channels(back))]
+        return "#" + "".join(f"{value:02x}" for value in mixed)
 
-    def test_text_tokens_meet_wcag_aa(self):
-        for label, css_path, name, background, occurrence in self.CASES:
-            with self.subTest(label):
-                colour = self._token(css_path, name, occurrence)
-                ratio = self._contrast(colour, background)
-                self.assertGreaterEqual(
-                    round(ratio, 2),
-                    self.MIN_RATIO,
-                    f"{label}: {colour} on {background} は {ratio:.2f}:1 で、"
-                    f"本文に必要な {self.MIN_RATIO}:1 に届いていません",
-                )
+    @classmethod
+    def _pairs(cls, colours: dict[str, str]):
+        """(説明, 文字の色, 地の色) を並べる。"""
+        text = colours["base-content"]
+        for surface in cls.SURFACES:
+            back = colours[surface]
+            yield f"base-content on {surface}", text, back
+            yield f"base-content/70 on {surface}", cls._blend(text, back, cls.MUTED), back
+        for role in cls.ROLES:
+            yield f"{role}-content on {role}", colours[f"{role}-content"], colours[role]
+        for role in cls.TEXT_COLOURS:
+            for surface in ("base-100", "base-200"):
+                yield f"{role} on {surface}", colours[role], colours[surface]
+
+    def test_text_colours_meet_wcag_aa(self):
+        for theme, variables in _theme_variables().items():
+            colours = {name.removeprefix("--color-"): value for name, value in variables if name.startswith("--color-")}
+            for label, fore, back in self._pairs(colours):
+                with self.subTest(f"{theme}: {label}"):
+                    ratio = self._contrast(fore, back)
+                    self.assertGreaterEqual(
+                        round(ratio, 2),
+                        self.MIN_RATIO,
+                        f"{fore} on {back} は {ratio:.2f}:1 で、本文に必要な {self.MIN_RATIO}:1 に届いていません",
+                    )
 
 
-class SpacingScaleTests(unittest.TestCase):
-    """余白と字の段階が、尺度として成り立っていること。
+class TemplateClassTests(unittest.TestCase):
+    """テンプレートに書いた class が、Tailwind の作った CSS（css/app.css）にあること。
 
-    数字を格子へ丸めること自体が目的ではない。「同じ役割なのに値が違う」
-    「入れ子の内と外で広さの順が逆」を防ぐのが目的なので、順序を検査する。
+    Tailwind は、知らない名前（書き間違い・消した既定の色の red-500 など）を黙って飛ばす。見た目だけが無言で崩れる
+    ので、機械的に確かめる（Bootstrap を外したあとに、当時の class が残って崩れていたことがある）。JS が掴むためだけの
+    目印は、CSS に無くてよい（JS の中に名前があれば許す）。Jinja の式の中の名前は数えない。
     """
 
-    ROOT = Path(__file__).resolve().parent.parent
+    # 見た目を持たず、JS からも引かない、純粋な目印（意図して許すもの）。足すときは、なぜ要るかを書く。
+    ALLOWED: set[str] = set()
+    # CSS のセレクタの中の class の名前。\: や \/ の逃がしと、\32  のような 16 進の逃がしも読む。
+    SELECTOR = re.compile(r"\.((?:\\[0-9a-fA-F]{1,6}[ \t\n]?|\\[^\n0-9a-fA-F]|[\w-])+)")
+    ESCAPE = re.compile(r"\\([0-9a-fA-F]{1,6})[ \t\n]?|\\(.)")
 
-    def _tokens(self) -> dict[str, int]:
-        text = (self.ROOT / "webapp_admin/static/css/tokens.css").read_text(encoding="utf-8")
-        found = {}
-        for name, value in re.findall(r"(--(?:gap|text)-[a-z0-9]+)\s*:\s*(\d+)px", text):
-            found.setdefault(name, int(value))
-        return found
+    @classmethod
+    def _defined(cls) -> set[str]:
+        """app.css のセレクタに出てくる class の名前（逃がしを戻したもの）。"""
+        css = (ADMIN_CSS / "app.css").read_text(encoding="utf-8")
 
-    def test_the_outer_gap_is_wider_than_the_inner_one(self):
-        """節どうしは、節の中の項目どうしより広く離す。
+        def unescape(match: re.Match) -> str:
+            return chr(int(match.group(1), 16)) if match.group(1) else match.group(2)
 
-        同じ 14px にしていたころは、「項目が並んでいる」のか「別の節が
-        始まった」のかが間隔から読み取れなかった。
-        """
-        gaps = self._tokens()
-        for name in ("--gap-icon", "--gap-inline", "--gap-stack", "--gap-section"):
-            self.assertIn(name, gaps, f"{name} が tokens.css に無い")
-        self.assertLess(gaps["--gap-icon"], gaps["--gap-stack"])
-        self.assertLess(gaps["--gap-stack"], gaps["--gap-section"])
+        return {cls.ESCAPE.sub(unescape, name) for name in cls.SELECTOR.findall(css)}
 
-    def test_the_icon_gap_is_written_in_one_place(self):
-        """アイコンと文字の間が、また複数の値に分かれていないこと。
+    @staticmethod
+    def _class_names(text: str) -> set[str]:
+        names: set[str] = set()
+        for value in re.findall(r'\sclass="([^"]*)"', TEMPLATE_COMMENTS.sub("", text)):
+            names.update(re.sub(r"\{[%{].*?[%}]\}", " ", value).split())
+        return names
 
-        以前は .btn 6px / .chip 5px / .menu-item 8px と三通りあった。
-        """
-        css_dir = self.ROOT / "webapp_admin/static/css"
-        offenders = []
-        for name in ("components", "desktop"):
-            text = (css_dir / f"{name}.css").read_text(encoding="utf-8")
-            text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
-            for block in re.finditer(r"([^{}]+)\{([^{}]*)\}", text):
-                selector = " ".join(block.group(1).split())
-                if not any(key in selector for key in (".btn", ".chip", ".menu-item")):
+    def test_every_template_class_is_in_the_css(self):
+        defined = self._defined() | self.ALLOWED
+        js = " ".join(_scripts().values())
+        unknown: dict[str, set[str]] = {}
+        for page, text in _templates().items():
+            for name in sorted(self._class_names(text) - defined):
+                # JS が掴むためだけの目印は CSS に無くてよい
+                if f'"{name}"' in js or f"'{name}'" in js or f".{name}" in js:
                     continue
-                for value in re.findall(r"gap\s*:\s*(\d+)px", block.group(2)):
-                    offenders.append(f"{name}.css: {selector[:40]} → gap {value}px")
+                unknown.setdefault(name, set()).add(page)
         self.assertEqual(
-            offenders,
-            [],
-            "アイコンと文字の間に生の値が残っています（--gap-icon を使う）:" + chr(10) + chr(10).join(offenders),
+            unknown,
+            {},
+            "CSS にも JS にも無い class がテンプレートにあります（書き間違いか、Tailwind に無い名前）: "
+            + ", ".join(f"{name}({'/'.join(sorted(pages))})" for name, pages in sorted(unknown.items())),
         )
 
-    def test_font_sizes_are_whole_pixels(self):
-        """0.5px 刻みを使わない（端末で丸め方が違い、行の高さが揃わない）。"""
-        css_dir = self.ROOT / "webapp_admin/static/css"
-        offenders = []
-        for path in css_dir.glob("*.css"):
-            if path.name == "public.css":  # 読み物ページは別の尺度
-                continue
-            for value in re.findall(r"font-size:\s*([0-9]+\.[0-9]+)px", path.read_text(encoding="utf-8")):
-                offenders.append(f"{path.name}: {value}px")
-        self.assertEqual(offenders, [], f"小数の字の大きさ: {offenders}")
 
+class BrowserCheckTests(unittest.TestCase):
+    """対応していないブラウザに「使用できません」を出すスクリプト（browser-check.js）を、全部のページが読むこと。
 
-class ElevationAndMotionTests(unittest.TestCase):
-    """影と動きが、その場しのぎの値ではなく段階になっていること。"""
+    画面の CSS（Tailwind CSS v4 と daisyUI 5）は新しい CSS の機能を前提にしていて、古いブラウザでは何の画面か
+    分からない形で出る。代わりに案内だけを出す。古いブラウザで動くことが目的なので、読み込み方と書き方に決まりがある
+    （中身の説明は、そのファイルの頭）。
+    """
 
-    ROOT = Path(__file__).resolve().parent.parent
-    CSS = ROOT / "webapp_admin/static/css"
+    ADMIN_FILE = ADMIN_JS / BROWSER_CHECK
+    WEB_FILE = ROOT / "webapp" / "static" / BROWSER_CHECK
+    # モジュールと、遅らせる読み込み。古いブラウザはモジュールを読まない（読まなければ案内も出ない）。
+    DEFERRED = re.compile(r"\btype=\\?\"module\\?\"|\bdefer\b|\basync\b")
 
-    # 相互作用ではない長さ。ここだけは生の値でよい。
-    #   spin        … 読み込み中の回転（無限ループ）
-    #   aurora      … 壁紙のオーロラ（無限ループ）
-    #   taskbar-rise / fade-up … 起動時に一度だけ流れる演出
-    ALLOWED_RAW = ("spin", "aurora-drift", "taskbar-rise", "fade-up")
+    @staticmethod
+    def _loading_tags(text: str, src: str) -> list[str]:
+        """src がその道すじ（?v= の版は問わない）の <script> の開きタグ。Rust の文字列の中の \\" も読む。"""
+        pattern = r"<script\b[^>]*\bsrc=\\?\"" + re.escape(src) + r"(?:\?[^\"\\]*)?\\?\"[^>]*>"
+        return re.findall(pattern, text)
 
-    def test_the_elevation_scale_exists_in_both_themes(self):
-        """暗い地では影が見えにくいので、テーマごとに濃さを持つこと。
+    def test_every_admin_page_loads_it(self):
+        """<head> のあるテンプレート 9 本のどれも、<head> の中で 1 回だけ、モジュールでも遅らせもせずに読み込むこと。
 
-        白を固定値で書いてダークで破綻させた前例があるので、影も同じ轍を
-        踏まないよう両方に定義を要求する。
+        読み込む行には data-ui-extra を付ける（Rust のテストは、Python のころの基準と比べる前に、その印の行を除く。
+        rust/apps/admin/tests/support/mod.rs の without_styling）。
         """
-        text = (self.CSS / "tokens.css").read_text(encoding="utf-8")
-        for name in ("--shadow-1", "--shadow-2"):
-            found = re.findall(re.escape(name) + r"\s*:", text)
-            self.assertEqual(len(found), 2, f"{name} はライトとダークの両方に要る（いま {len(found)} 箇所）")
-        for name in ("--glow-soft", "--glow-strong", "--dur-0", "--dur-1", "--dur-2", "--dur-3"):
-            self.assertIn(name, text, f"{name} が tokens.css に無い")
+        pages = {name: text for name, text in _templates().items() if name not in PARTIALS}
+        self.assertEqual(len(pages), 9, sorted(pages))
+        for name, text in pages.items():
+            with self.subTest(name):
+                lines = [line for line in text.splitlines() if BROWSER_CHECK in line]
+                self.assertEqual(len(lines), 1, lines)
+                self.assertIn("data-ui-extra", lines[0])
+                tags = self._loading_tags(_head(text), "{{ admin_asset_url('js/browser-check.js') }}")
+                self.assertEqual(len(tags), 1, f"<head> の中で読み込んでいない: {lines}")
+                self.assertNotRegex(tags[0], self.DEFERRED)
+        for name in PARTIALS:
+            self.assertNotIn(BROWSER_CHECK, (TEMPLATES / name).read_text(encoding="utf-8"))
 
-    def test_interaction_timings_go_through_the_tokens(self):
-        """相互作用の長さを生の秒数で書かない。
+    def test_the_two_copies_are_the_same(self):
+        """貴金属サイトと管理画面に置いた 2 つ（ホストが別なので 1 つを共有できない）の中身が同じであること。"""
+        self.assertEqual(self.ADMIN_FILE.read_bytes(), self.WEB_FILE.read_bytes())
 
-        以前は .12s / .15s / .18s / .3s / .05s が各ファイルに散っており、
-        motion.css だけがトークンを使っていた。同じ要素の長さが2箇所で
-        別々に決まっている状態だった。
+    def test_it_is_written_in_old_javascript(self):
+        """古い書き方（ES5）だけで書いてあること（注釈と文字列の中は数えない）。
+
+        アロー関数・const・let・テンプレート文字列は、対応していないブラウザでは構文の誤りになり、ファイルごと
+        動かない（案内が出ない）。
         """
-        offenders = []
-        for path in sorted(self.CSS.glob("*.css")):
-            if path.name == "public.css":  # 読み物ページは別体系
-                continue
-            text = path.read_text(encoding="utf-8")
-            for line_no, line in enumerate(text.split(chr(10)), 1):
-                if not re.search(r"(transition|animation)\s*:", line):
-                    continue
-                if any(key in line for key in self.ALLOWED_RAW):
-                    continue
-                for raw in re.findall(r"(?<![\w.-])(\.?\d+(?:\.\d+)?m?s)(?![\w.-])", line):
-                    offenders.append(f"{path.name}:{line_no} {raw}")
-        self.assertEqual(
-            offenders, [], "生の時間が残っています（var(--dur-*) を使う）:" + chr(10) + chr(10).join(offenders)
+        code = JS_COMMENTS_AND_STRINGS.sub(" ", self.ADMIN_FILE.read_text(encoding="utf-8"))
+        for pattern in (r"=>", r"\bconst\b", r"\blet\b", r"`"):
+            with self.subTest(pattern):
+                self.assertNotRegex(code, pattern)
+
+    def test_the_other_pages_load_it_too(self):
+        """貴金属サイトの画面・無い URL の案内（nginx）・配信の案内のページ（Rust）も、同じスクリプトを読むこと。"""
+        # 配信のページは /dlaudio/ の下から読む（配信のリンクを外へ出しているホストには、/dlaudio/ の下しか通して
+        # いないことがある。nginx が、管理画面の /static/js/browser-check.js と同じファイルを返す。つなぎは
+        # tests/test_cdn_page_assets.py が見る）。page.rs は、下のテストにも同じ文字があるので、ページの定数
+        # （PAGE_CARD）の中だけを見る。
+        page_rs = (ROOT / "rust" / "apps" / "cdn" / "src" / "page.rs").read_text(encoding="utf-8")
+        card = page_rs[page_rs.index("const PAGE_CARD") : page_rs.index("const PAGE_MESSAGE")]
+        index = (ROOT / "webapp" / "static" / "index.html").read_text(encoding="utf-8")
+        not_found = (ROOT / "docker" / "nginx" / "web-not-found.html").read_text(encoding="utf-8")
+        pages = (
+            ("index.html", index, "static/browser-check.js"),
+            ("web-not-found.html", not_found, "/static/browser-check.js"),
+            ("page.rs", card, "/dlaudio/static/browser-check.js"),
         )
-
-    def test_the_glow_has_only_two_strengths(self):
-        """光りの強さが半端に散っていないこと。
-
-        もとは 0 0 10px / 14px / 16px / 20px / 22px と5通りあった。
-        置いてあるだけは soft、指を乗せたら strong の2段にする。
-        """
-        offenders = []
-        for name in ("desktop", "page", "components"):
-            text = (self.CSS / f"{name}.css").read_text(encoding="utf-8")
-            text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
-            # アクセント色（水色）の光りだけを見る。Discord のブランド色
-            # rgb(88,101,242) のように、色そのものに意味がある光りは別。
-            # 「0 0 0 3px」はフォーカスリング（広がり付き）で、光りではない。
-            # 直前が "0 0 " のものは除く。
-            pattern = r"(?:^|[:,])\s*0 0 \d+px rgba\(\s*" r"(\d+),\s*(\d+),\s*(\d+)"
-            for match in re.findall(pattern, text):
-                r, g, b = (int(v) for v in match)
-                if b > 230 and g > 160 and r < 160:
-                    offenders.append(f"{name}.css: rgb({r},{g},{b})")
-        self.assertEqual(
-            offenders,
-            [],
-            "アクセントの光りに生の値が残っています" "（--glow-soft / --glow-strong を使う）: " + str(offenders),
-        )
+        for name, text, src in pages:
+            with self.subTest(name):
+                tags = self._loading_tags(text, src)
+                self.assertEqual(len(tags), 1, f"{src} を読み込む <script> が 1 つでない: {tags}")
+                self.assertNotRegex(tags[0], self.DEFERRED)
 
 
 if __name__ == "__main__":

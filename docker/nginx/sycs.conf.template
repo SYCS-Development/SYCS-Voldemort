@@ -157,6 +157,26 @@ server {
         proxy_pass $sycs_cdn_upstream;
     }
 
+    # 配信の案内のページ（リンクの期限切れなど。rust/apps/cdn/src/page.rs）が読む CSS とスクリプト。管理画面の
+    # /static/css/app.css・/static/js/browser-check.js と同じファイルを、/dlaudio/ の下からも返す。
+    #
+    # なぜ要るか: 配信のリンクを外へ出しているホストには、/dlaudio/ の下しか通していないことがある。そこでは
+    # 管理画面の /static/ が届かず、案内のページが飾りなしの素の文字になる（2026-12-01 まで、ページの中に書いた
+    # スタイルが CSP に止められて、実際にそう出ていた）。この 2 つは、誰に見せてもよいファイル（ログインの前の
+    # ページも同じものを読む）。見出しは /static/ と同じ（sycs-admin-static-headers.conf。tests/test_cdn_page_assets.py が
+    # 同じであることを見る）。GET と HEAD のほかは、nginx が 405 を返す。
+    location = /dlaudio/static/app.css {
+        alias /srv/admin/static/css/app.css;
+        include /etc/nginx/sycs-static-types.conf;
+        include /etc/nginx/sycs-admin-static-headers.conf;
+    }
+
+    location = /dlaudio/static/browser-check.js {
+        alias /srv/admin/static/js/browser-check.js;
+        include /etc/nginx/sycs-static-types.conf;
+        include /etc/nginx/sycs-admin-static-headers.conf;
+    }
+
     # 配信のファイル（内側の場所。外からは 404）。X-Accel-Redirect で来たときは、配信の答えの Content-Type・
     # Content-Disposition がそのまま使われる。ほかの見出しは nginx が捨てるので、配信が付けたセキュリティの見出しと
     # Vary をここで写す（$upstream_http_* は、内側へ移ったあとも配信の答えのものを指す）。Range・大きさ・日付・ETag は nginx。
@@ -171,7 +191,8 @@ server {
         add_header Vary $upstream_http_vary always;
     }
 
-    # 管理画面の静的ファイル（イメージに焼き込んだもの。CSS と JS は Python のイメージと同じく最小化してある）。
+    # 管理画面の静的ファイル（イメージに焼き込んだもの。JS は Python のイメージと同じく最小化してある。CSS は
+    # Tailwind が最小化して作った css/app.css）。
     # 見出しは管理画面の _apply_security_headers と同じ（/static は毎回確かめさせる no-cache）。無いファイル・
     # GET と HEAD 以外は管理画面のアプリへ回す（404・405 のページを Python と同じにするため）。
     location /static/ {

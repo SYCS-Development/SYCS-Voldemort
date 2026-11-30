@@ -28,8 +28,6 @@ push / pull request
   │                                                               │
   │  Mutation   プルリクエストが足したか変えた一覧だけ（分担して並べる）  │
   │                                                               │
-  │  UI         画面を撮って、main の画面と比べる（Merge gate の外）   │
-  │                                                               │
   │  Merge gate 上が全部通ったか                                    │
   └───────────────────────────────────────────────────────────────┘
         │
@@ -41,7 +39,7 @@ push / pull request
 
 | 画面に出る名前 | ファイル | 何を見るか | 時間の目安 |
 |---|---|---|---|
-| `Format / check` | `format.yml` | rustfmt・black・`Cargo.lock`・管理画面の文書の設定の表（`docs/ADMIN.ja.md`）を作り直して、差分が無いこと | 1 分 |
+| `Format / check` | `format.yml` | rustfmt・black・`Cargo.lock`・管理画面の文書の設定の表（`docs/ADMIN.ja.md`）・画面の CSS（Tailwind。`webapp/static/styles.css`・`webapp_admin/static/css/app.css`）・nginx の答えの基準のうち Web の静的ファイルの中身で決まる値（`tools/web_goldens.py`。CSS のあとに）を作り直して、差分（新しくできたファイルも含む）が無いこと | 測っていない |
 | `Autofix (…)` | `ci.yml` | 上に差分があったとき、直しをブランチに積む（3. を参照） | 30 秒 |
 | `Python (tools) / tests and checkers` | `tests.yml` | 残った Python（CI の道具・イメージを作る途中の小道具・`tests/`）の ruff・black・全ファイルのコンパイル・シェルの構文・unittest | 測っていない |
 | `Rust / lint (fmt, clippy)` | `rust.yml` | `cargo fmt --check` と clippy（警告も落とす） | 2 分 |
@@ -52,8 +50,7 @@ push / pull request
 | `Rust / image: web` | `rust.yml` | Web（Rust）のイメージを作り、本番の CPU のふりで起動し、本番の compose と同じ付け方（読み取り専用・`command` は付けない）で起こして、`/health` と API が答え、VAPID の鍵を作れることを確かめる | 2 分 |
 | `Rust / publish to GHCR (…)` | `rust.yml` | main への push のときだけ。Rust の検査が全部通ってから、イメージを GHCR に置く | 1 分 |
 | `Mutation / rust (<一覧> i/n)`・`Mutation / python (<一覧> i/n)` | `mutate.yml` | 変異テスト（コードをわざと壊して、テストが落ちること）。一覧を分担に割る | Rust は 1 台 3〜4 分。Python は測っていない |
-| `UI / screenshots (compared with main)` | `ui.yml` | 画面（貴金属サイト・管理画面・案内のページ）を本物のブラウザで開いて撮り、main の画面と 1 枚ずつ比べる（下の「画面のスクリーンショット」）。**Merge gate には入っていない** | 測っていない |
-| `Merge gate` | `ci.yml` | 上（UI のほか）が全部通ったか。**main に入れてよいかは、これ 1 つを見る** | 数秒 |
+| `Merge gate` | `ci.yml` | 上が全部通ったか。**main に入れてよいかは、これ 1 つを見る** | 数秒 |
 
 同時に始めるので、プルリクエストの待ち時間は、いちばん長い検査で決まります。
 
@@ -75,23 +72,16 @@ Rust のテストは、1 台の中で組を並べても速くなりません（�
 動き、Sandy Bridge のふりでは止まることを確かめ、止まらなければ落ちます。2026-11-30 までは、Python の依存の確かめ
 （`python:3.13-slim` の `qemu-user`。版が違い、Rust のテストの対照になっていなかった）の一部でした。
 
-**画面のスクリーンショット。** 画面の見た目は、テストでは確かめられません（Rust のテストが見ているのは、どんな HTML を
-返すかまで）。`UI` は、ブラウザ（Playwright の Chromium）で画面を開いて撮ります。サーバーは立てません。ブラウザが出す
-要求に、道具（`tools/ui/screens.py`）がその場で答えます（静的ファイルはリポジトリのもの、管理画面のページは
-テンプレートを描いたもの、API は決めてある答え〔管理画面は、Rust のテストの基準に入っている答え〕。見出しは本番と
-同じものを付けるので、Content-Security-Policy が止めるものは、ここでも止まります）。場面ごとに、幅 2 つ
-（パソコン 1440・スマホ 390）と配色 2 つ（ライト・ダーク）で撮ります。
+**画面のスクリーンショットは、CI では撮りません。** 画面の見た目は、テストでは確かめられません（Rust のテストが
+見ているのは、どんな HTML を返すかまで）。そこで 2026-12-01 に、ブラウザで全部の場面を開いて撮り、main の画面と
+1 枚ずつ比べるジョブ（`UI`）を足しましたが、**重すぎて時間切れになったので、同じ日に外しました**（場面が 68、
+絵が 400 枚を超え、2 つの木を 4 つ同時に撮っても 17 分。ほかの検査は全部で 7 分ほど）。CI に戻さないこと
+（`tests/test_ui_tools.py` が、workflow がブラウザを動かしていないことを見ます）。
 
-同じ道具で main の木も撮り、1 枚ずつ比べます（`tools/ui/compare.py`）。見た目を変えていない変更なら、まとめに
-`changed: 0` と出ます。見た目を変える変更では違いが出るのが正しいので、違いでは落としません。絵を見て決めます:
-
-```bash
-gh run download <run の ID> -n ui-screens -D <置き場>   # head/（この木）・base/（main）・diff/（違いと summary.md）
-```
-
-`diff/` の絵は、左から「main・この木・違うところを赤く塗ったもの」です。落ちるのは、撮れなかった場面があるとき
-（画面が開かない・待っている要素が出ない）だけで、理由は `head/report.json`（ブラウザのコンソールの誤り、答えを
-用意していなかった API の道すじも入っています）にあります。場面を足すときは `tools/ui/fixtures.py` の `scenes()`。
+画面を変えたら、手元の PC のブラウザで撮って確かめます。道具（`tools/ui/`）と撮り方は
+`docs/DESIGN_SYSTEM.ja.md` の 6. にあります。CI が見るのは、ブラウザ無しで確かめられる決めごとまでです
+（テンプレートの class が CSS にあること・インラインのスタイルが無いこと・道具の偽物の答えが画面の読む形で
+あること、など。`tests/test_admin_static_assets.py`・`tests/test_ui_tools.py`）。
 
 ## 3. 自動でやること
 
@@ -99,6 +89,11 @@ gh run download <run の ID> -n ui-screens -D <置き場>   # head/（この木�
 1 つの commit（`ci(autofix): …`、作者は `github-actions[bot]`）で積み、CI を回し直します。
 古い run は止まります。人がやることは、**次に push する前に `git pull` すること**だけです。
 
+- 作り直すのは、整形（rustfmt・black）・`Cargo.lock`・管理画面の文書の設定の表・画面の CSS（Tailwind で、画面の
+  HTML と JS に書いてある class から作る。`tools/tailwind/build.py`）・nginx の答えの基準のうち Web の静的ファイルの
+  中身で決まる値（下の「基準は固定してある」の例外。`tools/web_goldens.py`）。基準は CSS を作り直した**あと**に作り直す
+  （`styles.css` が変わると、`/static/styles.css` と、版を入れた `index.html`・`sw.js` の本文が変わるため）
+- 作り直してできた**新しいファイル**（初めて作った CSS など）も積む（差分を取る前に「足す予定」にしてある）
 - 積むのは、このリポジトリのブランチのときだけ（main・fork・Dependabot には積まない）
 - 積んだ直後にまた差分が出たら（整形が回すたびに違う結果を出している）、積まずに落ちる
 - 回し直した run は、プルリクエストの画面の検査の一覧には出ません（GitHub は、CI 自身が積んだ commit では
@@ -116,9 +111,21 @@ gh run download <run の ID> -n ui-screens -D <置き場>   # head/（この木�
 - 基準を変えたいとき（たとえば Web の静的ファイルや管理画面のテンプレートを直して、答えが変わるとき）は、
   基準のファイルを手で直します。直した中身が正しいかを確かめる相手（Python）はもう無いので、何を変えたかを
   コミットに書くこと
-- とくに `webapp/static` の中身は、nginx の答えの基準（`static_files`・`web_shell` の本文の sha256 と長さ）に
-  入っています。ファイルを直すと `Rust / image: cdn + nginx` が落ちます。ファイルを足したり消したりすると、
-  `tests/test_nginx_web.py` が落ちます
+- **例外: `webapp/static` の中身で決まる値。** nginx の答えの基準（`static_files`・`web_shell` の `expected.json`）の
+  本文の sha256・長さ・`Content-Length`（と、版を入れた `index.html`・`sw.js` の本文の値）は、`tools/web_goldens.py` が
+  今のファイルから作り直します（`Format` が回し、`Autofix` が積む。手元で `python tools/web_goldens.py` を回しても
+  よい。標準ライブラリだけで、書き換えるのはこの 2 つの基準だけ）。どの答えがどのファイルの中身かは、答えの
+  `"body_of"` の印に書いてあります（印は `--annotate` が、値とファイルの中身が合うことから付けたもの）。状態と
+  ほかの見出しは固定のままです。ずれていると `tests/test_nginx_web.py` と `Rust / image: cdn + nginx` が落ちます
+- `webapp/static` にファイルを足したり消したりしたときは、基準の例（`file:…`・`gzip:…`）を手で揃えます
+  （`tests/test_nginx_web.py` が落ちます）。足すときは、同じ拡張子の `file:` の例を写して名前・`target`・印を変え、
+  値は `tools/web_goldens.py` に入れさせます。消したファイルを指す印が残っていると、`tools/web_goldens.py` は
+  作り直さずに例の名前を出して落ちます（例を残すか消すかは人が決める）
+- 管理画面の HTML（テンプレートを描いた答え）は、画面を Tailwind CSS と daisyUI で作り直したので、基準を直さずに、
+  比べ方のほうで違ってよいところを除いています。除くのは class 属性・スタイルシートの `<link>`・`data-ui-extra` の
+  印を付けた行で、HTML の答えの `content-length` も比べません（`rust/apps/admin/tests/support/mod.rs` の
+  `without_styling` と `compare_reply`）。ほかのバイトと、HTML でない答えは、これまでどおり全部を比べます。
+  テンプレートを直すときの決まりは `docs/DESIGN_SYSTEM.ja.md` の 7.
 
 **変異テストを回す。** プルリクエストが `tools/mutate/lists/` の一覧を足すか変えると、その一覧を自動で回します。
 捕まらない変異（`SURVIVED`）が 1 つでもあれば落ちます。結果は run の Summary に表で出ます。
@@ -166,9 +173,6 @@ gh run view <run の ID> --log-failed # 落ちたステップのログ
 - 「並べたときだけ落ちた」という警告は、4 つ並べた負荷のときだけ落ちて、1 つだけで回し直すと通った組です。
   通しますが、時間に頼ったテストの印なので、続くようならテストを直します
 - 変異テストで `baseline FAILED` と出たら、変異ではなく元のテストが落ちています（そのときだけテストの出力が出ます）
-- `UI` が落ちたら、撮れなかった場面があります。ログの `NG <場面の名前>` の行と、成果物 `ui-screens` の
-  `head/report.json` を見ます。`UI` は Merge gate に入っていないので、落ちていても main には入れられます
-  （画面を触る変更なら、入れる前に直します）
 
 ## 5. 手で回す
 

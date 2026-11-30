@@ -7,21 +7,19 @@
   <title>ログアウト - SYCS Voldemort</title>
   <link rel="icon" type="image/png"  href="{{ admin_asset_url('favicon.png') }}">
   <link rel="icon" type="image/webp" href="{{ admin_asset_url('admin-icon.webp') }}">
-  <link rel="stylesheet" href="{{ admin_asset_url('css/tokens.css') }}">
-  <link rel="stylesheet" href="{{ admin_asset_url('css/base.css') }}">
-  <link rel="stylesheet" href="{{ admin_asset_url('css/components.css') }}">
-  <link rel="stylesheet" href="{{ admin_asset_url('css/page.css') }}">
+  <link rel="stylesheet" href="{{ admin_asset_url('css/app.css') }}">
+  <script src="{{ admin_asset_url('js/browser-check.js') }}" data-ui-extra></script>
 </head>
-<body class="aero-page">
-<main class="error-page">
-  <section class="error-card lens" data-specular>
-    <h1 class="error-message">ログアウトしますか？</h1>
-    <p class="muted small">ログアウトすると、もう一度 Discord で認証し直す必要があります。</p>
-    <div class="error-actions">
-      <a class="btn" href="{{ url_for('dashboard.index') }}">{{ icon('arrow-left') }}管理画面へ戻る</a>
-      <form method="post" action="{{ url_for('auth.logout') }}">
+<body class="bg-base-200 text-base-content antialiased">
+<main class="flex min-h-dvh items-center justify-center px-4 py-10">
+  <section class="card w-full max-w-md bg-base-100 px-6 py-10 text-center shadow-sm sm:px-10" data-specular>
+    <h1 class="text-2xl font-normal tracking-tight">ログアウトしますか？</h1>
+    <p class="mt-3 text-sm/6 text-base-content/70">ログアウトすると、もう一度 Discord で認証し直す必要があります。</p>
+    <div class="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center">
+      <a class="btn" href="{{ url_for('dashboard.index') }}">{{ icon('arrow-left', 'size-4 shrink-0 fill-current') }}管理画面へ戻る</a>
+      <form class="flex flex-col" method="post" action="{{ url_for('auth.logout') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <button class="btn btn-primary" type="submit">{{ icon('box-arrow-right') }}ログアウト</button>
+        <button class="btn btn-primary" type="submit">{{ icon('box-arrow-right', 'size-4 shrink-0 fill-current') }}ログアウト</button>
       </form>
     </div>
   </section>

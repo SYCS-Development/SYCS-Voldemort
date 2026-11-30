@@ -24,3 +24,6 @@
 # ニュースの RSS の例は、文字コードの違うもの（ISO-8859-1・Shift_JIS・壊れた UTF-8）を含む。
 # 改行を変換されると中身が変わるので、どこで取り出してもそのままにする。
 rust/apps/bot/tests/fixtures/news/rss/*.xml -text
+
+# daisyUI の 2 ファイル（Tailwind が読み込む。tools/tailwind/pin.json の sha256 と比べる）は、1 バイトも変えずに取り出す。
+tools/tailwind/vendor/*.js -text

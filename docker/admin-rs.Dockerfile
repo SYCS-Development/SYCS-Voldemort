@@ -23,9 +23,10 @@
 #   webapp_admin/templates → /app/webapp_admin/templates   画面のテンプレート（Python の管理画面が使っていたファイル。
 #                                                           minijinja が Jinja2 と同じ HTML を書く。基準で確かめてある）
 #   webapp_admin/static    → /app/webapp_admin/static      `admin_asset_url` が、ファイルの時刻と大きさから版（?v=）を
-#                                                           作るのに見るだけ。nginx のイメージと同じく、CSS と JS を
+#                                                           作るのに見るだけ。nginx のイメージと同じく、JS を
 #                                                           最小化してから入れる（scripts/minify_assets.py。この
-#                                                           ビルドの段の写しにだけ当てる）
+#                                                           ビルドの段の写しにだけ当てる。CSS は Tailwind が最小化して
+#                                                           作った css/app.css で、そのまま）
 #
 # 置き場の場所は、sycs-admin の既定（作業ディレクトリからの webapp_admin/templates・webapp_admin/static）に合わせて
 # /app の下にしてある（ADMIN_TEMPLATES_DIR・ADMIN_STATIC_DIR を渡さなくてよい）。

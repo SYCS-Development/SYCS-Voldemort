@@ -6,10 +6,12 @@ name: CI
 #   Python (tools)         残った Python（CI の道具とそのテスト）の lint・整形・unittest
 #   Rust                   lint・test・イメージを並べる。main なら、通ってから GHCR に置く
 #   Mutation               プルリクエストが足したか変えた変異の一覧だけ
-#   UI                     画面のスクリーンショットを撮って、main の画面と比べる（Merge gate には入れていない）
 #   Merge gate             上が全部通ったか。main に入れてよいかは、これ 1 つを見る
 #
 # 全体の説明（何が自動で、落ちたら何をするか）は docs/CI.ja.md。
+#
+# 画面のスクリーンショットは、CI では撮らない（重すぎて、時間切れになった。本人の指示 2026-12-01）。画面を
+# 変えたら、手元の PC のブラウザで撮って確かめる（tools/ui/。docs/DESIGN_SYSTEM.ja.md の 6.）。
 #
 # ■ なぜ入口を 1 つにしたか
 #
@@ -148,12 +150,6 @@ jobs:
     uses: ./.github/workflows/mutate.yml
     with:
       list: changed
-
-  ui:
-    name: UI
-    # 画面のスクリーンショットを撮って、main の画面と比べる。下の Merge gate の needs には入れていない
-    # （ブラウザの都合で、関係のない変更の merge を止めないため。理由は ui.yml の冒頭）。
-    uses: ./.github/workflows/ui.yml
 
   gate:
     name: Merge gate

@@ -1,9 +1,13 @@
 //! テンプレート（`sycs_admin::templates`）が、本物の Python（Jinja2・markupsafe と `webapp_admin/templating.py`）と
-//! バイトまで同じ HTML を書くこと。
+//! 同じ HTML を書くこと（class 属性・スタイルシートの `<link>`・`data-ui-extra` の行を除いて、ほかはバイトまで）。
 //!
 //! 基準は `fixtures/templates/expected.json`（generate.py が本物の Python から作った。例は cases.json）。テンプレートの
 //! ファイルは Python と同じもの（リポジトリの `webapp_admin/templates/`）を読む。static は、基準に書いてある大きさ・
 //! 更新時刻・リンクのとおりに一時ディレクトリへ作り直す（Python も同じものを作って描いた）。
+//!
+//! 画面は Tailwind CSS と daisyUI で作り直したので、HTML（ページ・経路の本文・短いテンプレートの文字・`icon` の
+//! 答え）は、基準と答えの両方を `support::without_styling` に通してから比べる（除くものと理由は、その関数の説明）。
+//! 見た目は class だけで付けていて、見た目そのものは CI の UI のスクリーンショットが見る。
 //!
 //! - functions: `admin_asset_url`・`icon`・`url_for`・招待リンク・エスケープ・小数の形
 //! - snippets: 短いテンプレートの文字（minijinja と Jinja2 の違いを 1 つずつ）
@@ -16,6 +20,8 @@
 //! 書き直さない）。そこで cases では、Python が Cookie を書いたかと、Rust のセッションの「書き換えた」の印（と、
 //! 骨組みの見張りの層が `admin_guilds` を入れ直すこと）が同じかを見て、書いたときはその中身と、書かなかったときは
 //! 送ったセッションのままであることと比べる。
+
+mod support;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -31,6 +37,8 @@ use sycs_admin::templates::{
     HTML_CONTENT_TYPE, Page, Pages, PagesConfig, TEMPLATE_NAMES, Visit, document_for_path,
     invite_url, is_embedded, legacy_public_redirect,
 };
+
+use support::{finish, first_difference, without_styling};
 
 fn expected() -> Value {
     let path = concat!(
@@ -166,7 +174,7 @@ fn draw<E: std::fmt::Display>(
     (result, issued)
 }
 
-/// 本文・セッション（鍵の並びまで）・印を作った回数を比べ、違うところを並べる。
+/// 本文（class とスタイルシートを除いて）・セッション（鍵の並びまで）・印を作った回数を比べ、違うところを並べる。
 fn compare(
     label: &str,
     body: &Result<String, String>,
@@ -178,11 +186,15 @@ fn compare(
 ) -> Vec<String> {
     let mut wrong = Vec::new();
     match (body, want_body.as_str()) {
-        (Ok(got), Some(want)) if got == want => {}
-        (Ok(got), Some(want)) => wrong.push(format!(
-            "{label}: 本文が違う（{}）\n    Python {want:?}\n    Rust   {got:?}",
-            first_difference(want, got)
-        )),
+        (Ok(got), Some(want)) => {
+            let (want, got) = (without_styling(want), without_styling(got));
+            if got != want {
+                wrong.push(format!(
+                    "{label}: 本文が違う（class とスタイルシートを除いて。{}）\n    Python {want:?}\n    Rust   {got:?}",
+                    first_difference(&want, &got)
+                ));
+            }
+        }
         (Err(e), _) => wrong.push(format!("{label}: Rust が描けない: {e}")),
         (Ok(_), None) => wrong.push(format!("{label}: 基準に本文が無い")),
     }
@@ -201,32 +213,7 @@ fn compare(
     wrong
 }
 
-/// 最初に違う文字のあたり（長い HTML のどこが違うかを読むため）。
-fn first_difference(want: &str, got: &str) -> String {
-    let at = want
-        .chars()
-        .zip(got.chars())
-        .take_while(|(a, b)| a == b)
-        .count();
-    let around =
-        |text: &str| -> String { text.chars().skip(at.saturating_sub(40)).take(80).collect() };
-    format!(
-        "{at} 文字目から。Python …{:?}… / Rust …{:?}…",
-        around(want),
-        around(got)
-    )
-}
-
-fn finish(wrong: &[String]) {
-    assert!(
-        wrong.is_empty(),
-        "Python と違う（{} 件）:\n{}",
-        wrong.len(),
-        wrong.join("\n")
-    );
-}
-
-/// テンプレートの関数を直に呼んだ答えが、Python と同じであること。
+/// テンプレートの関数を直に呼んだ答えが、Python と同じであること（`icon` の `<svg>` は class を除いて）。
 #[test]
 fn functions_answer_like_python() {
     let fx = fixture();
@@ -252,11 +239,11 @@ fn functions_answer_like_python() {
     for item in items(functions, "icon") {
         let name = item["name"].as_str().unwrap();
         let css_class = item["css_class"].as_str().unwrap_or("icon");
-        let got = icon_markup(name, css_class);
-        if Some(got.as_str()) != item["markup"].as_str() {
+        let got = without_styling(&icon_markup(name, css_class));
+        let want = item["markup"].as_str().map(without_styling);
+        if want.as_deref() != Some(got.as_str()) {
             wrong.push(format!(
-                "icon({name:?}, {css_class:?}): Python {} / Rust {got:?}",
-                item["markup"]
+                "icon({name:?}, {css_class:?}): class を除いて Python {want:?} / Rust {got:?}"
             ));
         }
     }
@@ -317,6 +304,9 @@ fn functions_answer_like_python() {
 }
 
 /// 短いテンプレートの文字を描いた答えが、Jinja2 と同じであること（minijinja との違いを 1 つずつ）。
+///
+/// 例には、リポジトリの `_site_footer.html` を取り込むものと `icon` を呼ぶものがあるので、これも class と
+/// スタイルシートを除いて比べる（ほかの例は除くものを含まないので、これまでどおりバイトまで）。
 #[test]
 fn snippets_render_like_jinja2() {
     let fx = fixture();
@@ -327,8 +317,11 @@ fn snippets_render_like_jinja2() {
     for snippet in snippets {
         let name = snippet["name"].as_str().unwrap();
         let source = snippet["source"].as_str().unwrap();
-        let want = snippet["body"].as_str().unwrap();
-        match pages.render_source(source, &snippet["context"]) {
+        let want = without_styling(snippet["body"].as_str().unwrap());
+        let drawn = pages
+            .render_source(source, &snippet["context"])
+            .map(|got| without_styling(&got));
+        match drawn {
             Ok(got) if got == want => {}
             Ok(got) => wrong.push(format!(
                 "「{name}」 {source:?}:\n    Jinja2   {want:?}\n    minijinja {got:?}"

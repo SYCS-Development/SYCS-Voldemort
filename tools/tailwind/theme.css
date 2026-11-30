@@ -1,0 +1,165 @@
+/* 画面の見た目の土台。貴金属サイトと管理画面の両方が読み込む。
+ *
+ *   webapp/tailwind.css        → @import "../tools/tailwind/theme.css";
+ *   webapp_admin/tailwind.css  → 同じ
+ *
+ * 見た目は、Tailwind CSS と、その部品のライブラリ daisyUI（ボタン・カード・メニュー・ダイアログ・タブ…）で作る。
+ * このファイルは、その 2 つへの設定だけを持つ:
+ *
+ *   - daisyUI のテーマ（色・角丸）を 2 つ。sycs-light と sycs-dark。配色は Google の Material 3 の値
+ *   - テーマに無い色（金・銀・プラチナ）と、dark: の向き先
+ *
+ * ここにも、画面の側にも、要素や class を名指しして飾る CSS は書かない（飾りは、画面の側の class で付ける）。
+ * 使い方の決まりは docs/DESIGN_SYSTEM.ja.md。
+ *
+ * ■ ライトとダークの切り替え
+ *
+ *   - 何も付けなければ、OS の設定に従う（管理画面）
+ *   - <html data-theme="sycs-light|sycs-dark"> を付ければ、その配色に固定する（貴金属サイトの切り替えボタン）
+ *
+ * 色は役割の名前（bg-base-100・text-primary …）で書けば、どちらの配色でも成り立つ。dark: が要るのは、色のほか
+ * （絵を替える・影を消す）だけ。
+ */
+
+/* daisyUI 本体（版と sha256 は tools/tailwind/pin.json）。既定のテーマは使わない（下の 2 つだけ）。 */
+@plugin "./vendor/daisyui.js" {
+  themes: false;
+}
+
+/* ── ライト ───────────────────────────────────────────────────────── */
+@plugin "./vendor/daisyui-theme.js" {
+  name: "sycs-light";
+  default: true;
+  prefersdark: false;
+  color-scheme: light;
+
+  /* 面（100 がいちばん手前の面、200 がページの地、300 が区切りや押した面）と、その上の文字 */
+  --color-base-100: #ffffff;
+  --color-base-200: #f0f4f9;
+  --color-base-300: #dde3ea;
+  --color-base-content: #1f1f1f;
+  /* 主な操作（いちばん強いボタン・選んでいる印・リンク） */
+  --color-primary: #0b57d0;
+  --color-primary-content: #ffffff;
+  /* 控えめな強調（選んでいる行・トーナルなボタン） */
+  --color-secondary: #c2e7ff;
+  --color-secondary-content: #001d35;
+  /* 3 つ目の強調（飾り。使いどころは少ない） */
+  --color-accent: #146c2e;
+  --color-accent-content: #ffffff;
+  /* 反転した面（ツールチップ・スナックバー） */
+  --color-neutral: #303030;
+  --color-neutral-content: #f2f2f2;
+  /* 意味を持つ色 */
+  --color-info: #00639b;
+  --color-info-content: #ffffff;
+  --color-success: #146c2e;
+  --color-success-content: #ffffff;
+  --color-warning: #8f4e00;
+  --color-warning-content: #ffffff;
+  --color-error: #b3261e;
+  --color-error-content: #ffffff;
+
+  /* 貴金属を見分ける色（グラフの線・カードの印）。意味（上げ・下げ）は持たない。 */
+  --metal-gold: #8a6100;
+  --metal-silver: #586578;
+  --metal-platinum: #00696f;
+
+  /* 角丸: ボタンと入力欄は丸薬の形、チェックボックスなどの小さな部品も丸め、カードは 16px */
+  --radius-selector: 1rem;
+  --radius-field: 2rem;
+  --radius-box: 1rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  /* 立体の飾り（部品の縁の光）とざらつきは使わない。高さは、面の色と影（shadow-sm・shadow-md …）で表す */
+  --depth: 0;
+  --noise: 0;
+}
+
+/* ── ダーク（OS がダークで、data-theme が無いときも、これになる）────── */
+@plugin "./vendor/daisyui-theme.js" {
+  name: "sycs-dark";
+  default: false;
+  prefersdark: true;
+  color-scheme: dark;
+
+  --color-base-100: #1e1f20;
+  --color-base-200: #131314;
+  --color-base-300: #333537;
+  --color-base-content: #e3e3e3;
+  --color-primary: #a8c7fa;
+  --color-primary-content: #062e6f;
+  --color-secondary: #004a77;
+  --color-secondary-content: #c2e7ff;
+  --color-accent: #6dd58c;
+  --color-accent-content: #0a3818;
+  --color-neutral: #e3e3e3;
+  --color-neutral-content: #303030;
+  --color-info: #7fcfff;
+  --color-info-content: #003355;
+  --color-success: #6dd58c;
+  --color-success-content: #0a3818;
+  --color-warning: #ffb870;
+  --color-warning-content: #4c2700;
+  --color-error: #f2b8b5;
+  --color-error-content: #601410;
+
+  --metal-gold: #f1c04a;
+  --metal-silver: #bfc7d5;
+  --metal-platinum: #7fd4db;
+
+  --radius-selector: 1rem;
+  --radius-field: 2rem;
+  --radius-box: 1rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+/* dark: の向き先を、テーマの切り替え方と同じにする（OS の設定に従う。data-theme があればそれに従う）。 */
+@custom-variant dark {
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme="sycs-light"]), :root:not([data-theme="sycs-light"]) *) {
+      @slot;
+    }
+  }
+  &:where([data-theme="sycs-dark"], [data-theme="sycs-dark"] *) {
+    @slot;
+  }
+}
+
+/* 色の名前。Tailwind の既定の色（red-500 など）は消してある。使えるのは、daisyUI の役割の色
+ * （base-100・base-200・base-300・base-content・primary・secondary・accent・neutral・info・success・warning・
+ * error と、それぞれの -content）、下の 3 つ（gold・silver・platinum）、white と black だけ。 */
+@theme inline {
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-black: #000000;
+  --color-gold: var(--metal-gold);
+  --color-silver: var(--metal-silver);
+  --color-platinum: var(--metal-platinum);
+}
+
+@theme {
+  /* 書体は、その端末のもの（Android は Roboto と Noto Sans、Windows は Segoe UI と Yu Gothic UI、Apple は
+   * San Francisco とヒラギノ）。Web フォントは配らない（日本語の書体は重く、CSP も外へ取りに行かせない）。 */
+  --font-sans:
+    system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans JP", "Hiragino Sans", "Hiragino Kaku Gothic ProN",
+    "Yu Gothic UI", Meiryo, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", "Roboto Mono", Consolas, "SFMono-Regular", Menlo, monospace;
+
+  /* 横に流れ続ける帯（貴金属サイトの値段の帯）。中身を 2 回並べて、半分だけ送る。 */
+  --animate-marquee: marquee 40s linear infinite;
+
+  @keyframes marquee {
+    from {
+      transform: translateX(0);
+    }
+    to {
+      transform: translateX(-50%);
+    }
+  }
+}

@@ -1,13 +1,15 @@
 """画面のスクリーンショットの道具（tools/ui/）の決めごとのテスト。
 
-道具が動くのは CI の UI のジョブだけ（ブラウザが要る。.github/workflows/ui.yml）。ここでは、ブラウザ無しで
-確かめられる決めごとを見る。道具が黙って壊れると「撮れているつもりで、何も比べていない」になりうるので。
+道具を回すのは、人の手元の PC だけ（ブラウザが要る。CI では撮らない: 全部の場面を撮るジョブを 2026-12-01 に
+足したが、重すぎて時間切れになり、同じ日に外した）。ここでは、ブラウザ無しで確かめられる決めごとを見る。道具が
+黙って壊れると「撮れているつもりで、何も比べていない」になりうるので。
 
 - 偽物の答え（fixtures.py）が、画面のスクリプトが読む形で、毎回同じ（乱数や今日の日付に頼らない）
 - 画面のスクリプトが呼ぶ API に、答えが全部ある
 - 撮る場面が、リポジトリにあるもの（テンプレート・基準の答え・案内のページ）を指している
 - 道具が持っている写し（url_for の表・予約の先頭）が、本物（Rust・nginx）と同じ
-- 道具の版とコンテナの版が同じで、CI が呼んでいる
+- 道具の部品の版が固定してあり、CI がブラウザを動かしていない（撮らない）
+- 待ちの輪が、動きを抑える設定で隠れる（撮るたびに違う絵にならない）
 - 比べる側（compare.py）の、絵を使わない部分（名前の分け方・まとめ）
 """
 
@@ -255,14 +257,7 @@ class ProductionShapeTests(unittest.TestCase):
 
 
 class WiringTests(unittest.TestCase):
-    """CI とのつなぎ。"""
-
-    def test_the_browser_image_matches_the_pinned_playwright(self):
-        pinned = re.findall(r"^playwright==(\S+)$", read("tools/ui/requirements.txt"), re.MULTILINE)
-        self.assertEqual(len(pinned), 1)
-        workflow = read(".github/workflows/ui.yml")
-        images = re.findall(r"^\s+image: (\S+)$", workflow, re.MULTILINE)
-        self.assertEqual(images, [f"mcr.microsoft.com/playwright/python:v{pinned[0]}-noble"])
+    """道具の置き方（人が手元の PC で回す。CI では撮らない）。"""
 
     def test_every_requirement_is_pinned(self):
         lines = [line for line in read("tools/ui/requirements.txt").splitlines() if line and not line.startswith("#")]
@@ -270,21 +265,31 @@ class WiringTests(unittest.TestCase):
         for line in lines:
             self.assertRegex(line, r"^[A-Za-z0-9_.-]+==[0-9][0-9A-Za-z.]*$")
 
-    def test_ci_calls_the_ui_workflow_and_keeps_it_out_of_the_gate(self):
+    def test_ci_does_not_take_screenshots(self):
+        """CI は、ブラウザを動かさない・画面を撮らない。
+
+        全部の場面を撮って main の画面と比べるジョブ（UI）を 2026-12-01 に足したが、重すぎて時間切れになり、同じ日に
+        外した（本人の指示）。戻すと、また CI が遅くなって止まる。画面は、手元の PC のブラウザで撮る
+        （docs/DESIGN_SYSTEM.ja.md の 6.）。注釈の中は見ない（なぜ撮らないかは、注釈に書いてある）。
+        """
+        workflows = sorted((ROOT / ".github" / "workflows").glob("*.y*ml"))
+        self.assertGreater(len(workflows), 3)
+        self.assertNotIn("ui.yml", [path.name for path in workflows])
+        for path in workflows:
+            lines = path.read_text(encoding="utf-8").splitlines()
+            body = "\n".join(line for line in lines if not line.lstrip().startswith("#"))
+            with self.subTest(path.name):
+                self.assertNotRegex(body, r"(?i)playwright|chromium|tools/ui/(screens|compare|requirements)")
+
+    def test_the_gate_asks_for_the_four_checks(self):
+        """Merge gate が求めるのは、整形・Python・Rust・変異の 4 つ（撮るジョブを足して、ここに入れない）。"""
         ci = read(".github/workflows/ci.yml")
-        self.assertIn("    uses: ./.github/workflows/ui.yml\n", ci)
         needs = re.findall(r"^    needs: \[([^\]]+)\]$", ci[ci.index("  gate:") :], re.MULTILINE)
         self.assertEqual(needs, ["format, python, rust, mutation"])
 
-    def test_the_workflow_compares_this_tree_with_main(self):
-        workflow = read(".github/workflows/ui.yml")
-        self.assertIn("screens.py --root . --out ui-out/head", workflow)
-        self.assertIn("screens.py --root .ui-base --out ui-out/base", workflow)
-        self.assertIn("compare.py --base ui-out/base --head ui-out/head --out ui-out/diff", workflow)
-        self.assertIn("          ref: main\n          path: .ui-base\n", workflow)
-
-    def test_dependabot_watches_the_requirements(self):
-        self.assertIn("      - /tools/ui\n", read(".github/dependabot.yml"))
+    def test_dependabot_leaves_the_requirements_alone(self):
+        """Dependabot は tools/ui/ を見張らない（上げても、CI では何も確かめられない。使う人が手で上げる）。"""
+        self.assertNotIn("/tools/ui", re.sub(r"(?m)^\s*#.*$", "", read(".github/dependabot.yml")))
 
     def test_the_tools_need_no_package_to_be_imported(self):
         """道具は、ブラウザや絵の部品を、使うときにだけ読み込む（このテストが標準ライブラリだけで動くように）。"""
@@ -293,6 +298,39 @@ class WiringTests(unittest.TestCase):
             top = [line for line in source.splitlines() if line.startswith(("import ", "from "))]
             for line in top:
                 self.assertNotRegex(line, r"\b(playwright|jinja2|markupsafe|PIL)\b", f"{name}: {line}")
+
+
+class SteadyPictureTests(unittest.TestCase):
+    """同じ画面を撮れば、毎回同じ絵になること（ブラウザ無しで確かめられる分）。"""
+
+    # 画面の class を書いているファイル（Tailwind が class を拾う先と同じ。管理画面のテンプレートと JS は下で足す）。
+    SOURCES = (
+        "webapp/static/index.html",
+        "webapp/static/app.js",
+        "docker/nginx/web-not-found.html",
+        "rust/apps/cdn/src/page.rs",
+    )
+    # 待ちの輪（daisyUI の loading）を書いた class の並び（引用符から引用符まで）。
+    SPINNER = re.compile(r"""["'`]([^"'`\n]*\bloading loading-[a-z]+[^"'`\n]*)["'`]""")
+
+    def test_spinners_are_hidden_when_motion_is_reduced(self):
+        """待ちの輪には motion-reduce:hidden が付いていること。
+
+        輪は SVG の中で回っていて、CSS の animation を止めても止まらない。撮る道具は「動きを抑える」設定で撮るので、
+        付け忘れると、その場面は撮るたびに違う絵になる（2026-12-01 に、管理画面の部品の見本の場面が、6 回撮り直しても
+        落ち着かなかった）。動きを抑える設定の人には、輪を出さず、横の文だけを見せる。
+        """
+        paths = [ROOT / relative for relative in self.SOURCES]
+        paths += sorted((ROOT / "webapp_admin" / "templates").glob("*.html"))
+        paths += sorted((ROOT / "webapp_admin" / "static" / "js").rglob("*.js"))
+        found, missing = 0, []
+        for path in paths:
+            for classes in self.SPINNER.findall(path.read_text(encoding="utf-8")):
+                found += 1
+                if "motion-reduce:hidden" not in classes.split():
+                    missing.append(f"{path.relative_to(ROOT).as_posix()}: {classes}")
+        self.assertGreater(found, 4, "待ちの輪が見つからない（探し方が古い）")
+        self.assertEqual(missing, [])
 
 
 class CompareTests(unittest.TestCase):

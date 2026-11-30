@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""2 つの置き場のスクリーンショットを比べる（CI の UI のジョブが回す。手元の PC では回さない）。
+"""2 つの置き場のスクリーンショットを比べる（人が、手元の PC で回す。CI では回さない）。
 
-    python tools/ui/compare.py --base ui-out/base --head ui-out/head --out ui-out/diff
+    python tools/ui/compare.py --base <前の絵の置き場> --head <後の絵の置き場> --out <違いの置き場>
 
-base は main の画面、head はこの木の画面（どちらも tools/ui/screens.py が、同じ撮り方で撮ったもの）。同じ名前の絵を
-1 枚ずつ比べて、違う画素の割合を出す。違いのある絵は、「前・後・違うところを赤く塗ったもの」を横に並べた絵を
---out に置く（<名前>.png が全体、<名前>.zoom.png が違う所のまわりを切り出して拡大したもの）。まとめは summary.md
-（と summary.json）。CI では、ジョブのまとめ（GITHUB_STEP_SUMMARY）にも書く。
+base は直す前（main を取り出した木）の画面、head はこの木の画面（どちらも tools/ui/screens.py が、同じ PC で、
+同じ撮り方で撮ったもの）。同じ名前の絵を 1 枚ずつ比べて、違う画素の割合を出す。違いのある絵は、「前・後・違う
+ところを赤く塗ったもの」を横に並べた絵を --out に置く（<名前>.png が全体、<名前>.zoom.png が違う所のまわりを
+切り出して拡大したもの）。まとめは summary.md（と summary.json）。
 
 ■ 違いの数え方
 
@@ -16,14 +16,14 @@ base は main の画面、head はこの木の画面（どちらも tools/ui/scr
 ■ 終わりの値
 
 違いがあっても 0（見た目を変える変更では、違いが出るのが正しい。人が絵を見て決める）。--max-ratio を渡すと、
-それを超える絵が 1 枚でもあれば 1。撮れなかった場面（report.json の error）があれば、いつも 1。
+それを超える絵が 1 枚でもあれば 1。この木（head）で撮れなかった場面（report.json の error）があれば、いつも 1。
+main（base）で撮れなかった場面は、まとめに並べるだけ（場面や操作を足した変更では、main に無いものは撮れない）。
 """
 
 from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 from pathlib import Path
 
@@ -121,22 +121,29 @@ def compare_one(name: str, base: Path, head: Path, out: Path) -> dict:
     return row
 
 
+def recorded_shots(folder: Path) -> list[dict] | None:
+    """撮った記録（report.json か、分担して撮ったときの report.1of2.json など）の shots。記録が無ければ None。"""
+    paths = sorted(folder.glob("report*.json"))
+    if not paths:
+        return None
+    shots: list[dict] = []
+    for path in paths:
+        shots += json.loads(path.read_text(encoding="utf-8")).get("shots", [])
+    return shots
+
+
 def failed_shots(folder: Path) -> list[str]:
-    """撮れなかった場面（report.json の error）。report.json が無ければ、そのことを 1 行で返す。"""
-    path = folder / "report.json"
-    if not path.is_file():
+    """撮れなかった場面（記録の error）。記録が 1 つも無ければ、そのことを 1 行で返す。"""
+    shots = recorded_shots(folder)
+    if shots is None:
         return [f"{folder.name}: report.json がありません（撮る段が途中で止まった）"]
-    report = json.loads(path.read_text(encoding="utf-8"))
-    return [f"{folder.name}: {shot['name']}: {shot['error']}" for shot in report.get("shots", []) if shot.get("error")]
+    return [f"{folder.name}: {shot['name']}: {shot['error']}" for shot in shots if shot.get("error")]
 
 
 def console_lines(folder: Path) -> list[str]:
     """ブラウザのコンソールに出た誤りと警告（同じ文は 1 回にまとめ、出た場面の数を付ける）。"""
-    path = folder / "report.json"
-    if not path.is_file():
-        return []
     seen: dict[str, int] = {}
-    for shot in json.loads(path.read_text(encoding="utf-8")).get("shots", []):
+    for shot in recorded_shots(folder) or []:
         for line in dict.fromkeys(shot.get("console", [])):
             seen[line] = seen.get(line, 0) + 1
     return [f"{count} 場面: {line[:300]}" for line, count in sorted(seen.items(), key=lambda item: -item[1])]
@@ -187,15 +194,17 @@ def main(argv: list[str]) -> int:
     args.out.mkdir(parents=True, exist_ok=True)
     both, only_base, only_head = pair_names(args.base, args.head)
     rows = [compare_one(name, args.base, args.head, args.out) for name in both]
-    failed = failed_shots(args.base) + failed_shots(args.head)
+    # 落とすのは、この木で撮れなかった場面だけ。main の側は、場面や操作を足した変更では撮れないことがある
+    # （まだ無い画面・まだ無いボタン）。それは変更の誤りではないので、まとめに並べるだけにする。
+    failed = failed_shots(args.head)
     text = summary(rows, only_base, only_head, failed, console_lines(args.head))
+    missing_on_main = failed_shots(args.base)
+    if missing_on_main:
+        text += "\n".join(["", "### Not captured on main (new scenes, or controls main does not have)", ""])
+        text += "\n" + "\n".join(f"- `{name}`" for name in missing_on_main) + "\n"
     (args.out / "summary.md").write_text(text + "\n", encoding="utf-8")
     (args.out / "summary.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(text)
-    step_summary = os.environ.get("GITHUB_STEP_SUMMARY")
-    if step_summary:
-        with open(step_summary, "a", encoding="utf-8") as handle:
-            handle.write(text + "\n")
     worst = max((row["ratio"] for row in rows), default=0.0)
     over = args.max_ratio is not None and worst > args.max_ratio
     return 1 if failed or over or not rows else 0

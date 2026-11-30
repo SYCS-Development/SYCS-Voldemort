@@ -1,0 +1,17 @@
+/* 管理画面（と、配信の案内のページ）の CSS のもと。
+ *
+ * tools/tailwind/build.py が、ここから webapp_admin/static/css/app.css を作る（CI の Format が作り直す）。
+ * 画面が読み込む CSS は、その app.css の 1 本だけ。
+ *
+ * ここに書くのは、Tailwind への設定だけ（どのファイルから class を拾うか）。色・角丸などの見た目の土台は
+ * tools/tailwind/theme.css にあり、貴金属サイトと共有している。要素や class を名指しして飾る CSS は書かない。
+ * 決まりは docs/DESIGN_SYSTEM.ja.md。
+ */
+@import "tailwindcss" source(none);
+@import "../tools/tailwind/theme.css";
+
+/* class を拾う先。ここに無いファイルに書いた class は、CSS に入らない。 */
+@source "./templates";
+@source "./static/js";
+/* 配信（/dlaudio）の案内のページは、Rust が HTML を組み立てる。管理画面と同じホストから返るので、同じ CSS を読む。 */
+@source "../rust/apps/cdn/src/page.rs";

@@ -8,52 +8,50 @@
   <link rel="icon" type="image/png"  href="{{ admin_asset_url('favicon.png') }}">
   <link rel="icon" type="image/webp" href="{{ admin_asset_url('admin-icon.webp') }}">
   <link rel="apple-touch-icon"       href="{{ admin_asset_url('favicon.png') }}">
-  <link rel="stylesheet" href="{{ admin_asset_url('css/tokens.css') }}">
-  <link rel="stylesheet" href="{{ admin_asset_url('css/base.css') }}">
-  <link rel="stylesheet" href="{{ admin_asset_url('css/components.css') }}">
-  <link rel="stylesheet" href="{{ admin_asset_url('css/public.css') }}">
+  <link rel="stylesheet" href="{{ admin_asset_url('css/app.css') }}">
+  <script src="{{ admin_asset_url('js/browser-check.js') }}" data-ui-extra></script>
 </head>
-<body class="public">
+<body class="min-h-screen bg-base-200 text-base-content antialiased">
 
-<header class="topbar">
-  <div class="topbar-inner">
+<header class="sticky top-0 z-30 border-b border-base-300/70 bg-base-200/85 px-4 backdrop-blur-md sm:px-6">
+  <div class="mx-auto flex max-w-6xl flex-wrap items-center gap-x-3 gap-y-2 py-3 sm:h-16 sm:flex-nowrap sm:py-0">
     <div>
-      <a class="brand-link" href="{{ url_for('landing') }}">
-        <span>
-          <img class="brand-mark-image" src="{{ admin_asset_url('admin-icon.webp') }}" width="28" height="28" alt="">
+      <a class="flex items-center gap-3 rounded-full py-1 pr-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" href="{{ url_for('landing') }}">
+        <span class="flex shrink-0">
+          <img class="size-8 rounded-[0.625rem] shadow-sm" src="{{ admin_asset_url('admin-icon.webp') }}" width="28" height="28" alt="">
         </span>
-        <span class="brand-name">SYCS Voldemort</span>
+        <span class="text-lg font-semibold tracking-tight">SYCS Voldemort</span>
       </a>
     </div>
-    <div class="topbar-actions">
-      <a href="{{ url_for('guide') }}" class="btn btn-sm">
-        {{ icon('book') }}使い方ガイド
+    <div class="flex w-full gap-2 sm:ml-auto sm:w-auto">
+      <a href="{{ url_for('guide') }}" class="btn btn-ghost flex-1 max-sm:bg-base-100 max-sm:shadow-sm sm:flex-none">
+        {{ icon('book', 'size-4 shrink-0 fill-current') }}使い方ガイド
       </a>
-      <a href="{{ url_for('auth.login') }}" class="btn btn-sm">
-        {{ icon('gear-fill') }}管理画面
+      <a href="{{ url_for('auth.login') }}" class="btn btn-ghost flex-1 max-sm:bg-base-100 max-sm:shadow-sm sm:flex-none">
+        {{ icon('gear-fill', 'size-4 shrink-0 fill-current') }}管理画面
       </a>
     </div>
   </div>
 </header>
 
-<div class="doc-wrap">
+<div class="mx-auto max-w-3xl px-4 pb-16 sm:px-6 sm:pb-24 [&_code]:rounded-md [&_code]:bg-base-300 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[0.875em] [&_code]:text-base-content [&_h2]:mb-4 [&_h2]:flex [&_h2]:flex-wrap [&_h2]:items-center [&_h2]:gap-x-3 [&_h2]:gap-y-2 [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:tracking-tight [&_h2]:text-base-content sm:[&_h2]:text-2xl [&_h3]:mt-6 [&_h3]:mb-2 [&_h3]:font-semibold [&_h3]:text-base-content [&_strong]:font-semibold [&_strong]:text-base-content [&_ul>li]:relative [&_ul>li]:pl-5 [&_ul>li]:before:absolute [&_ul>li]:before:top-2.75 [&_ul>li]:before:left-1 [&_ul>li]:before:size-1.5 [&_ul>li]:before:rounded-full [&_ul>li]:before:bg-primary [&_ul>li+li]:mt-2">
 
-  <div class="doc-hero">
-    <p class="page-kicker">Terms of Service</p>
-    <h1>利用規約</h1>
-    <p class="doc-updated">最終更新日：2026年9月23日</p>
+  <div class="py-12 text-center sm:py-16">
+    <p class="text-sm font-semibold tracking-widest text-primary uppercase">Terms of Service</p>
+    <h1 class="mt-2 text-4xl font-bold tracking-tight text-balance sm:text-5xl">利用規約</h1>
+    <p class="mt-5 inline-flex items-center rounded-full bg-base-100 px-4 py-1.5 text-sm text-base-content/70 shadow-sm">最終更新日：2026年9月23日</p>
   </div>
 
-  <div class="doc-section">
-    <h2>{{ icon('check-circle-fill') }}規約への同意</h2>
+  <div class="mt-4 space-y-3 rounded-box bg-base-100 p-4 leading-7 text-base-content/80 shadow-sm sm:p-8">
+    <h2>{{ icon('check-circle-fill', 'box-content size-5 shrink-0 rounded-full bg-secondary p-2 fill-current text-secondary-content') }}規約への同意</h2>
     <p>
       SYCS Voldemort（以下「本 Bot」）をご利用いただくことで、本利用規約に同意したものとみなします。
       同意いただけない場合は、本 Bot のご利用をお控えください。
     </p>
   </div>
 
-  <div class="doc-section">
-    <h2>{{ icon('robot') }}サービスの概要</h2>
+  <div class="mt-4 space-y-3 rounded-box bg-base-100 p-4 leading-7 text-base-content/80 shadow-sm sm:p-8">
+    <h2>{{ icon('robot', 'box-content size-5 shrink-0 rounded-full bg-secondary p-2 fill-current text-secondary-content') }}サービスの概要</h2>
     <p>本 Bot は Discord 上で以下の機能を提供します。</p>
     <ul>
       <li><strong>情報提供</strong> — 貴金属価格の表示、サーバー情報・ユーザー情報の確認、Google News フィードの自動投稿</li>
@@ -66,8 +64,8 @@
     </ul>
   </div>
 
-  <div class="doc-section">
-    <h2>{{ icon('person-check-fill') }}利用条件</h2>
+  <div class="mt-4 space-y-3 rounded-box bg-base-100 p-4 leading-7 text-base-content/80 shadow-sm sm:p-8">
+    <h2>{{ icon('person-check-fill', 'box-content size-5 shrink-0 rounded-full bg-secondary p-2 fill-current text-secondary-content') }}利用条件</h2>
 
     <h3>Discord 利用規約の遵守</h3>
     <p>
@@ -93,8 +91,8 @@
     </p>
   </div>
 
-  <div class="doc-section">
-    <h2>{{ icon('slash-circle-fill') }}禁止事項</h2>
+  <div class="mt-4 space-y-3 rounded-box bg-base-100 p-4 leading-7 text-base-content/80 shadow-sm sm:p-8">
+    <h2>{{ icon('slash-circle-fill', 'box-content size-5 shrink-0 rounded-full bg-secondary p-2 fill-current text-secondary-content') }}禁止事項</h2>
     <ul>
       <li><strong>不正アクセス・改ざん</strong> — 本 Bot のシステムへの不正アクセス、リバースエンジニアリング、設定データの不正操作</li>
       <li><strong>監査データの不正利用</strong> — 本 Bot で取得した監査記録の不正取得、改ざん、第三者への無断公開・販売</li>
@@ -104,8 +102,8 @@
     </ul>
   </div>
 
-  <div class="doc-section">
-    <h2>{{ icon('exclamation-triangle-fill') }}免責事項</h2>
+  <div class="mt-4 space-y-3 rounded-box bg-base-100 p-4 leading-7 text-base-content/80 shadow-sm sm:p-8">
+    <h2>{{ icon('exclamation-triangle-fill', 'box-content size-5 shrink-0 rounded-full bg-secondary p-2 fill-current text-secondary-content') }}免責事項</h2>
 
     <h3>サービスの可用性</h3>
     <p>
@@ -128,8 +126,8 @@
     </p>
   </div>
 
-  <div class="doc-section">
-    <h2>{{ icon('arrow-clockwise') }}規約の変更・終了</h2>
+  <div class="mt-4 space-y-3 rounded-box bg-base-100 p-4 leading-7 text-base-content/80 shadow-sm sm:p-8">
+    <h2>{{ icon('arrow-clockwise', 'box-content size-5 shrink-0 rounded-full bg-secondary p-2 fill-current text-secondary-content') }}規約の変更・終了</h2>
     <p>
       本利用規約は予告なく変更される場合があります。変更後に本 Bot を継続して利用した場合、変更後の規約に同意したものとみなします。
       また、運営者は予告なく本サービスを変更・停止・終了する権利を有します。
