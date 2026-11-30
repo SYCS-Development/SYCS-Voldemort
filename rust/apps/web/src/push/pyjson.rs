@@ -685,7 +685,9 @@ mod tests {
     /// 値の形（dict・list・数・定数・文字列の逃がし）が Python と同じに読めること。
     #[test]
     fn values_are_read_like_python() {
-        let value = loads(br#" {"a": [1, -2.5e1, true, null], "b": "xé😀\n", "a": 7} "#).unwrap();
+        // バイト列の生の文字列（br#"…"#）には ASCII しか書けない。文字列で書いてからバイト列にする。
+        let source = r#" {"a": [1, -2.5e1, true, null], "b": "xé😀\n", "a": 7} "#;
+        let value = loads(source.as_bytes()).unwrap();
         assert_eq!(value.get("a"), Some(&PyValue::Int("7".to_string())));
         assert_eq!(value.get("b"), Some(&text("x\u{e9}\u{1f600}\n")));
         assert_eq!(value.get("c"), None);
