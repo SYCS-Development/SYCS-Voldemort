@@ -220,7 +220,11 @@ async fn an_empty_database_starts_like_python() {
     };
     for (name, sql) in expected["queries"].as_object().unwrap() {
         let rust = text_rows(&pool, sql.as_str().unwrap()).await;
-        differ(&format!("表の形の {name}"), &expected["shape"][name.as_str()], &rust);
+        differ(
+            &format!("表の形の {name}"),
+            &expected["shape"][name.as_str()],
+            &rust,
+        );
     }
     differ(
         "空から始めた行",

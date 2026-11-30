@@ -238,7 +238,10 @@ mod tests {
         for ddl in DDL {
             assert!(!ddl.contains("IF NOT EXISTS"), "{ddl}");
             if let Some(rest) = ddl.strip_prefix("CREATE INDEX ") {
-                let table = rest.split(" ON ").nth(1).and_then(|on| on.split(' ').next());
+                let table = rest
+                    .split(" ON ")
+                    .nth(1)
+                    .and_then(|on| on.split(' ').next());
                 assert!(
                     table.is_some_and(|table| TABLES.contains(&table)),
                     "作らない表に索引を張る: {ddl}"

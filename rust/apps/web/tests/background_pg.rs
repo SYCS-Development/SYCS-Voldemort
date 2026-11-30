@@ -309,7 +309,10 @@ async fn a_web_without_the_scheduler_still_makes_the_tables() {
         "定期の仕事を止めたのに、ロックを取りに行った"
     );
     let order = recorder.order();
-    assert!(order.is_empty(), "定期の仕事を止めたのに、仕事を走らせた: {order:?}");
+    assert!(
+        order.is_empty(),
+        "定期の仕事を止めたのに、仕事を走らせた: {order:?}"
+    );
     background.shutdown().await;
 }
 

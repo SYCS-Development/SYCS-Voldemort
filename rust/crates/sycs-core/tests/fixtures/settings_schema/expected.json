@@ -1,0 +1,226 @@
+{
+ "generated_by": "rust/crates/sycs-core/tests/fixtures/settings_schema/generate.py",
+ "queries": {
+  "tables": "SELECT c.relname::text, c.relkind::text FROM pg_catalog.pg_class c WHERE c.relnamespace = current_schema()::regnamespace AND c.relkind IN ('r', 'p', 'v', 'm', 'f') ORDER BY c.relname",
+  "columns": "SELECT table_name::text, ordinal_position::text, column_name::text, data_type::text, character_maximum_length::text, numeric_precision::text, numeric_scale::text, datetime_precision::text, is_nullable::text, column_default::text FROM information_schema.columns WHERE table_schema = current_schema() ORDER BY table_name, ordinal_position",
+  "indexes": "SELECT tablename::text, indexname::text, replace(indexdef, schemaname || '.', '')::text FROM pg_catalog.pg_indexes WHERE schemaname = current_schema() ORDER BY tablename, indexname",
+  "constraints": "SELECT rel.relname::text, con.conname::text, con.contype::text, pg_catalog.pg_get_constraintdef(con.oid)::text FROM pg_catalog.pg_constraint con JOIN pg_catalog.pg_class rel ON rel.oid = con.conrelid WHERE rel.relnamespace = current_schema()::regnamespace AND con.contype IN ('p', 'u', 'f', 'c', 'x') ORDER BY rel.relname, con.conname",
+  "sequences": "SELECT tab.relname::text, att.attname::text, seq.relname::text, dep.deptype::text, pg_catalog.format_type(s.seqtypid, NULL)::text, s.seqstart::text, s.seqincrement::text, s.seqmin::text, s.seqmax::text, s.seqcache::text, s.seqcycle::text FROM pg_catalog.pg_sequence s JOIN pg_catalog.pg_class seq ON seq.oid = s.seqrelid LEFT JOIN pg_catalog.pg_depend dep ON dep.classid = 'pg_catalog.pg_class'::regclass AND dep.objid = seq.oid AND dep.refclassid = 'pg_catalog.pg_class'::regclass AND dep.deptype IN ('a', 'i') LEFT JOIN pg_catalog.pg_class tab ON tab.oid = dep.refobjid LEFT JOIN pg_catalog.pg_attribute att ON att.attrelid = dep.refobjid AND att.attnum = dep.refobjsubid WHERE seq.relnamespace = current_schema()::regnamespace ORDER BY seq.relname"
+ },
+ "rows": {
+  "state": "SELECT id::text, version::text, root::text, (imported_from IS NOT NULL)::text, (imported_at IS NOT NULL)::text, (updated_at IS NOT NULL)::text FROM bot_settings_state ORDER BY id",
+  "guilds": "SELECT guild_key::text, (data - '_updated_at')::text, jsonb_exists(data, '_updated_at')::text FROM bot_settings_guild ORDER BY guild_key COLLATE \"C\""
+ },
+ "write": {
+  "guild_id": "900000000000000001",
+  "updates": {
+   "log_level": "INFO",
+   "welcome": {
+    "channel_id": 123456789012345678,
+    "message": "ようこそ、{user} さん"
+   }
+  }
+ },
+ "started_snapshot": {
+  "version": 1,
+  "root": {},
+  "guilds": {}
+ },
+ "written_version": 2,
+ "shape": {
+  "tables": [
+   [
+    "bot_settings_guild",
+    "r"
+   ],
+   [
+    "bot_settings_state",
+    "r"
+   ]
+  ],
+  "columns": [
+   [
+    "bot_settings_guild",
+    "1",
+    "guild_key",
+    "text",
+    null,
+    null,
+    null,
+    null,
+    "NO",
+    null
+   ],
+   [
+    "bot_settings_guild",
+    "2",
+    "data",
+    "jsonb",
+    null,
+    null,
+    null,
+    null,
+    "NO",
+    null
+   ],
+   [
+    "bot_settings_guild",
+    "3",
+    "updated_at",
+    "timestamp with time zone",
+    null,
+    null,
+    null,
+    "6",
+    "NO",
+    "now()"
+   ],
+   [
+    "bot_settings_state",
+    "1",
+    "id",
+    "smallint",
+    null,
+    "16",
+    "0",
+    null,
+    "NO",
+    "nextval('bot_settings_state_id_seq'::regclass)"
+   ],
+   [
+    "bot_settings_state",
+    "2",
+    "version",
+    "bigint",
+    null,
+    "64",
+    "0",
+    null,
+    "NO",
+    null
+   ],
+   [
+    "bot_settings_state",
+    "3",
+    "root",
+    "jsonb",
+    null,
+    null,
+    null,
+    null,
+    "NO",
+    null
+   ],
+   [
+    "bot_settings_state",
+    "4",
+    "imported_from",
+    "text",
+    null,
+    null,
+    null,
+    null,
+    "YES",
+    null
+   ],
+   [
+    "bot_settings_state",
+    "5",
+    "imported_at",
+    "timestamp with time zone",
+    null,
+    null,
+    null,
+    "6",
+    "YES",
+    null
+   ],
+   [
+    "bot_settings_state",
+    "6",
+    "updated_at",
+    "timestamp with time zone",
+    null,
+    null,
+    null,
+    "6",
+    "NO",
+    "now()"
+   ]
+  ],
+  "indexes": [
+   [
+    "bot_settings_guild",
+    "bot_settings_guild_pkey",
+    "CREATE UNIQUE INDEX bot_settings_guild_pkey ON bot_settings_guild USING btree (guild_key)"
+   ],
+   [
+    "bot_settings_state",
+    "bot_settings_state_pkey",
+    "CREATE UNIQUE INDEX bot_settings_state_pkey ON bot_settings_state USING btree (id)"
+   ]
+  ],
+  "constraints": [
+   [
+    "bot_settings_guild",
+    "bot_settings_guild_pkey",
+    "p",
+    "PRIMARY KEY (guild_key)"
+   ],
+   [
+    "bot_settings_state",
+    "bot_settings_state_pkey",
+    "p",
+    "PRIMARY KEY (id)"
+   ]
+  ],
+  "sequences": [
+   [
+    "bot_settings_state",
+    "id",
+    "bot_settings_state_id_seq",
+    "a",
+    "smallint",
+    "1",
+    "1",
+    "1",
+    "32767",
+    "1",
+    "false"
+   ]
+  ]
+ },
+ "started": {
+  "state": [
+   [
+    "1",
+    "1",
+    "{}",
+    "true",
+    "true",
+    "true"
+   ]
+  ],
+  "guilds": []
+ },
+ "written": {
+  "state": [
+   [
+    "1",
+    "2",
+    "{}",
+    "true",
+    "true",
+    "true"
+   ]
+  ],
+  "guilds": [
+   [
+    "900000000000000001",
+    "{\"welcome\": {\"message\": \"ようこそ、{user} さん\", \"channel_id\": 123456789012345678}, \"log_level\": \"INFO\"}",
+    "true"
+   ]
+  ]
+ },
+ "python_imported_from": "<SETTINGS_DIR>/settings.json（無かったので空から始めた）"
+}
