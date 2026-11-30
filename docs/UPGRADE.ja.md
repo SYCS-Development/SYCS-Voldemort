@@ -82,6 +82,7 @@
 |---|---|---|
 | **起きている** | `docker ps` に `sycs-voldemort-nginx`（PORTS が 5001・8001）・`sycs-voldemort-cdn`・`sycs-voldemort-admin`・`sycs-voldemort-web`・`sycs-voldemort`・`sycs-voldemort-postgres-backup` がある。`/metrics` の `sycs_up` が `bot`・`admin`・`cdn`・`web-1` とも 1 | nginx が「address already in use」で起きないなら、ホストの 5001・8001 をほかのものが使っている。すぐ落ちるコンテナは `docker logs <名前>` と、`/app/data/logs/` の `admin.log`・`web.log`・`cdn.log` の最後の ERROR |
 | **管理画面: ログインが続いている** | 上げる前に開いていた管理画面を、そのまま読み込み直す。ログインし直さずに開く | ログイン画面に戻るなら、秘密鍵が変わっている（`ADMIN_FLASK_SECRET_KEY` を消していないか） |
+| **管理画面: 新しくログインできる** | 別のブラウザかシークレットウィンドウで管理画面を開き、「Discord でログイン」からサーバーの一覧まで進む（Discord とのやり取りは、偽物の Discord でしか確かめていない。本物で通るのは、ここが初めて） | ログイン画面に戻って知らせが出るなら、その文で分かる。`不正なリクエストです（state 不一致）。` は、行きに書いた Cookie が戻りに届いていない（`FLASK_SECURE_COOKIES` が、開いている URL の http・https と合っているか）。`Discord 認証に失敗しました。` は、`DISCORD_CLIENT_SECRET`・`DISCORD_REDIRECT_URI`（Discord の開発者ポータルに登録したものと同じか。この失敗はログに残らない）。`管理者権限を持つサーバーが見つかりませんでした。…` は、`admin.log` の `Bot ギルド一覧取得失敗` の行（`DISCORD_BOT_TOKEN`）。**通らなければ、開いたままのログイン済みの画面は閉じずに、5. の手順で戻す** |
 | 管理画面: 見た目 | 画面が崩れていない（CSS・JS・アイコンは nginx が返す）。開発者ツールで `/static/css/base.css` の見出しが `Cache-Control: no-cache, max-age=0, must-revalidate` | 崩れたら `docker logs sycs-voldemort-nginx` の `/static/` の行の状態 |
 | 管理画面: 設定パネル | パネルを 1 つ開いて、値を変えて保存し、読み込み直して残っている。Bot がその設定で動く（例: 読み上げの声） | 保存できないなら、`admin.log` の ERROR（Postgres に届いているか） |
 | 管理画面: 利用者の状態・監視・SQL エディタ | 「利用者の状態」の一覧が出て、1 人を開いて履歴が出る。監視の画面に CPU・メモリ・インシデントが出る。SQL エディタで `SELECT 1` が返り、書き込みを選ばずに `CREATE TABLE …` を流すと、読み取り専用の誤りで断られる | |
