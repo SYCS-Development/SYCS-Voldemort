@@ -694,6 +694,8 @@ async fn writes_collapse_by_task_and_stay_apart_per_guild() {
         .await
         .unwrap();
     signals::write(&pool, "eq_replay", "d", true).await.unwrap();
+    // 置かれた順が、文字の順とも、その逆とも違うようにする（最後に、文字の順では最後に来る用途を置く）。
+    signals::write(&pool, "sticky", "e", false).await.unwrap();
     let row = |task: &str, key: Option<&str>, payload: &str| {
         (
             task.to_string(),
@@ -707,17 +709,25 @@ async fn writes_collapse_by_task_and_stay_apart_per_guild() {
             row("news_feeds", Some("news_feeds"), "c"),
             row("eq_replay", None, "b"),
             row("eq_replay", None, "d"),
+            row("sticky", Some("sticky"), "e"),
         ]
     );
-    // 待っている用途は文字の順（同じ用途が複数あればその数だけ）。
+    // 差し替えたときは、置く文を流さない（流すと一意制約に当たって、番号が 1 つ無駄に進み、Postgres のログに誤りが残る）。
+    // 置けた 4 行の番号が 1 から続いていれば、差し替え（3 回目）は番号を使っていない。
+    let ids: Vec<(i64,)> = sqlx::query_as("SELECT id FROM dev_signal ORDER BY id")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(ids, [(1,), (2,), (3,), (4,)]);
+    // 待っている用途は文字の順（同じ用途が複数あればその数だけ。置かれた順でも、その逆でもない）。
     assert_eq!(
         signals::pending(&pool).await.unwrap(),
-        ["eq_replay", "eq_replay", "news_feeds"]
+        ["eq_replay", "eq_replay", "news_feeds", "sticky"]
     );
     // 取り出すと、置かれた順に出る。
     let taken = signals::claim(&pool, signals::CLAIM_BATCH).await.unwrap();
     let payloads: Vec<&str> = taken.iter().map(|s| s.payload.as_str()).collect();
-    assert_eq!(payloads, ["c", "b", "d"]);
+    assert_eq!(payloads, ["c", "b", "d", "e"]);
     assert!(signals::pending(&pool).await.unwrap().is_empty());
 }
 
