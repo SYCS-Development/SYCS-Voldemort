@@ -278,8 +278,17 @@ class WiringTests(unittest.TestCase):
 
     def test_the_workflow_compares_this_tree_with_main(self):
         workflow = read(".github/workflows/ui.yml")
-        self.assertIn("screens.py --root . --out ui-out/head", workflow)
-        self.assertIn("screens.py --root .ui-base --out ui-out/base", workflow)
+        self.assertIn("screens.py --root . --out ui-out/head > ui-out/head.log 2>&1 &
+", workflow)
+        self.assertIn("screens.py --root .ui-base --out ui-out/base > ui-out/base.log 2>&1 &
+", workflow)
+        # 同時に撮るので、どちらの失敗も拾って、両方が終わってから落とす。
+        self.assertIn('wait "$head" || status=1
+', workflow)
+        self.assertIn('wait "$base" || status=1
+', workflow)
+        self.assertIn('exit "$status"
+', workflow)
         self.assertIn("compare.py --base ui-out/base --head ui-out/head --out ui-out/diff", workflow)
         self.assertIn("          ref: main\n          path: .ui-base\n", workflow)
 

@@ -62,12 +62,25 @@ jobs:
         # ここで作り直して、「この木の class で作った CSS」で撮る（main の側は、入っている CSS のまま撮る）。
         run: python3 tools/tailwind/build.py --root .
 
-      - name: Take the screenshots of this tree
-        run: python3 tools/ui/screens.py --root . --out ui-out/head
-
-      - name: Take the screenshots of main with the same tool
-        if: always()
-        run: python3 tools/ui/screens.py --root .ui-base --out ui-out/base
+      - name: Take the screenshots of this tree and of main (side by side, with the same tool)
+        # 2 つの木を同時に撮る（runner は 4 コア。順に撮ると、倍の時間がかかる）。どちらかで撮れなかった場面があれば、
+        # 両方が終わってから落とす（撮れた分の絵と記録は、下の段が成果物に出す）。
+        run: |
+          mkdir -p ui-out
+          python3 tools/ui/screens.py --root . --out ui-out/head > ui-out/head.log 2>&1 &
+          head=$!
+          python3 tools/ui/screens.py --root .ui-base --out ui-out/base > ui-out/base.log 2>&1 &
+          base=$!
+          status=0
+          wait "$head" || status=1
+          wait "$base" || status=1
+          echo "::group::this tree"
+          cat ui-out/head.log
+          echo "::endgroup::"
+          echo "::group::main"
+          cat ui-out/base.log
+          echo "::endgroup::"
+          exit "$status"
 
       - name: Compare
         if: always()
