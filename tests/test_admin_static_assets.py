@@ -397,13 +397,22 @@ class BrowserCheckTests(unittest.TestCase):
 
     def test_the_other_pages_load_it_too(self):
         """貴金属サイトの画面・無い URL の案内（nginx）・配信の案内のページ（Rust）も、同じスクリプトを読むこと。"""
-        for path, src in (
-            (ROOT / "webapp" / "static" / "index.html", "static/browser-check.js"),
-            (ROOT / "docker" / "nginx" / "web-not-found.html", "/static/browser-check.js"),
-            (ROOT / "rust" / "apps" / "cdn" / "src" / "page.rs", "/static/js/browser-check.js"),
-        ):
-            with self.subTest(path.name):
-                tags = self._loading_tags(path.read_text(encoding="utf-8"), src)
+        # 配信のページは /dlaudio/ の下から読む（配信のリンクを外へ出しているホストには、/dlaudio/ の下しか通して
+        # いないことがある。nginx が、管理画面の /static/js/browser-check.js と同じファイルを返す。つなぎは
+        # tests/test_cdn_page_assets.py が見る）。page.rs は、下のテストにも同じ文字があるので、ページの定数
+        # （PAGE_CARD）の中だけを見る。
+        page_rs = (ROOT / "rust" / "apps" / "cdn" / "src" / "page.rs").read_text(encoding="utf-8")
+        card = page_rs[page_rs.index("const PAGE_CARD") : page_rs.index("const PAGE_MESSAGE")]
+        index = (ROOT / "webapp" / "static" / "index.html").read_text(encoding="utf-8")
+        not_found = (ROOT / "docker" / "nginx" / "web-not-found.html").read_text(encoding="utf-8")
+        pages = (
+            ("index.html", index, "static/browser-check.js"),
+            ("web-not-found.html", not_found, "/static/browser-check.js"),
+            ("page.rs", card, "/dlaudio/static/browser-check.js"),
+        )
+        for name, text, src in pages:
+            with self.subTest(name):
+                tags = self._loading_tags(text, src)
                 self.assertEqual(len(tags), 1, f"{src} を読み込む <script> が 1 つでない: {tags}")
                 self.assertNotRegex(tags[0], self.DEFERRED)
 
