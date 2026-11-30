@@ -85,6 +85,11 @@
     {"method": "POST", "target": "/admin/api/sql/query", "loose": true, "json": {"sql": "SELECT 1 AS ok; SELECT pg_sleep(31)", "server": "$server", "timeout": 1}},
     {"method": "POST", "target": "/admin/api/sql/query", "json": {"sql": "SELECT 1 AS ok", "server": "$server", "timeout": 1}}
    ]},
+  {"name": "live_client_timeout_cancels_the_backend",
+   "setup": [],
+   "steps": [
+    {"method": "POST", "target": "/admin/api/sql/query", "within_seconds": 20, "json": {"sql": "SET LOCAL statement_timeout = 0; SELECT pg_sleep(32)", "server": "$server", "timeout": 1}}
+   ]},
   {"name": "live_limit_truncates",
    "setup": [],
    "steps": [
@@ -95,9 +100,9 @@
    "setup": [],
    "cancel_scenario": {
     "marker": "pg_sleep(33)",
-    "query": {"method": "POST", "target": "/admin/api/sql/query", "json": {"sql": "SELECT pg_sleep(33)", "server": "$server", "timeout": 25, "token": "live-cancel"}},
-    "cancel": {"method": "POST", "target": "/admin/api/sql/cancel", "json": {"token": "live-cancel"}},
-    "again": {"method": "POST", "target": "/admin/api/sql/cancel", "json": {"token": "live-cancel"}}
+    "query": {"method": "POST", "target": "/admin/api/sql/query", "json": {"sql": "SELECT pg_sleep(33)", "server": "$server", "timeout": 25, "token": "live-cancel-token-longer-than-64-characters-012345678901234567890123456789"}},
+    "cancel": {"method": "POST", "target": "/admin/api/sql/cancel", "json": {"token": "live-cancel-token-longer-than-64-characters-012345678901234567890123456789"}},
+    "again": {"method": "POST", "target": "/admin/api/sql/cancel", "json": {"token": "live-cancel-token-longer-than-64-characters-012345678901234567890123456789"}}
    }},
   {"name": "live_catalog_ddl_and_objects",
    "setup": ["DROP TABLE IF EXISTS sqled_live_t", "CREATE TABLE sqled_live_t (id int PRIMARY KEY, v text NOT NULL DEFAULT 'x', note text)", "CREATE INDEX sqled_live_t_v_idx ON sqled_live_t (v)", "COMMENT ON TABLE sqled_live_t IS 'コメント'"],

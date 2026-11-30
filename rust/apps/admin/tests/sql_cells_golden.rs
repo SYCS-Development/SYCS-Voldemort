@@ -436,13 +436,24 @@ async fn live_requests_answer_like_python() {
             .zip(source["steps"].as_array().unwrap())
             .enumerate()
         {
+            let started = std::time::Instant::now();
             let got = send(&app, entry, step, &server.id, &database).await;
+            let took = started.elapsed().as_secs_f64();
             let want = expected_answer(entry);
             compared += 1;
             if got != want {
                 wrong.push(format!(
                     "「{name}」{index}（{}）:\n    Python {want}\n    Rust   {got}",
                     step["json"]["sql"]
+                ));
+            }
+            // 手元の時間切れのあと、Postgres の側の文が本当に止まったこと。止める依頼（CancelRequest）が届いて
+            // いなければ、巻き戻しは文が終わるまで待たされ、答えは同じでも、返るのが文の長さだけ遅れる。
+            if let Some(limit) = step.get("within_seconds").and_then(Value::as_f64)
+                && took > limit
+            {
+                wrong.push(format!(
+                    "「{name}」{index}: 答えが返るまで {took:.1} 秒かかった（{limit} 秒以内のはず）"
                 ));
             }
         }
