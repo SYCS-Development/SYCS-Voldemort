@@ -40,11 +40,11 @@ push / pull request
 
 | 画面に出る名前 | ファイル | 何を見るか | 時間の目安 |
 |---|---|---|---|
-| `Format / check` | `format.yml` | rustfmt・black・`Cargo.lock`・`constraints.txt`（Python の間接の依存の版）・管理画面の文書を作り直して、差分が無いこと | 1 分 |
+| `Format / check` | `format.yml` | rustfmt・black・`Cargo.lock`・`constraints.txt`（Python の間接の依存の版）・管理画面の文書を作り直して、差分が無いこと | 1 分強 |
 | `Fixtures / regenerate and compare` | `fixtures.yml` | Rust のテストが読む基準を、本番と同じ Python で作り直して、差分が無いこと | 2 分 |
 | `Autofix (…)` | `ci.yml` | 上の 2 つに差分があったとき、直しをブランチに積む（3. を参照） | 30 秒 |
 | `Python / tests and checkers` | `tests.yml` | unittest・カバレッジ・ruff・black・mypy・依存の検査など（CONTRIBUTING の 8.） | 4 分 |
-| `Python / image (build as production does)` | `tests.yml` | 本番の管理画面・Web の `Dockerfile` を本番と同じ形でビルドし、入った版が固定（`requirements.txt`・`constraints.txt`）どおりか | （測ってから書く） |
+| `Python / image (build as production does)` | `tests.yml` | 本番の管理画面・Web の `Dockerfile` を本番と同じ形でビルドし、入った版が固定（`requirements.txt`・`constraints.txt`）どおりか | 1 分半 |
 | `Rust / lint (fmt, clippy)` | `rust.yml` | `cargo fmt --check` と clippy（警告も落とす） | 2 分 |
 | `Rust / test (as the production CPU, i/3)` | `rust.yml` | Rust のテスト全部を、本番の CPU（Sandy Bridge）のふりで。runner 3 台に分担 | 1 台 4〜5 分 |
 | `Rust / image: bot` | `rust.yml` | Bot のイメージを作り、本番の CPU のふりで起動する | 5 分 |
@@ -81,7 +81,8 @@ Rust のテストは、1 台の中で組を並べても速くなりません（�
 
 **Python の間接の依存の版を固定する。** `requirements.txt` に書いたものが連れてくるパッケージ（pydantic・anyio
 など）の版は、`constraints.txt` にあります（`requirements.txt` の中の `-c constraints.txt` で、pip が守る）。
-`Format` が、本番と同じイメージの中の pip に解かせて作り直し、差分があれば上の Autofix が積みます。
+`Format` が、本番と同じイメージの中の pip に解かせて作り直し、差分があれば上の Autofix が積みます
+（解くのは 15 秒ほど。何も入れない）。
 
 - いまの固定はそのまま残り、足りない行だけが足されます。直接の依存を上げて、いまの固定と合わなくなったときは、
   合わない行だけが解き直されます（上げ方は `constraints.txt` の先頭）
