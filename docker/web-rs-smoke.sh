@@ -6,8 +6,7 @@
 #
 # 見るのは「イメージの作り」だけ（答えの中身が Python と同じかは、基準との突き合わせのテストが見ている）:
 #
-#   - compose が付ける command（python web_main.py）を付けても起動する。Python のイメージと入れ替えて使うので、
-#     command は Python のもののまま渡ってくる（docker/web-rs.Dockerfile の先頭）
+#   - compose と同じく、command を付けずに（ENTRYPOINT のまま）起動する
 #   - 読み取り専用のルート・/tmp と /app/data と /shared だけ書ける、で動く（compose の read_only・tmpfs・ボリューム）
 #   - /health と、DB に触らない API（純度の一覧）が答える
 #   - VAPID の鍵を /shared/vapid に作り、公開鍵を配る（鍵の置き場に書ける）
@@ -57,7 +56,6 @@ docker run -d --name "$NAME" --read-only --tmpfs /tmp --tmpfs /app/data --tmpfs 
     -e TZ=Asia/Tokyo \
     -e METALPRICE_API_KEY= \
     -e GROQ_API_KEY= \
-    -e WEB_WORKERS=2 \
     -e POSTGRES_HOST=127.0.0.1 \
     -e POSTGRES_PORT=1 \
     -e POSTGRES_DB=metal_prices \
@@ -74,7 +72,7 @@ docker run -d --name "$NAME" --read-only --tmpfs /tmp --tmpfs /app/data --tmpfs 
     -e VAPID_SUBJECT=mailto:admin@example.com \
     -e TRUSTED_PROXY_CIDRS=127.0.0.1/32,::1/128,172.16.0.0/12 \
     -e ALLOWED_HOSTS=metals.kawasaki-n3t.f5.si,localhost,127.0.0.1,::1 \
-    "$IMAGE" python web_main.py >/dev/null
+    "$IMAGE" >/dev/null
 
 # 起動を待つ（30 秒まで）。
 tries=0
@@ -84,7 +82,7 @@ until curl -sf -o /dev/null "$BASE/health"; do
     [ "$(docker inspect -f '{{.State.Running}}' "$NAME" 2>/dev/null)" = "true" ] || fail "コンテナが止まった"
     sleep 0.5
 done
-echo "1. 起動した（command は python web_main.py のまま）"
+echo "1. 起動した"
 
 # 2. /health（DB にもキャッシュにも触らない）。
 fetch "$BASE/health"

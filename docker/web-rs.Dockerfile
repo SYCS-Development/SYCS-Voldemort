@@ -5,22 +5,18 @@
 # CI がビルドし、下の cpu-check の段で本番の CPU（Sandy Bridge）のふりをして起動し、自分に 1 回尋ねられることを
 # 確かめ、本番の compose と同じ付け方で起こして API が答えることを確かめてから（docker/web-rs-smoke.sh）、main の版を
 # GHCR（ghcr.io/<持ち主>/sycs-voldemort-web-rs）に置く（.github/workflows/rust.yml）。本番はそれを取ってくるだけで、
-# 本番のサーバーでは Rust をコンパイルしない。切り替え・確かめ方・戻し方は docs/UPGRADE.ja.md の 8.。
+# 本番のサーバーでは Rust をコンパイルしない。上げ方・確かめ方・戻し方は docs/UPGRADE.ja.md。
 #
-# ■ Python のイメージと入れ替えて使う（compose の sycs-voldemort-web）
+# ■ compose の sycs-voldemort-web が、このイメージを取ってくる
 #
-# compose は、Web のサービスに `command: python web_main.py` を付けている（Python のイメージのため）。
-# このイメージでは、それが sycs-webapp の引数として渡ってくる。sycs-webapp は `--self-check` のほかの引数を読まない
-# ので、そのまま起動する。Bot・管理画面と同じく「環境変数 3 つでイメージを入れ替えるだけ」にするために、command は
-# 変えさせない（変え忘れると Web が起動しない、という口を作らない）。CI の確かめ（web-rs-smoke.sh）は、この command を
-# 付けて起こしている。
+# compose は command を付けない（ENTRYPOINT のまま起動する）。sycs-webapp は `--self-check` のほかの引数を読まない。
+# CI の確かめ（web-rs-smoke.sh）は、compose と同じ付け方（読み取り専用のルート・同じ環境変数）で起こしている。
 #
 # ■ nginx の後ろでだけ使う
 #
 # このイメージが答えるのは `/api/…` と `/health` だけ。`/`・`/index.html`・SPA の経路・`/sw.js`・
 # `/manifest.webmanifest`・`/static/…` は 404 を返す（返すのは nginx。docker/nginx/。index.html と sw.js は、nginx の
-# イメージを作るときに Python と同じ形に書き換えてある）。だから、切り替える前に nginx に切り替えてあること
-# （docs/UPGRADE.ja.md の 6.）。
+# イメージを作るときに Python と同じ形に書き換えてある）。compose では、nginx がいつも前に立つ。
 #
 # ■ 焼き込むもの
 #
@@ -38,7 +34,7 @@
 #
 # Python の Web は起動のときに Alembic の移行を流す。Rust の Web は流さず、表の版が合っているかを確かめるだけ
 # （合っていなければ、定期の仕事を動かさずにログに残す。API は答える）。本番の表は Python の Web が作ってあるので、
-# そのまま切り替えられる（UPGRADE の 8. の「切り替える前に満たしていること」）。
+# そのまま切り替えられる（docs/UPGRADE.ja.md の 3. の「表の形が合っている」）。
 #
 # ■ 版
 #

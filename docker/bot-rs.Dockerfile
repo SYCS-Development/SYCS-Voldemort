@@ -4,8 +4,8 @@
 #
 # CI がビルドし、下の cpu-check の段で、本番の CPU（Sandy Bridge）のふりで起動できることを確かめてから、main の版を
 # GHCR（ghcr.io/<持ち主>/sycs-voldemort-bot-rs）に置く（.github/workflows/rust.yml）。本番はそれを取ってくるだけで、
-# 本番のサーバーではこのファイルからは作らない（compose の BOT_IMAGE。BOT_DOCKERFILE は Portainer で「作り直す」を
-# 選んだときの備え）。既定は Python の Bot のまま。切り替えと戻し方は docs/UPGRADE.ja.md の 5.。
+# 本番のサーバーではこのファイルからは作らない（compose の sycs-voldemort が、GHCR のイメージを取ってくる）。
+# 上げ方・確かめ方・戻し方は docs/UPGRADE.ja.md。
 #
 # ■ 版
 #

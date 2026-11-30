@@ -5,21 +5,18 @@
 # CI がビルドし、下の cpu-check の段で本番の CPU（Sandy Bridge）のふりをして起動し、自分に 1 回尋ねられることを
 # 確かめ、本番の compose と同じ付け方で起こして画面を確かめてから（docker/admin-rs-smoke.sh）、main の版を GHCR
 # （ghcr.io/<持ち主>/sycs-voldemort-admin-rs）に置く（.github/workflows/rust.yml）。本番はそれを取ってくるだけで、
-# 本番のサーバーでは Rust をコンパイルしない。切り替え・確かめ方・戻し方は docs/UPGRADE.ja.md の 7.。
+# 本番のサーバーでは Rust をコンパイルしない。上げ方・確かめ方・戻し方は docs/UPGRADE.ja.md。
 #
-# ■ Python のイメージと入れ替えて使う（compose の sycs-voldemort-admin）
+# ■ compose の sycs-voldemort-admin が、このイメージを取ってくる
 #
-# compose は、管理画面のサービスに `command: python admin_main.py` を付けている（Python のイメージのため）。
-# このイメージでは、それが sycs-admin の引数として渡ってくる。sycs-admin は `--self-check` のほかの引数を読まない
-# ので、そのまま起動する。Bot と同じく「環境変数 3 つでイメージを入れ替えるだけ」にするために、command は変えさせない
-# （変え忘れると管理画面が起動しない、という口を作らない）。CI の確かめ（admin-rs-smoke.sh）は、この command を
-# 付けて起こしている。
+# compose は command を付けない（ENTRYPOINT のまま起動する）。sycs-admin は `--self-check` のほかの引数を読まない。
+# CI の確かめ（admin-rs-smoke.sh）は、compose と同じ付け方（読み取り専用のルート・同じ環境変数）で起こしている。
 #
 # ■ nginx の後ろでだけ使う
 #
 # このイメージは `/static/` のファイルを返さない（404）。返すのは nginx（docker/nginx/。管理画面の静的ファイルを
-# 焼き込んである）。`/dlaudio/` も持たない（Rust の配信。docker/cdn-rs.Dockerfile）。だから、切り替える前に
-# nginx と Rust の配信に切り替えてあること（docs/UPGRADE.ja.md の 6.）。
+# 焼き込んである）。`/dlaudio/` も持たない（Rust の配信。docker/cdn-rs.Dockerfile）。compose では、nginx と配信が
+# いつも一緒に起きる（外から届くのは nginx だけ）。
 #
 # ■ 焼き込むもの
 #

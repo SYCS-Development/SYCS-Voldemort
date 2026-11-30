@@ -316,15 +316,13 @@ jobs:
       - name: Connect nginx and the CDN and check them together
         run: sh docker/nginx/smoke.sh sycs-nginx:final sycs-cdn-rs:final
 
-      - name: Save the images for publish (push to main only)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - name: Save the images for the stack check and for publish
         run: docker save sycs-cdn-rs:final sycs-nginx:final | zstd -T0 -3 -o "$RUNNER_TEMP/web.tar.zst"
 
-      - name: Upload the images for publish (push to main only)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - name: Upload the images for the stack check and for publish
         uses: actions/upload-artifact@v7
         with:
-          name: image-web
+          name: image-stack-web
           path: ${{ runner.temp }}/web.tar.zst
           retention-days: 1
           compression-level: 0
@@ -336,7 +334,7 @@ jobs:
     # ルート・command は Python のもののまま）で起こして、ログイン画面が返ることを確かめる（docker/admin-rs-smoke.sh）。
     # 答えの中身が Python と同じかは、上の test（基準との突き合わせ）が見ている。ここで見るのはイメージの作り。
     #
-    # main への push のときは、動かす段のイメージを成果物にして publish へ渡す（GHCR に置くのは publish）。
+    # イメージを成果物にして、stack（全部を一緒に起こす確かめ）と publish（main への push のときだけ GHCR に置く）へ渡す。
     runs-on: ubuntu-latest
     steps:
       - name: Check out
@@ -356,15 +354,13 @@ jobs:
       - name: Start it the way production does and check the pages
         run: sh docker/admin-rs-smoke.sh sycs-admin-rs:final
 
-      - name: Save the image for publish (push to main only)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - name: Save the image for the stack check and for publish
         run: docker save sycs-admin-rs:final | zstd -T0 -3 -o "$RUNNER_TEMP/admin-rs.tar.zst"
 
-      - name: Upload the image for publish (push to main only)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - name: Upload the image for the stack check and for publish
         uses: actions/upload-artifact@v7
         with:
-          name: image-admin
+          name: image-stack-admin
           path: ${{ runner.temp }}/admin-rs.tar.zst
           retention-days: 1
           compression-level: 0
@@ -378,7 +374,7 @@ jobs:
     # 答えの中身が Python と同じかは、上の test（基準との突き合わせ）が見ている。ここで見るのはイメージの作り。
     # （ジョブの名前が web-app-image なのは、web-images が先に配信と nginx のイメージに使われているから。）
     #
-    # main への push のときは、動かす段のイメージを成果物にして publish へ渡す（GHCR に置くのは publish）。
+    # イメージを成果物にして、stack（全部を一緒に起こす確かめ）と publish（main への push のときだけ GHCR に置く）へ渡す。
     runs-on: ubuntu-latest
     steps:
       - name: Check out
@@ -398,30 +394,102 @@ jobs:
       - name: Start it the way production does and check the API
         run: sh docker/web-rs-smoke.sh sycs-web-rs:final
 
-      - name: Save the image for publish (push to main only)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - name: Save the image for the stack check and for publish
         run: docker save sycs-web-rs:final | zstd -T0 -3 -o "$RUNNER_TEMP/web-rs.tar.zst"
 
-      - name: Upload the image for publish (push to main only)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - name: Upload the image for the stack check and for publish
         uses: actions/upload-artifact@v7
         with:
-          name: image-web-app
+          name: image-stack-web-app
           path: ${{ runner.temp }}/web-rs.tar.zst
           retention-days: 1
           compression-level: 0
 
+  backup-image:
+    name: "image: backup"
+    # Postgres のバックアップのイメージ（docker/postgres-backup.Dockerfile。postgres:16-alpine にスクリプトを焼いたもの）。
+    # Rust ではないが、本番が GHCR から取ってくるイメージは全部ここで作って確かめる（本番のサーバーでは何も作らない）。
+    # いままでは本番のサーバーで作っていて、CI では 1 度も動かしていなかった。置く前に、本物の Postgres 16 から
+    # バックアップが 1 本取れて読み返せることを確かめる（docker/postgres-backup-smoke.sh）。
+    #
+    # イメージを成果物にして、stack（全部を一緒に起こす確かめ）と publish（main への push のときだけ GHCR に置く）へ渡す。
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Check the script's syntax
+        run: sh -n docker/postgres-backup.sh
+
+      - name: Check that the compose file loads
+        # docker-compose.yml が読めること（書き間違い・変数の埋め方の誤り）。本番の Portainer の compose は、ここの
+        # docker compose より読み方が厳しいことがある（2026-11-29 に、空の host_ip を書いて本番だけ読めなかった）ので、
+        # ここを通っても安心しきらないこと。凝った書き方（入れ子の ${…}・長い書き方の ports）を足さない。
+        run: docker compose -f docker-compose.yml config --quiet
+
+      - name: Build the image
+        run: >-
+          docker build -f docker/postgres-backup.Dockerfile
+          --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}"
+          --label "org.opencontainers.image.revision=${{ github.sha }}"
+          -t sycs-postgres-backup:final .
+
+      - name: Start it the way production does and take one backup
+        run: sh docker/postgres-backup-smoke.sh sycs-postgres-backup:final
+
+      - name: Save the image for the stack check and for publish
+        run: docker save sycs-postgres-backup:final | zstd -T0 -3 -o "$RUNNER_TEMP/backup.tar.zst"
+
+      - name: Upload the image for the stack check and for publish
+        uses: actions/upload-artifact@v7
+        with:
+          name: image-stack-backup
+          path: ${{ runner.temp }}/backup.tar.zst
+          retention-days: 1
+          compression-level: 0
+
+  stack:
+    name: "stack: compose up (everything together)"
+    # 本番と同じ docker-compose.yml で、Bot のほかの全部（Postgres・Valkey・バックアップ・管理画面・Web・配信・nginx）を
+    # 一緒に起こして、nginx を通して届くことを確かめる（docker/stack-smoke.sh）。イメージごとの確かめは 1 つずつ別々に
+    # 起こしているので、サービスどうしの噛み合わせ（名前・口・ボリューム・環境変数・起きる順）は、ここでしか見ていない。
+    # 使うのは、同じ run で作ったばかりのイメージ（成果物から読み込む。GHCR へは取りに行かない）。
+    # **これが通らなければ、publish はイメージを GHCR に置かない**（一緒に動かないものを本番に取らせない）。
+    needs: [web-images, admin-image, web-app-image, backup-image]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      # Bot のイメージ（image-bot。main への push のときだけ作る）は取らない。名前の頭で分けている。
+      - name: Download the images built in this run
+        uses: actions/download-artifact@v8
+        with:
+          pattern: image-stack-*
+          path: ${{ runner.temp }}/images
+          merge-multiple: true
+
+      - name: Load the images
+        run: |
+          for archive in "$RUNNER_TEMP"/images/*.tar.zst; do
+            zstd -dc "$archive" | docker load
+          done
+
+      - name: Start everything from docker-compose.yml and check it through nginx
+        run: sh docker/stack-smoke.sh
+
   publish:
     name: publish to GHCR (push to main only)
-    # main への push のとき、image・web-images・admin-image・web-app-image が作ったイメージを GHCR に置く。
+    # main への push のとき、image・web-images・admin-image・web-app-image・backup-image が作ったイメージを GHCR に置く。
     #   ghcr.io/<持ち主>/sycs-voldemort-bot-rs・sycs-voldemort-cdn-rs・sycs-voldemort-nginx・sycs-voldemort-admin-rs・
-    #   sycs-voldemort-web-rs
-    # 本番はこれを取ってくるだけで、本番のサーバーでは Rust をコンパイルしない（切り替えは docs/UPGRADE.ja.md の
-    # 5.・6.・7.・8.）。
-    # **lint とテストが通ってから置く**（needs）。落ちた版を本番が取ってこないように。
+    #   sycs-voldemort-web-rs・sycs-voldemort-postgres-backup
+    # **docker-compose.yml のサービスは、全部これらか公式のイメージを取ってくる（本番のサーバーでは何も作らない）。**
+    # 本番はこれを取ってくるだけで、本番のサーバーでは何も作らない（上げ方は docs/UPGRADE.ja.md）。
+    # **lint とテスト、それに全部を一緒に起こす確かめ（stack）が通ってから置く**（needs）。落ちた版を本番が取って
+    # こないように。
     # 名札は :main（いちばん新しい main）と :sha-<コミット>（版を決め打ちにしたいとき・戻したいとき）。
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [lint, test, image, web-images, admin-image, web-app-image]
+    needs: [lint, test, image, web-images, admin-image, web-app-image, backup-image, stack]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -451,7 +519,8 @@ jobs:
             "sycs-cdn-rs:final sycs-voldemort-cdn-rs" \
             "sycs-nginx:final sycs-voldemort-nginx" \
             "sycs-admin-rs:final sycs-voldemort-admin-rs" \
-            "sycs-web-rs:final sycs-voldemort-web-rs"; do
+            "sycs-web-rs:final sycs-voldemort-web-rs" \
+            "sycs-postgres-backup:final sycs-voldemort-postgres-backup"; do
             local_image=${pair% *}
             image="ghcr.io/$owner/${pair#* }"
             for tag in main "sha-$SHA"; do

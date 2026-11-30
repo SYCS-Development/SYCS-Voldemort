@@ -76,22 +76,18 @@ services:
   #
   # ■ なぜ要るか
   #
-  # 3つのアプリ（bot / admin / web）が別プロセスで、web は既定で2ワーカー動く。
-  # そのため次の3つが「プロセスごとに独立」していた。
+  # アプリ（Bot・管理画面・Web・配信）は別々のプロセス（コンテナ）なので、プロセスをまたぐものをここに置く。
   #
-  #   API 応答のキャッシュ  同じ問い合わせに対して同じ DB クエリと同じ予測計算が
-  #                         ワーカーの数だけ走り、期限切れの時刻もずれる。
-  #   レート制限            memory:// だとワーカーごとに数えるので、2ワーカーなら
-  #                         実質2倍通る。ADMIN_WORKERS のコメントに「2以上にする
-  #                         場合は Redis を指定すること」とだけ書かれていた。
-  #   メトリクス            スクレイプがワーカー1個にしか当たらず取りこぼす。
+  #   死活と数（メトリクス）  全部のプロセスがここへ書き、管理画面の /metrics 1 本から出す（Netdata が読む）。
+  #   Web の応答のキャッシュ  プロセスの中のキャッシュの二段目。Web を作り直しても、作り直す前の答えを使える。
+  #   Web の回数の制限        接続元ごとの回数。届かない間は、Web のプロセスの中で数える。
   #
   # ■ なぜ Redis ではなく Valkey なのか
   #
   # BSD ライセンス。Redis は 7.4 系で RSALv2/SSPL へ変わった経緯があり、8 系で
   # AGPLv3 に戻っている。このリポジトリは LICENSES/ と THIRD_PARTY_NOTICES.md を
   # 維持しているので、追記が要らない側を選んだ。プロトコルは互換なので、
-  # アプリ側は redis-py のまま。
+  # アプリ側は Redis 用のクライアントのまま。
   #
   # ■ 永続化しない理由
   #
@@ -137,13 +133,11 @@ services:
   # ここには無い。** 同じディスクにしか無いバックアップは、ディスクが死んだ日に
   # 一緒に死ぬ。ボリュームを別の場所へ持ち出す手順は docs/BACKUP.ja.md に書いた。
   postgres-backup:
-    # スクリプトはイメージに焼く。**ホストのファイルをバインドマウントしては
-    # いけない**（理由は docker/postgres-backup.Dockerfile の冒頭。要約すると、
-    # デプロイ先にファイルが無いと Docker が空のディレクトリを作って黙って
-    # マウントし、バックアップが1度も動かないまま再起動を繰り返す）。
-    build:
-      context: .
-      dockerfile: docker/postgres-backup.Dockerfile
+    # スクリプトはイメージに焼いてある（docker/postgres-backup.Dockerfile。CI が作って GHCR に置く）。**ホストの
+    # ファイルをバインドマウントしてはいけない**（理由は Dockerfile の冒頭。要約すると、デプロイ先にファイルが
+    # 無いと Docker が空のディレクトリを作って黙ってマウントし、バックアップが 1 度も動かないまま再起動を繰り返す）。
+    image: ${BACKUP_IMAGE:-ghcr.io/sukun-inu/sycs-voldemort-postgres-backup:main}
+    pull_policy: ${BACKUP_PULL_POLICY:-always}
     container_name: sycs-voldemort-postgres-backup
     restart: unless-stopped
     depends_on:
@@ -190,21 +184,13 @@ services:
     mem_limit: 256m
 
   sycs-voldemort:
-    # Bot の実装を選ぶ。**既定は Python**（このサーバーで Dockerfile から作る）。Rust の Bot は CI が作って
-    # GHCR に置いたイメージを取ってくる（このサーバーでは Rust をコンパイルしない）。切り替えるときは 3 つ:
-    #   BOT_IMAGE=ghcr.io/sukun-inu/sycs-voldemort-bot-rs:main   取ってくるイメージ
-    #   BOT_PULL_POLICY=always                                   作らずに取ってくる
-    #   BOT_DOCKERFILE=docker/bot-rs.Dockerfile                  「作り直す」を選んでも Rust の Bot を作るように
-    # 環境変数の名前と意味は Python と同じなので、ほかは変えなくてよい。切り替え・確かめ方・戻し方は
-    # docs/UPGRADE.ja.md の 5.。
-    #
-    # 既定の pull_policy は build（立ち上げのたびにこのサーバーで作る。どこからも取ってこない）。missing に
-    # しないこと: 手元にしか無いはずの名前を、まず Docker Hub に取りに行く（同じ名前を置かれると、それを動かす）。
-    image: ${BOT_IMAGE:-sycs-voldemort-bot:local}
-    pull_policy: ${BOT_PULL_POLICY:-build}
-    build:
-      context: .
-      dockerfile: ${BOT_DOCKERFILE:-Dockerfile}
+    # Bot（Rust。rust/apps/bot）。イメージは CI が作って GHCR に置いたもの（このサーバーでは何も作らない）。
+    #   BOT_IMAGE         取ってくるイメージ。版を決め打ちにするなら …:sha-<コミット>（戻すときもこれ）
+    #   BOT_PULL_POLICY   既定は always（再デプロイのたびに、その名札のいまの版を取り直す）。GHCR に届かない
+    #                     ときに手元の版のまま上げ直すなら missing
+    # 上げ方・確かめ方・戻し方は docs/UPGRADE.ja.md。
+    image: ${BOT_IMAGE:-ghcr.io/sukun-inu/sycs-voldemort-bot-rs:main}
+    pull_policy: ${BOT_PULL_POLICY:-always}
     container_name: sycs-voldemort
     restart: unless-stopped
     depends_on:
@@ -228,7 +214,6 @@ services:
       # Discord Bot は環境変数でトークンを渡す
       - DISCORD_BOT_TOKEN=${DISCORD_BOT_TOKEN}
       - METALPRICE_API_KEY=${METALPRICE_API_KEY}
-      - OPENAI_API_KEY=${OPENAI_API_KEY}
       - GROQ_API_KEY=${GROQ_API_KEY}
       # Groq の回数制限の retry-after に従って待つ長さの上限（秒）。これより長い指示は、この秒数だけ待って再試行する。
       - GROQ_MAX_RETRY_AFTER_SECONDS=${GROQ_MAX_RETRY_AFTER_SECONDS:-30}
@@ -252,29 +237,21 @@ services:
       - VC_RAID_THRESHOLD=${VC_RAID_THRESHOLD:-5}
       - VC_RAID_NEW_JOIN_HOURS=${VC_RAID_NEW_JOIN_HOURS:-24}
       - NEW_ACCOUNT_THRESHOLD_DAYS=${NEW_ACCOUNT_THRESHOLD_DAYS:-7}
-      # Bot 設定ファイルの保存先（ボリュームマウント先に合わせる）
+      # ログと DJAudio の置き場（ボリュームのマウント先に合わせる）。ギルドごとの設定は Postgres の
+      # user_state_audit の表にある（Bot と管理画面が同じ表を読み書きする）。
       - SETTINGS_DIR=/app/data
-      # ギルドごとの設定の保存先。postgres は user_state_audit の表（Bot と管理画面で
-      # 同じ値にすること。食い違うと、片方の変更がもう片方に届かない）。初回の起動で
-      # settings.json を取り込む。file に戻すときは docs/UPGRADE.ja.md の手順で
-      # 先に書き出すこと（Postgres にだけある変更が消える）。
-      - SETTINGS_BACKEND=${SETTINGS_BACKEND:-postgres}
+      # 設定を書くときに、ほかの書き込みを待つ上限（秒）。
       - SETTINGS_LOCK_TIMEOUT_SECONDS=${SETTINGS_LOCK_TIMEOUT_SECONDS:-10}
-      - SETTINGS_LOCK_STALE_SECONDS=${SETTINGS_LOCK_STALE_SECONDS:-30}
       # ログは日付で1日1ファイル。既定 3650 日（10年）保管し、回した分は gzip で畳む。
       - LOG_RETENTION_DAYS=${LOG_RETENTION_DAYS:-3650}
       # マルチインスタンス時: 背景ジョブ担当のみ true
       - BOT_BACKGROUND_WORKER=${BOT_BACKGROUND_WORKER:-true}
+      # Bot が使う DB は user_state_audit だけ（設定・利用者の状態・管理画面からの依頼）。相場の DB は Web のもの。
       - POSTGRES_HOST=postgres
       - POSTGRES_PORT=5432
-      - POSTGRES_DB=${POSTGRES_DB:-metal_prices}
       - POSTGRES_USER=${POSTGRES_USER:-metal_user}
       - POSTGRES_PASSWORD_FILE=/shared/postgres_password
       - USER_STATE_POSTGRES_DB=${USER_STATE_POSTGRES_DB:-user_state_audit}
-      - DB_POOL_SIZE=${DB_POOL_SIZE:-5}
-      - DB_MAX_OVERFLOW=${DB_MAX_OVERFLOW:-10}
-      - DB_POOL_TIMEOUT=${DB_POOL_TIMEOUT:-30}
-      - DB_POOL_RECYCLE=${DB_POOL_RECYCLE:-1800}
       - USER_STATE_SYNC_ON_READY=${USER_STATE_SYNC_ON_READY:-true}
       - USER_STATE_SYNC_DELAY_SECONDS=${USER_STATE_SYNC_DELAY_SECONDS:-20}
       - USER_STATE_SYNC_GUILD_PAUSE_SECONDS=${USER_STATE_SYNC_GUILD_PAUSE_SECONDS:-1.0}
@@ -290,8 +267,7 @@ services:
       - DJAUDIO_BASE_URL=${DJAUDIO_BASE_URL:-http://localhost:5001}
       # TTS: macOS TTS API サーバーの URL
       - TTS_BASE_URL=${TTS_BASE_URL:-http://localhost:8080}
-      # 起動のたびにスラッシュコマンドの定義を Discord に登録し直す（Python の Bot はいつもする。Rust の Bot は
-      # この値で決め、手元の確かめでは偽にする）。Python の Bot はこの変数を読まない。
+      # 起動のたびにスラッシュコマンドの定義を Discord に登録し直す（手元の確かめでは偽にする）。
       - BOT_SYNC_COMMANDS=${BOT_SYNC_COMMANDS:-true}
     volumes:
       - app_data:/app/data
@@ -309,28 +285,15 @@ services:
     mem_limit: 1g
 
   sycs-voldemort-admin:
-    # 管理画面の実装を選ぶ。**既定は Python**（このサーバーで Dockerfile から作る）。Rust の管理画面は CI が作って
-    # GHCR に置いたイメージを取ってくる（このサーバーでは Rust をコンパイルしない）。切り替えるときは 3 つ（Bot と同じ形）:
-    #   ADMIN_IMAGE=ghcr.io/sukun-inu/sycs-voldemort-admin-rs:main   取ってくるイメージ
-    #   ADMIN_PULL_POLICY=always                                     作らずに取ってくる
-    #   ADMIN_DOCKERFILE=docker/admin-rs.Dockerfile                  「作り直す」を選んでも Rust の管理画面を作るように
-    # 環境変数の名前と意味は Python と同じなので、ほかは変えなくてよい（Rust が読まないものは UPGRADE の 7. に書いた）。
-    # 同じ名前のコンテナを入れ替えるので、Python と Rust が同時には動かない（監視の巡回とレート制限が二重にならない）。
+    # 管理画面（Rust。rust/apps/admin）。イメージは CI が作って GHCR に置いたもの。ADMIN_IMAGE・ADMIN_PULL_POLICY は
+    # Bot と同じ使い方。
     #
-    # **Rust の管理画面は /static と /dlaudio を自分で返さない。先に nginx と Rust の配信に切り替えてあること**
-    # （下の profile nginx。docs/UPGRADE.ja.md の 6.）。切り替え・確かめ方・戻し方は docs/UPGRADE.ja.md の 7.。
-    #
-    # 既定の pull_policy は build（Bot と同じ。立ち上げのたびにこのサーバーで作る。missing にしない理由も Bot と同じ）。
-    image: ${ADMIN_IMAGE:-sycs-voldemort-admin:local}
-    pull_policy: ${ADMIN_PULL_POLICY:-build}
-    build:
-      context: .
-      dockerfile: ${ADMIN_DOCKERFILE:-Dockerfile}
+    # **/static と /dlaudio は返さない**（/static は下の nginx、/dlaudio は Rust の配信）。外からは nginx を通して
+    # 使う（ホストの口は nginx が持つ。このコンテナはホストに口を出さない）。
+    image: ${ADMIN_IMAGE:-ghcr.io/sukun-inu/sycs-voldemort-admin-rs:main}
+    pull_policy: ${ADMIN_PULL_POLICY:-always}
     container_name: sycs-voldemort-admin
     restart: unless-stopped
-    # Python のイメージのための command。Rust のイメージでは sycs-admin の引数として渡り、読まれない
-    # （docker/admin-rs.Dockerfile の先頭。CI がこの command を付けて起こして確かめている）。変えなくてよい。
-    command: python admin_main.py
     depends_on:
       postgres:
         condition: service_healthy
@@ -338,17 +301,10 @@ services:
         condition: service_completed_successfully
       postgres-user-state-init:
         condition: service_completed_successfully
-      # web と同じ理由で service_started（healthy を待たない）。レート制限は
-      # swallow_errors と in_memory_fallback で degrade するようにしてあるので、
-      # Valkey が無くても管理画面は使える。
+      # web と同じ理由で service_started（healthy を待たない）。Valkey は死活と数を置くのに使うだけで、
+      # 回数の制限は管理画面のプロセスの中で数える。Valkey が無くても管理画面は使える。
       valkey:
         condition: service_started
-    # 既定はいまと同じ（ホストの全部の口の 5001）。nginx（下の profile nginx）がホストの 5001 を受けるときは、
-    # ここを別の口へ逃がす（例: ADMIN_HOST_PORT=127.0.0.1:15001。番号の前に IP も書ける）。
-    # **短い書き方のままにすること。** 長い書き方の host_ip を空の既定で書くと、Portainer の compose が
-    # 「invalid ip address」で読めず、スタックごと再デプロイできなくなる（2026-11-29 に本番で起きた）。
-    ports:
-      - "${ADMIN_HOST_PORT:-5001}:5001"
     environment:
       - TZ=Asia/Tokyo
       - DISCORD_BOT_TOKEN=${DISCORD_BOT_TOKEN}
@@ -366,38 +322,20 @@ services:
       - TTS_BASE_URL=${TTS_BASE_URL:-http://localhost:8080}
       - FLASK_SECURE_COOKIES=${FLASK_SECURE_COOKIES:-false}
       - ADMIN_ASSET_VERSION=${ADMIN_ASSET_VERSION:-20260509-favicon-seo}
-      # レート制限は Valkey に置く。memory:// だとワーカーごとに数えるので、
-      # ADMIN_WORKERS を2以上にした瞬間に実質2倍通る。
-      #
-      # slowapi 0.1.10 は非同期ストレージに対応していないので、ここで指定した
-      # Redis への読み書きは同期呼び出しになり、そのぶんイベントループが止まる。
-      # ローカルの Valkey なら1回あたり1ミリ秒未満で、ADMIN_TPS_TARGET=50 の
-      # 規模では問題にならない。**外部の Redis を指定すると、往復のぶん全部の
-      # リクエストが遅くなる。** ここは同じホストの中に置くこと。
-      #
-      # クエリの socket_timeout を消さないこと。redis-py はこれを float として
-      # 解釈する。省くと、Valkey が「繋がったまま応答しない」状態になったときに
-      # 全リクエストがそこで止まる（繋がらないより、この状態のほうが危ない）。
-      - ADMIN_LIMITER_STORAGE_URI=${ADMIN_LIMITER_STORAGE_URI:-redis://valkey:6379/1?socket_timeout=0.5&socket_connect_timeout=0.5}
-      # 共有キャッシュとメトリクスは 0 番、レート制限は 1 番を使う。分けているのは
-      # レート制限の状態を消したいときに、キャッシュまで消さずに済むようにするため。
+      # 死活と数（メトリクス）の置き場。回数の制限（ログインの試行など）は、管理画面のプロセスの中で数える。
       - VALKEY_URL=${VALKEY_URL:-redis://valkey:6379/0}
       # Netdata が読む /metrics の設定。
       #
-      # 認証の代わりに接続元 IP で絞る（Netdata はログインできない）。既定は
-      # ループバックと Docker のブリッジ帯。**転送ヘッダは一切見ていない**ので、
-      # ここを広げた範囲からしか読めない（webapp_admin/prometheus_view.py 参照）。
+      # 認証の代わりに接続元 IP で絞る（Netdata はログインできない）。既定はループバックと Docker のブリッジ帯。
+      # 見るのは、下の TRUSTED_PROXY_CIDRS で直したあとの接続元（nginx のコンテナではなく、その前の相手）。
+      # ホストの Netdata はブリッジのゲートウェイから来るので読めて、Cloudflare のトンネルを通って来た外の人は
+      # 外の IP のままなので 403 になる（rust/apps/admin/src/monitor/prometheus.rs の冒頭。CI の stack が毎回確かめる）。
+      # **ここか TRUSTED_PROXY_CIDRS を外の帯域まで広げると、内部の数が外から読める。**
       - METRICS_ALLOWED_CIDRS=${METRICS_ALLOWED_CIDRS:-127.0.0.1/32,::1/128,172.16.0.0/12}
       - METRICS_REPORT_INTERVAL_SECONDS=${METRICS_REPORT_INTERVAL_SECONDS:-30}
       # 心拍がこれより古いアプリは sycs_up=0 になる。報告間隔の3倍を目安にする。
       - METRICS_STALE_AFTER_SECONDS=${METRICS_STALE_AFTER_SECONDS:-90}
       - BACKUP_STATUS_FILE=/backups/status.json
-      # メトリクスと監視スレッドはワーカーごとに独立するため、既定は1。
-      # **/metrics はこのプロセスから出るので、ここを2以上にすると Netdata の
-      # スクレイプがワーカー1個にしか当たらなくなる**（Valkey に集めた値は
-      # どのワーカーからでも同じに見えるが、admin_request_tps だけは
-      # そのワーカーぶんになる）。
-      - ADMIN_WORKERS=${ADMIN_WORKERS:-1}
       - ADMIN_TPS_TARGET=${ADMIN_TPS_TARGET:-50}
       - ADMIN_MONITOR_INTERVAL_SECONDS=${ADMIN_MONITOR_INTERVAL_SECONDS:-30}
       - ADMIN_DOWNTIME_GRACE_SECONDS=${ADMIN_DOWNTIME_GRACE_SECONDS:-120}
@@ -405,10 +343,7 @@ services:
       - ADMIN_MEMORY_ALERT_PERCENT=${ADMIN_MEMORY_ALERT_PERCENT:-90}
       - ADMIN_TPS_ALERT_PERCENT=${ADMIN_TPS_ALERT_PERCENT:-100}
       - SETTINGS_DIR=/app/data
-      # Bot と同じ値にすること（理由は Bot 側のコメント）。
-      - SETTINGS_BACKEND=${SETTINGS_BACKEND:-postgres}
       - SETTINGS_LOCK_TIMEOUT_SECONDS=${SETTINGS_LOCK_TIMEOUT_SECONDS:-10}
-      - SETTINGS_LOCK_STALE_SECONDS=${SETTINGS_LOCK_STALE_SECONDS:-30}
       - LOG_RETENTION_DAYS=${LOG_RETENTION_DAYS:-3650}
       # リバースプロキシ経由だと接続元が 127.0.0.1 になる。ここに書いた帯域から
       # 来たときだけ X-Forwarded-For を信じ、本当のアクセス元をログに残す。
@@ -440,49 +375,29 @@ services:
     mem_limit: 768m
 
   sycs-voldemort-web:
-    # 公開サイトの API の実装を選ぶ。**既定は Python**（このサーバーで Dockerfile から作る）。Rust の Web は CI が作って
-    # GHCR に置いたイメージを取ってくる（このサーバーでは Rust をコンパイルしない）。切り替えるときは 3 つ（Bot・管理画面と
-    # 同じ形）:
-    #   WEB_IMAGE=ghcr.io/sukun-inu/sycs-voldemort-web-rs:main   取ってくるイメージ
-    #   WEB_PULL_POLICY=always                                   作らずに取ってくる
-    #   WEB_DOCKERFILE=docker/web-rs.Dockerfile                  「作り直す」を選んでも Rust の Web を作るように
-    # 環境変数の名前と意味は Python と同じなので、ほかは変えなくてよい（Rust が読まないものは UPGRADE の 8. に書いた）。
-    # 同じ名前のコンテナを入れ替えるので、Python と Rust が同時には動かない。nginx の上流（sycs-voldemort-web:8000）も
-    # 変えなくてよい。
+    # 公開サイトの API（Rust。rust/apps/web）。イメージは CI が作って GHCR に置いたもの。WEB_IMAGE・WEB_PULL_POLICY は
+    # Bot と同じ使い方。
     #
-    # **Rust の Web は画面（index.html・sw.js）と /static を自分で返さない。先に nginx に切り替えてあること**
-    # （下の profile nginx。docs/UPGRADE.ja.md の 6.）。切り替え・確かめ方・戻し方は docs/UPGRADE.ja.md の 8.。
-    #
-    # 既定の pull_policy は build（Bot・管理画面と同じ。立ち上げのたびにこのサーバーで作る）。
-    image: ${WEB_IMAGE:-sycs-voldemort-web:local}
-    pull_policy: ${WEB_PULL_POLICY:-build}
-    build:
-      context: .
-      dockerfile: ${WEB_DOCKERFILE:-Dockerfile}
+    # **画面（index.html・sw.js・manifest）と /static は返さない**（下の nginx が返す）。答えるのは /api と /health
+    # だけ。外からは nginx を通して使う（ホストの口は nginx が持つ。このコンテナはホストに口を出さない）。
+    image: ${WEB_IMAGE:-ghcr.io/sukun-inu/sycs-voldemort-web-rs:main}
+    pull_policy: ${WEB_PULL_POLICY:-always}
     container_name: sycs-voldemort-web
     restart: unless-stopped
-    # Python のイメージのための command。Rust のイメージでは sycs-webapp の引数として渡り、読まれない
-    # （docker/web-rs.Dockerfile の先頭。CI がこの command を付けて起こして確かめている）。変えなくてよい。
-    command: python web_main.py
     depends_on:
       postgres:
         condition: service_healthy
       # **service_healthy にしないこと。** 共有キャッシュは無くても正しく動く層
-      # として作ってある（services/shared_cache.py の冒頭）。healthy を待つ形に
+      # として作ってある（rust/apps/web/src/shared.rs の冒頭）。healthy を待つ形に
       # すると、Valkey が上がらないだけで web が起動できなくなり、「キャッシュの
       # 故障が、キャッシュが無ければ起きなかった障害を作る」ことになる。
       # 起動順だけ揃えて、繋がらない場合は遮断器に任せる。
       valkey:
         condition: service_started
-    # 既定はいまと同じ（ホストの全部の口の 8001）。nginx がホストの 8001 を受けるときは、管理画面と同じく
-    # WEB_HOST_PORT で別の口へ逃がす（例: WEB_HOST_PORT=127.0.0.1:18001）。短い書き方のままにすること（管理画面と同じ）。
-    ports:
-      - "${WEB_HOST_PORT:-8001}:8000"
     environment:
       - TZ=Asia/Tokyo
       - METALPRICE_API_KEY=${METALPRICE_API_KEY}
       - GROQ_API_KEY=${GROQ_API_KEY}
-      - WEB_WORKERS=${WEB_WORKERS:-2}
       - POSTGRES_HOST=postgres
       - POSTGRES_PORT=5432
       - POSTGRES_DB=${POSTGRES_DB:-metal_prices}
@@ -492,11 +407,9 @@ services:
       - DB_MAX_OVERFLOW=${DB_MAX_OVERFLOW:-10}
       - DB_POOL_TIMEOUT=${DB_POOL_TIMEOUT:-30}
       - DB_POOL_RECYCLE=${DB_POOL_RECYCLE:-1800}
-      # WEB_WORKERS が2以上のとき、これが無いとワーカーごとに別のキャッシュを
-      # 持つ（同じ問い合わせに DB クエリと予測計算が2回走る）。
+      # 応答のキャッシュの二段目と、回数の制限の置き場（無くても動く。届かない間はプロセスの中で数える）。
       - VALKEY_URL=${VALKEY_URL:-redis://valkey:6379/0}
-      # ワーカーごとに web-<PID> という名前で報告する。どのワーカーが落ちたかを
-      # 区別できるようにするため（advisory lock とは無関係に全ワーカーが報告する）。
+      # 死活と数を、web-<PID> という名前で報告する（1 プロセスなので、いつも web-1）。
       - METRICS_REPORT_INTERVAL_SECONDS=${METRICS_REPORT_INTERVAL_SECONDS:-30}
       - API_RATE_LIMIT_PER_MINUTE=${API_RATE_LIMIT_PER_MINUTE:-120}
       - API_CALCULATE_RATE_LIMIT_PER_MINUTE=${API_CALCULATE_RATE_LIMIT_PER_MINUTE:-60}
@@ -554,23 +467,15 @@ services:
     pids_limit: 512
     mem_limit: 1g
 
-  # 配信（/dlaudio/）の Rust 版（rust/apps/cdn）。nginx の後ろで、リンクを確かめて X-Accel-Redirect を返す（ファイルの
-  # 中身は nginx が置き場から送る）。答えは Python の管理画面の /dlaudio/ と同じ（基準で確かめてある）。
+  # 配信（/dlaudio/。Rust。rust/apps/cdn）。nginx の後ろで、リンクを確かめて X-Accel-Redirect を返す（ファイルの
+  # 中身は nginx が置き場から送る）。イメージは CI が作って GHCR に置いたもの。CDN_IMAGE・CDN_PULL_POLICY は Bot と
+  # 同じ使い方。
   #
-  # **既定では起動しない**（profile nginx。COMPOSE_PROFILES=nginx で、下の nginx と一緒に起きる）。イメージは CI が
-  # 作って GHCR に置いたもの（このサーバーでは Rust をコンパイルしない）。切り替え・確かめ方・戻し方は
-  # docs/UPGRADE.ja.md の 6.。
-  #
-  # 置き場は Bot と同じボリューム。期限の切れたリンクを開かれたら消すので、書ける形で付ける（Python の管理画面と同じ）。
+  # 置き場は Bot と同じボリューム。期限の切れたリンクを開かれたら消すので、書ける形で付ける。
   sycs-voldemort-cdn:
     image: ${CDN_IMAGE:-ghcr.io/sukun-inu/sycs-voldemort-cdn-rs:main}
     pull_policy: ${CDN_PULL_POLICY:-always}
-    build:
-      context: .
-      dockerfile: docker/cdn-rs.Dockerfile
     container_name: sycs-voldemort-cdn
-    profiles:
-      - nginx
     restart: unless-stopped
     depends_on:
       # web / admin と同じ理由で service_started（healthy を待たない）。Valkey は数を送るのに使うだけ。
@@ -583,7 +488,7 @@ services:
       # 30 秒ごとに Valkey へ心拍と数を置く（管理画面の /metrics に sycs_up{app="cdn"} が出る）。
       - VALKEY_URL=${VALKEY_URL:-redis://valkey:6379/0}
       - METRICS_REPORT_INTERVAL_SECONDS=${METRICS_REPORT_INTERVAL_SECONDS:-30}
-      # 管理画面と同じ値にすること（真なら、配信の答えにも HSTS を付ける。Python の管理画面と同じ）。
+      # 管理画面と同じ値にすること（真なら、配信の答えにも HSTS を付ける）。
       - FLASK_SECURE_COOKIES=${FLASK_SECURE_COOKIES:-false}
       # nginx のコンテナ（Docker のブリッジ）から来た X-Forwarded-For だけを信じる。管理画面と同じ値にすること。
       - TRUSTED_PROXY_CIDRS=${TRUSTED_PROXY_CIDRS:-127.0.0.1/32,::1/128,172.16.0.0/12}
@@ -598,22 +503,15 @@ services:
     pids_limit: 128
     mem_limit: 256m
 
-  # 管理画面（ホストの 5001）・Web（ホストの 8001）・配信（/dlaudio/）の前に立つ nginx（docker/nginx/）。
-  # ホストの同じ口で受けるので、Cloudflare のトンネルの設定は変えなくてよい。静的ファイル（/static/）は焼き込んだ
-  # ものを Python と同じ見出しで返し、配信のファイルは Rust の配信が確かめたものを置き場から送り、ほかは上流へ回す。
-  # Web は index.html・sw.js・manifest・予約の 404 も nginx が返し、上流へ回すのは /api と /health だけ。
-  #
-  # **既定では起動しない**（profile nginx）。起こすときは、管理画面と Web のホストの口を先に逃がす（ADMIN_HOST_PORT=
-  # 127.0.0.1:15001・WEB_HOST_PORT=127.0.0.1:18001 など。同じ口は 2 つのコンテナで取り合えない）。手順は docs/UPGRADE.ja.md の 6.。
+  # 管理画面（ホストの 5001）・Web（ホストの 8001）・配信（/dlaudio/）の前に立つ nginx（docker/nginx/）。**外から
+  # 届くのは、このコンテナだけ**（Cloudflare のトンネルは、ホストの 5001 と 8001 へつなぐ）。静的ファイル
+  # （/static/）と Web の画面（index.html・sw.js・manifest）は焼き込んだものを返し、配信のファイルは Rust の配信が
+  # 確かめたものを置き場から送り、ほかは上流（管理画面・Web）へ回す。Web の上流へ回すのは /api と /health だけ。
+  # イメージは CI が作って GHCR に置いたもの。NGINX_IMAGE・NGINX_PULL_POLICY は Bot と同じ使い方。
   sycs-voldemort-nginx:
     image: ${NGINX_IMAGE:-ghcr.io/sukun-inu/sycs-voldemort-nginx:main}
     pull_policy: ${NGINX_PULL_POLICY:-always}
-    build:
-      context: .
-      dockerfile: docker/nginx/Dockerfile
     container_name: sycs-voldemort-nginx
-    profiles:
-      - nginx
     restart: unless-stopped
     # 起きる順だけ揃える。上流の名前はリクエストのたびに引くので、上流が落ちていても nginx は起きる（502 を返す）。
     depends_on:
@@ -628,10 +526,7 @@ services:
       - "${NGINX_WEB_HOST_PORT:-8001}:8000"
     environment:
       - TZ=Asia/Tokyo
-      # 上流。管理画面も Web も、Python でも Rust でも同じ名前のコンテナ（sycs-voldemort-admin・sycs-voldemort-web。
-      # 上の ADMIN_IMAGE・WEB_IMAGE で選ぶ）なので、ここは変えない。配信を Python の管理画面へ戻すなら
-      # NGINX_CDN_UPSTREAM=sycs-voldemort-admin:5001（Python はファイルを自分で送る。**管理画面が Rust のときは使えない**。
-      # Rust の管理画面は /dlaudio/ を持たない）。
+      # 上流（同じ compose のコンテナの名前と、それぞれが待ち受ける口）。ふつうは変えない。
       # Web の上流が受けるのは /api と /health だけ（index.html・sw.js・/static などは nginx が自分で返す）。
       - SYCS_ADMIN_UPSTREAM=${NGINX_ADMIN_UPSTREAM:-sycs-voldemort-admin:5001}
       - SYCS_WEB_UPSTREAM=${NGINX_WEB_UPSTREAM:-sycs-voldemort-web:8000}

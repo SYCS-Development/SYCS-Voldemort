@@ -6,8 +6,7 @@
 #
 # 見るのは「イメージの作り」だけ（答えの中身が Python と同じかは、基準との突き合わせのテストが見ている）:
 #
-#   - compose が付ける command（python admin_main.py）を付けても起動する。Python のイメージと入れ替えて使うので、
-#     command は Python のもののまま渡ってくる（docker/admin-rs.Dockerfile の先頭）
+#   - compose と同じく、command を付けずに（ENTRYPOINT のまま）起動する
 #   - 読み取り専用のルート・/tmp と /app/data だけ書ける、で動く（compose の read_only・tmpfs・ボリューム）
 #   - テンプレートが入っている（ログイン画面が出る）
 #   - 静的ファイルが入っている（`?v=` に、ファイルの時刻と大きさが付く）。ただしファイルそのものは返さない（返すのは nginx）
@@ -53,7 +52,6 @@ docker run -d --name "$NAME" --read-only --tmpfs /tmp --tmpfs /app/data \
     -e TZ=Asia/Tokyo \
     -e SETTINGS_DIR=/app/data \
     -e ADMIN_PORT=5001 \
-    -e ADMIN_WORKERS=1 \
     -e FLASK_SECURE_COOKIES=false \
     -e DISCORD_CLIENT_ID=0 \
     -e DISCORD_CLIENT_SECRET=smoke-only \
@@ -67,7 +65,7 @@ docker run -d --name "$NAME" --read-only --tmpfs /tmp --tmpfs /app/data \
     -e POSTGRES_PASSWORD=smoke-only \
     -e USER_STATE_POSTGRES_DB=user_state_audit \
     -e BACKUP_STATUS_FILE=/backups/status.json \
-    "$IMAGE" python admin_main.py >/dev/null
+    "$IMAGE" >/dev/null
 
 # 起動を待つ（30 秒まで）。
 tries=0
@@ -77,7 +75,7 @@ until curl -sf -o /dev/null "$BASE/admin/login"; do
     [ "$(docker inspect -f '{{.State.Running}}' "$NAME" 2>/dev/null)" = "true" ] || fail "コンテナが止まった"
     sleep 0.5
 done
-echo "1. 起動した（command は python admin_main.py のまま）"
+echo "1. 起動した"
 
 # 2. ログイン画面（テンプレートが入っている）。
 fetch "$BASE/admin/login"

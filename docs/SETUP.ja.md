@@ -7,10 +7,14 @@
 ## 4. Docker Compose
 
 ```bash
-docker compose up -d --build
+docker compose up -d
 ```
 
-主要公開ポート:
+イメージは全部、作り済みのものを取ってくる（このサーバーでは何も作らない）。Bot・管理画面・Web・配信・nginx・
+バックアップは、CI が `main` に入るたびに作って GHCR に置いたもの（版の決め打ちの仕方と、GHCR に届かないときの
+扱いは [UPGRADE.ja.md](UPGRADE.ja.md) の 6.）。
+
+主要公開ポート（どちらも nginx が受けて、後ろの管理画面・Web・配信へ回す）:
 - 管理 UI: `5001`
 - Web トラッカー: `8001`
 

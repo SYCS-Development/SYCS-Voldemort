@@ -4,7 +4,7 @@
 #
 # CI がビルドし、下の cpu-check の段で本番の CPU（Sandy Bridge）のふりをして設定を読ませ、つないで確かめてから
 # （docker/nginx/smoke.sh）、main の版を GHCR（ghcr.io/<持ち主>/sycs-voldemort-nginx）に置く（.github/workflows/rust.yml）。
-# 本番はそれを取ってくるだけ。compose では profile nginx のときだけ起動する（既定はいまのまま。docs/UPGRADE.ja.md の 6.）。
+# 本番はそれを取ってくるだけ。compose では、外から届くただ 1 つのコンテナ（ホストの 5001・8001。docs/UPGRADE.ja.md）。
 #
 # ■ 焼き込むもの
 #

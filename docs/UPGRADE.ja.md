@@ -2,347 +2,157 @@
 
 [← README.ja.md に戻る](../README.ja.md)
 
-本番は **9d8e163**（2026-11-30 時点）で動いています。**Bot は Rust**（GHCR のイメージの `:main`）で、管理画面・Web・
-配信（`/dlaudio`）は Python です。この文書は、そこから今の `main` へ上げるときに何が変わり、上げたあと何を
-確かめ、どう戻すかをまとめたものです。上げるたびに、次に上げる人のために「今どの版で動いているか」を書き換え、
-済んだ版の表は付録へ移してください。
+本番は **9d8e163**（2026-11-30 時点）で動いています。Bot は Rust、管理画面・Web・配信（`/dlaudio`）は Python です。
 
-**上げたあとの確認を飛ばさないこと。** 下の 3. は、テストでは確かめられないもの
-だけを集めてあります。
+**いまの `main` は、全部のサービスが Rust で、全部が作り済みのイメージです。** 管理画面・Web・配信が Rust になり、
+その前に nginx が立ち、本番のサーバーでは何も作らなくなりました（CI が作って GHCR に置いたイメージを取ってくるだけ）。
+この文書は、9d8e163 から今の `main` へ上げるときに何が変わり、上げたあと何を確かめ、どう戻すかをまとめたものです。
+上げるたびに、次に上げる人のために「今どの版で動いているか」を書き換え、済んだ版の表は付録へ移してください。
+
+**上げたあとの確認を飛ばさないこと。** 下の 3. は、テストでは確かめられないものだけを集めてあります。
 
 ---
 
 ## 1. 9d8e163 から何が変わるか
 
 `main` に本番へ影響する変更を入れたら、ここに行を足します（9d8e163 までに変わったことは付録 B）。
-管理画面と Web の Rust（`rust/apps/admin`・`rust/apps/web`）は、まだ本番で動かしていないので、そこだけの変更は
-ここには書きません。Bot のイメージ（`:main`）は `main` への push のたびに作り直されるので、再デプロイすると
-（`BOT_PULL_POLICY=always`）そのときの `main` の Bot になります。
 
 | 変わること | 本番への影響 | 手を動かすこと |
 |---|---|---|
-| Python の `starlette`（fastapi が連れてくる web の土台）を `requirements.txt` で 1.10.0 に固定した。これまでは固定が無く、イメージを作った日の最新が入っていた | 管理画面と Web（Python）のイメージが作り直され、starlette が 1.10.0 になる。**いま入っている版が 1.10.0 より古ければ、`Host` の見出しの読み方が変わる**（形の違う `Host` は 400、大文字小文字は問わない）。Cloudflare 経由のふつうの要求の答えは変わらない。いまが 1.10.0 なら、何も変わらない | なし。いまの版は `docker exec sycs-voldemort-web pip show starlette` で見られる |
-| 管理画面のサービス（compose の `sycs-voldemort-admin`）を、Bot と同じ「環境変数でイメージを選ぶ」形にした（Rust の管理画面に切り替えられるようにするため。7.）。**既定は Python のまま** | 何も足さなければ、これまでどおり Python の管理画面がこのサーバーで作られて動く。変わるのは、作ったイメージの名前だけ（`sycs-voldemort-admin:local`。再デプロイのたびに作り直すのは Bot と同じ） | なし。古い名前のイメージが 1 つ残る（`docker image prune` で消してよい） |
-| Web のサービス（compose の `sycs-voldemort-web`）も、同じ「環境変数でイメージを選ぶ」形にした（Rust の Web に切り替えられるようにするため。8.）。**既定は Python のまま** | 何も足さなければ、これまでどおり Python の Web がこのサーバーで作られて動く。変わるのは、作ったイメージの名前だけ（`sycs-voldemort-web:local`） | なし。古い名前のイメージが 1 つ残る（`docker image prune` で消してよい） |
-| Python の間接の依存（`requirements.txt` に書いたものが連れてくる pydantic・anyio など）の版を、全部 `constraints.txt` に固定した。これまでは固定が無く、イメージを作った日の最新が入っていた。`Dockerfile` は `constraints.txt` も写して `pip install` する | 管理画面と Web（Python）のイメージを作り直すと、間接の依存が `constraints.txt` の版で入る。固定したのは 2026-11-30 に CI が選んだ版（その日の最新）で、いまのイメージを作った日のあとに出た版があれば、その分だけ新しくなる。CI は、この版でテストと基準を全部通している。以後は、同じ commit なら何度作り直しても同じ中身になる | なし（ビルドの手順は変わらない）。スタックはリポジトリから取り直すこと（2. の手順 2.。`constraints.txt` が無いと `pip install` が止まる）。入っている版は `docker exec sycs-voldemort-web pip freeze` で見られる |
-| Bot（Rust）が貴金属の値段を取るところ（`/metal` が使う MetalpriceAPI の呼び方）を、Rust の Web と共有する土台（`sycs-core`）へ移した（0d2ef9f）。Bot の振る舞いは移す前と同じ（同じテストと、Python の答えから作った基準が通っている） | 次に Bot を再デプロイすると（`:main` を取り直す）、この版の Bot になる。値段の取り方・覚えておく時間・ログのカテゴリ（`metal`）は変わらない | なし。上げたあと `/metal` を 1 回打つ（3.） |
-| Bot（Rust）が Groq を呼ぶところ（AI の会話・セキュリティの判定などが使う）を、Rust の Web と共有する土台（`sycs-core`）へ移した。Bot の振る舞いは移す前と同じ（Groq へ名乗る名前 `sycs-bot (groq)`・送る本文・待ち方・やり直し方は変えていない。同じテストが通っている） | 次に Bot を再デプロイすると（`:main` を取り直す）、この版の Bot になる。ログのカテゴリは、いままでどおり `ai` | なし。上げたあと、応答チャンネルで AI に 1 回話しかける（3.） |
-| CI が Bot のイメージを作るときに、前に GHCR に置いたイメージの層を使い回すようにした（中身は変えていない。これまでは、ビルドのたびに層の印が全部変わり、再デプロイのたびに 334 MiB を取り直していた） | この変更が入ったあとの最初の再デプロイは、これまでどおり Bot のイメージを全部取り直す。その次からは、変わった層だけを取る（Bot のコードが変わっていれば実行ファイルの 15 MiB ほど、変わっていなければ 0。2026-11-30 に、同じコミットを別の runner で作り直して、5 つの層の印が全部同じになることを確かめた）。週に 1 回と、土台が新しくなったときは、apt の層（240 MiB）も取り直す | なし。取る途中で `timeout awaiting response headers` などで止まったら、GHCR の一時的な不調なので、少しおいて再デプロイし直す（サーバーで `docker pull <イメージ>` を手で打つと、取れた層は残り、続きから進む） |
+| **管理画面・Web・配信（`/dlaudio`）が Rust になり、その前に nginx が立つ。** compose の全部のサービスが、作り済みのイメージを取ってくる形になった（`build` と、Python の `command` が無くなった） | 再デプロイすると、管理画面と Web のコンテナが Rust のものに入れ替わり、nginx（`sycs-voldemort-nginx`）と配信（`sycs-voldemort-cdn`）のコンテナが増える。ホストの口（5001・8001）は nginx が受けるので、Cloudflare のトンネルは変えない。このサーバーでのビルド（Python のイメージを作る数分）が無くなり、代わりに GHCR から取ってくる。答えは Python と同じ（本物の Python に答えさせた基準と突き合わせてある）。違うところは 4. | 2. の手順（「上げる前に」から）。上げたあと 3. を確かめる |
+| バックアップのコンテナ（`sycs-voldemort-postgres-backup`）も、このサーバーで作らずに GHCR から取ってくる。中身のスクリプトは変えていない | 再デプロイでコンテナが作り直される。起動のときの決まり（最新のバックアップが 20 時間より古ければ 1 本取る）はそのまま | なし。上げたあと `sycs_backup_status` が 1 のままか見る（3.） |
+| compose から、Rust のどのサービスも読まない環境変数を外した（Bot の `OPENAI_API_KEY`・`POSTGRES_DB`・`SETTINGS_BACKEND`・`SETTINGS_LOCK_STALE_SECONDS`・`DB_POOL_*`、管理画面の `ADMIN_LIMITER_STORAGE_URI`・`ADMIN_WORKERS`・`SETTINGS_BACKEND`・`SETTINGS_LOCK_STALE_SECONDS`、Web の `WEB_WORKERS`）。管理画面と Web は、ホストに口を出さなくなった（外からは nginx を通してだけ届く） | Portainer にこれらを書いていても、読まれないだけで害は無い。`ADMIN_HOST_PORT`・`WEB_HOST_PORT`・`COMPOSE_PROFILES`・`*_DOCKERFILE` も読まれない | なし（Portainer から消してよい。2. の「上げる前に」） |
+| Bot（Rust）が貴金属の値段を取るところ（`/metal` が使う MetalpriceAPI の呼び方）を、Rust の Web と共有する土台（`sycs-core`）へ移した（0d2ef9f）。Bot の振る舞いは移す前と同じ（同じテストと、Python の答えから作った基準が通っている） | 再デプロイすると、この版の Bot になる。値段の取り方・覚えておく時間・ログのカテゴリ（`metal`）は変わらない | なし。上げたあと `/metal` を 1 回打つ（3.） |
+| Bot（Rust）が Groq を呼ぶところ（AI の会話・セキュリティの判定などが使う）を、Rust の Web と共有する土台（`sycs-core`）へ移した。Bot の振る舞いは移す前と同じ（Groq へ名乗る名前 `sycs-bot (groq)`・送る本文・待ち方・やり直し方は変えていない。同じテストが通っている） | 再デプロイすると、この版の Bot になる。ログのカテゴリは、いままでどおり `ai` | なし。上げたあと、応答チャンネルで AI に 1 回話しかける（3.） |
+| CI が Bot のイメージを作るときに、前に GHCR に置いたイメージの層を使い回すようにした（中身は変えていない。これまでは、ビルドのたびに層の印が全部変わり、再デプロイのたびに 334 MiB を取り直していた） | この変更が入ったあとの最初の再デプロイは、これまでどおり Bot のイメージを全部取り直す。その次からは、変わった層だけを取る（Bot のコードが変わっていれば実行ファイルの 15 MiB ほど、変わっていなければ 0。2026-11-30 に、同じコミットを別の runner で作り直して、5 つの層の印が全部同じになることを確かめた）。週に 1 回と、土台が新しくなったときは、apt の層（240 MiB）も取り直す | なし |
 
 ## 2. 手順
 
-1. **上げる前に確かめる。**
-   - 開発者パネルの「待っている依頼」が空であること（念のため。残っていても Bot が移す）
-   - `sycs_backup_status` が 1 で、最新のバックアップが今日のものであること
-     （戻すときの拠り所になる。[BACKUP.ja.md](BACKUP.ja.md)）
-2. **スタックをリポジトリから取り直し、イメージを作り直して再デプロイする。**
-   Portainer の web エディタで compose だけを書き換える形にしないこと
-   （リポジトリのファイルが取り直されず、Dockerfile の変更が反映されない）。
-   Bot（Rust）は、このサーバーでは作らずに GHCR の `:main` を取り直す（5. の手順 3.。`BOT_PULL_POLICY=always`）。
-3. **Portainer の環境変数で `SETTINGS_BACKEND` を上書きしていないことを確かめる。**
-   Bot と管理画面で値が食い違うと、片方の変更がもう片方に届かない。
-4. **すべてのコンテナが起動したことを確かめる。** ログに
-   `ImportError: The SQLAlchemy asyncio module requires that the Python 'greenlet' library is installed`
-   が出ていないこと。出ていたら `requirements.txt` の `SQLAlchemy[asyncio]` が外れている。
+### 上げる前に
+
+1. **バックアップがあること。** `sycs_backup_status` が 1 で、最新のバックアップが今日のもの（戻すときの拠り所になる。
+   [BACKUP.ja.md](BACKUP.ja.md)）。
+2. 開発者パネルの「待っている依頼」が空であること（念のため。残っていても Bot が実行する）。
+3. **通知の公開鍵を控える。** 公開サイトを開いた端末で `https://<公開サイト>/api/push/public-key` を開き、`public_key` の
+   値を写す（上げたあとに同じ値かを比べる。3. の「通知」）。
+4. **イメージがログインなしで取れること。** 本番のサーバーで `docker pull ghcr.io/sukun-inu/sycs-voldemort-nginx:main` が
+   通ること（2026-11-30 に、6 つとも公開で取れることを確かめた。取れなければ、GitHub のパッケージの設定で公開にする）。
+5. **Portainer のスタックの環境変数を見直す。**
+   - そのままでよい: `BOT_IMAGE`・`BOT_PULL_POLICY`（既定と同じ値になった）と、鍵やトークンの類
+   - 消してよい（読まれなくなった。残っていても害は無い）: `BOT_DOCKERFILE`・`COMPOSE_PROFILES`・`ADMIN_HOST_PORT`・
+     `WEB_HOST_PORT`・`ADMIN_HOST_BIND`・`WEB_HOST_BIND`・`ADMIN_WORKERS`・`WEB_WORKERS`・`SETTINGS_BACKEND`・
+     `SETTINGS_LOCK_STALE_SECONDS`・`ADMIN_LIMITER_STORAGE_URI`
+   - **既定から変えているなら、値を確かめる**:
+     - `TRUSTED_PROXY_CIDRS`: nginx のコンテナの帯域（Docker のブリッジ。既定の `172.16.0.0/12` の中）が入っていること。
+       入っていないと、管理画面・Web・配信が全員を nginx の IP として数える（回数の制限とログ）
+     - `ALLOWED_HOSTS`: 公開サイトのホスト名が入っていること（compose が Web と nginx に同じ値を渡す。nginx が返す
+       index.html・`/static` なども、この値で Host を確かめる）
+     - `APP_ROOT_PATH` が空で、`APP_PUBLIC_PATH` が `/`（どちらも既定）。ほかの値だと、Rust の Web は起動しない
+     - `SETTINGS_BACKEND` を `file` にしていないこと（Rust は Postgres の設定だけを読む。既定は `postgres`）
+
+### 上げる
+
+1. **スタックをリポジトリから取り直して、再デプロイする**（イメージを取り直す設定で）。Portainer の web エディタで
+   compose だけを書き換える形にしないこと（リポジトリのファイルが取り直されない）。
+   - 取ってくるのは 6 つ: `sycs-voldemort-bot-rs`・`admin-rs`・`web-rs`・`cdn-rs`・`nginx`・`postgres-backup`（どれも
+     `ghcr.io/sukun-inu/` の下の `:main`）。このサーバーでは何も作らない
+   - 取る途中で `timeout awaiting response headers` などで止まったら、GHCR の一時的な不調。少しおいて再デプロイし直す
+     （サーバーで `docker pull <イメージ>` を手で打つと、取れた層は残り、続きから進む。2026-11-30 に実際に起きた）
+   - 管理画面と Web のコンテナを作り直す数秒のあいだ、画面は nginx が 502 を返す
+2. **3. の表を確かめる。**
+3. **後片付け。**
+   - **古い心拍を消す。** Web の死活は、プロセスごとの名前（`web-<PID>`）で Valkey に残る。Python はワーカーごとに別の
+     名前（`web-7`・`web-8` など）、Rust は 1 プロセスでいつも `web-1`。止めた Python のワーカーの名前は
+     `sycs_up == 0` のまま残り、アラームが鳴り続けるので消す:
+
+     ```sh
+     # 残っている名前を見る
+     docker exec sycs-voldemort-valkey valkey-cli --scan --pattern 'sycs:metrics:hb:web-*'
+     # web-1 のほかを消す（例: Python のワーカーが web-7 と web-8 だったとき）
+     docker exec sycs-voldemort-valkey valkey-cli del sycs:metrics:hb:web-7 sycs:metrics:hb:web-8
+     ```
+   - 使わなくなった Python のイメージ（`sycs-voldemort-admin:local`・`sycs-voldemort-web:local` など）は
+     `docker image prune` で消してよい
 
 ## 3. 上げたあとに確かめること
 
-テストでは確かめられないものだけです。9d8e163 に上げたときの確かめは付録 B に移しました。
-**済んでいないものがあれば、そちらを先に。**
+テストでは確かめられないものだけです。
 
 | 確かめること | どう確かめるか | 何がまずいと失敗するか |
 |---|---|---|
-| 管理画面と公開サイトが、いつもの URL で開く（starlette の版が変わっても） | 管理画面にログインして設定パネルを 1 つ開く。公開サイトを開いて相場が出る | 公開サイトが `Invalid host header`（400）になったら、`ALLOWED_HOSTS` に書いたホストと、開いている URL のホストが違う（大文字小文字は問わなくなったが、形の違う Host は断るようになった） |
-| Bot の `/metal` が値段を返す（値段を取るところを移しても） | Discord で `/metal gold` を打ち、値段が出る | 出ないなら、開発者パネルのログで `metal` のカテゴリの行を見る（`METALPRICE_API_KEY`・回数の上限）。Bot を前の版に戻すのは 4. |
-| Bot の AI が答える（Groq を呼ぶところを移しても） | 応答チャンネルに 1 通書き、AI が答える | 答えないなら、開発者パネルのログで `ai` のカテゴリの行を見る（`GROQ_API_KEY`・回数の上限）。Bot を前の版に戻すのは 4. |
+| **起きている** | `docker ps` に `sycs-voldemort-nginx`（PORTS が 5001・8001）・`sycs-voldemort-cdn`・`sycs-voldemort-admin`・`sycs-voldemort-web`・`sycs-voldemort`・`sycs-voldemort-postgres-backup` がある。`/metrics` の `sycs_up` が `bot`・`admin`・`cdn`・`web-1` とも 1 | nginx が「address already in use」で起きないなら、ホストの 5001・8001 をほかのものが使っている。すぐ落ちるコンテナは `docker logs <名前>` と、`/app/data/logs/` の `admin.log`・`web.log`・`cdn.log` の最後の ERROR |
+| **管理画面: ログインが続いている** | 上げる前に開いていた管理画面を、そのまま読み込み直す。ログインし直さずに開く | ログイン画面に戻るなら、秘密鍵が変わっている（`ADMIN_FLASK_SECRET_KEY` を消していないか） |
+| 管理画面: 見た目 | 画面が崩れていない（CSS・JS・アイコンは nginx が返す）。開発者ツールで `/static/css/base.css` の見出しが `Cache-Control: no-cache, max-age=0, must-revalidate` | 崩れたら `docker logs sycs-voldemort-nginx` の `/static/` の行の状態 |
+| 管理画面: 設定パネル | パネルを 1 つ開いて、値を変えて保存し、読み込み直して残っている。Bot がその設定で動く（例: 読み上げの声） | 保存できないなら、`admin.log` の ERROR（Postgres に届いているか） |
+| 管理画面: 利用者の状態・監視・SQL エディタ | 「利用者の状態」の一覧が出て、1 人を開いて履歴が出る。監視の画面に CPU・メモリ・インシデントが出る。SQL エディタで `SELECT 1` が返り、書き込みを選ばずに `CREATE TABLE …` を流すと、読み取り専用の誤りで断られる | |
+| 管理画面: 開発者パネル | ログが読める・キャッシュの一覧が出る・「地震リプレイ」で Bot に 1 件流れる | Bot に流れないなら、Bot と管理画面が同じ `USER_STATE_POSTGRES_DB` を見ているか |
+| **記録される接続元が、いままでどおり自分の IP** | 開発者パネルのログ（`admin` のカテゴリ）やインシデントの接続元が、自分の IP か Cloudflare の向こうの IP（`172.` で始まる nginx の IP ではない） | `172.` が並ぶなら、`TRUSTED_PROXY_CIDRS` に nginx の帯域が入っていない |
+| **Web: 公開サイト** | いつもの URL で開き、相場・グラフ・予測が出る。計算（グラム数を入れる）が動く。開発者ツールで `/static/styles.css?v=…` の見出しが `Cache-Control: public, max-age=31536000, immutable`、`/` が `Cache-Control: no-store, no-cache, must-revalidate, max-age=0` | `Invalid host header` なら、`ALLOWED_HOSTS` に開いている URL のホストが無い（`docker logs sycs-voldemort-nginx` の先頭の `25-sycs-web-hosts.sh` の行に件数が出る）。相場が出ないなら、`web.log` の ERROR（Postgres に届いているか） |
+| Web: 表の形が合っている | `web.log` に `DB の表の版は 0005 です（Alembic）。定期の仕事を動かせます。` | `DB の表の版が … です` か `alembic_version がありません` なら、5. の手順で 9d8e163 に戻して 1 回起動する（Python が表を今の形にする）。API は答えるが、取り込み・予測・通知の配信が動かない |
+| Web: 定期の仕事の担当になった | `web.log` に `background scheduler started (advisory lock acquired)`（起動時の取り込みと予測が済んでから出る） | `他プロセスが定期ジョブのadvisory lockを保持している` が出たら、古い Web のコンテナが残っている。60 秒ごとに取り直しに行く |
+| Web: 予測が作り直される | 6:05・12:05・18:05（JST）と 0:00 過ぎに、`web.log` に `7日予測データを更新し、DBに保存した。` が出て、画面の予測が新しくなる（AI の要約も出る）。起動の直後は、その日の予測がもうあれば `7日予測データは最新のため更新をスキップした。` が出る | `7日予測データの更新保存に失敗した。` が出ていれば、その文。要約が出ないだけなら、`web.log` の Groq の行（`GROQ_API_KEY`・回数の上限）。Groq に届かなくても、予測そのもの（数）は作られる |
+| **Web: 通知** | `/api/push/public-key` の `public_key` が、上げる前に控えた値と同じ。通知を登録し直せる（画面の通知のボタン） | 値が変わっていたら、鍵のファイル（`shared_secrets` の `/shared/vapid`）を読めていない。**そのまま使い続けない**（登録済みの端末に届かなくなる）。5. の手順で戻して調べる |
+| Web: 翌日 | 0:00（JST）を過ぎたら、その日の相場が増えている（グラフの右端）。11:00 の通知が届き、`web.log` に `日次Push通知を送信した。snapshot=… success=… stale_removed=…` が 1 行だけ出る | 相場が増えていなければ `web.log` の 0:00 過ぎの行（MetalpriceAPI の鍵・回数の上限）。通知が届かず `WebPush送信エラー`・`WebPush VAPID設定エラー` が出ていれば、その文。`別インスタンスで処理中/送信済みのためスキップ` は、その日の分をもう送ってある（Python が送った日に上げたときなど） |
+| **配信** | 監視チャンネルに YouTube の URL を貼り、返ったリンクを開いて MP3 を落とせる（題のファイル名で保存される）。`/app/data/logs/cdn.log` に `配信: guild=… token=… → …` が出る。10 分（`DJAUDIO_CACHE_TTL_SECONDS`）より前のリンクを開くと「410 リンクの有効期限切れ」の案内のページ | 落とせないなら `cdn.log` と nginx のログ。nginx の素の 404 ページなら、置き場の場所（`SYCS_DJAUDIO_CACHE_DIR`）が Bot と違う |
+| 監視 | Netdata のグラフ（`sycs_up` など）が途切れていない。古い心拍を消したあと、`sycs_up` が 0 の行が無い | `/metrics` が 403 なら `METRICS_ALLOWED_CIDRS`。`sycs_up{app="cdn"}` が無い・0 なら、配信のコンテナの `VALKEY_URL` |
+| **`/metrics` が外から読めない** | 外（Cloudflare を通る、いつもの管理画面の URL）で `https://<管理画面>/metrics` を開く。`Forbidden`（403）が返る（CI も、nginx を通して外の IP を名乗る要求が 403 になることを毎回確かめている） | 数が読めてしまったら、`TRUSTED_PROXY_CIDRS` か `METRICS_ALLOWED_CIDRS` を外の帯域まで広げていないかを見る（既定はどちらも `127.0.0.1/32,::1/128,172.16.0.0/12`）。既定のままで読めるなら、5. の手順で戻して知らせる |
+| バックアップ | `sycs_backup_status` が 1 のまま。`docker logs sycs-voldemort-postgres-backup` に `次のバックアップまで … 秒待つ` が出ている | `パスワードファイルが空か存在しない` なら、`shared_secrets` が付いていない |
+| ログが続いている | `admin.log`・`web.log`（と `.jsonl`）に、Python の行のあとから Rust の行が続く（同じファイル名）。配信のログは `cdn.log` に出る | |
+| Bot の `/metal` が値段を返す（値段を取るところを移しても） | Discord で `/metal gold` を打ち、値段が出る | 出ないなら、開発者パネルのログで `metal` のカテゴリの行を見る（`METALPRICE_API_KEY`・回数の上限） |
+| Bot の AI が答える（Groq を呼ぶところを移しても） | 応答チャンネルに 1 通書き、AI が答える | 答えないなら、開発者パネルのログで `ai` のカテゴリの行を見る（`GROQ_API_KEY`・回数の上限） |
 
-## 4. 戻し方
+## 4. 上げると変わること
 
-- **Bot（Rust）:** Portainer のスタックの環境変数 `BOT_IMAGE` を
-  `ghcr.io/sukun-inu/sycs-voldemort-bot-rs:sha-9d8e163d39b7070bf2a2d6b50f1f81658cbb12e0` にして再デプロイする
-  （9d8e163 の Rust の Bot に戻る）。戻したあと `:main` に戻すのを忘れないこと（決め打ちのままだと、次に上げても
-  古い版のまま）。
-- **管理画面・Web（Python）:** 9d8e163 で再デプロイする（イメージも作り直す）。
-- 9d8e163 から先で表の形を変えたら、戻すときの注意をここに書く。
-- 27467d6 まで戻すときは、付録 B の「27467d6 へ戻すとき」。Python の Bot へ戻すとき（Rust をやめるとき）は、5. の
-  「戻し方」。6c61884 まで戻すときは、付録 A の「6c61884 へ戻すとき」。
+Python のときとの違いです。ふつうに使う分には、答えそのものは変わりません。
 
-## 5. Rust の Bot に切り替える（2026-11-28 に済み）
+**nginx が前に立つことで変わること。**
 
-Bot（`sycs-voldemort` のコンテナ）だけを、Python の Bot から Rust の Bot に入れ替えます。管理画面・Web・配信
-（`/dlaudio`）は Python のままです。環境変数の名前と意味は Python と同じにしてあるので、**足すのは Bot の実装を
-選ぶ環境変数 3 つだけ**です。
-
-**切り替える前に満たしていること。**
-
-- 本番が今の `main` の Python の Bot で動いていて、上の 1.〜3. が済んでいる（Python 側の変更と切り替えを
-  同時に入れない。何かあったとき、どちらのせいか分からなくなる）
-- `main` に「DJAudio のメタデータの補い（Deezer。トラッカーの B10b）」が入っている。入っていない版で切り替えると、
-  DJAudio の MP3 に曲名・アーティスト・カバー画像のタグが付かなくなる
-
-**手順。** Rust の Bot のイメージは、CI が `main` への push のたびに作って GHCR に置いています
-（`ghcr.io/sukun-inu/sycs-voldemort-bot-rs`。テストが全部通った版だけ）。本番のサーバーはそれを取ってくるだけで、
-Rust のコンパイルはしません。
-
-1. 取ってこられることを確かめる。本番のサーバーで `docker pull ghcr.io/sukun-inu/sycs-voldemort-bot-rs:main` が
-   ログインなしで通ること
-2. Portainer のスタックの環境変数に 3 つ足す。ほかは変えない。
-   - `BOT_IMAGE=ghcr.io/sukun-inu/sycs-voldemort-bot-rs:main`（版を決め打ちにするなら `:sha-<コミット>`）
-   - `BOT_PULL_POLICY=always`（作らずに取ってくる）
-   - `BOT_DOCKERFILE=docker/bot-rs.Dockerfile`（Portainer で「作り直す」を選んでも、Rust の Bot を作るように。
-     作ることになると、このサーバーでコンパイルするので 30 分以上かかる）
-   （`BOT_SYNC_COMMANDS` を偽にしていないこと。偽だとスラッシュコマンドの定義を登録し直さない）
-3. スタックを再デプロイする（イメージを取り直す設定で）。同じ名前のコンテナを作り直すので、Python の Bot と
-   同時には動かない。新しい `main` の版に上げるときも、同じく再デプロイするだけ（`:main` を取り直す）
-4. 下の表を確かめる
-
-| 確かめること | どう確かめるか | 何がまずいと失敗するか |
-|---|---|---|
-| Bot が起動した | Bot のログ（`/app/data/logs/bot.log`）に `Discord に接続しました` が出て、`/metrics` の `sycs_up{app="bot"}` が 1 | 起動しない・すぐ落ちるなら、ログの最後の ERROR を見る |
-| スラッシュコマンドが応える | どこかのサーバーで `/bot help` を打つ。ログに `[CMD] /bot help` の行が出る | 「アプリケーションが応答しませんでした」なら、定義の登録か、Bot が届いていない |
-| 読み上げ | 読み上げを使っているサーバーの VC で、Bot が入って喋る | 喋らないなら、ログのカテゴリ `tts`・`voice` の行 |
-| 地震の通知 | 開発者パネルの「地震リプレイ」で 1 件流し、札と地図が付いた通知が届く | 地図が付かないなら、ログのカテゴリ `earthquake` の行 |
-| ニュース | 開発者パネルの「今すぐ実行」（ニュース）で、ログのカテゴリ `news` に巡回の行が出る | |
-| DJAudio | 監視チャンネルに YouTube の URL を貼り、⏳ → ✅ とリンクが返り、リンクから落とせる（配信は今までどおり管理画面のコンテナ） | 失敗が続くなら、ログのカテゴリ `djaudio` の行（yt-dlp の誤りの末尾も出る） |
-| ログが続いている | `bot.log`・`bot.jsonl` に、Python の Bot の行のあとから Rust の Bot の行が続く（同じファイル名） | |
-
-**戻し方。** 足した 3 つの環境変数を消して再デプロイします（このサーバーで Python の Bot を作る）。Rust の Bot の
-ひとつ前の版に戻したいだけなら、`BOT_IMAGE` を `:sha-<ひとつ前のコミット>` にして再デプロイします。
-
-- 設定・利用者の状態・依頼は、Python と Rust で同じ表を同じ形で使っているので、戻しても失いません（Rust の Bot が
-  書いた分も Python の Bot が読めます）。
-- DJAudio の置き場も同じ形です（切り替える前後に出した配信のリンクは、どちらでも開けます）。
-- スラッシュコマンドの定義は同じ中身なので、戻して登録し直しても変わりません。
-
-## 6. nginx と Rust の配信に切り替える（まだ。本人がする）
-
-管理画面・Web の前に nginx を置き、配信（`/dlaudio/`）を Rust に入れ替えます。nginx は**ホストの同じ口（5001・8001）で受ける**ので、
-Cloudflare のトンネルの設定は変えません。管理画面と Web は Python のまま（nginx の後ろに回るだけ）です。
-
-nginx がすること:
-
-- 管理画面（5001）: `/static/` は焼き込んだファイルを Python と同じ見出しで返す（CSS と JS は Python のイメージと同じく最小化済み）。
-  `/dlaudio/` は Rust の配信へ。それ以外は Python の管理画面へ（`/metrics` も。Netdata の設定は変えない）
-- Web（8001）: `/static/` は焼き込んだファイルを Python と同じ見出し・同じキャッシュの扱い（`?v=` つきは 1 年、無しは 5 分）・
-  同じ圧縮で返す。`/`・`/index.html`・SPA の経路・`/sw.js`・`/manifest.webmanifest` と、予約の先頭（`/docs` など）の 404 も
-  nginx が返す（index.html と sw.js は、イメージを作るときに Python と同じ形に書き換えてある）。Python の Web へ回すのは
-  `/api` と `/health` だけ。許すホスト（`ALLOWED_HOSTS`）は nginx も同じ値で確かめる
-- 配信のファイル: Rust の配信がリンクを確かめて `X-Accel-Redirect` を返し、ファイルそのものは nginx が置き場から送る
-  （Range・大きいファイルは nginx）。答え（期限切れ・別のサーバー・壊れた情報・ファイル名の書き方・案内のページと JSON）は
-  Python と同じ（基準で確かめてある）
-
-**切り替える前に満たしていること。**
-
-- 本番が今の `main` の Python（管理画面・Web）で動いていて、上の 1.〜3. が済んでいる（ほかの変更と同時に入れない）
-- GHCR の 2 つのイメージがログインなしで取れる。本番のサーバーで
-  `docker pull ghcr.io/sukun-inu/sycs-voldemort-nginx:main` と `docker pull ghcr.io/sukun-inu/sycs-voldemort-cdn-rs:main` が通ること
-  （**初めて置かれたパッケージは非公開のことがある**。通らなければ GitHub のパッケージの設定で公開にする。Bot のイメージと同じ）
-- `TRUSTED_PROXY_CIDRS` を既定から変えているなら、nginx のコンテナ（compose のネットワーク。Docker のブリッジの 172.16.0.0/12 の中）が
-  入っていること。入っていないと、管理画面・Web・配信が全員を nginx の IP として数える（レート制限とログ）
-- `ALLOWED_HOSTS` を既定から変えているなら、Portainer のスタックの環境変数に書いてあること（compose が Web と nginx に同じ値を
-  渡す。nginx が返す index.html・`/static` なども、この値で Host を確かめる）
-
-**手順。**
-
-1. Portainer のスタックの環境変数に足す。ほかは変えない。
-   - `COMPOSE_PROFILES=nginx`（nginx と配信のコンテナを起こす）
-   - `ADMIN_HOST_PORT=127.0.0.1:15001`（Python の管理画面をホストの 5001 から外す。サーバーの中から直に見たいとき用に、
-     127.0.0.1 の 15001 に残す）
-   - `WEB_HOST_PORT=127.0.0.1:18001`（Web も同じ）
-2. スタックを再デプロイする（イメージを取り直す設定で）。nginx がホストの 5001・8001 を受ける
-3. 下の表を確かめる
-
-`COMPOSE_PROFILES` が Portainer で効かない（nginx と配信のコンテナが出てこない）ときは、サーバーで
-`docker compose --profile nginx up -d` を打つ（スタックの置き場で）。
-
-| 確かめること | どう確かめるか | 何がまずいと失敗するか |
-|---|---|---|
-| 起きている | `docker ps` に `sycs-voldemort-nginx`（PORTS が 5001・8001）と `sycs-voldemort-cdn` があり、管理画面が `127.0.0.1:15001`、Web が `127.0.0.1:18001` | nginx が「address already in use」で起きないなら、手順 1. の `*_HOST_PORT` が効いていない |
-| 管理画面 | いつもの URL でログインし、設定パネルを 1 つ開いて保存する。`docker logs sycs-voldemort-nginx` にその行が出る | 502 なら nginx から管理画面へ届いていない（`NGINX_ADMIN_UPSTREAM`。既定は `sycs-voldemort-admin:5001`） |
-| 管理画面に記録される接続元が、いままでどおり自分の IP | 開発者パネルのログ（`admin` のカテゴリ）やインシデントの接続元が、自分の IP か Cloudflare の向こうの IP（`172.` で始まる nginx の IP ではない） | `172.` が並ぶなら、`TRUSTED_PROXY_CIDRS` に nginx の帯域が入っていない |
-| 管理画面の見た目 | 画面が崩れていない（CSS・JS・アイコンが読めている）。開発者ツールで `/static/css/base.css` の見出しが `Cache-Control: no-cache, max-age=0, must-revalidate` | 崩れたら `docker logs sycs-voldemort-nginx` の `/static/` の行の状態 |
-| Web | 公開サイトを開き、相場とグラフが出る（計算・予測・通知の登録も動く。`/api` は Python へ回る）。開発者ツールで `/static/styles.css?v=…` の見出しが `Cache-Control: public, max-age=31536000, immutable`、`/` が `Cache-Control: no-store, no-cache, must-revalidate, max-age=0` | 「Invalid host header」が出るなら、nginx に渡る許すホストが Web と違う（`docker logs sycs-voldemort-nginx` の先頭の `25-sycs-web-hosts.sh` の行に件数が出る）。相場が出ないなら `/api` が 502（Web へ届いていない） |
-| 配信 | 監視チャンネルに YouTube の URL を貼り、返ったリンクを開いて MP3 を落とせる（題のファイル名で保存される）。`/app/data/logs/cdn.log` に `配信: guild=… token=… → …` が出る | 落とせないなら `cdn.log` と nginx のログ。nginx の素の 404 ページなら、置き場の場所（`SYCS_DJAUDIO_CACHE_DIR`）が Bot と違う |
-| 期限切れのリンク | 10 分（`DJAUDIO_CACHE_TTL_SECONDS`）より前のリンクを開くと「410 リンクの有効期限切れ」の案内のページ | |
-| `/metrics` | `sycs_up{app="cdn"}` が 1。Netdata のグラフ（管理画面の `sycs_up` など）が途切れていない | `sycs_up{app="cdn"}` が無い・0 なら、配信のコンテナの `VALKEY_URL` |
-
-**切り替えると変わること**（Python のときとの違い。Web の `/docs` など〔下〕のほかは、答えそのものは変わらない）:
-
-- 配信の数（`sycs_requests_total`・`sycs_http_responses_total`）が `app="admin"` から `app="cdn"` に移る。管理画面の TPS
-  （`sycs_admin_request_tps`）とインシデント一覧には、配信のリクエストが入らなくなる（5xx は数と `cdn.log` に残る）
-- 配信のログが `admin.log` から `cdn.log`・`cdn.jsonl`（カテゴリはいままでと同じ `cdn`。置き場を読むところは `djaudio`）
-- 配信のファイルの `ETag` の値が nginx の形になる（中身・`Last-Modified`・Range は同じに働く）
-- 1 分 300 回の制限（配信の経路ごと・接続元ごと）は、Valkey ではなく配信のプロセスの中で数える（配信を再起動すると 0 に戻る）
-- nginx が返す管理画面の静的ファイル（`/static/`）は、管理画面のセッションの期限を延ばさない（Python は静的ファイルを返す
-  たびにも Cookie を書き直していた）
-- Web の `/docs`・`/redoc`・`/openapi.json`（FastAPI が自動で出していた API の文書）が 404 になる（出さないと決めた。
-  `rust/apps/web/PLAN.ja.md` の 11. の 1.）
-- Web の `HEAD` の要求に、`/`・`/sw.js` などが 200 で答える（Python は 405）。`/static/…` の `ETag` の値が nginx の形になり、
+- 管理画面の静的ファイル（`/static/`）と、Web の画面（`/`・`/index.html`・SPA の経路・`/sw.js`・`/manifest.webmanifest`）・
+  `/static/` は、nginx が焼き込んだものを返す（見出し・キャッシュの扱い・圧縮は Python と同じ。index.html と sw.js の
+  中身も同じなので、ブラウザのキャッシュは作り直されない）。`/static/…` の `ETag` の値が nginx の形になり、
   `/manifest.webmanifest` には `ETag` が付かなくなる（どれも再検証が 1 回起きるだけ）
-- Web の index.html と sw.js の中身は変わらない（`?v=` と Service Worker のキャッシュ名は Python と同じ値なので、ブラウザの
-  キャッシュは作り直されない）
+- nginx が返す管理画面の静的ファイルは、管理画面のセッションの期限を延ばさない（Python は静的ファイルを返すたびにも
+  Cookie を書き直していた）
+- Web の `HEAD` の要求に、`/`・`/sw.js` などが 200 で答える（Python は 405）
+- **Web の `/docs`・`/redoc`・`/openapi.json`（FastAPI が自動で出していた API の文書）が 404 になる**（出さないと決めた）
+- 管理画面と Web に、nginx を通さずに届く道は無くなった（ホストに口を出すのは nginx だけ）
 
-**戻し方。**
+**配信（`/dlaudio/`）。**
 
-- **全部戻す:** 手順 1. で足した環境変数（`COMPOSE_PROFILES`・`ADMIN_HOST_PORT`・`WEB_HOST_PORT`）を
-  消して再デプロイし、残った nginx と配信のコンテナを消す（`docker rm -f sycs-voldemort-nginx sycs-voldemort-cdn`）。Python の管理画面と
-  Web がホストの 5001・8001 に戻る
-- **配信だけ Python に戻す**（nginx は使い続ける）: `NGINX_CDN_UPSTREAM=sycs-voldemort-admin:5001` を足して再デプロイする
-  （Python の管理画面がファイルを自分で送る。Rust の配信のコンテナは止めてよい）。**管理画面を Rust にしている間は
-  使えない**（7.。先に管理画面を Python に戻す）
-- 版を 1 つ前に戻すだけなら、`NGINX_IMAGE`・`CDN_IMAGE` を `:sha-<ひとつ前のコミット>` にして再デプロイする
-- 配信のリンクは、どちらで出したものも、どちらでも開ける（置き場は Bot と同じボリュームで、形も同じ）
+- Rust の配信がリンクを確かめ、ファイルそのものは nginx が置き場から送る。答え（期限切れ・別のサーバー・壊れた情報・
+  ファイル名の書き方・案内のページと JSON）は Python と同じ。ファイルの `ETag` の値は nginx の形になる
+- 配信の数（`sycs_requests_total`・`sycs_http_responses_total`）が `app="admin"` から `app="cdn"` に移る。管理画面の TPS
+  （`sycs_admin_request_tps`）とインシデント一覧には、配信の要求が入らなくなる（5xx は数と `cdn.log` に残る）
+- 配信のログが `admin.log` から `cdn.log`・`cdn.jsonl` に移る（カテゴリはいままでと同じ `cdn`。置き場を読むところは `djaudio`）
+- 1 分 300 回の制限（配信の経路ごと・接続元ごと）は、配信のプロセスの中で数える（配信を作り直すと 0 に戻る）
+- 配信のリンクは、Python が出したものも、そのまま開ける（置き場も形も同じ）
 
-## 7. Rust の管理画面に切り替える（まだ。本人がする）
+**管理画面。**
 
-管理画面（`sycs-voldemort-admin` のコンテナ）だけを、Python から Rust に入れ替えます。Bot のときと同じ形で、
-**足すのは管理画面の実装を選ぶ環境変数 3 つだけ**です。同じ名前のコンテナを入れ替えるので、nginx の設定も
-Cloudflare のトンネルも変えません。
-
-答えは Python と同じです（画面の HTML・JSON・見出し・Cookie・エラーの文まで、Python に答えさせた基準と突き合わせて
-あります）。**ログインは切れません**（同じ秘密鍵〔`ADMIN_FLASK_SECRET_KEY` か、同じボリュームの鍵のファイル〕で、
-同じ形の Cookie を読み書きします）。
-
-**切り替える前に満たしていること。**
-
-- **6.（nginx と Rust の配信）が済んでいる。** Rust の管理画面は `/static/`（CSS・JS・アイコン）と `/dlaudio/` を自分では
-  返しません。nginx が居ないと、画面が崩れ、配信のリンクが開けません
-- 本番が今の `main` の Python の管理画面で動いていて、上の 1.〜3. が済んでいる（ほかの変更と同時に入れない）
-- GHCR のイメージがログインなしで取れる。本番のサーバーで
-  `docker pull ghcr.io/sukun-inu/sycs-voldemort-admin-rs:main` が通ること（**初めて置かれたパッケージは非公開のことが
-  ある**。通らなければ GitHub のパッケージの設定で公開にする。Bot のイメージと同じ）
-- `SETTINGS_BACKEND` が `postgres`（既定）。Rust の管理画面は Postgres の設定だけを読みます（`file` にしていても
-  Postgres を読み、起動のログに警告を出します）
-- `TRUSTED_PROXY_CIDRS` を既定から狭めていないこと（6. と同じ。nginx のコンテナの帯域が入っていること）
-
-**手順。**
-
-1. Portainer のスタックの環境変数に 3 つ足す。ほかは変えない。
-   - `ADMIN_IMAGE=ghcr.io/sukun-inu/sycs-voldemort-admin-rs:main`（版を決め打ちにするなら `:sha-<コミット>`）
-   - `ADMIN_PULL_POLICY=always`（作らずに取ってくる）
-   - `ADMIN_DOCKERFILE=docker/admin-rs.Dockerfile`（Portainer で「作り直す」を選んでも、Rust の管理画面を作るように。
-     作ることになると、このサーバーでコンパイルするので時間がかかる）
-2. スタックを再デプロイする（イメージを取り直す設定で）。同じ名前のコンテナを作り直すので、Python の管理画面と
-   同時には動かない。新しい `main` の版に上げるときも、同じく再デプロイするだけ（`:main` を取り直す）
-3. 下の表を確かめる
-
-| 確かめること | どう確かめるか | 何がまずいと失敗するか |
-|---|---|---|
-| 起動した | 管理画面のログ（`/app/data/logs/admin.log`）に `管理画面を起動します` が出て、`/metrics` の `sycs_up{app="admin"}` が 1 | 起動しない・すぐ落ちるなら、`docker logs sycs-voldemort-admin` と `admin.log` の最後の ERROR |
-| ログインが続いている | 切り替える前に開いていた管理画面を、そのまま読み込み直す。ログインし直さずに開く | ログイン画面に戻るなら、秘密鍵が変わっている（`ADMIN_FLASK_SECRET_KEY` を消していないか） |
-| 見た目 | 画面が崩れていない（CSS・JS・アイコンは nginx が返す） | 崩れるなら 6. が済んでいない（nginx を通っていない） |
-| 設定パネル | パネルを 1 つ開いて、値を変えて保存し、読み込み直して残っている。Bot がその設定で動く（例: 読み上げの声） | 保存できないなら、`admin.log` の ERROR（Postgres に届いているか） |
-| 利用者の状態 | 「利用者の状態」の一覧が出て、1 人を開いて履歴が出る | |
-| 監視 | 監視の画面に CPU・メモリ・インシデントが出る。Netdata のグラフ（`sycs_up` など）が途切れていない | `/metrics` が 403 なら `METRICS_ALLOWED_CIDRS`（6. のあとは変わらないはず） |
-| 開発者パネル | ログが読める・キャッシュの一覧が出る・「地震リプレイ」で Bot に 1 件流れる | Bot に流れないなら、Bot と管理画面が同じ `USER_STATE_POSTGRES_DB` を見ているか |
-| SQL エディタ | `SELECT 1` が返る。書き込みを選ばずに `CREATE TABLE …` を流すと、読み取り専用の誤りで断られる | |
-| ログが続いている | `admin.log`・`admin.jsonl` に、Python の行のあとから Rust の行が続く（同じファイル名） | |
-
-**切り替えると変わること**（Python のときとの違い。ふつうに使う分には、答えそのものは変わらない）:
-
-- 回数の制限（ログインの試行など）を、Valkey ではなく管理画面のプロセスの中で数える（管理画面を再起動すると 0 に戻る）。
-  `ADMIN_LIMITER_STORAGE_URI` は読まない
-- `ADMIN_WORKERS` は読まない（1 プロセスで動く。2 以上にしていると、起動のログに警告が出るだけ）。
-  `SETTINGS_LOCK_STALE_SECONDS` も読まない（ファイルの設定のためのもの）
+- **ログインは切れない**（同じ秘密鍵で、同じ形の Cookie を読み書きする）
+- 回数の制限（ログインの試行など）を、Valkey ではなく管理画面のプロセスの中で数える（管理画面を作り直すと 0 に戻る）
 - Postgres が落ちていて設定を読めないとき、Python は入力欄 1 つごとに最長 30 秒待ち、その間は管理画面の全部が止まって
   いた。Rust は 1 回の要求で 1 回だけ待ち、ほかの要求は止めない（出る誤りの文は同じ）
 - `/health` が 200 を返す（Python は 404）
-- ホストの `127.0.0.1:15001`（nginx を通さない口）から開くと、`/static/` が 404 になって画面が崩れる（Python は自分で
-  返していた）。確かめるときは、いつもの URL（nginx を通る）で開く
 - 開発者パネルで外へ出られなかったとき（P2P地震情報・ニュース・Discord）の理由の文の後ろ半分が、Python のものと違う
   （前置きの「接続できません（…」は同じ）
 - SQL エディタで、複合型・範囲型・幾何の型・`bit` の列は、Postgres が書く文字のまま出る（Python は別の書き方だった）。
   数・文字・日付・JSON・配列などは同じ
-- Discord・Groq などへ名乗る名前（User-Agent）が変わる（相手には害が無い）
-- **6. の「配信だけ Python に戻す」は使えなくなる**（Rust の管理画面は `/dlaudio/` を持たない）。配信を Python に
-  戻したいときは、先に管理画面を Python に戻す
 
-**戻し方。** 足した 3 つの環境変数を消して再デプロイします（このサーバーで Python の管理画面を作る）。Rust の
-ひとつ前の版に戻したいだけなら、`ADMIN_IMAGE` を `:sha-<ひとつ前のコミット>` にして再デプロイします。
+**Web。**
 
-- 設定・利用者の状態・依頼（開発者パネルから Bot へ）・インシデント・心拍・ログは、Python と Rust で同じ置き場を
-  同じ形で使っているので、戻しても失いません
-- セッションの Cookie も同じ形なので、戻してもログインは切れません
-- Python に戻すと、回数の制限はまた Valkey で数えます（Rust が数えていた分は引き継がれません）
-
-## 8. Rust の Web に切り替える（まだ。本人がする）
-
-公開サイトの API（`sycs-voldemort-web` のコンテナ）だけを、Python から Rust に入れ替えます。Bot・管理画面のときと
-同じ形で、**足すのは Web の実装を選ぶ環境変数 3 つだけ**です。同じ名前のコンテナを入れ替えるので、nginx の設定も
-Cloudflare のトンネルも変えません。
-
-答えは Python と同じです（JSON・見出し・エラーの文まで、Python に答えさせた基準と突き合わせてあります。予測の数は
-小数の最後の桁まで、通知の本文の暗号は同じ乱数なら同じバイトになることまで比べてあります）。相場・
-予測・通知の購読は同じ表を、VAPID の鍵は同じファイルを、キャッシュとレート制限は同じ Valkey の鍵を、そのまま使います。
-**通知の購読は切れません**（配る公開鍵が同じなので、ブラウザは登録し直しません）。
-
-**切り替える前に満たしていること。**
-
-- **6.（nginx）が済んでいる。** Rust の Web が答えるのは `/api` と `/health` だけです。画面（index.html・sw.js・
-  manifest）と `/static/` は nginx が返します。nginx が居ないと、公開サイトが開きません
-- 本番が今の `main` の Python の Web で動いていて、上の 1.〜3. が済んでいる（ほかの変更と同時に入れない）。
-  **Python の Web が 1 回は起動していること**が、表の形の拠り所です（Python の Web は起動のたびに表を今の形に
-  直します。Rust の Web は直さず、形が合っているかを確かめるだけです）
-- GHCR のイメージがログインなしで取れる。本番のサーバーで
-  `docker pull ghcr.io/sukun-inu/sycs-voldemort-web-rs:main` が通ること（**初めて置かれたパッケージは非公開のことが
-  ある**。通らなければ GitHub のパッケージの設定で公開にする。Bot のイメージと同じ）
-- `APP_ROOT_PATH` が空で、`APP_PUBLIC_PATH` が `/`（どちらも既定）。ほかの値にしていると、Rust の Web は起動しません
-- `TRUSTED_PROXY_CIDRS` を既定から狭めていないこと（6. と同じ。nginx のコンテナの帯域が入っていること）
-- 切り替える前の公開鍵を控えておく（下の表の「通知」で比べる）。公開サイトを開いた端末で
-  `https://<公開サイト>/api/push/public-key` を開き、`public_key` の値を写す
-
-**手順。**
-
-1. Portainer のスタックの環境変数に 3 つ足す。ほかは変えない。
-   - `WEB_IMAGE=ghcr.io/sukun-inu/sycs-voldemort-web-rs:main`（版を決め打ちにするなら `:sha-<コミット>`）
-   - `WEB_PULL_POLICY=always`（作らずに取ってくる）
-   - `WEB_DOCKERFILE=docker/web-rs.Dockerfile`（Portainer で「作り直す」を選んでも、Rust の Web を作るように。
-     作ることになると、このサーバーでコンパイルするので時間がかかる）
-2. スタックを再デプロイする（イメージを取り直す設定で）。同じ名前のコンテナを作り直すので、Python の Web と
-   同時には動かない（作り直す数秒のあいだ、`/api` は nginx が 502 を返す。画面は nginx が返し続ける）。新しい `main` の
-   版に上げるときも、同じく再デプロイするだけ（`:main` を取り直す）
-3. 下の表を確かめる
-
-| 確かめること | どう確かめるか | 何がまずいと失敗するか |
-|---|---|---|
-| 起動した | Web のログ（`/app/data/logs/web.log`）に `Web を起動します` が出て、`/metrics` の `sycs_up{app="web-1"}` が 1 | 起動しない・すぐ落ちるなら、`docker logs sycs-voldemort-web` と `web.log` の最後の ERROR（`APP_PUBLIC_PATH`・VAPID の鍵のファイル・予測の時刻の設定が読めないときは、理由を書いて止まる） |
-| 表の形が合っている | `web.log` に `DB の表の版は 0005 です（Alembic）。定期の仕事を動かせます。` | `DB の表の版が … です` か `alembic_version がありません` なら、Python の Web に戻して 1 回起動する（表が今の形になる）。API は答えるが、取り込み・予測・通知の配信が動かない |
-| 定期の仕事の担当になった | `web.log` に `background scheduler started (advisory lock acquired)`（起動時の取り込みと予測が済んでから出る） | `他プロセスが定期ジョブのadvisory lockを保持している` が出たら、Python の Web がまだ動いている（同じ名前のコンテナなら起きない）。60 秒ごとに取り直しに行く |
-| 公開サイト | いつもの URL で開き、相場・グラフ・予測が出る。計算（グラム数を入れる）が動く | 相場が出ないなら `web.log` の ERROR（Postgres に届いているか）。`Invalid host header` なら `ALLOWED_HOSTS` |
-| 予測が作り直される | 6:05・12:05・18:05（JST）と 0:00 過ぎに、`web.log` に `7日予測データを更新し、DBに保存した。` が出て、画面の予測が新しくなる（AI の要約も出る）。起動の直後は、その日の予測がもうあれば `7日予測データは最新のため更新をスキップした。` が出る | `7日予測データの更新保存に失敗した。` が出ていれば、その文。要約が出ないだけなら、`web.log` の Groq の行（`GROQ_API_KEY`・回数の上限）。Groq に届かなくても、予測そのもの（数）は作られる |
-| 通知 | `/api/push/public-key` の `public_key` が、切り替える前に控えた値と同じ。通知を登録し直せる（画面の通知のボタン） | 値が変わっていたら、鍵のファイル（`shared_secrets` の `/shared/vapid`）を読めていない。**そのまま使い続けない**（登録済みの端末に届かなくなる）。Python に戻して調べる |
-| 監視 | `/metrics` に `sycs_up{app="web-1"}` が 1 で出る。Python のワーカーの行（`sycs_up{app="web-<ほかの数字>"}`）が 0 のまま残るので消す（下の「古い心拍を消す」） | 消さないと、`sycs_up == 0` のアラームが鳴り続ける |
-| ログが続いている | `web.log`・`web.jsonl` に、Python の行のあとから Rust の行が続く（同じファイル名） | |
-| 翌日 | 0:00（JST）を過ぎたら、その日の相場が増えている（グラフの右端）。11:00 の通知が届き、`web.log` に `日次Push通知を送信した。snapshot=… success=… stale_removed=…` が 1 行だけ出る | 相場が増えていなければ `web.log` の 0:00 過ぎの行（MetalpriceAPI の鍵・回数の上限）。通知が届かず `WebPush送信エラー`・`WebPush VAPID設定エラー` が出ていれば、その文。`別インスタンスで処理中/送信済みのためスキップ` は、その日の分をもう送ってある（Python が送った日に切り替えたときなど） |
-
-**古い心拍を消す。** Web の死活は、プロセスごとの名前（`web-<PID>`）で Valkey に残ります。Python はワーカーごとに
-別の名前（`web-7`・`web-8` など）、Rust は 1 プロセスでいつも `web-1` です。止めた側の名前は 0 のまま残るので、
-切り替えたあと（戻したあとも）、動いていない方を消します。
-
-```sh
-# 残っている名前を見る
-docker exec sycs-voldemort-valkey valkey-cli --scan --pattern 'sycs:metrics:hb:web-*'
-# 動いていない方を消す（例: Rust に切り替えたあと、Python のワーカーが web-7 と web-8 だったとき）
-docker exec sycs-voldemort-valkey valkey-cli del sycs:metrics:hb:web-7 sycs:metrics:hb:web-8
-```
-
-**切り替えると変わること**（Python のときとの違い。ふつうに使う分には、答えそのものは変わらない）:
-
-- 1 プロセスで動く（`WEB_WORKERS` は読まない）。監視の Web の系列は `web-1` の 1 つになる（上の「古い心拍を消す」）
+- **通知の購読は切れない**（相場・予測・購読は同じ表を、VAPID の鍵は同じファイルを、キャッシュと回数の制限は同じ Valkey の
+  鍵を、そのまま使う。配る公開鍵が同じなので、ブラウザは登録し直さない）
+- 1 プロセスで動く。監視の Web の系列は `web-1` の 1 つになる（2. の「古い心拍を消す」）
 - 起動のたびの仕事（その日の相場の取り込み・予測）のあいだも、要求に答える（Python は、担当のワーカーが終わるまで
   要求を受けなかった）
-- **表を作らない・直さない。** Python の Web は起動のたびに移行（Alembic）を流していた。Rust の Web は、表の版が
-  合っているかを確かめるだけ（上の表の「表の形が合っている」）。Postgres に届かない・版が違うときも、Web は起動して
-  `/health` に答える（定期の仕事だけが止まり、60 秒ごとに確かめ直す）。Python は起動しなかった
+- **表を作らない・直さない。** Python の Web は起動のたびに移行（Alembic）を流していた。Rust の Web は、表の版が合って
+  いるかを確かめるだけ（3. の「表の形が合っている」）。Postgres に届かない・版が違うときも、Web は起動して `/health` に
+  答える（定期の仕事だけが止まり、60 秒ごとに確かめ直す）。Python は起動しなかった
 - Postgres が再起動しているあいだ（接続を断られるあいだ）、相場の API は最長 `DB_POOL_TIMEOUT`（既定 30 秒）、
   Postgres が起きてくるのを待ってから答える（起きてこなければ 500。Python はすぐに 500 を返していた）
-- `/health` と `/api` のほか（`/`・`/static/…` など）は、nginx を通さずに直に尋ねると 404（Python は自分で返して
-  いた）。ホストの `127.0.0.1:18001` から確かめるときは `/health` か `/api/…` で
 - `APP_PUBLIC_PATH` が `/` 以外・`APP_ROOT_PATH` が空でない・VAPID の鍵が P-256 でない・予測の時刻
   （`FORECAST_REFRESH_EXTRA_HOURS_JST`・`FORECAST_REFRESH_MINUTE_JST`）が読めないときは、理由をログに書いて起動しない
-- 外のサービスへ名乗る名前（User-Agent）が変わる（相手には害が無い）: Groq へは `sycs-web (groq)`（Python は groq の
-  SDK の名前。Bot は `sycs-bot (groq)` なので、Groq の利用の記録で見分けられる）、MetalpriceAPI と Push サービスへは
-  付けない（Python は aiohttp・`python-requests` の名前）。為替（Frankfurter）とニュース（Google News）へは Python と同じ
 - 予測の材料の取り方の細部: 為替とニュースの取得で、1 回の読み取りごとの上限（Python は 20 秒から）は付けていない
   （全体の上限と接続の上限は同じ。止まったときは Python と同じく「材料なし」で予測を作る）。AI の答えの JSON が
   200 段より深ければ読まない（Python はもっと深くまで読む。読めないときは、どちらも「AI の判定なし」で予測を作る）
@@ -351,12 +161,53 @@ docker exec sycs-voldemort-valkey valkey-cli del sycs:metrics:hb:web-7 sycs:metr
 - uvicorn が書いていた 1 要求ごとの行（`docker logs` の `"GET /api/… HTTP/1.1" 200`）は出なくなる。要求の行は
   nginx のログ（`docker logs sycs-voldemort-nginx`）にある
 
-**戻し方。** 足した 3 つの環境変数を消して再デプロイします（このサーバーで Python の Web を作る）。Rust の
-ひとつ前の版に戻したいだけなら、`WEB_IMAGE` を `:sha-<ひとつ前のコミット>` にして再デプロイします。
+**外のサービスへ名乗る名前（User-Agent）が変わる。** 相手には害が無い。Groq へは管理画面が `sycs-bot (groq)`・Web が
+`sycs-web (groq)`（Python は groq の SDK の名前）、MetalpriceAPI と Push サービスへは付けない（Python は aiohttp・
+`python-requests` の名前）。管理画面が Discord・P2P地震情報・ニュースへ名乗る名前も変わる。Web が為替（Frankfurter）と
+ニュース（Google News）へ名乗る名前は Python と同じ。
 
-- 相場・予測・購読の表、VAPID の鍵のファイル、Valkey のキャッシュとレート制限の鍵は、Python と Rust で同じ置き場を
-  同じ形で使っているので、戻しても失いません（通知の購読も切れません）
-- 戻したあとも「古い心拍を消す」をする（今度は `sycs:metrics:hb:web-1` が残る）
+## 5. 戻し方
+
+**Rust のひとつ前の版に戻す**（上げたら調子が悪い、というときの、ふつうの戻し方）。イメージの版を決め打ちにして
+再デプロイする（6. の表）。例: `WEB_IMAGE=ghcr.io/sukun-inu/sycs-voldemort-web-rs:sha-<ひとつ前のコミット>`。
+直ったら `:main` に戻すのを忘れないこと（決め打ちのままだと、次に上げても古い版のまま）。
+
+**9d8e163（Python の管理画面・Web・配信）へ戻す。** Rust に切り替えたこと自体をやめるときの戻し方。
+
+1. **先に、nginx と配信のコンテナを消す**（`docker rm -f sycs-voldemort-nginx sycs-voldemort-cdn`）。nginx がホストの
+   5001・8001 を持っているので、残したまま戻すと、Python の管理画面と Web が「port is already allocated」で起きない。
+   ここから 2. が済むまで、管理画面と公開サイトは開けない
+2. Portainer のスタックの参照（Repository reference）を `refs/tags/prod-9d8e163` にして、再デプロイする（このサーバーで
+   Python のイメージを作るので、数分かかる）。環境変数は、上げる前のままでよい（`BOT_IMAGE` などは 9d8e163 でも読む）。
+   Python の管理画面と Web が、ホストの 5001・8001 に戻る
+3. 古い心拍を消す（今度は `sycs:metrics:hb:web-1` と `sycs:metrics:hb:cdn` が残る。2. の後片付けと同じやり方）
+
+戻しても失わないもの: 設定・利用者の状態・依頼（開発者パネルから Bot へ）・インシデント・相場・予測・通知の購読の表、
+VAPID の鍵のファイル、ログ、配信の置き場は、Python と Rust で同じ置き場を同じ形で使っている。セッションの Cookie も
+同じ形なので、ログインも切れない。回数の制限は引き継がれない（Rust がプロセスの中で数えていた分は消える）。
+
+## 6. 版の決め打ちと、GHCR に届かないとき
+
+本番が取ってくるイメージは、既定では `:main`（`main` に何か入るたびに、CI が作り直して置き直す）。再デプロイすると、
+そのときの `main` の版になる。CI は、lint とテストが全部通り、イメージごとの確かめ（本番の CPU のふりでの起動・本番の
+compose と同じ付け方での起動）と、全部を一緒に起こす確かめ（本番と同じ `docker-compose.yml` で Bot のほかを起こし、
+nginx を通して管理画面・Web・配信・`/metrics`・バックアップに届くこと）が通ってから置く。
+
+| サービス | イメージを選ぶ環境変数 | 既定 |
+|---|---|---|
+| Bot | `BOT_IMAGE` | `ghcr.io/sukun-inu/sycs-voldemort-bot-rs:main` |
+| 管理画面 | `ADMIN_IMAGE` | `ghcr.io/sukun-inu/sycs-voldemort-admin-rs:main` |
+| Web | `WEB_IMAGE` | `ghcr.io/sukun-inu/sycs-voldemort-web-rs:main` |
+| 配信 | `CDN_IMAGE` | `ghcr.io/sukun-inu/sycs-voldemort-cdn-rs:main` |
+| nginx | `NGINX_IMAGE` | `ghcr.io/sukun-inu/sycs-voldemort-nginx:main` |
+| バックアップ | `BACKUP_IMAGE` | `ghcr.io/sukun-inu/sycs-voldemort-postgres-backup:main` |
+
+- **版を決め打ちにする**: 名札を `:sha-<コミットの 40 桁>` にする（どのコミットにも、この名札がある）。全部を同じ版に
+  揃えるなら、6 つとも同じコミットにする
+- **GHCR に届かないとき**（取る途中で止まる・GitHub が落ちている）: 急ぎで上げ直すだけなら、`BOT_PULL_POLICY` などの
+  `*_PULL_POLICY` を `missing` にすると、サーバーにもうある版のまま上げ直せる（新しい版は取りに行かない）。済んだら消して
+  `always`（既定）に戻す
+- 使わなくなった古い版のイメージは、サーバーに溜まる。ときどき `docker image prune -a`（動いていないイメージを全部消す）
 
 ---
 
