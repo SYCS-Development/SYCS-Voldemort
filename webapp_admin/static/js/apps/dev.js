@@ -12,16 +12,18 @@ import { toast } from "../lib/toast.js";
 const BASE = "/admin/api/dev";
 
 /* ── 見た目の決まり ─────────────────────────────────────────
-   同じ役割には同じ class を使う。部品は小さめの段（btn-sm・input-sm・select-sm・table-sm）。 */
+   同じ役割には同じ class を使う。部品は小さめの段（btn-sm・input-sm・select-sm・table-sm）。
+   ただし画面の幅が md 未満（スマホ。窓が画面いっぱいになる幅）では、指で押せるように中の段（40px）にする
+   （max-md:btn-md など。境目は窓の幅ではなく画面の幅で、wm/window.js と同じ）。 */
 
-const INPUT = "input input-sm w-full";
-const SELECT = "select select-sm w-full";
+const INPUT = "input input-sm max-md:input-md w-full";
+const SELECT = "select select-sm max-md:select-md w-full";
 // textarea は丸薬の形（--radius-field）だと角が大きすぎるので、カードと同じ丸みにする
-const TEXTAREA = "textarea textarea-sm w-full rounded-box";
-const BTN = "btn btn-sm";
-const BTN_PRIMARY = "btn btn-sm btn-primary";
+const TEXTAREA = "textarea textarea-sm max-md:textarea-md w-full rounded-box";
+const BTN = "btn btn-sm max-md:btn-md";
+const BTN_PRIMARY = "btn btn-sm max-md:btn-md btn-primary";
 // 取り消せない操作の入口（確かめは、押したあとに window.confirm で取る）
-const BTN_DANGER = "btn btn-sm btn-error btn-soft";
+const BTN_DANGER = "btn btn-sm max-md:btn-md btn-error btn-soft";
 
 // 一覧: 線で囲んだ箱に、行を区切り線で並べる
 const LIST = "divide-y divide-base-300 overflow-hidden rounded-box border border-base-300";
@@ -48,12 +50,16 @@ function input(props = {}) {
 }
 
 /** 線で囲むカード 1 枚（見出しと中身）。 */
+// カードの見出しは、欄の見出し（field() の text-sm font-medium）より 1 段大きくする。同じ大きさだと、日本語の
+// 書体では太さの差が出にくく、どちらがカードの見出しか見分けにくかった
+const PANEL_TITLE = "text-base font-semibold";
+
 function panel(title, ...children) {
   return el(
     "section",
     { class: "card card-border border-base-300 bg-base-100" },
     el("div", { class: "card-body gap-3 p-4" },
-       el("h2", { class: "text-sm font-semibold", text: title }),
+       el("h2", { class: PANEL_TITLE, text: title }),
        children)
   );
 }
@@ -70,9 +76,9 @@ function actions(...buttons) {
   return el("div", { class: "flex flex-wrap justify-end gap-2" }, buttons);
 }
 
-/** 何も無いときの文（中央に薄い字）。 */
+/** 何も無いときの文（中央に薄い字）。読ませる字なので、白い下地との差が 4.5:1 に届く 70% より薄くしない。 */
 function emptyNote(text) {
-  return el("p", { class: "py-6 text-center text-sm text-base-content/60", text });
+  return el("p", { class: "py-6 text-center text-sm text-base-content/70", text });
 }
 
 /** その場に出す誤り。印は 1 行目の高さに留め、長い文は折り返す（トーストと同じ並び）。 */
@@ -606,7 +612,7 @@ function cacheTab(data) {
                 : el("span", { class: BADGE_SUCCESS, text: "有効" })),
               el("td", { class: "w-0 whitespace-nowrap text-right" },
                  el("button", {
-                   class: "btn btn-sm btn-circle btn-error btn-soft", type: "button", title: "削除", "aria-label": "削除",
+                   class: "btn btn-sm btn-circle btn-error btn-soft max-md:size-10", type: "button", title: "削除", "aria-label": "削除",
                    onclick: async () => {
                      if (!window.confirm("このキャッシュを削除しますか？")) return;
                      try {
@@ -701,7 +707,7 @@ function notifyTab(guildOptions) {
 /* ── 調査（ユーザー / スティッキー / 環境変数） ───────────── */
 
 function lookupTab(data) {
-  const userId = input({ class: "input input-sm min-w-0 flex-1", placeholder: "ユーザーID", inputmode: "numeric" });
+  const userId = input({ class: "input input-sm max-md:input-md min-w-0 flex-1", placeholder: "ユーザーID", inputmode: "numeric" });
   // 結果が無いあいだは場所を取らない（empty:hidden）
   const userResult = el("div", { class: "flex flex-col gap-2 empty:hidden" });
 
@@ -731,11 +737,13 @@ function lookupTab(data) {
   // <wbr> は字ではないので、写して貼った名前は元のまま。
   const breakableKey = (key) =>
     String(key).split("_").map((part, index, parts) => (index < parts.length - 1 ? [`${part}_`, el("wbr")] : part));
-  // 値は、サーバーが伏せた形（秘密は先頭だけ残して * に置き換えたもの）をそのまま出す
+  // 値は、サーバーが伏せた形（秘密は先頭だけ残して * に置き換えたもの）をそのまま出す。
+  // 値の列の幅の上限は窓の幅ごとに決める。スマホ幅（窓が @sm 未満）で 96px 取ると、表が枠から横にあふれた
   const envRows = data.env_rows.map((row) =>
     el("tr", {},
        el("td", { class: "font-mono text-xs" }, breakableKey(row.key)),
-       el("td", {}, el("div", { class: `max-w-24 truncate @md:max-w-40 @2xl:max-w-72 ${MONO_SUB}`, text: row.value || "—" })),
+       el("td", {}, el("div", { class: `max-w-16 truncate @sm:max-w-24 @md:max-w-40 @2xl:max-w-72 ${MONO_SUB}`,
+                                text: row.value || "—" })),
        el("td", {}, el("span", {
          class: row.status === "missing" ? BADGE_ERROR : row.status === "set" ? BADGE_SUCCESS : BADGE,
          text: row.status === "set" ? "設定済み" : row.status === "default" ? "既定値" : "未設定",
@@ -772,16 +780,17 @@ function lookupTab(data) {
 /* 重大度から色の class へ。JSONL では level がそのまま入っているが、JSONL が
    まだ無いプロセス（旧いコンテナ、初回起動）ではテキストを正規表現で割るので
    両方に要る。class は完全な名前で並べる（Tailwind が拾えるように）。
-   INFO は地の字のまま（いちばん多い行を色で塗ると、色の付いた行が目立たなくなる）。 */
+   INFO は地の字のまま（いちばん多い行を色で塗ると、色の付いた行が目立たなくなる）。
+   DEBUG と時刻は薄くするが、読ませる字なので 70% より薄くしない（60% は白い下地との差が 4.5:1 に届かない）。 */
 const LOG_LEVEL = /\b(CRITICAL|ERROR|WARNING|WARN|INFO|DEBUG)\b/;
 const LEVEL_CLASS = {
   CRITICAL: "text-error", ERROR: "text-error", WARNING: "text-warning", WARN: "text-warning",
-  INFO: "", DEBUG: "text-base-content/60",
+  INFO: "", DEBUG: "text-base-content/70",
 };
 /* JSONL のカテゴリの列の色。重大度の色が無い行（INFO など）は info の色にして、列を目で縦に追えるようにする。 */
 const CATEGORY_CLASS = {
   CRITICAL: "text-error", ERROR: "text-error", WARNING: "text-warning", WARN: "text-warning",
-  DEBUG: "text-base-content/60",
+  DEBUG: "text-base-content/70",
 };
 
 const LOG_SOURCES = [["bot", "Bot"], ["admin", "管理画面"], ["web", "公開サイト"], ["cdn", "CDN"]];
@@ -813,7 +822,7 @@ function renderLogRows(target, rows) {
       { class: `grid grid-cols-[6.5em_8.5em_minmax(0,1fr)] items-baseline gap-x-2.5 ${LEVEL_CLASS[row.level] ?? ""}`.trim() },
       // 日付は捨てて時刻だけ出す。末尾を追いかける使い方では、同じ日付が
       // 全行に並ぶだけで本文を押し出す。
-      el("span", { class: "text-base-content/60 tabular-nums", text: String(row.time || "").slice(11, 23) }),
+      el("span", { class: "text-base-content/70 tabular-nums", text: String(row.time || "").slice(11, 23) }),
       // カテゴリは幅を固定して、目で縦に追えるようにする。はみ出す長い名前は省略する
       // ——折り返すと、その1件だけ行の高さが変わって走査しづらくなる。
       el("span", { class: `truncate ${CATEGORY_CLASS[row.level] ?? "text-info"}`,
@@ -841,8 +850,10 @@ function syncCategoryOptions(select, categories) {
 const REFRESH_MS = 5000;
 const SEARCH_DEBOUNCE_MS = 400;
 
-// 道具の帯の選択欄。幅は中身に合わせ、狭くなりすぎないように下限を置く
-const LOG_SELECT = "select select-sm w-auto min-w-30";
+// 道具の帯の選択欄。幅は中身に合わせ、狭くなりすぎないように下限を置く。
+// スマホ幅では欄が中の段に大きくなって行が割れるので、割れた行の残りの幅まで伸ばす（右に半端な隙間を残さない。
+// 中身の幅のままだと、中の段の選択欄は字と ▾ がくっつく）
+const LOG_SELECT = "select select-sm max-md:select-md w-auto min-w-30 max-md:grow";
 
 /**
  * ログ表示。開いた時点で自動で読み込み、開いている間だけ一定間隔で追いかける。
@@ -856,10 +867,12 @@ function logsTab(win) {
   const category = el("select", { class: LOG_SELECT, "aria-label": "カテゴリ" },
                       el("option", { value: "", text: "すべてのカテゴリ" }));
   // 検索だけはほかの入力より広く取る（狭いと語の途中までしか見えない）
-  const search = el("input", { class: "input input-sm w-45", type: "search", placeholder: "本文を検索" });
-  const lines = el("input", { class: "input input-sm w-21", type: "number", value: "500", min: "10", max: "1000",
-                              "aria-label": "行数" });
-  const follow = el("input", { class: "checkbox checkbox-sm checkbox-primary rounded-md", type: "checkbox", checked: true });
+  const search = el("input", { class: "input input-sm max-md:input-md w-45 max-md:grow", type: "search",
+                               placeholder: "本文を検索" });
+  const lines = el("input", { class: "input input-sm max-md:input-md w-21", type: "number", value: "500", min: "10",
+                              max: "1000", "aria-label": "行数" });
+  const follow = el("input", { class: "checkbox checkbox-sm max-md:checkbox-md checkbox-primary rounded-md",
+                               type: "checkbox", checked: true });
   const output = el("pre", { class: `${VIEWER} min-h-30 flex-1`, text: "読み込み中…" });
   const status = el("span", { class: "ml-auto whitespace-nowrap text-xs text-base-content/70 tabular-nums" });
 
@@ -900,20 +913,24 @@ function logsTab(win) {
       if (result.structured) {
         syncCategoryOptions(category, result.categories || []);
         if (result.rows.length) renderLogRows(output, result.rows);
-        else clear(output).append(el("div", { class: "text-base-content/60", text: "（条件に合う記録がありません）" }));
+        else clear(output).append(el("div", { class: "text-base-content/70", text: "（条件に合う記録がありません）" }));
         status.textContent =
           `${result.rows.length} / ${result.matched} 件（${result.scanned} 行を走査${result.truncated ? "・上限まで" : ""}）` +
           `・${new Date().toLocaleTimeString("ja-JP")} 更新`;
       } else {
         if (result.lines.length) renderLogLines(output, result.lines);
-        else clear(output).append(el("div", { class: "text-base-content/60", text: "（空です）" }));
+        else clear(output).append(el("div", { class: "text-base-content/70", text: "（空です）" }));
         status.textContent = `${result.lines.length} 行・JSONL なし・${new Date().toLocaleTimeString("ja-JP")} 更新`;
       }
       if (atBottom) output.scrollTop = output.scrollHeight;
       loaded = true;
     } catch (error) {
       status.textContent = `読み込めません（${error.message}）`;
-      if (!loaded) clear(output).append(el("div", { class: "text-error", text: `読み込めませんでした（${error.message}）` }));
+      // 入れ物はログのために折り返さない（whitespace-pre）。誤りの文は、狭い窓でも読めるように折り返す
+      if (!loaded) {
+        clear(output).append(el("div", { class: "whitespace-pre-wrap wrap-anywhere text-error",
+                                         text: `読み込めませんでした（${error.message}）` }));
+      }
       if (!quiet) toast(error.message, "danger");
     } finally {
       busy = false;
@@ -930,14 +947,15 @@ function logsTab(win) {
       el(
         "div",
         { class: "card-body min-h-0 gap-3 p-4" },
-        el("h2", { class: "text-sm font-semibold", text: "ログ" }),
+        el("h2", { class: PANEL_TITLE, text: "ログ" }),
         el("div", { class: "flex shrink-0 flex-wrap items-center gap-2" },
            source,
            level,
            category,
            search,
            lines,
-           el("label", { class: "flex shrink-0 cursor-pointer items-center gap-2 text-sm whitespace-nowrap" },
+           // 行のどこを押しても切り替わるので、スマホ幅では行の高さを押せる大きさ（40px）にする
+           el("label", { class: "flex shrink-0 cursor-pointer items-center gap-2 text-sm whitespace-nowrap max-md:min-h-10" },
               follow, el("span", { text: "自動更新" })),
            actionButton("再読み込み", "bi-arrow-clockwise", () => load().then(() => null)),
            status),
