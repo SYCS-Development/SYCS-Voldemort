@@ -13,6 +13,8 @@ name: Python
 #   docker/nginx/static_types.py       nginx のイメージを作る途中で、型の表を作る
 #   scripts/minify_assets.py           イメージを作る途中で、CSS と JS を最小化する（rcssmin・rjsmin はイメージの中で入れる）
 #   tools/generate_admin_docs.py       管理画面の文書の設定の表を、宣言の JSON から作る（format.yml が回す）
+#   tools/web_goldens.py               nginx の答えの基準のうち、Web の静的ファイルの中身で決まる値を作り直す
+#                                      （format.yml が、CSS を作り直したあとに回す）
 #   tools/build_icon_sprite.py ほか    人が手で回す道具
 #   tools/ui/                          画面のスクリーンショット（ui.yml が回す。偽物の答えを作る fixtures.py は
 #                                      標準ライブラリだけ。ブラウザを動かす screens.py と、絵を比べる compare.py は、

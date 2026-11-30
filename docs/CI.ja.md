@@ -41,7 +41,7 @@ push / pull request
 
 | 画面に出る名前 | ファイル | 何を見るか | 時間の目安 |
 |---|---|---|---|
-| `Format / check` | `format.yml` | rustfmt・black・`Cargo.lock`・管理画面の文書の設定の表（`docs/ADMIN.ja.md`）を作り直して、差分が無いこと | 1 分 |
+| `Format / check` | `format.yml` | rustfmt・black・`Cargo.lock`・管理画面の文書の設定の表（`docs/ADMIN.ja.md`）・画面の CSS（Tailwind。`webapp/static/styles.css`・`webapp_admin/static/css/app.css`）・nginx の答えの基準のうち Web の静的ファイルの中身で決まる値（`tools/web_goldens.py`。CSS のあとに）を作り直して、差分（新しくできたファイルも含む）が無いこと | 測っていない |
 | `Autofix (…)` | `ci.yml` | 上に差分があったとき、直しをブランチに積む（3. を参照） | 30 秒 |
 | `Python (tools) / tests and checkers` | `tests.yml` | 残った Python（CI の道具・イメージを作る途中の小道具・`tests/`）の ruff・black・全ファイルのコンパイル・シェルの構文・unittest | 測っていない |
 | `Rust / lint (fmt, clippy)` | `rust.yml` | `cargo fmt --check` と clippy（警告も落とす） | 2 分 |
@@ -99,6 +99,11 @@ gh run download <run の ID> -n ui-screens -D <置き場>   # head/（この木�
 1 つの commit（`ci(autofix): …`、作者は `github-actions[bot]`）で積み、CI を回し直します。
 古い run は止まります。人がやることは、**次に push する前に `git pull` すること**だけです。
 
+- 作り直すのは、整形（rustfmt・black）・`Cargo.lock`・管理画面の文書の設定の表・画面の CSS（Tailwind で、画面の
+  HTML と JS に書いてある class から作る。`tools/tailwind/build.py`）・nginx の答えの基準のうち Web の静的ファイルの
+  中身で決まる値（下の「基準は固定してある」の例外。`tools/web_goldens.py`）。基準は CSS を作り直した**あと**に作り直す
+  （`styles.css` が変わると、`/static/styles.css` と、版を入れた `index.html`・`sw.js` の本文が変わるため）
+- 作り直してできた**新しいファイル**（初めて作った CSS など）も積む（差分を取る前に「足す予定」にしてある）
 - 積むのは、このリポジトリのブランチのときだけ（main・fork・Dependabot には積まない）
 - 積んだ直後にまた差分が出たら（整形が回すたびに違う結果を出している）、積まずに落ちる
 - 回し直した run は、プルリクエストの画面の検査の一覧には出ません（GitHub は、CI 自身が積んだ commit では
@@ -116,9 +121,16 @@ gh run download <run の ID> -n ui-screens -D <置き場>   # head/（この木�
 - 基準を変えたいとき（たとえば Web の静的ファイルや管理画面のテンプレートを直して、答えが変わるとき）は、
   基準のファイルを手で直します。直した中身が正しいかを確かめる相手（Python）はもう無いので、何を変えたかを
   コミットに書くこと
-- とくに `webapp/static` の中身は、nginx の答えの基準（`static_files`・`web_shell` の本文の sha256 と長さ）に
-  入っています。ファイルを直すと `Rust / image: cdn + nginx` が落ちます。ファイルを足したり消したりすると、
-  `tests/test_nginx_web.py` が落ちます
+- **例外: `webapp/static` の中身で決まる値。** nginx の答えの基準（`static_files`・`web_shell` の `expected.json`）の
+  本文の sha256・長さ・`Content-Length`（と、版を入れた `index.html`・`sw.js` の本文の値）は、`tools/web_goldens.py` が
+  今のファイルから作り直します（`Format` が回し、`Autofix` が積む。手元で `python tools/web_goldens.py` を回しても
+  よい。標準ライブラリだけで、書き換えるのはこの 2 つの基準だけ）。どの答えがどのファイルの中身かは、答えの
+  `"body_of"` の印に書いてあります（印は `--annotate` が、値とファイルの中身が合うことから付けたもの）。状態と
+  ほかの見出しは固定のままです。ずれていると `tests/test_nginx_web.py` と `Rust / image: cdn + nginx` が落ちます
+- `webapp/static` にファイルを足したり消したりしたときは、基準の例（`file:…`・`gzip:…`）を手で揃えます
+  （`tests/test_nginx_web.py` が落ちます）。足すときは、同じ拡張子の `file:` の例を写して名前・`target`・印を変え、
+  値は `tools/web_goldens.py` に入れさせます。消したファイルを指す印が残っていると、`tools/web_goldens.py` は
+  作り直さずに例の名前を出して落ちます（例を残すか消すかは人が決める）
 
 **変異テストを回す。** プルリクエストが `tools/mutate/lists/` の一覧を足すか変えると、その一覧を自動で回します。
 捕まらない変異（`SURVIVED`）が 1 つでもあれば落ちます。結果は run の Summary に表で出ます。

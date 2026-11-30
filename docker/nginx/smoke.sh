@@ -9,6 +9,7 @@
 #
 # 最後に、nginx が自分で返す Web の答えを、Python の Web から作って固定した基準（rust/apps/web/tests/fixtures/
 # static_files・web_shell の expected.json）と 1 つ残らず突き合わせる（docker/nginx/web_golden.py。runner の python3 で回す）。
+# 基準のうち、静的ファイルの中身で決まる値は、tools/web_goldens.py が今の webapp/static から作り直したもの。
 # 許すホストは基準と同じ並び（基準の env の ALLOWED_HOSTS。web_golden.py が違えば止まる）を nginx に渡す。
 set -eu
 

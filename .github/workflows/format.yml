@@ -1,8 +1,10 @@
 name: Format
 
 # rustfmt（rust/）と black（Python）で整形し直し、Rust の依存の版の固定（Cargo.lock）と、管理画面の文書の
-# 設定の表（docs/ADMIN.ja.md）を作り直す。
-# 作り直して差分が出たら、その差分を成果物 format（format.patch）に置いて落ちる。
+# 設定の表（docs/ADMIN.ja.md）と、画面の CSS（Tailwind。tools/tailwind/build.py）と、nginx の答えの基準のうち
+# Web の静的ファイルの中身で決まる値（tools/web_goldens.py）を作り直す。
+# 作り直して差分が出たら（まだ git に入っていない、新しくできたファイルも含めて）、その差分を成果物 format
+# （format.patch）に置いて落ちる。
 #
 # CI（ci.yml）から呼ばれる。落ちたとき、このリポジトリのブランチなら、ci.yml の Autofix が差分をそのまま
 # ブランチに積んで CI を回し直す（手で取ってくる必要は無い）。手で当てるなら:
@@ -50,13 +52,29 @@ jobs:
           # 作る（標準ライブラリだけで動く）。宣言を直したときの文書の直しを、ここで返す。ずれたままだと、
           # tests/test_docs_match_declarations.py（tests.yml）が落とす。
           python tools/generate_admin_docs.py
+          # 画面の CSS（webapp/static/styles.css・webapp_admin/static/css/app.css）を、画面の HTML と JS に書いてある
+          # class から Tailwind で作り直す。Tailwind の実行ファイルは取ってきて、tools/tailwind/pin.json の sha256 と
+          # 比べてから使う（置き場は runner の一時の置き場。チェックアウトの中には何も残さない）。
+          python tools/tailwind/build.py
+          # nginx の答えの基準（rust/apps/web/tests/fixtures/static_files・web_shell）のうち、Web の静的ファイルの
+          # 中身で決まる値（本文の sha256・長さ・Content-Length）を作り直す。**CSS を作り直したあとに回す**:
+          # styles.css が変わると、/static/styles.css の本文と、版を入れた index.html・sw.js の本文が変わる（順が
+          # 逆だと、古い CSS の値が残る）。ずれたままだと、tests/test_nginx_web.py（tests.yml）と、nginx のイメージ
+          # への突き合わせ（rust.yml の web-images）が落とす。消えたファイルを指す例があれば、作り直さずに落ちる
+          # （例を残すか消すかは人が決める）。
+          python tools/web_goldens.py
 
       - name: Fail if anything changed
         id: diff
         run: |
+          # 作り直してできた新しいファイル（初めて作った CSS など）も差分に入れる。git diff は git の知らない
+          # ファイルを見ないので、まだ git に入っていないファイル（.gitignore で除くものは除く）を「足す予定」
+          # （intent-to-add。中身はまだ入れない）にしてから比べる。差分は新しいファイルとして出て、Autofix
+          # （ci.yml）の git apply がそのファイルを作る。--binary は、文字でないファイルが出ても当てられるように。
+          git ls-files -z --others --exclude-standard | xargs -0 -r git add --intent-to-add --
           git diff --stat
           if ! git diff --quiet; then
-            git diff > /tmp/format.patch
+            git diff --binary > /tmp/format.patch
             echo "changed=true" >> "$GITHUB_OUTPUT"
             echo "::error::Formatting or generated files are out of date (see the list above). The fix is in the artifact 'format'."
             exit 1
