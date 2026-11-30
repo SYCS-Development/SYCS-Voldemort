@@ -16,7 +16,6 @@ import mimetypes
 import os
 import sys
 
-
 # 型の分からない拡張子に、starlette の FileResponse が付ける型（1.10.0）。
 UNKNOWN_TYPE = "application/octet-stream"
 
