@@ -42,7 +42,9 @@ use crate::db::{self, SchemaCheck};
 use crate::errors::Crash;
 use crate::ingest::{self, PriceSource};
 use crate::repair::Repairer;
-use crate::scheduler::{CronError, CronTrigger, IntervalTrigger, JobFn, JobSpec, Jst, RunFuture, Trigger};
+use crate::scheduler::{
+    CronError, CronTrigger, IntervalTrigger, JobFn, JobSpec, Jst, RunFuture, Trigger,
+};
 
 /// 定期の仕事の失敗（Python の例外の型の名前と `str(exc)`、DB の自己修復で直る見込みがあるか）。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -152,7 +154,11 @@ pub struct JobsConfigError(pub String);
 
 impl std::fmt::Display for JobsConfigError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "FORECAST_REFRESH_EXTRA_HOURS_JST が読めません（{}）", self.0)
+        write!(
+            f,
+            "FORECAST_REFRESH_EXTRA_HOURS_JST が読めません（{}）",
+            self.0
+        )
     }
 }
 
@@ -193,7 +199,8 @@ impl JobsConfig {
         F: Fn(&str) -> Option<String> + Clone + Send + Sync + 'static,
     {
         let env = Env::from_fn(lookup.clone());
-        let raw_hours = lookup("FORECAST_REFRESH_EXTRA_HOURS_JST").unwrap_or_else(|| "6,12,18".to_string());
+        let raw_hours =
+            lookup("FORECAST_REFRESH_EXTRA_HOURS_JST").unwrap_or_else(|| "6,12,18".to_string());
         let forecast_refresh_extra_hours: Vec<String> = raw_hours
             .split(',')
             .map(python_strip)
@@ -214,8 +221,14 @@ impl JobsConfig {
         Ok(Self {
             scheduler_enabled: env.boolean("WEB_SCHEDULER_ENABLED", true),
             auto_repair_enabled: env.boolean("METAL_AUTO_REPAIR_ENABLED", true),
-            auto_repair_interval_minutes: env.int("METAL_AUTO_REPAIR_INTERVAL_MINUTES", 30, Some(5), None),
-            auto_repair_force_forecast_refresh: env.boolean("METAL_AUTO_REPAIR_FORCE_FORECAST_REFRESH", false),
+            auto_repair_interval_minutes: env.int(
+                "METAL_AUTO_REPAIR_INTERVAL_MINUTES",
+                30,
+                Some(5),
+                None,
+            ),
+            auto_repair_force_forecast_refresh: env
+                .boolean("METAL_AUTO_REPAIR_FORCE_FORECAST_REFRESH", false),
             repair_cooldown_hours: env.int("METAL_REPAIR_RETRY_COOLDOWN_HOURS", 6, Some(1), None),
             forecast_refresh_extra_hours,
             forecast_refresh_minute,
@@ -371,7 +384,11 @@ async fn run_task(duties: &dyn Duties, task: Task, id: &str) {
         }
         Task::AutoRepair {
             force_forecast_refresh,
-        } => duties.auto_repair_metalprice_data(force_forecast_refresh).await,
+        } => {
+            duties
+                .auto_repair_metalprice_data(force_forecast_refresh)
+                .await
+        }
     }
 }
 
@@ -445,7 +462,12 @@ impl std::fmt::Debug for Jobs {
 
 impl Jobs {
     /// 作る（予測と Web Push の口は、まだ差していない）。
-    pub fn new(app: Arc<WebApp>, pool: PgPool, prices: Arc<dyn PriceSource>, config: JobsConfig) -> Self {
+    pub fn new(
+        app: Arc<WebApp>,
+        pool: PgPool,
+        prices: Arc<dyn PriceSource>,
+        config: JobsConfig,
+    ) -> Self {
         Self {
             repairer: Repairer::new(config.repair_cooldown_hours),
             app,
@@ -531,7 +553,11 @@ impl Jobs {
         .await;
     }
 
-    async fn forecast_once(&self, forecasts: &dyn Forecasts, force_refresh: bool) -> Result<(), JobError> {
+    async fn forecast_once(
+        &self,
+        forecasts: &dyn Forecasts,
+        force_refresh: bool,
+    ) -> Result<(), JobError> {
         let today = iso(self.app.clock().today_jst());
         if !force_refresh {
             let existing = forecasts.load_stored(7).await?;
@@ -611,14 +637,22 @@ impl Jobs {
     }
 
     /// 0 時の仕事（Python の `collect_daily_data`。取り込み → 答え合わせ → 予測の順を守る）。
-    pub async fn collect_daily_data(&self, force_snapshot_refresh: bool, force_forecast_refresh: bool) {
+    pub async fn collect_daily_data(
+        &self,
+        force_snapshot_refresh: bool,
+        force_forecast_refresh: bool,
+    ) {
         self.collect_daily_snapshot(force_snapshot_refresh).await;
         self.reconcile_forecast_accuracy_job().await;
-        self.collect_weekly_forecast_cache(force_forecast_refresh).await;
+        self.collect_weekly_forecast_cache(force_forecast_refresh)
+            .await;
     }
 
     /// 日次の Web Push の配信（Python の `dispatch_top_delta_notification`。W3-8 の口に任せる）。
-    pub async fn dispatch_top_delta_notification(&self, enforce_schedule_time: bool) -> Result<(), JobError> {
+    pub async fn dispatch_top_delta_notification(
+        &self,
+        enforce_schedule_time: bool,
+    ) -> Result<(), JobError> {
         match self.push.as_deref() {
             Some(push) => push.dispatch_top_delta(enforce_schedule_time).await,
             None => {
@@ -647,14 +681,20 @@ impl Duties for Jobs {
     }
 
     fn auto_repair_metalprice_data(&self, force_forecast_refresh: bool) -> DutyFuture<'_, ()> {
-        Box::pin(Jobs::auto_repair_metalprice_data(self, force_forecast_refresh))
+        Box::pin(Jobs::auto_repair_metalprice_data(
+            self,
+            force_forecast_refresh,
+        ))
     }
 
     fn dispatch_top_delta_notification(
         &self,
         enforce_schedule_time: bool,
     ) -> DutyFuture<'_, Result<(), JobError>> {
-        Box::pin(Jobs::dispatch_top_delta_notification(self, enforce_schedule_time))
+        Box::pin(Jobs::dispatch_top_delta_notification(
+            self,
+            enforce_schedule_time,
+        ))
     }
 
     fn run_startup_test_jobs(&self) -> DutyFuture<'_, ()> {
@@ -694,7 +734,10 @@ mod tests {
         assert_eq!(defaults.forecast_refresh_extra_hours, ["6", "12", "18"]);
         assert_eq!(defaults.forecast_refresh_minute, 5);
         assert!(defaults.forecast_refresh.is_some());
-        assert_eq!((defaults.push_notify_hour, defaults.push_notify_minute), (11, 0));
+        assert_eq!(
+            (defaults.push_notify_hour, defaults.push_notify_minute),
+            (11, 0)
+        );
         assert_eq!(defaults.lock_check_seconds, 60);
         let empty = config(&[("FORECAST_REFRESH_EXTRA_HOURS_JST", "")]).unwrap();
         assert!(empty.forecast_refresh_extra_hours.is_empty());
@@ -771,7 +814,10 @@ mod tests {
             Box::pin(async {})
         }
 
-        fn dispatch_top_delta_notification(&self, enforce: bool) -> DutyFuture<'_, Result<(), JobError>> {
+        fn dispatch_top_delta_notification(
+            &self,
+            enforce: bool,
+        ) -> DutyFuture<'_, Result<(), JobError>> {
             self.note(format!("dispatch_push({enforce})"));
             let fails = self.push_fails;
             Box::pin(async move {
@@ -813,7 +859,11 @@ mod tests {
         run_startup_jobs(&failing, &settings).await;
         assert_eq!(
             *failing.order.lock().unwrap(),
-            ["collect_daily_data(false, false)", "dispatch_push(true)", "startup_tests"]
+            [
+                "collect_daily_data(false, false)",
+                "dispatch_push(true)",
+                "startup_tests"
+            ]
         );
         let app = include_str!("../../../../webapp/app.py");
         let order = [
@@ -824,7 +874,9 @@ mod tests {
         ];
         let mut last = 0;
         for line in order {
-            let at = app.find(line).unwrap_or_else(|| panic!("{line:?} が app.py に無い"));
+            let at = app
+                .find(line)
+                .unwrap_or_else(|| panic!("{line:?} が app.py に無い"));
             assert!(at > last, "{line:?} の並びが app.py と違う");
             last = at;
         }
@@ -895,11 +947,17 @@ mod tests {
             ..JobError::new("DBAPIError", "relation does not exist")
         };
         assert_eq!(run(vec![Ok(1)], true).await, Some(1));
-        assert_eq!((*attempts.lock().unwrap(), heals.lock().unwrap().len()), (1, 0));
+        assert_eq!(
+            (*attempts.lock().unwrap(), heals.lock().unwrap().len()),
+            (1, 0)
+        );
         assert_eq!(run(vec![Err(broken()), Ok(2)], true).await, Some(2));
         assert_eq!(*attempts.lock().unwrap(), 2);
         assert_eq!(run(vec![Err(broken()), Err(broken())], true).await, None);
-        assert_eq!((*attempts.lock().unwrap(), heals.lock().unwrap().len()), (2, 1));
+        assert_eq!(
+            (*attempts.lock().unwrap(), heals.lock().unwrap().len()),
+            (2, 1)
+        );
         assert_eq!(run(vec![Err(broken()), Ok(3)], false).await, None);
         assert_eq!(*attempts.lock().unwrap(), 1);
         let plain = JobError::new("RuntimeError", "すべての金属価格の取得に失敗した。");

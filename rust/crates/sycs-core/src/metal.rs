@@ -254,7 +254,9 @@ impl MetalPrices {
             .collect();
         for code in leftovers {
             if !batch_failed {
-                warn!("金属APIのバッチ応答に {code} が含まれなかったため個別取得へフォールバックする。");
+                warn!(
+                    "金属APIのバッチ応答に {code} が含まれなかったため個別取得へフォールバックする。"
+                );
             }
             // 1 つの金属の失敗で全体を落とさない（取れたぶんは残す）。断られた以外の失敗はそのまま返す。
             let single = match self.fetch_live_many(std::slice::from_ref(&code)).await {
@@ -306,11 +308,7 @@ impl MetalPrices {
             ));
         };
         let request = self.request(key, codes)?;
-        let response = self
-            .http
-            .execute(request)
-            .await
-            .map_err(transport_error)?;
+        let response = self.http.execute(request).await.map_err(transport_error)?;
         let status = response.status().as_u16();
         let content_type = response
             .headers()
@@ -588,7 +586,11 @@ mod tests {
             Err(MetalError::Price("XAU,XAG の価格取得に失敗した。".into()))
         );
         assert_eq!(
-            prices_from_response(200, &json!({"rates": {"JPYXAG": true}}), &codes(&["XAU", "XAG"])),
+            prices_from_response(
+                200,
+                &json!({"rates": {"JPYXAG": true}}),
+                &codes(&["XAU", "XAG"])
+            ),
             Ok(PricesByCode::from([("XAG".to_string(), 1.0 / 31.1035)]))
         );
     }
@@ -778,6 +780,9 @@ mod tests {
                 "METALPRICE_API_KEY が設定されていない。".into()
             ))
         );
-        assert_eq!(prices.prices_per_gram(&["", ""]).await, Ok(PricesByCode::new()));
+        assert_eq!(
+            prices.prices_per_gram(&["", ""]).await,
+            Ok(PricesByCode::new())
+        );
     }
 }

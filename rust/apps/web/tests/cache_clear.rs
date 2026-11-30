@@ -174,13 +174,23 @@ async fn clearing_deletes_every_page_of_the_four_namespaces() {
         monotonic: 100.0,
     });
     let caches = Caches::new(20, 1800, &shared, &clock);
-    for cache in [&caches.history, &caches.latest, &caches.calculate, &caches.forecast] {
+    for cache in [
+        &caches.history,
+        &caches.latest,
+        &caches.calculate,
+        &caches.forecast,
+    ] {
         cache.set("local", json!(1), None).await;
     }
     store.lock().unwrap().commands.clear();
     caches.clear_all().await;
 
-    for cache in [&caches.history, &caches.latest, &caches.calculate, &caches.forecast] {
+    for cache in [
+        &caches.history,
+        &caches.latest,
+        &caches.calculate,
+        &caches.forecast,
+    ] {
         assert!(cache.is_empty(), "{} の一次が残っている", cache.namespace());
     }
     let left: Vec<String> = store.lock().unwrap().strings.keys().cloned().collect();
@@ -200,7 +210,15 @@ async fn clearing_deletes_every_page_of_the_four_namespaces() {
         .iter()
         .filter(|args| args[0] == "SCAN")
         .map(|args| {
-            assert_eq!(args[2..], ["MATCH".to_string(), args[3].clone(), "COUNT".to_string(), "256".to_string()]);
+            assert_eq!(
+                args[2..],
+                [
+                    "MATCH".to_string(),
+                    args[3].clone(),
+                    "COUNT".to_string(),
+                    "256".to_string()
+                ]
+            );
             (args[3].clone(), args[1].clone())
         })
         .collect();

@@ -153,7 +153,8 @@ async fn run_case(expected: &Value, case: &Value) -> Vec<Value> {
         .as_f64()
         .unwrap_or_else(|| expected["default_ttl_seconds"].as_f64().unwrap());
     let prices = MetalPrices::new(MetalConfig {
-        api_key: (case["no_key"] != true).then(|| expected["api_key"].as_str().unwrap().to_string()),
+        api_key: (case["no_key"] != true)
+            .then(|| expected["api_key"].as_str().unwrap().to_string()),
         cache_ttl_seconds: ttl,
         base_url,
         timeout: Duration::from_secs(10),
@@ -186,7 +187,10 @@ async fn run_case(expected: &Value, case: &Value) -> Vec<Value> {
 /// Python の 1 回ぶんを、比べる形にする（失敗の型の名前は比べない。`loose_error` なら文も比べない）。
 fn comparable(call: &Value, loose: bool) -> Value {
     let mut call = call.clone();
-    if let Some(error) = call["result"].get_mut("error").and_then(Value::as_object_mut) {
+    if let Some(error) = call["result"]
+        .get_mut("error")
+        .and_then(Value::as_object_mut)
+    {
         error.remove("type");
         if loose {
             error.remove("message");

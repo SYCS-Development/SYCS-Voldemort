@@ -61,7 +61,9 @@ pub type SchedulerFactory = Arc<dyn Fn() -> Scheduler + Send + Sync>;
 /// ロックを取りに行く（Python の `_try_acquire_scheduler_lock`）。取れたらその接続（持ち続ける）、取れなければ `None`。
 ///
 /// 取った接続は、どこで落としても束へ返さずに閉じる（`close_on_drop`。ロックを抱えたまま別の要求に使い回されない）。
-pub async fn try_acquire_lock(pool: &PgPool) -> Result<Option<PoolConnection<Postgres>>, sqlx::Error> {
+pub async fn try_acquire_lock(
+    pool: &PgPool,
+) -> Result<Option<PoolConnection<Postgres>>, sqlx::Error> {
     let mut conn = pool.acquire().await?;
     conn.close_on_drop();
     let acquired: bool = sqlx::query_scalar(TRY_LOCK_SQL)
@@ -235,7 +237,12 @@ pub struct Background {
 
 impl Background {
     /// 始める（モジュールの説明の「起動」。要求は待たずに受けるので、ここは待たない）。
-    pub fn start(pool: PgPool, duties: Arc<dyn Duties>, config: JobsConfig, clock: Arc<dyn Clock>) -> Self {
+    pub fn start(
+        pool: PgPool,
+        duties: Arc<dyn Duties>,
+        config: JobsConfig,
+        clock: Arc<dyn Clock>,
+    ) -> Self {
         let build: SchedulerFactory = {
             let duties = Arc::clone(&duties);
             let config = config.clone();

@@ -25,8 +25,8 @@ use sycs_webapp::app::WebApp;
 use sycs_webapp::background::{Background, Duty, SCHEDULER_ADVISORY_LOCK_KEY, SchedulerFactory};
 use sycs_webapp::clock::{self, FixedClock};
 use sycs_webapp::config::Config;
-use sycs_webapp::jobs::{Duties, DutyFuture, Forecasts, JobError, JobFuture, Jobs, JobsConfig};
 use sycs_webapp::ingest::{PriceFuture, PriceSource};
+use sycs_webapp::jobs::{Duties, DutyFuture, Forecasts, JobError, JobFuture, Jobs, JobsConfig};
 use sycs_webapp::scheduler::Scheduler;
 use sycs_webapp::shared::SharedCache;
 
@@ -98,7 +98,10 @@ fn empty_scheduler() -> SchedulerFactory {
 
 /// この鍵を持っている接続（無ければ空）。
 async fn holders(pool: &PgPool) -> Vec<i32> {
-    sqlx::query_scalar(HOLDER_SQL).fetch_all(pool).await.unwrap()
+    sqlx::query_scalar(HOLDER_SQL)
+        .fetch_all(pool)
+        .await
+        .unwrap()
 }
 
 /// 条件が成り立つまで待つ（上限 `seconds` 秒。成り立ったか）。
@@ -123,7 +126,10 @@ async fn the_lock_is_taken_over_when_the_holder_is_cut() {
     let _serial = SERIAL.lock().await;
     let (pool_a, pool_b) = (isolated_pool("lock_a").await, isolated_pool("lock_b").await);
     let watcher = PgPool::connect(&url()).await.unwrap();
-    assert!(holders(&watcher).await.is_empty(), "前のテストのロックが残っている");
+    assert!(
+        holders(&watcher).await.is_empty(),
+        "前のテストのロックが残っている"
+    );
     let mut a = Duty::new(pool_a, empty_scheduler());
     let mut b = Duty::new(pool_b, empty_scheduler());
     assert!(a.try_acquire().await.unwrap());
@@ -136,7 +142,11 @@ async fn the_lock_is_taken_over_when_the_holder_is_cut() {
     assert!(a.holds_lock() && a.scheduler_running());
     // a の接続を Postgres 側で切る（ロックは Postgres が外す）。
     let pids = holders(&watcher).await;
-    assert_eq!(pids.len(), 1, "{SCHEDULER_ADVISORY_LOCK_KEY} を持つ接続が 1 つでない");
+    assert_eq!(
+        pids.len(),
+        1,
+        "{SCHEDULER_ADVISORY_LOCK_KEY} を持つ接続が 1 つでない"
+    );
     sqlx::query("SELECT pg_terminate_backend($1)")
         .bind(pids[0])
         .execute(&watcher)
@@ -156,9 +166,15 @@ async fn the_lock_is_taken_over_when_the_holder_is_cut() {
     // 外せば、また取れる。
     b.stop_scheduler();
     b.release().await;
-    assert!(holders(&watcher).await.is_empty(), "外したのにロックが残っている");
+    assert!(
+        holders(&watcher).await.is_empty(),
+        "外したのにロックが残っている"
+    );
     a.check().await;
-    assert!(a.holds_lock() && a.scheduler_running(), "空いたロックを取らない");
+    assert!(
+        a.holds_lock() && a.scheduler_running(),
+        "空いたロックを取らない"
+    );
     a.stop_scheduler();
     a.release().await;
     assert!(holders(&watcher).await.is_empty());
@@ -196,7 +212,10 @@ impl Duties for Recorder {
         Box::pin(async {})
     }
 
-    fn dispatch_top_delta_notification(&self, enforce: bool) -> DutyFuture<'_, Result<(), JobError>> {
+    fn dispatch_top_delta_notification(
+        &self,
+        enforce: bool,
+    ) -> DutyFuture<'_, Result<(), JobError>> {
         self.note(format!("dispatch_push({enforce})"));
         Box::pin(async { Ok(()) })
     }
@@ -215,7 +234,10 @@ async fn the_background_starts_once_and_hands_over() {
     let _serial = SERIAL.lock().await;
     let (pool_a, pool_b) = (isolated_pool("bg_a").await, isolated_pool("bg_b").await);
     let watcher = PgPool::connect(&url()).await.unwrap();
-    assert!(holders(&watcher).await.is_empty(), "前のテストのロックが残っている");
+    assert!(
+        holders(&watcher).await.is_empty(),
+        "前のテストのロックが残っている"
+    );
     let config = JobsConfig {
         lock_check_seconds: 1,
         ..JobsConfig::from_lookup(|_| None).unwrap()
@@ -247,11 +269,16 @@ async fn the_background_starts_once_and_hands_over() {
     // ほかの仕事は呼ばれうる）。
     let order = second.order();
     assert!(
-        !order.iter().any(|label| label == "startup_tests" || label == "dispatch_push(true)"),
+        !order
+            .iter()
+            .any(|label| label == "startup_tests" || label == "dispatch_push(true)"),
         "引き継いだのに起動時の仕事を走らせた: {order:?}"
     );
     b.shutdown().await;
-    assert!(holders(&watcher).await.is_empty(), "止めたのにロックが残っている");
+    assert!(
+        holders(&watcher).await.is_empty(),
+        "止めたのにロックが残っている"
+    );
 }
 
 /// 決めた値段を返し、呼ばれた回数を数える偽物の値段の API。
@@ -295,7 +322,12 @@ impl Forecasts for FakeForecasts {
 /// 4 つの応答のキャッシュの一次に 1 件ずつ入れる。
 async fn fill(app: &WebApp) {
     let caches = app.caches();
-    for cache in [&caches.history, &caches.latest, &caches.calculate, &caches.forecast] {
+    for cache in [
+        &caches.history,
+        &caches.latest,
+        &caches.calculate,
+        &caches.forecast,
+    ] {
         cache.set("k", json!(1), None).await;
     }
 }
@@ -353,34 +385,66 @@ async fn the_jobs_write_and_clear_the_caches() {
     .unwrap();
     assert_eq!(today, 3);
     assert_eq!(prices.calls.load(Ordering::SeqCst), 1);
-    assert_eq!(sizes(&app), [0, 0, 0, 0], "取り込みのあとにキャッシュを捨てていない");
+    assert_eq!(
+        sizes(&app),
+        [0, 0, 0, 0],
+        "取り込みのあとにキャッシュを捨てていない"
+    );
     // 揃っていれば値段を取りに行かない（それでもキャッシュは捨てる。Python と同じ）。強制なら取りに行く。
     fill(&app).await;
     jobs.collect_daily_snapshot(false).await;
-    assert_eq!(prices.calls.load(Ordering::SeqCst), 1, "揃っているのに取りに行った");
+    assert_eq!(
+        prices.calls.load(Ordering::SeqCst),
+        1,
+        "揃っているのに取りに行った"
+    );
     assert_eq!(sizes(&app), [0, 0, 0, 0]);
     jobs.collect_daily_snapshot(true).await;
-    assert_eq!(prices.calls.load(Ordering::SeqCst), 2, "強制なのに取りに行かない");
+    assert_eq!(
+        prices.calls.load(Ordering::SeqCst),
+        2,
+        "強制なのに取りに行かない"
+    );
 
     // 予測: 今日のぶんがあれば作らない（キャッシュも触らない）。古ければ作り、予測のキャッシュだけ捨てる。
     fill(&app).await;
     *forecasts.stored.lock().unwrap() = Some(json!({"as_of_date": "2027-01-11"}));
     jobs.collect_weekly_forecast_cache(false).await;
-    assert_eq!(forecasts.refreshed.load(Ordering::SeqCst), 0, "今日のぶんがあるのに作り直した");
+    assert_eq!(
+        forecasts.refreshed.load(Ordering::SeqCst),
+        0,
+        "今日のぶんがあるのに作り直した"
+    );
     assert_eq!(sizes(&app), [1, 1, 1, 1]);
     *forecasts.stored.lock().unwrap() = Some(json!({"as_of_date": "2027-01-10"}));
     jobs.collect_weekly_forecast_cache(false).await;
-    assert_eq!(forecasts.refreshed.load(Ordering::SeqCst), 1, "古いのに作り直さない");
-    assert_eq!(sizes(&app), [1, 1, 1, 0], "予測のキャッシュだけを捨てていない");
+    assert_eq!(
+        forecasts.refreshed.load(Ordering::SeqCst),
+        1,
+        "古いのに作り直さない"
+    );
+    assert_eq!(
+        sizes(&app),
+        [1, 1, 1, 0],
+        "予測のキャッシュだけを捨てていない"
+    );
     *forecasts.stored.lock().unwrap() = Some(json!({"as_of_date": "2027-01-11"}));
     jobs.collect_weekly_forecast_cache(true).await;
-    assert_eq!(forecasts.refreshed.load(Ordering::SeqCst), 2, "強制なのに作り直さない");
+    assert_eq!(
+        forecasts.refreshed.load(Ordering::SeqCst),
+        2,
+        "強制なのに作り直さない"
+    );
 
     // 修復: 終わったら 4 つとも捨てる（予測は今日のぶんと噛み合っていないので作り直す）。
     fill(&app).await;
     *forecasts.stored.lock().unwrap() = None;
     jobs.auto_repair_metalprice_data(false).await;
-    assert_eq!(sizes(&app), [0, 0, 0, 0], "修復のあとにキャッシュを捨てていない");
+    assert_eq!(
+        sizes(&app),
+        [0, 0, 0, 0],
+        "修復のあとにキャッシュを捨てていない"
+    );
     assert_eq!(forecasts.refreshed.load(Ordering::SeqCst), 3);
 
     // DB の誤り: 表が無いのは自己修復の対象（42P01）、一意の制約に当たるのは対象でない（23505）。

@@ -1,0 +1,849 @@
+{
+ "generated_by": "rust/apps/web/tests/fixtures/scheduler/generate.py",
+ "cron": [
+  {
+   "name": "midnight_from_the_evening",
+   "next": "2026-11-29T00:00:00+09:00"
+  },
+  {
+   "name": "midnight_exactly_now",
+   "next": "2026-11-29T00:00:00+09:00"
+  },
+  {
+   "name": "midnight_one_microsecond_late",
+   "next": "2026-11-30T00:00:00+09:00"
+  },
+  {
+   "name": "midnight_after_the_previous",
+   "next": "2026-11-30T00:00:00+09:00"
+  },
+  {
+   "name": "midnight_previous_equals_now",
+   "next": "2026-11-30T00:00:00+09:00"
+  },
+  {
+   "name": "midnight_clock_went_back",
+   "next": "2026-11-29T00:00:00+09:00"
+  },
+  {
+   "name": "midnight_new_year",
+   "next": "2027-01-01T00:00:00+09:00"
+  },
+  {
+   "name": "midnight_leap_day",
+   "next": "2028-02-29T00:00:00+09:00"
+  },
+  {
+   "name": "midnight_month_end",
+   "next": "2027-05-01T00:00:00+09:00"
+  },
+  {
+   "name": "midnight_from_utc",
+   "next": "2026-11-29T00:00:00+09:00"
+  },
+  {
+   "name": "intraday_before_six",
+   "next": "2026-11-28T06:05:00+09:00"
+  },
+  {
+   "name": "intraday_exactly",
+   "next": "2026-11-28T06:05:00+09:00"
+  },
+  {
+   "name": "intraday_a_little_late",
+   "next": "2026-11-28T12:05:00+09:00"
+  },
+  {
+   "name": "intraday_between",
+   "next": "2026-11-28T18:05:00+09:00"
+  },
+  {
+   "name": "intraday_after_the_last",
+   "next": "2026-11-29T06:05:00+09:00"
+  },
+  {
+   "name": "intraday_last_microsecond",
+   "next": "2026-11-29T06:05:00+09:00"
+  },
+  {
+   "name": "intraday_minute_zero",
+   "next": "2026-11-28T18:00:00+09:00"
+  },
+  {
+   "name": "push_just_before",
+   "next": "2026-11-28T11:00:00+09:00"
+  },
+  {
+   "name": "push_just_after",
+   "next": "2026-11-29T11:00:00+09:00"
+  },
+  {
+   "name": "push_custom_time",
+   "next": "2026-11-29T09:30:00+09:00"
+  },
+  {
+   "name": "every_six_hours",
+   "next": "2026-11-28T18:05:00+09:00"
+  },
+  {
+   "name": "range_with_step",
+   "next": "2026-11-28T17:00:00+09:00"
+  },
+  {
+   "name": "first_with_step",
+   "next": "2026-11-29T01:00:00+09:00"
+  },
+  {
+   "name": "range_ending_at_zero",
+   "next": "2026-11-29T00:00:00+09:00"
+  },
+  {
+   "name": "every_hour",
+   "next": "2026-11-29T00:15:00+09:00"
+  },
+  {
+   "name": "spaces_around_commas",
+   "next": "2026-11-28T12:05:00+09:00"
+  },
+  {
+   "name": "leading_zero",
+   "next": "2026-11-28T18:05:00+09:00"
+  },
+  {
+   "name": "hour_too_big",
+   "error": "Error validating expression '24': the last value (24) is higher than the maximum value (23)"
+  },
+  {
+   "name": "hour_in_a_list_too_big",
+   "error": "Error validating expression '25': the last value (25) is higher than the maximum value (23)"
+  },
+  {
+   "name": "step_zero",
+   "error": "Increment must be higher than 0"
+  },
+  {
+   "name": "range_step_zero",
+   "error": "Increment must be higher than 0"
+  },
+  {
+   "name": "range_backwards",
+   "error": "The minimum value in a range must not be higher than the maximum"
+  },
+  {
+   "name": "step_bigger_than_the_hours",
+   "error": "Error validating expression '*/24': the step value (24) is higher than the total range of the expression (23)"
+  },
+  {
+   "name": "step_bigger_than_the_range",
+   "error": "Error validating expression '1-5/5': the step value (5) is higher than the total range of the expression (4)"
+  },
+  {
+   "name": "first_beyond_the_hours_with_step",
+   "error": "Error validating expression '30/2': the step value (2) is higher than the total range of the expression (-7)"
+  },
+  {
+   "name": "range_end_beyond_the_hours",
+   "error": "Error validating expression '20-30': the last value (30) is higher than the maximum value (23)"
+  },
+  {
+   "name": "not_an_expression",
+   "error": "Unrecognized expression \"x\" for field \"hour\""
+  },
+  {
+   "name": "empty_item",
+   "error": "Unrecognized expression \"\" for field \"hour\""
+  },
+  {
+   "name": "minute_too_big",
+   "error": "Error validating expression '60': the last value (60) is higher than the maximum value (59)"
+  },
+  {
+   "name": "both_wrong_hour_first",
+   "error": "Error validating expression '99': the last value (99) is higher than the maximum value (23)"
+  }
+ ],
+ "interval": [
+  {
+   "name": "first_is_created_plus_interval",
+   "start_date": "2026-11-28T00:40:00.123456+09:00",
+   "next": "2026-11-28T00:40:00.123456+09:00"
+  },
+  {
+   "name": "next_after_the_previous",
+   "start_date": "2026-11-28T00:40:00.123456+09:00",
+   "next": "2026-11-28T01:10:00.123456+09:00"
+  },
+  {
+   "name": "previous_far_ahead",
+   "start_date": "2026-11-28T00:40:00+09:00",
+   "next": "2026-12-26T00:10:00.999999+09:00"
+  },
+  {
+   "name": "catch_up_without_previous",
+   "start_date": "2026-11-28T00:40:00+09:00",
+   "next": "2026-11-28T02:10:00+09:00"
+  },
+  {
+   "name": "catch_up_exactly_on_a_boundary",
+   "start_date": "2026-11-28T00:40:00+09:00",
+   "next": "2026-11-28T01:40:00+09:00"
+  },
+  {
+   "name": "five_minutes",
+   "start_date": "2026-11-29T00:03:30.500000+09:00",
+   "next": "2026-11-29T00:03:30.500000+09:00"
+  },
+  {
+   "name": "ninety_minutes_chain",
+   "start_date": "2026-11-28T09:30:00.000001+09:00",
+   "next": "2026-11-28T11:00:00.000001+09:00"
+  },
+  {
+   "name": "a_day",
+   "start_date": "2027-03-02T12:34:56.789012+09:00",
+   "next": "2027-03-05T12:34:56.789012+09:00"
+  }
+ ],
+ "runs": [
+  {
+   "name": "midnight_on_time",
+   "run_times": [
+    "2026-11-29T00:00:00+09:00"
+   ],
+   "submitted": [
+    "2026-11-29T00:00:00+09:00"
+   ],
+   "events": [
+    [
+     "2026-11-29T00:00:00+09:00",
+     "executed"
+    ]
+   ],
+   "next_run_time": "2026-11-30T00:00:00+09:00"
+  },
+  {
+   "name": "midnight_late_within_grace",
+   "run_times": [
+    "2026-11-29T00:00:00+09:00"
+   ],
+   "submitted": [
+    "2026-11-29T00:00:00+09:00"
+   ],
+   "events": [
+    [
+     "2026-11-29T00:00:00+09:00",
+     "executed"
+    ]
+   ],
+   "next_run_time": "2026-11-30T00:00:00+09:00"
+  },
+  {
+   "name": "midnight_late_exactly_the_grace",
+   "run_times": [
+    "2026-11-29T00:00:00+09:00"
+   ],
+   "submitted": [
+    "2026-11-29T00:00:00+09:00"
+   ],
+   "events": [
+    [
+     "2026-11-29T00:00:00+09:00",
+     "executed"
+    ]
+   ],
+   "next_run_time": "2026-11-30T00:00:00+09:00"
+  },
+  {
+   "name": "midnight_late_beyond_the_grace",
+   "run_times": [
+    "2026-11-29T00:00:00+09:00"
+   ],
+   "submitted": [
+    "2026-11-29T00:00:00+09:00"
+   ],
+   "events": [
+    [
+     "2026-11-29T00:00:00+09:00",
+     "missed"
+    ]
+   ],
+   "next_run_time": "2026-11-30T00:00:00+09:00"
+  },
+  {
+   "name": "started_later_than_woken",
+   "run_times": [
+    "2026-11-29T00:00:00+09:00"
+   ],
+   "submitted": [
+    "2026-11-29T00:00:00+09:00"
+   ],
+   "events": [
+    [
+     "2026-11-29T00:00:00+09:00",
+     "missed"
+    ]
+   ],
+   "next_run_time": "2026-11-30T00:00:00+09:00"
+  },
+  {
+   "name": "slept_two_days_coalesced",
+   "run_times": [
+    "2026-11-27T00:00:00+09:00",
+    "2026-11-28T00:00:00+09:00",
+    "2026-11-29T00:00:00+09:00"
+   ],
+   "submitted": [
+    "2026-11-29T00:00:00+09:00"
+   ],
+   "events": [
+    [
+     "2026-11-29T00:00:00+09:00",
+     "executed"
+    ]
+   ],
+   "next_run_time": "2026-11-30T00:00:00+09:00"
+  },
+  {
+   "name": "slept_two_days_not_coalesced",
+   "run_times": [
+    "2026-11-27T00:00:00+09:00",
+    "2026-11-28T00:00:00+09:00",
+    "2026-11-29T00:00:00+09:00"
+   ],
+   "submitted": [
+    "2026-11-27T00:00:00+09:00",
+    "2026-11-28T00:00:00+09:00",
+    "2026-11-29T00:00:00+09:00"
+   ],
+   "events": [
+    [
+     "2026-11-27T00:00:00+09:00",
+     "missed"
+    ],
+    [
+     "2026-11-28T00:00:00+09:00",
+     "missed"
+    ],
+    [
+     "2026-11-29T00:00:00+09:00",
+     "executed"
+    ]
+   ],
+   "next_run_time": "2026-11-30T00:00:00+09:00"
+  },
+  {
+   "name": "slept_past_the_grace",
+   "run_times": [
+    "2026-11-27T00:00:00+09:00",
+    "2026-11-28T00:00:00+09:00",
+    "2026-11-29T00:00:00+09:00"
+   ],
+   "submitted": [
+    "2026-11-29T00:00:00+09:00"
+   ],
+   "events": [
+    [
+     "2026-11-29T00:00:00+09:00",
+     "missed"
+    ]
+   ],
+   "next_run_time": "2026-11-30T00:00:00+09:00"
+  },
+  {
+   "name": "not_due_yet",
+   "run_times": [],
+   "submitted": [],
+   "events": [],
+   "next_run_time": null
+  },
+  {
+   "name": "intraday_catch_up",
+   "run_times": [
+    "2026-11-28T06:05:00+09:00",
+    "2026-11-28T12:05:00+09:00",
+    "2026-11-28T18:05:00+09:00"
+   ],
+   "submitted": [
+    "2026-11-28T18:05:00+09:00"
+   ],
+   "events": [
+    [
+     "2026-11-28T18:05:00+09:00",
+     "executed"
+    ]
+   ],
+   "next_run_time": "2026-11-29T06:05:00+09:00"
+  },
+  {
+   "name": "push_within_two_hours",
+   "run_times": [
+    "2026-11-28T11:00:00+09:00"
+   ],
+   "submitted": [
+    "2026-11-28T11:00:00+09:00"
+   ],
+   "events": [
+    [
+     "2026-11-28T11:00:00+09:00",
+     "executed"
+    ]
+   ],
+   "next_run_time": "2026-11-29T11:00:00+09:00"
+  },
+  {
+   "name": "push_beyond_two_hours",
+   "run_times": [
+    "2026-11-28T11:00:00+09:00"
+   ],
+   "submitted": [
+    "2026-11-28T11:00:00+09:00"
+   ],
+   "events": [
+    [
+     "2026-11-28T11:00:00+09:00",
+     "missed"
+    ]
+   ],
+   "next_run_time": "2026-11-29T11:00:00+09:00"
+  },
+  {
+   "name": "repair_catch_up",
+   "run_times": [
+    "2026-11-28T00:40:00.123456+09:00",
+    "2026-11-28T01:10:00.123456+09:00",
+    "2026-11-28T01:40:00.123456+09:00",
+    "2026-11-28T02:10:00.123456+09:00"
+   ],
+   "submitted": [
+    "2026-11-28T02:10:00.123456+09:00"
+   ],
+   "events": [
+    [
+     "2026-11-28T02:10:00.123456+09:00",
+     "executed"
+    ]
+   ],
+   "next_run_time": "2026-11-28T02:40:00.123456+09:00"
+  },
+  {
+   "name": "repair_on_time",
+   "run_times": [
+    "2026-11-28T00:40:00.123456+09:00"
+   ],
+   "submitted": [
+    "2026-11-28T00:40:00.123456+09:00"
+   ],
+   "events": [
+    [
+     "2026-11-28T00:40:00.123456+09:00",
+     "executed"
+    ]
+   ],
+   "next_run_time": "2026-11-28T01:10:00.123456+09:00"
+  }
+ ],
+ "jobs": [
+  {
+   "name": "defaults",
+   "created": "2026-11-28T00:00:05.250000+09:00",
+   "env": {
+    "FORECAST_REFRESH_EXTRA_HOURS_JST": "6,12,18",
+    "FORECAST_REFRESH_MINUTE_JST": "5",
+    "METAL_AUTO_REPAIR_ENABLED": "true",
+    "METAL_AUTO_REPAIR_FORCE_FORECAST_REFRESH": "false",
+    "METAL_AUTO_REPAIR_INTERVAL_MINUTES": "30",
+    "PUSH_NOTIFY_HOUR_JST": "11",
+    "PUSH_NOTIFY_MINUTE_JST": "0"
+   },
+   "jobs": [
+    {
+     "id": "jst_daily_metal_snapshot_and_forecast",
+     "func": "collect_daily_data",
+     "kwargs": null,
+     "misfire_grace_time": 3600,
+     "coalesce": true,
+     "max_instances": 1,
+     "trigger": "CronTrigger",
+     "fires": [
+      [
+       "2026-11-28T00:00:05.250000+09:00",
+       [
+        "2026-11-29T00:00:00+09:00",
+        "2026-11-30T00:00:00+09:00",
+        "2026-12-01T00:00:00+09:00"
+       ]
+      ],
+      [
+       "2026-11-28T11:00:00+09:00",
+       [
+        "2026-11-29T00:00:00+09:00",
+        "2026-11-30T00:00:00+09:00",
+        "2026-12-01T00:00:00+09:00"
+       ]
+      ]
+     ]
+    },
+    {
+     "id": "jst_intraday_forecast_refresh",
+     "func": "collect_weekly_forecast_cache",
+     "kwargs": {
+      "force_refresh": true
+     },
+     "misfire_grace_time": 1800,
+     "coalesce": true,
+     "max_instances": 1,
+     "trigger": "CronTrigger",
+     "fires": [
+      [
+       "2026-11-28T00:00:05.250000+09:00",
+       [
+        "2026-11-28T06:05:00+09:00",
+        "2026-11-28T12:05:00+09:00",
+        "2026-11-28T18:05:00+09:00"
+       ]
+      ],
+      [
+       "2026-11-28T11:00:00+09:00",
+       [
+        "2026-11-28T12:05:00+09:00",
+        "2026-11-28T18:05:00+09:00",
+        "2026-11-29T06:05:00+09:00"
+       ]
+      ]
+     ]
+    },
+    {
+     "id": "jst_daily_top_delta_push_notify",
+     "func": "dispatch_top_delta_notification",
+     "kwargs": null,
+     "misfire_grace_time": 7200,
+     "coalesce": true,
+     "max_instances": 1,
+     "trigger": "CronTrigger",
+     "fires": [
+      [
+       "2026-11-28T00:00:05.250000+09:00",
+       [
+        "2026-11-28T11:00:00+09:00",
+        "2026-11-29T11:00:00+09:00",
+        "2026-11-30T11:00:00+09:00"
+       ]
+      ],
+      [
+       "2026-11-28T11:00:00+09:00",
+       [
+        "2026-11-28T11:00:00+09:00",
+        "2026-11-29T11:00:00+09:00",
+        "2026-11-30T11:00:00+09:00"
+       ]
+      ]
+     ]
+    },
+    {
+     "id": "jst_metalprice_auto_repair",
+     "func": "auto_repair_metalprice_data",
+     "kwargs": {
+      "force_forecast_refresh": false
+     },
+     "misfire_grace_time": 1800,
+     "coalesce": true,
+     "max_instances": 1,
+     "trigger": "IntervalTrigger",
+     "fires": [
+      [
+       "2026-11-28T00:00:05.250000+09:00",
+       [
+        "2026-11-28T00:30:05.250000+09:00",
+        "2026-11-28T01:00:05.250000+09:00",
+        "2026-11-28T01:30:05.250000+09:00"
+       ]
+      ],
+      [
+       "2026-11-28T11:00:00+09:00",
+       [
+        "2026-11-28T11:00:05.250000+09:00",
+        "2026-11-28T11:30:05.250000+09:00",
+        "2026-11-28T12:00:05.250000+09:00"
+       ]
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "no_intraday_and_no_repair",
+   "created": "2026-11-28T03:00:00+09:00",
+   "env": {
+    "FORECAST_REFRESH_EXTRA_HOURS_JST": "",
+    "FORECAST_REFRESH_MINUTE_JST": "5",
+    "METAL_AUTO_REPAIR_ENABLED": "false",
+    "METAL_AUTO_REPAIR_FORCE_FORECAST_REFRESH": "false",
+    "METAL_AUTO_REPAIR_INTERVAL_MINUTES": "30",
+    "PUSH_NOTIFY_HOUR_JST": "11",
+    "PUSH_NOTIFY_MINUTE_JST": "0"
+   },
+   "jobs": [
+    {
+     "id": "jst_daily_metal_snapshot_and_forecast",
+     "func": "collect_daily_data",
+     "kwargs": null,
+     "misfire_grace_time": 3600,
+     "coalesce": true,
+     "max_instances": 1,
+     "trigger": "CronTrigger",
+     "fires": [
+      [
+       "2026-11-28T03:00:00+09:00",
+       [
+        "2026-11-29T00:00:00+09:00",
+        "2026-11-30T00:00:00+09:00",
+        "2026-12-01T00:00:00+09:00"
+       ]
+      ]
+     ]
+    },
+    {
+     "id": "jst_daily_top_delta_push_notify",
+     "func": "dispatch_top_delta_notification",
+     "kwargs": null,
+     "misfire_grace_time": 7200,
+     "coalesce": true,
+     "max_instances": 1,
+     "trigger": "CronTrigger",
+     "fires": [
+      [
+       "2026-11-28T03:00:00+09:00",
+       [
+        "2026-11-28T11:00:00+09:00",
+        "2026-11-29T11:00:00+09:00",
+        "2026-11-30T11:00:00+09:00"
+       ]
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "custom_times",
+   "created": "2026-11-28T15:44:59.999999+09:00",
+   "env": {
+    "FORECAST_REFRESH_EXTRA_HOURS_JST": "3,15",
+    "FORECAST_REFRESH_MINUTE_JST": "45",
+    "METAL_AUTO_REPAIR_ENABLED": "true",
+    "METAL_AUTO_REPAIR_FORCE_FORECAST_REFRESH": "true",
+    "METAL_AUTO_REPAIR_INTERVAL_MINUTES": "5",
+    "PUSH_NOTIFY_HOUR_JST": "9",
+    "PUSH_NOTIFY_MINUTE_JST": "30"
+   },
+   "jobs": [
+    {
+     "id": "jst_daily_metal_snapshot_and_forecast",
+     "func": "collect_daily_data",
+     "kwargs": null,
+     "misfire_grace_time": 3600,
+     "coalesce": true,
+     "max_instances": 1,
+     "trigger": "CronTrigger",
+     "fires": [
+      [
+       "2026-11-28T15:44:59.999999+09:00",
+       [
+        "2026-11-29T00:00:00+09:00",
+        "2026-11-30T00:00:00+09:00",
+        "2026-12-01T00:00:00+09:00"
+       ]
+      ],
+      [
+       "2026-11-28T23:59:59+09:00",
+       [
+        "2026-11-29T00:00:00+09:00",
+        "2026-11-30T00:00:00+09:00",
+        "2026-12-01T00:00:00+09:00"
+       ]
+      ]
+     ]
+    },
+    {
+     "id": "jst_intraday_forecast_refresh",
+     "func": "collect_weekly_forecast_cache",
+     "kwargs": {
+      "force_refresh": true
+     },
+     "misfire_grace_time": 1800,
+     "coalesce": true,
+     "max_instances": 1,
+     "trigger": "CronTrigger",
+     "fires": [
+      [
+       "2026-11-28T15:44:59.999999+09:00",
+       [
+        "2026-11-28T15:45:00+09:00",
+        "2026-11-29T03:45:00+09:00",
+        "2026-11-29T15:45:00+09:00"
+       ]
+      ],
+      [
+       "2026-11-28T23:59:59+09:00",
+       [
+        "2026-11-29T03:45:00+09:00",
+        "2026-11-29T15:45:00+09:00",
+        "2026-11-30T03:45:00+09:00"
+       ]
+      ]
+     ]
+    },
+    {
+     "id": "jst_daily_top_delta_push_notify",
+     "func": "dispatch_top_delta_notification",
+     "kwargs": null,
+     "misfire_grace_time": 7200,
+     "coalesce": true,
+     "max_instances": 1,
+     "trigger": "CronTrigger",
+     "fires": [
+      [
+       "2026-11-28T15:44:59.999999+09:00",
+       [
+        "2026-11-29T09:30:00+09:00",
+        "2026-11-30T09:30:00+09:00",
+        "2026-12-01T09:30:00+09:00"
+       ]
+      ],
+      [
+       "2026-11-28T23:59:59+09:00",
+       [
+        "2026-11-29T09:30:00+09:00",
+        "2026-11-30T09:30:00+09:00",
+        "2026-12-01T09:30:00+09:00"
+       ]
+      ]
+     ]
+    },
+    {
+     "id": "jst_metalprice_auto_repair",
+     "func": "auto_repair_metalprice_data",
+     "kwargs": {
+      "force_forecast_refresh": true
+     },
+     "misfire_grace_time": 300,
+     "coalesce": true,
+     "max_instances": 1,
+     "trigger": "IntervalTrigger",
+     "fires": [
+      [
+       "2026-11-28T15:44:59.999999+09:00",
+       [
+        "2026-11-28T15:49:59.999999+09:00",
+        "2026-11-28T15:54:59.999999+09:00",
+        "2026-11-28T15:59:59.999999+09:00"
+       ]
+      ],
+      [
+       "2026-11-28T23:59:59+09:00",
+       [
+        "2026-11-28T23:59:59.999999+09:00",
+        "2026-11-29T00:04:59.999999+09:00",
+        "2026-11-29T00:09:59.999999+09:00"
+       ]
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "long_repair_interval",
+   "created": "2026-11-28T12:00:00+09:00",
+   "env": {
+    "FORECAST_REFRESH_EXTRA_HOURS_JST": "6,12,18",
+    "FORECAST_REFRESH_MINUTE_JST": "5",
+    "METAL_AUTO_REPAIR_ENABLED": "true",
+    "METAL_AUTO_REPAIR_FORCE_FORECAST_REFRESH": "false",
+    "METAL_AUTO_REPAIR_INTERVAL_MINUTES": "90",
+    "PUSH_NOTIFY_HOUR_JST": "11",
+    "PUSH_NOTIFY_MINUTE_JST": "0"
+   },
+   "jobs": [
+    {
+     "id": "jst_daily_metal_snapshot_and_forecast",
+     "func": "collect_daily_data",
+     "kwargs": null,
+     "misfire_grace_time": 3600,
+     "coalesce": true,
+     "max_instances": 1,
+     "trigger": "CronTrigger",
+     "fires": [
+      [
+       "2026-11-28T12:00:00+09:00",
+       [
+        "2026-11-29T00:00:00+09:00",
+        "2026-11-30T00:00:00+09:00",
+        "2026-12-01T00:00:00+09:00"
+       ]
+      ]
+     ]
+    },
+    {
+     "id": "jst_intraday_forecast_refresh",
+     "func": "collect_weekly_forecast_cache",
+     "kwargs": {
+      "force_refresh": true
+     },
+     "misfire_grace_time": 1800,
+     "coalesce": true,
+     "max_instances": 1,
+     "trigger": "CronTrigger",
+     "fires": [
+      [
+       "2026-11-28T12:00:00+09:00",
+       [
+        "2026-11-28T12:05:00+09:00",
+        "2026-11-28T18:05:00+09:00",
+        "2026-11-29T06:05:00+09:00"
+       ]
+      ]
+     ]
+    },
+    {
+     "id": "jst_daily_top_delta_push_notify",
+     "func": "dispatch_top_delta_notification",
+     "kwargs": null,
+     "misfire_grace_time": 7200,
+     "coalesce": true,
+     "max_instances": 1,
+     "trigger": "CronTrigger",
+     "fires": [
+      [
+       "2026-11-28T12:00:00+09:00",
+       [
+        "2026-11-29T11:00:00+09:00",
+        "2026-11-30T11:00:00+09:00",
+        "2026-12-01T11:00:00+09:00"
+       ]
+      ]
+     ]
+    },
+    {
+     "id": "jst_metalprice_auto_repair",
+     "func": "auto_repair_metalprice_data",
+     "kwargs": {
+      "force_forecast_refresh": false
+     },
+     "misfire_grace_time": 5400,
+     "coalesce": true,
+     "max_instances": 1,
+     "trigger": "IntervalTrigger",
+     "fires": [
+      [
+       "2026-11-28T12:00:00+09:00",
+       [
+        "2026-11-28T13:30:00+09:00",
+        "2026-11-28T15:00:00+09:00",
+        "2026-11-28T16:30:00+09:00"
+       ]
+      ]
+     ]
+    }
+   ]
+  }
+ ]
+}

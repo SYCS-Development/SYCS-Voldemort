@@ -23,7 +23,9 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use chrono::{DateTime, Datelike, FixedOffset, NaiveDate, NaiveTime, TimeDelta, TimeZone, Timelike};
+use chrono::{
+    DateTime, Datelike, FixedOffset, NaiveDate, NaiveTime, TimeDelta, TimeZone, Timelike,
+};
 use tokio::task::{JoinHandle, JoinSet};
 use tracing::{error, info, warn};
 
@@ -126,7 +128,10 @@ fn parse_field(name: &str, exprs: &str, min: i64, max: i64) -> Result<Vec<bool>,
         let high = last.map_or(max, |last| last.min(max));
         let mut value = low;
         while value <= high {
-            if let Some(slot) = usize::try_from(value).ok().and_then(|at| allowed.get_mut(at)) {
+            if let Some(slot) = usize::try_from(value)
+                .ok()
+                .and_then(|at| allowed.get_mut(at))
+            {
                 *slot = true;
             }
             value += step.unwrap_or(1);
@@ -150,7 +155,8 @@ fn compile_expression(
     min: i64,
     max: i64,
 ) -> Result<(Option<i64>, Option<i64>, Option<i64>), CronError> {
-    let invalid = |reason: String| CronError(format!("Error validating expression '{expr}': {reason}"));
+    let invalid =
+        |reason: String| CronError(format!("Error validating expression '{expr}': {reason}"));
     let step_too_big = |step: i64, range: i64| {
         invalid(format!(
             "the step value ({step}) is higher than the total range of the expression ({range})"
@@ -518,19 +524,17 @@ async fn run_loop(jobs: Vec<JobSpec>, clock: Arc<dyn Clock>) {
 }
 
 /// 来ている仕事を走らせ、次の時刻を決める（APScheduler の `_process_jobs`。来ている順〔時刻・名前の順〕に）。
-fn process_due(
-    slots: &mut [Slot],
-    tasks: &mut JoinSet<()>,
-    clock: &Arc<dyn Clock>,
-    now: Jst,
-) {
+fn process_due(slots: &mut [Slot], tasks: &mut JoinSet<()>, clock: &Arc<dyn Clock>, now: Jst) {
     let mut due: Vec<usize> = (0..slots.len())
         .filter(|&at| slots[at].next.is_some_and(|next| next <= now))
         .collect();
     due.sort_by_key(|&at| (slots[at].next, slots[at].spec.id.clone()));
     for at in due {
         let slot = &mut slots[at];
-        let times = coalesced(run_times(&slot.spec.trigger, slot.next, now), slot.spec.coalesce);
+        let times = coalesced(
+            run_times(&slot.spec.trigger, slot.next, now),
+            slot.spec.coalesce,
+        );
         let Some(last) = times.last().copied() else {
             continue;
         };
@@ -557,7 +561,10 @@ fn process_due(
                         );
                         continue;
                     }
-                    info!("Running job \"{id}\" (scheduled at {})", isoformat(&run_time));
+                    info!(
+                        "Running job \"{id}\" (scheduled at {})",
+                        isoformat(&run_time)
+                    );
                     run().await;
                     info!("Job \"{id}\" executed successfully");
                 }
@@ -587,7 +594,11 @@ mod tests {
     #[test]
     fn midnight_is_found_like_apscheduler() {
         let midnight = cron("0", "0");
-        let next = |now: &str| midnight.next_fire_time(None, at(now)).map(|t| isoformat(&t));
+        let next = |now: &str| {
+            midnight
+                .next_fire_time(None, at(now))
+                .map(|t| isoformat(&t))
+        };
         assert_eq!(
             next("2026-11-28T21:15:30.25+09:00").as_deref(),
             Some("2026-11-29T00:00:00+09:00")
@@ -645,7 +656,10 @@ mod tests {
             error("1-5/5"),
             "Error validating expression '1-5/5': the step value (5) is higher than the total range of the expression (4)"
         );
-        assert_eq!(error("x"), "Unrecognized expression \"x\" for field \"hour\"");
+        assert_eq!(
+            error("x"),
+            "Unrecognized expression \"x\" for field \"hour\""
+        );
         assert_eq!(error(""), "Unrecognized expression \"\" for field \"hour\"");
     }
 
@@ -744,7 +758,11 @@ mod tests {
         assert_eq!(started.load(Ordering::SeqCst), 1, "1 回も走らなかった");
         // 1 秒ごとの時刻が 2 回以上来ても、前の回が終わっていないので走らせない。
         tokio::time::sleep(std::time::Duration::from_millis(2500)).await;
-        assert_eq!(started.load(Ordering::SeqCst), 1, "前の回が終わる前に次を走らせた");
+        assert_eq!(
+            started.load(Ordering::SeqCst),
+            1,
+            "前の回が終わる前に次を走らせた"
+        );
         scheduler.shutdown();
         for _ in 0..100 {
             if dropped.load(Ordering::SeqCst) {
@@ -752,7 +770,10 @@ mod tests {
             }
             tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         }
-        assert!(dropped.load(Ordering::SeqCst), "止めても走っている仕事が止まらない");
+        assert!(
+            dropped.load(Ordering::SeqCst),
+            "止めても走っている仕事が止まらない"
+        );
         assert!(!finished.load(Ordering::SeqCst));
     }
 }

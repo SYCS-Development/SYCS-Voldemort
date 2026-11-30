@@ -276,7 +276,9 @@ impl Forecasts for StepFakes {
     }
 
     fn reconcile(&self) -> JobFuture<'_, ()> {
-        Box::pin(async { Err(JobError::new("RuntimeError", "修復は答え合わせを呼ばない")) })
+        Box::pin(async {
+            Err(JobError::new("RuntimeError", "修復は答え合わせを呼ばない"))
+        })
     }
 }
 
@@ -284,7 +286,9 @@ impl Forecasts for StepFakes {
 fn clock_at(step: &Value) -> FixedClock {
     let now = step["now"].as_str().expect("修復の step には now が要る");
     FixedClock {
-        now: DateTime::parse_from_rfc3339(now).unwrap().with_timezone(&Utc),
+        now: DateTime::parse_from_rfc3339(now)
+            .unwrap()
+            .with_timezone(&Utc),
         monotonic: 0.0,
     }
 }
@@ -294,7 +298,9 @@ async fn run_writer(pool: &PgPool, repairer: &Repairer, step: &Value) -> (Value,
     let fakes = StepFakes::new(step);
     let result = match step["fn"].as_str().unwrap() {
         "store_snapshot" => {
-            let day = NaiveDate::parse_from_str(step["snapshot_date"].as_str().unwrap(), "%Y-%m-%d").unwrap();
+            let day =
+                NaiveDate::parse_from_str(step["snapshot_date"].as_str().unwrap(), "%Y-%m-%d")
+                    .unwrap();
             let skip = step["skip_if_exists"].as_bool().unwrap();
             match store_snapshot(pool, &fakes, day, skip).await {
                 Ok(records) => records_json(&records),
@@ -304,7 +310,10 @@ async fn run_writer(pool: &PgPool, repairer: &Repairer, step: &Value) -> (Value,
         "repair_metalprice_integrity" => {
             let force = step["force_forecast_refresh"].as_bool().unwrap_or(false);
             let clock = clock_at(step);
-            match repairer.repair(pool, &fakes, Some(&fakes), &clock, force).await {
+            match repairer
+                .repair(pool, &fakes, Some(&fakes), &clock, force)
+                .await
+            {
                 Ok(stats) => stats.to_json(),
                 Err(error) => error_json(&error),
             }

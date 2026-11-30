@@ -40,12 +40,18 @@ fn iso(value: Option<Jst>) -> Value {
 }
 
 fn cron_of(spec: &Value) -> Result<CronTrigger, String> {
-    CronTrigger::new(spec["hour"].as_str().unwrap(), spec["minute"].as_str().unwrap())
-        .map_err(|e| e.to_string())
+    CronTrigger::new(
+        spec["hour"].as_str().unwrap(),
+        spec["minute"].as_str().unwrap(),
+    )
+    .map_err(|e| e.to_string())
 }
 
 fn interval_of(spec: &Value) -> IntervalTrigger {
-    IntervalTrigger::minutes(spec["minutes"].as_i64().unwrap(), at(spec["created"].as_str().unwrap()))
+    IntervalTrigger::minutes(
+        spec["minutes"].as_i64().unwrap(),
+        at(spec["created"].as_str().unwrap()),
+    )
 }
 
 fn trigger_of(spec: &Value) -> Trigger {
@@ -65,10 +71,16 @@ fn compare(kind: &str, answer: impl Fn(&Value) -> Value) -> Vec<String> {
     assert_eq!(cases.len(), wanted.len(), "{kind}: 基準と例の数が違う");
     let mut wrong = Vec::new();
     for (case, want) in cases.iter().zip(wanted) {
-        assert_eq!(case["name"], want["name"], "{kind}: 基準の並びが例の文書と違う");
+        assert_eq!(
+            case["name"], want["name"],
+            "{kind}: 基準の並びが例の文書と違う"
+        );
         let got = answer(case);
         if &got != want {
-            wrong.push(format!("{kind} 「{}」:\n    Python {want}\n    Rust   {got}", case["name"]));
+            wrong.push(format!(
+                "{kind} 「{}」:\n    Python {want}\n    Rust   {got}",
+                case["name"]
+            ));
         }
     }
     wrong
@@ -89,7 +101,8 @@ fn cron_matches_apscheduler() {
     let wrong = compare("cron", |case| match cron_of(case) {
         Err(error) => json!({"name": case["name"], "error": error}),
         Ok(trigger) => {
-            let next = trigger.next_fire_time(maybe(&case["previous"]), at(case["now"].as_str().unwrap()));
+            let next =
+                trigger.next_fire_time(maybe(&case["previous"]), at(case["now"].as_str().unwrap()));
             json!({"name": case["name"], "next": iso(next)})
         }
     });
@@ -101,7 +114,8 @@ fn cron_matches_apscheduler() {
 fn interval_matches_apscheduler() {
     let wrong = compare("interval", |case| {
         let trigger = interval_of(case);
-        let next = trigger.next_fire_time(maybe(&case["previous"]), at(case["now"].as_str().unwrap()));
+        let next =
+            trigger.next_fire_time(maybe(&case["previous"]), at(case["now"].as_str().unwrap()));
         json!({
             "name": case["name"],
             "start_date": isoformat(&trigger.start_date()),

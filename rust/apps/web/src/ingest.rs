@@ -51,7 +51,8 @@ const INSERT_SQL: &str = "INSERT INTO metal_price_daily \
     VALUES ($1, $2, ($3)::text::date, ($4)::text::numeric, ($5)::text::numeric)";
 
 /// 値段のまとめ取りの future。
-pub type PriceFuture<'a> = Pin<Box<dyn Future<Output = Result<PricesByCode, MetalError>> + Send + 'a>>;
+pub type PriceFuture<'a> =
+    Pin<Box<dyn Future<Output = Result<PricesByCode, MetalError>> + Send + 'a>>;
 
 /// 値段の取り口（Python の `fetch_metal_prices_per_gram`。テストは偽物を差す）。
 pub trait PriceSource: Send + Sync {
@@ -72,7 +73,12 @@ pub struct Scaled4(i128);
 impl Scaled4 {
     /// numeric の文字（`21345.6789`・`-0.0001`。Postgres が書いた形）を読む。
     pub fn parse(text: &str) -> Result<Self, JobError> {
-        let unreadable = || JobError::new("ValueError", format!("小数 4 桁の数として読めません（{text:?}）"));
+        let unreadable = || {
+            JobError::new(
+                "ValueError",
+                format!("小数 4 桁の数として読めません（{text:?}）"),
+            )
+        };
         let (negative, unsigned) = match text.strip_prefix('-') {
             Some(rest) => (true, rest),
             None => (false, text),
@@ -83,7 +89,9 @@ impl Scaled4 {
             return Err(unreadable());
         }
         let whole: i128 = whole.parse().map_err(|_| unreadable())?;
-        let fraction: i128 = format!("{fraction:0<4}").parse().map_err(|_| unreadable())?;
+        let fraction: i128 = format!("{fraction:0<4}")
+            .parse()
+            .map_err(|_| unreadable())?;
         let units = whole
             .checked_mul(10_000)
             .and_then(|units| units.checked_add(fraction))
@@ -103,7 +111,9 @@ impl Scaled4 {
             None => (false, text.as_str()),
         };
         let (mantissa, exponent) = match unsigned.split_once(['e', 'E']) {
-            Some((mantissa, exponent)) => (mantissa, exponent.parse::<i64>().map_err(|_| invalid())?),
+            Some((mantissa, exponent)) => {
+                (mantissa, exponent.parse::<i64>().map_err(|_| invalid())?)
+            }
             None => (unsigned, 0),
         };
         let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
@@ -182,7 +192,9 @@ fn db(error: sqlx::Error) -> JobError {
 }
 
 /// 3 つの金属の値段をまとめて取り、4 桁に丸める（Python の `_fetch_all_prices`）。
-async fn fetch_all_prices(source: &dyn PriceSource) -> Result<Vec<(&'static str, Scaled4)>, JobError> {
+async fn fetch_all_prices(
+    source: &dyn PriceSource,
+) -> Result<Vec<(&'static str, Scaled4)>, JobError> {
     let codes: Vec<&str> = TRACKED.iter().map(|(_, code)| *code).collect();
     let by_code = match source.fetch_prices(&codes).await {
         Ok(by_code) => by_code,
@@ -339,14 +351,19 @@ mod tests {
         let config = include_str!("../../../../config.py");
         let mut last = 0;
         for (key, code) in TRACKED {
-            let spec = format!("    \"{key}\": MetalSpec(\n        key=\"{key}\",\n        code=\"{code}\",");
+            let spec = format!(
+                "    \"{key}\": MetalSpec(\n        key=\"{key}\",\n        code=\"{code}\","
+            );
             let at = config
                 .find(&spec)
                 .unwrap_or_else(|| panic!("{spec:?} が config.py に無い"));
             assert!(at > last, "{key} の並びが config.py と違う");
             last = at;
         }
-        let keys: Vec<&str> = crate::metals::METALS.iter().map(|metal| metal.key).collect();
+        let keys: Vec<&str> = crate::metals::METALS
+            .iter()
+            .map(|metal| metal.key)
+            .collect();
         let tracked: Vec<&str> = TRACKED.iter().map(|(key, _)| *key).collect();
         assert_eq!(keys, tracked);
         let python = include_str!("../../../../webapp/snapshot_service.py");

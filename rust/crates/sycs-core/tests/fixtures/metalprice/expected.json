@@ -1,0 +1,651 @@
+{
+ "generated_by": "rust/crates/sycs-core/tests/fixtures/metalprice/generate.py",
+ "api_key": "fixture-key",
+ "default_ttl_seconds": 1800,
+ "default_rates": {
+  "XAU": 622070.0,
+  "XAG": 7465.0,
+  "XPT": 186621.0
+ },
+ "cases": [
+  {
+   "name": "batch_takes_all_three_in_one_request",
+   "calls": [
+    {
+     "codes": [
+      "XAU",
+      "XAG",
+      "XPT"
+     ],
+     "hits": [
+      "/v1/latest?api_key=fixture-key&base=JPY&currencies=XAU,XAG,XPT"
+     ],
+     "result": {
+      "prices": [
+       [
+        "XAU",
+        "20000.0"
+       ],
+       [
+        "XAG",
+        "240.005144115614"
+       ],
+       [
+        "XPT",
+        "6000.0"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "codes_are_deduplicated_and_blanks_dropped",
+   "calls": [
+    {
+     "codes": [
+      "XAG",
+      "",
+      "XAU",
+      "XAG"
+     ],
+     "hits": [
+      "/v1/latest?api_key=fixture-key&base=JPY&currencies=XAG,XAU"
+     ],
+     "result": {
+      "prices": [
+       [
+        "XAG",
+        "240.005144115614"
+       ],
+       [
+        "XAU",
+        "20000.0"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "no_codes_ask_nothing",
+   "calls": [
+    {
+     "codes": [],
+     "hits": [],
+     "result": {
+      "prices": []
+     }
+    },
+    {
+     "codes": [
+      ""
+     ],
+     "hits": [],
+     "result": {
+      "prices": []
+     }
+    }
+   ]
+  },
+  {
+   "name": "a_code_missing_from_the_batch_is_asked_alone",
+   "calls": [
+    {
+     "codes": [
+      "XAU",
+      "XAG",
+      "XPT"
+     ],
+     "hits": [
+      "/v1/latest?api_key=fixture-key&base=JPY&currencies=XAU,XAG,XPT",
+      "/v1/latest?api_key=fixture-key&base=JPY&currencies=XPT"
+     ],
+     "result": {
+      "prices": [
+       [
+        "XAU",
+        "20000.0"
+       ],
+       [
+        "XAG",
+        "240.005144115614"
+       ],
+       [
+        "XPT",
+        "6000.0"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "a_code_refused_alone_too_is_left_out",
+   "calls": [
+    {
+     "codes": [
+      "XAU",
+      "XAG",
+      "XPT"
+     ],
+     "hits": [
+      "/v1/latest?api_key=fixture-key&base=JPY&currencies=XAU,XAG,XPT",
+      "/v1/latest?api_key=fixture-key&base=JPY&currencies=XAG",
+      "/v1/latest?api_key=fixture-key&base=JPY&currencies=XPT"
+     ],
+     "result": {
+      "prices": [
+       [
+        "XAU",
+        "20000.0"
+       ],
+       [
+        "XPT",
+        "6000.0"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "a_refused_batch_falls_back_to_one_by_one",
+   "calls": [
+    {
+     "codes": [
+      "XAU",
+      "XAG",
+      "XPT"
+     ],
+     "hits": [
+      "/v1/latest?api_key=fixture-key&base=JPY&currencies=XAU,XAG,XPT",
+      "/v1/latest?api_key=fixture-key&base=JPY&currencies=XAU",
+      "/v1/latest?api_key=fixture-key&base=JPY&currencies=XAG",
+      "/v1/latest?api_key=fixture-key&base=JPY&currencies=XPT"
+     ],
+     "result": {
+      "prices": [
+       [
+        "XAU",
+        "20000.0"
+       ],
+       [
+        "XAG",
+        "240.005144115614"
+       ],
+       [
+        "XPT",
+        "6000.0"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "everything_refused",
+   "calls": [
+    {
+     "codes": [
+      "XAU",
+      "XAG"
+     ],
+     "hits": [
+      "/v1/latest?api_key=fixture-key&base=JPY&currencies=XAU,XAG",
+      "/v1/latest?api_key=fixture-key&base=JPY&currencies=XAU",
+      "/v1/latest?api_key=fixture-key&base=JPY&currencies=XAG"
+     ],
+     "result": {
+      "error": {
+       "kind": "price",
+       "type": "MetalPriceError",
+       "message": "XAU,XAG の価格取得に失敗した。"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "a_single_refused_code_is_not_asked_again",
+   "calls": [
+    {
+     "codes": [
+      "XAU"
+     ],
+     "hits": [
+      "/v1/latest?api_key=fixture-key&base=JPY&currencies=XAU"
+     ],
+     "result": {
+      "error": {
+       "kind": "price",
+       "type": "MetalPriceError",
+       "message": "金属API呼び出しに失敗 (401): Invalid API Key"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "remembered_codes_are_not_asked_again",
+   "note": "2 回目は覚えていない XAG と XPT だけを頼む。3 回目は全部覚えているので頼まない（答えは頼んだ順）",
+   "calls": [
+    {
+     "codes": [
+      "XAU"
+     ],
+     "hits": [
+      "/v1/latest?api_key=fixture-key&base=JPY&currencies=XAU"
+     ],
+     "result": {
+      "prices": [
+       [
+        "XAU",
+        "20000.0"
+       ]
+      ]
+     }
+    },
+    {
+     "codes": [
+      "XAU",
+      "XAG",
+      "XPT"
+     ],
+     "hits": [
+      "/v1/latest?api_key=fixture-key&base=JPY&currencies=XAG,XPT"
+     ],
+     "result": {
+      "prices": [
+       [
+        "XAU",
+        "20000.0"
+       ],
+       [
+        "XAG",
+        "240.005144115614"
+       ],
+       [
+        "XPT",
+        "6000.0"
+       ]
+      ]
+     }
+    },
+    {
+     "codes": [
+      "XPT",
+      "XAU"
+     ],
+     "hits": [],
+     "result": {
+      "prices": [
+       [
+        "XPT",
+        "6000.0"
+       ],
+       [
+        "XAU",
+        "20000.0"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "nothing_is_remembered_with_ttl_zero",
+   "calls": [
+    {
+     "codes": [
+      "XAU",
+      "XAG"
+     ],
+     "hits": [
+      "/v1/latest?api_key=fixture-key&base=JPY&currencies=XAU,XAG"
+     ],
+     "result": {
+      "prices": [
+       [
+        "XAU",
+        "20000.0"
+       ],
+       [
+        "XAG",
+        "240.005144115614"
+       ]
+      ]
+     }
+    },
+    {
+     "codes": [
+      "XAU",
+      "XAG"
+     ],
+     "hits": [
+      "/v1/latest?api_key=fixture-key&base=JPY&currencies=XAU,XAG"
+     ],
+     "result": {
+      "prices": [
+       [
+        "XAU",
+        "20000.0"
+       ],
+       [
+        "XAG",
+        "240.005144115614"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "without_a_key_nothing_is_asked",
+   "calls": [
+    {
+     "codes": [
+      "XAU",
+      "XAG"
+     ],
+     "hits": [],
+     "result": {
+      "error": {
+       "kind": "price",
+       "type": "MetalPriceError",
+       "message": "XAU,XAG の価格取得に失敗した。"
+      }
+     }
+    },
+    {
+     "codes": [
+      "XAU"
+     ],
+     "hits": [],
+     "result": {
+      "error": {
+       "kind": "price",
+       "type": "MetalPriceError",
+       "message": "METALPRICE_API_KEY が設定されていない。"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "a_page_that_is_not_json_falls_back",
+   "calls": [
+    {
+     "codes": [
+      "XAU",
+      "XAG"
+     ],
+     "hits": [
+      "/v1/latest?api_key=fixture-key&base=JPY&currencies=XAU,XAG",
+      "/v1/latest?api_key=fixture-key&base=JPY&currencies=XAU",
+      "/v1/latest?api_key=fixture-key&base=JPY&currencies=XAG"
+     ],
+     "result": {
+      "prices": [
+       [
+        "XAU",
+        "20000.0"
+       ],
+       [
+        "XAG",
+        "240.005144115614"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "a_body_without_a_content_type_falls_back",
+   "calls": [
+    {
+     "codes": [
+      "XAU",
+      "XAG"
+     ],
+     "hits": [
+      "/v1/latest?api_key=fixture-key&base=JPY&currencies=XAU,XAG",
+      "/v1/latest?api_key=fixture-key&base=JPY&currencies=XAU",
+      "/v1/latest?api_key=fixture-key&base=JPY&currencies=XAG"
+     ],
+     "result": {
+      "prices": [
+       [
+        "XAU",
+        "20000.0"
+       ],
+       [
+        "XAG",
+        "240.005144115614"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "broken_json_is_not_asked_again",
+   "calls": [
+    {
+     "codes": [
+      "XAU",
+      "XAG"
+     ],
+     "hits": [
+      "/v1/latest?api_key=fixture-key&base=JPY&currencies=XAU,XAG"
+     ],
+     "result": {
+      "error": {
+       "kind": "value",
+       "type": "JSONDecodeError",
+       "message": "Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "an_empty_body_is_a_refusal",
+   "calls": [
+    {
+     "codes": [
+      "XAU",
+      "XAG"
+     ],
+     "hits": [
+      "/v1/latest?api_key=fixture-key&base=JPY&currencies=XAU,XAG",
+      "/v1/latest?api_key=fixture-key&base=JPY&currencies=XAU",
+      "/v1/latest?api_key=fixture-key&base=JPY&currencies=XAG"
+     ],
+     "result": {
+      "prices": [
+       [
+        "XAU",
+        "20000.0"
+       ],
+       [
+        "XAG",
+        "240.005144115614"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "a_200_without_success_falls_back",
+   "calls": [
+    {
+     "codes": [
+      "XAU",
+      "XAG"
+     ],
+     "hits": [
+      "/v1/latest?api_key=fixture-key&base=JPY&currencies=XAU,XAG",
+      "/v1/latest?api_key=fixture-key&base=JPY&currencies=XAU",
+      "/v1/latest?api_key=fixture-key&base=JPY&currencies=XAG"
+     ],
+     "result": {
+      "prices": [
+       [
+        "XAU",
+        "20000.0"
+       ],
+       [
+        "XAG",
+        "240.005144115614"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "zero_and_null_rates_are_asked_alone",
+   "calls": [
+    {
+     "codes": [
+      "XAU",
+      "XAG",
+      "XPT"
+     ],
+     "hits": [
+      "/v1/latest?api_key=fixture-key&base=JPY&currencies=XAU,XAG,XPT",
+      "/v1/latest?api_key=fixture-key&base=JPY&currencies=XAU",
+      "/v1/latest?api_key=fixture-key&base=JPY&currencies=XAG"
+     ],
+     "result": {
+      "prices": [
+       [
+        "XPT",
+        "6000.0"
+       ],
+       [
+        "XAG",
+        "240.005144115614"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "a_text_rate_is_a_type_error",
+   "calls": [
+    {
+     "codes": [
+      "XAU",
+      "XAG"
+     ],
+     "hits": [
+      "/v1/latest?api_key=fixture-key&base=JPY&currencies=XAU,XAG"
+     ],
+     "result": {
+      "error": {
+       "kind": "other",
+       "type": "TypeError",
+       "message": "unsupported operand type(s) for /: 'str' and 'float'"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "rates_that_are_not_a_dict",
+   "calls": [
+    {
+     "codes": [
+      "XAU",
+      "XAG"
+     ],
+     "hits": [
+      "/v1/latest?api_key=fixture-key&base=JPY&currencies=XAU,XAG"
+     ],
+     "result": {
+      "error": {
+       "kind": "other",
+       "type": "AttributeError",
+       "message": "'list' object has no attribute 'get'"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "an_error_that_is_text",
+   "calls": [
+    {
+     "codes": [
+      "XAU",
+      "XAG"
+     ],
+     "hits": [
+      "/v1/latest?api_key=fixture-key&base=JPY&currencies=XAU,XAG"
+     ],
+     "result": {
+      "error": {
+       "kind": "other",
+       "type": "AttributeError",
+       "message": "'str' object has no attribute 'get'"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "odd_numbers",
+   "calls": [
+    {
+     "codes": [
+      "XAU",
+      "XAG",
+      "XPT"
+     ],
+     "hits": [
+      "/v1/latest?api_key=fixture-key&base=JPY&currencies=XAU,XAG,XPT"
+     ],
+     "result": {
+      "prices": [
+       [
+        "XAU",
+        "0.03215072258749015"
+       ],
+       [
+        "XAG",
+        "3.2150722587490157e-07"
+       ],
+       [
+        "XPT",
+        "6000.0"
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "a_closed_port_is_not_asked_again",
+   "calls": [
+    {
+     "codes": [
+      "XAU",
+      "XAG"
+     ],
+     "hits": [],
+     "result": {
+      "error": {
+       "kind": "other",
+       "type": "ClientConnectorError",
+       "message": "Cannot connect to host 127.0.0.1:50375 ssl:default [Connect call failed ('127.0.0.1', 50375)]"
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

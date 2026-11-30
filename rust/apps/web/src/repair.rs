@@ -102,7 +102,11 @@ pub fn forecast_has_drift(payload: Option<&Value>, latest_snapshot_date: Option<
         let Some(item) = forecast.get(key).and_then(Value::as_object) else {
             return true;
         };
-        let Some(first) = item.get("daily").and_then(Value::as_array).and_then(|daily| daily.first()) else {
+        let Some(first) = item
+            .get("daily")
+            .and_then(Value::as_array)
+            .and_then(|daily| daily.first())
+        else {
             return true;
         };
         if !first.get("date").is_some_and(Value::is_string) {
@@ -162,7 +166,8 @@ impl Repairer {
         stats.missing_today_before = missing_today(&mut conn, today).await?;
         drop(conn);
         if stats.missing_today_before > 0 {
-            self.refill_today(pool, prices, clock, today, &mut stats).await?;
+            self.refill_today(pool, prices, clock, today, &mut stats)
+                .await?;
         }
         let mut tx = pool.begin().await.map_err(db)?;
         repair_rows(&mut tx, &mut stats).await?;
@@ -170,7 +175,8 @@ impl Repairer {
         stats.missing_today_after = missing_today(&mut tx, today).await?;
         match forecasts {
             Some(forecasts) => {
-                refresh_forecast_if_needed(&mut tx, forecasts, &mut stats, force_forecast_refresh).await?;
+                refresh_forecast_if_needed(&mut tx, forecasts, &mut stats, force_forecast_refresh)
+                    .await?;
             }
             None => debug!("予測を作り直す口はまだ無い（W3-6 で入る）。修復では予測を見ない。"),
         }
@@ -189,7 +195,10 @@ impl Repairer {
     ) -> Result<(), JobError> {
         let now = now_jst(clock);
         {
-            let mut last = self.last_attempt.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut last = self
+                .last_attempt
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
             if let Some(previous) = *last {
                 // 明ける時刻が表せないほど先なら、明けていないものとする。
                 let until = previous.checked_add_signed(self.cooldown);
@@ -274,7 +283,9 @@ async fn refresh_forecast_if_needed(
         None
     };
     let payload = forecasts.load_stored(7).await?;
-    if force_forecast_refresh || forecast_has_drift(payload.as_ref(), latest_snapshot_date.as_deref()) {
+    if force_forecast_refresh
+        || forecast_has_drift(payload.as_ref(), latest_snapshot_date.as_deref())
+    {
         forecasts.refresh(7).await?;
         stats.forecast_refreshed = 1;
     }
@@ -307,7 +318,10 @@ mod tests {
         // 最新の日付が決まらない（金属でばらけている）ときは、日付では比べない。
         assert!(!forecast_has_drift(Some(&complete("2027-01-10")), None));
         let mut missing = complete("2027-01-11");
-        missing["forecast"].as_object_mut().unwrap().remove("platinum");
+        missing["forecast"]
+            .as_object_mut()
+            .unwrap()
+            .remove("platinum");
         assert!(forecast_has_drift(Some(&missing), latest));
         let mut empty = complete("2027-01-11");
         empty["forecast"]["silver"] = json!({"daily": []});
@@ -315,7 +329,10 @@ mod tests {
         let mut not_text = complete("2027-01-11");
         not_text["forecast"]["gold"] = daily(json!(20270112));
         assert!(forecast_has_drift(Some(&not_text), latest));
-        assert!(forecast_has_drift(Some(&json!({"as_of_date": "2027-01-11"})), latest));
+        assert!(forecast_has_drift(
+            Some(&json!({"as_of_date": "2027-01-11"})),
+            latest
+        ));
         assert!(forecast_has_drift(Some(&json!({})), None));
         let python = include_str!("../../../../webapp/repair_service.py");
         for line in [
@@ -338,7 +355,13 @@ mod tests {
             delta_fixed: 1,
             ..RepairStats::default()
         };
-        let keys: Vec<String> = stats.to_json().as_object().unwrap().keys().cloned().collect();
+        let keys: Vec<String> = stats
+            .to_json()
+            .as_object()
+            .unwrap()
+            .keys()
+            .cloned()
+            .collect();
         assert_eq!(
             keys,
             [
