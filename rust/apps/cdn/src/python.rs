@@ -7,7 +7,7 @@
 //! - JSON の値の真偽（`if value:`）と型の名前（例外の文面）
 //!
 //! 英数字・10 進の数字・空白の表は、Bot が読み上げで使っている Python 3.13（Unicode 15.1）の表をそのまま読む
-//! （`apps/bot/src/python_char_classes.tsv`。`w` は `str.isalnum()` か `_`、`d` は `str.isdecimal()`、`s` は
+//! （`crates/sycs-core/src/python_char_classes.tsv`。`w` は `str.isalnum()` か `_`、`d` は `str.isdecimal()`、`s` は
 //! `str.isspace()`。作り方は Bot の `tests/fixtures/tts/generate_classes.py`）。`str.isdigit()` は `d` に
 //! [`DIGIT_NOT_DECIMAL`] を足したもの。どちらも、Python の答えと同じかを基準（`tests/fixtures/dlaudio/expected.json`
 //! の `chars`）で全部の文字について確かめる。
@@ -17,8 +17,8 @@ use std::sync::OnceLock;
 
 use serde_json::Value;
 
-/// 文字の種類ごとの範囲（種類・始め・終わり。16 進）。Bot と同じ表。
-const CLASSES_TSV: &str = include_str!("../../bot/src/python_char_classes.tsv");
+/// 文字の種類ごとの範囲（種類・始め・終わり。16 進）。Bot と同じ表（共有の土台に置いてある）。
+const CLASSES_TSV: &str = include_str!("../../../crates/sycs-core/src/python_char_classes.tsv");
 
 /// `str.isdigit()` は真で `str.isdecimal()` は偽の文字（上付き・下付き・丸数字など。Python 3.13 の答えから写した。
 /// Mende Kikakui の数字〔U+1E8C7〜〕は、Python では数字ではない）。

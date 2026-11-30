@@ -28,8 +28,10 @@ pub mod message_security;
 pub mod metal;
 pub mod moderation;
 pub mod news;
-pub mod python_chars;
-pub mod python_repr;
+// Python の文字の種類・`str.lower()` と `str()`・`repr()` の写し。Web も使うので共有の土台へ移した（W3-1）。
+// Bot の中からは、いままでと同じ `crate::python_chars`・`crate::python_repr` の名前で使う。
+pub use sycs_core::python_chars;
+pub use sycs_core::python_repr;
 pub mod reaction_roles;
 pub mod security;
 pub mod signals;

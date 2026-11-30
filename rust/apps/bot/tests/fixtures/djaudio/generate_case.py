@@ -1,4 +1,4 @@
-"""Python の `str.lower()` の表（`src/python_case.tsv`）を作る。
+"""Python の `str.lower()` の表（`rust/crates/sycs-core/src/python_case.tsv`。共有の土台）を作る。
 
 DJAudio の題の組み立て（`services/djaudio_service.py` の `_format_title_from_metadata`）は、`str.lower()` で比べる。
 Rust の `to_lowercase` は Unicode の版が Python 3.13（Unicode 15.1）と違うので、Python の答えそのものを表にして

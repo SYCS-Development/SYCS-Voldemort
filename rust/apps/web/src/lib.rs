@@ -1,0 +1,48 @@
+//! 貴金属の公開サイト（rust-05）の API。Python の `webapp/`（`web_main.py` → uvicorn → `webapp.app:app`）を置き換える。
+//!
+//! nginx の後ろに立ち、`/api/*` と `/health` に Python の Web と同じ答えを返す（`/static/*`・`/`・`/sw.js`・
+//! `/manifest.webmanifest`・SPA の受け皿は nginx が返す。計画 `PLAN.ja.md` の 7. と 11. の 2）。この塊（W3-1）は骨組みで、
+//! Python の層を外から順に同じに写している（計画の 1.2）:
+//!
+//! 1. `ServerErrorMiddleware`（拾えなかった例外は素の 500。見出しは付かない）
+//! 2. `GZipMiddleware`（圧縮は nginx に任せる〔11. の 4〕。Python と同じく `Vary: Accept-Encoding` だけを付ける）
+//! 3. `SecurityHeadersMiddleware`（見出し 8 つ。[`security`]）
+//! 4. `RateLimitMiddleware`（`/api/` だけ。Valkey の ZSET とプロセス内の窓。[`ratelimit`]）
+//! 5. `TrustedHostMiddleware`（`ALLOWED_HOSTS`。[`hosts`]）
+//! 6. `ExceptionMiddleware` と経路（FastAPI の `HTTPException`・422・404・405。[`errors`]・[`routes`]）
+//!
+//! - [`app`] 層の組み立てと、経路の係が受け取るもの（[`app::Req`]）・返すもの（`Reply`・[`errors::Failure`]）
+//! - [`routes`] 経路の表（Python の登録の順。塊ごとに 1 行ずつ足す）と、SPA の受け皿（予約の先頭は 404）
+//! - [`config`] 環境変数（Python と同じ名前・既定・下限）
+//! - [`clock`] 時計（JST の今日と、Python の `time.monotonic()` と同じ時計）
+//! - [`shared`] 共有キャッシュ（Valkey。Python の `services/shared_cache.py`。遮断器つき）
+//! - [`cache`] 応答のキャッシュ（一次＝プロセス内・二次＝Valkey。Python の `webapp/cache.py`）
+//! - [`params`] FastAPI の `Query` の読み方と pydantic の検証の言葉（str・float）
+//! - [`decimal`] Python の `Decimal`（28 桁の文脈・偶数への丸め・`int()`・`.4f`）
+//! - [`metals`] 金属と純度の表（Python の `config.METAL_COMMANDS`）
+//! - [`store`] 値段の置き場の口（Postgres は W3-3。テストは偽物）
+//! - [`prices`] `/api/purity/options`・`/api/prices/calculate` と最新の値段（`_get_latest_prices`）
+
+pub mod app;
+pub mod cache;
+pub mod clock;
+pub mod config;
+pub mod decimal;
+pub mod errors;
+pub mod hosts;
+pub mod metals;
+pub mod params;
+pub mod prices;
+pub mod ratelimit;
+pub mod routes;
+pub mod security;
+pub mod shared;
+pub mod store;
+
+/// ログの名前（`web.log`・`web.jsonl`。Python の `web_main.py` と同じ）。
+pub const APP_NAME: &str = "web";
+
+/// メトリクスの報告の名前（`web-<pid>`。Python の `report_forever(f"web-{os.getpid()}", …)` と同じ形）。
+pub fn metrics_name() -> String {
+    format!("{APP_NAME}-{}", std::process::id())
+}

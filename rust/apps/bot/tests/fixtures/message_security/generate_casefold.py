@@ -1,8 +1,9 @@
 """Python の str.casefold() のうち、str.lower() と違う文字の表（rust/apps/bot/src/security_casefold.tsv）を作る。
 
 スパムの「同じ内容」の比べ方（services/spam_detection.content_key）は、本文を NFKC にして casefold する。Rust には
-casefold が無い。小文字の表（src/python_case.tsv。Python の str.lower()）はあるので、casefold が lower と違う文字
-だけを、Python 3.13 の答えそのもので表にする（ß → ss、ς → σ、チェロキー文字、ギリシャ文字の下書きのイオタなど）。
+casefold が無い。小文字の表（rust/crates/sycs-core/src/python_case.tsv。Python の str.lower()）はあるので、
+casefold が lower と違う文字だけを、Python 3.13 の答えそのもので表にする（ß → ss、ς → σ、チェロキー文字、
+ギリシャ文字の下書きのイオタなど）。
 
 1 行に 1 つ。f・元の文字・casefold した文字の並び（16 進、空白区切り）:
 

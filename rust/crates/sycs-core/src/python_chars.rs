@@ -1,8 +1,11 @@
-//! Python の `re` が文字の種類をどう見るか（`\w`・`\d`・`\s`）。
+//! Python の `re` が文字の種類をどう見るか（`\w`・`\d`・`\s`）と、`str.lower()`。
 //!
 //! Rust の正規表現の `\w`・`\d`・`\s` とは、含む文字が少し違う（Python の `\w` は結合文字やつなぎの記号を含まない、
 //! Python の `\s` は区切りの制御文字 U+001C〜U+001F を含む、など）。Python 3.13（Unicode 15.1）の判定そのものを
-//! 表にして持つ（`tests/fixtures/tts/generate_classes.py` で作る）。
+//! 表にして持つ（`rust/apps/bot/tests/fixtures/tts/generate_classes.py` で作る）。
+//!
+//! もとは Bot の中にあった（`sycs_bot::python_chars`。Bot は同じ名前のまま使う）。Web（`apps/web`）も金属の名前の
+//! 小文字（`metal.strip().lower()`）に使うので、共有の土台へ移した（W3-1）。
 
 use std::sync::OnceLock;
 
@@ -61,7 +64,7 @@ pub fn is(class: Class, c: char) -> bool {
 }
 
 /// Python の小文字の表（`l`）と、`Σ` の判定に使う 2 つの範囲（`c` = Cased、`i` = Case_Ignorable）。
-/// `tests/fixtures/djaudio/generate_case.py` で Python 3.13 から作る。
+/// `rust/apps/bot/tests/fixtures/djaudio/generate_case.py` で Python 3.13 から作る。
 const CASE_TSV: &str = include_str!("python_case.tsv");
 
 /// 小文字の表と範囲を読んだもの。
@@ -159,9 +162,14 @@ mod tests {
         assert_eq!(lower("Σ"), "σ");
         assert_eq!(lower("AΣ'b"), "aσ'b");
         assert_eq!(lower("AΣ'"), "aς'");
+        // 全角の英字は全角の小文字になる（NFKC にはしない。Web の金属の名前の ＧＯＬＤ は gold にならない）。
+        assert_eq!(lower("ＧＯＬＤ"), "ｇｏｌｄ");
     }
 
     /// 表が読めていて、Python と Rust で見方が違う文字を、Python と同じに見ること。
+    ///
+    /// 空白の表が Bot の `str.isspace` の写し（`commands::server::python::is_space`）と同じことは、Bot の側の
+    /// テストで確かめる（この crate は Bot を知らない）。
     #[test]
     fn classes_follow_python() {
         for (class, count) in [(Class::Word, 700), (Class::Digit, 60), (Class::Space, 10)] {
@@ -189,15 +197,6 @@ mod tests {
         }
         for c in ['\u{200b}', '\u{feff}', '\u{180e}', 'a'] {
             assert!(!is(Class::Space, c), "{c:?}");
-        }
-        // 空白の判定は、設定の読み方で使っている Python の `str.isspace` の写しと同じであること。
-        for code in 0..0x3100 {
-            let c = char::from_u32(code).unwrap();
-            assert_eq!(
-                is(Class::Space, c),
-                crate::commands::server::python::is_space(c),
-                "{c:?}"
-            );
         }
     }
 }

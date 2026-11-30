@@ -16,7 +16,7 @@ use std::sync::OnceLock;
 use crate::python;
 
 /// Python の `re` の語の文字の表（Bot と同じ。Python 3.13 の答え）。
-const CLASSES_TSV: &str = include_str!("../../../bot/src/python_char_classes.tsv");
+const CLASSES_TSV: &str = include_str!("../../../../crates/sycs-core/src/python_char_classes.tsv");
 
 /// 語の文字（`w`）の範囲。
 fn word_ranges() -> &'static [(u32, u32)] {

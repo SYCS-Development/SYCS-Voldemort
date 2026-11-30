@@ -4234,8 +4234,26 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "percent-encoding",
+ "regex",
  "serde_json",
  "sycs-core",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "sycs-webapp"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "getrandom 0.3.4",
+ "indexmap",
+ "redis",
+ "rustix",
+ "serde_json",
+ "sycs-core",
+ "sycs-web",
  "tokio",
  "tracing",
 ]

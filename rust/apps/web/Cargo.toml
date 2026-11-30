@@ -1,0 +1,37 @@
+[package]
+name = "sycs-webapp"
+version = "0.1.0"
+description = "貴金属の公開サイト（rust-05）の API。Python の webapp を置き換える（W3-1: 骨組み・ミドルウェア・純度の一覧・値段の計算）"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+# 版は rust/Cargo.toml の [workspace.dependencies] で決める。
+[dependencies]
+axum = { workspace = true, features = ["http1", "tokio"] }
+# キャッシュの鍵の「今日」（JST）と、値段の行の日付。sycs-core が既に使っている版。
+chrono = { workspace = true, features = ["clock", "std"] }
+# レート制限の窓の印（Python の uuid4().hex と同じく OS の乱数）。
+getrandom = { workspace = true }
+# 応答のキャッシュの「最後に使われた順」（Python の OrderedDict）。
+indexmap = { workspace = true }
+# 共有キャッシュとレート制限の置き場（Valkey。Python の services/shared_cache.py と同じ鍵）。sycs-core と同じ features。
+redis = { workspace = true, features = ["tokio-comp", "connection-manager"] }
+# 答えの JSON を、入れた鍵の順のまま読み書きする（Python の dict と同じ順）。
+serde_json = { workspace = true, features = ["preserve_order"] }
+sycs-core = { workspace = true }
+sycs-web = { workspace = true }
+tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
+tracing = { workspace = true }
+
+# レート制限の窓の時計（CLOCK_MONOTONIC。Python の time.monotonic() と同じ時計）。Linux だけ（ほかは起動からの経過）。
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { workspace = true, features = ["time"] }
+
+[dev-dependencies]
+# 偽物の Valkey（RESP を話す小さな受け口）を読み書きする。
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }

@@ -17,6 +17,7 @@ members = [
     "apps/admin",
     "apps/bot",
     "apps/cdn",
+    "apps/web",
     "crates/sycs-core",
     "crates/sycs-imaging",
     "crates/sycs-text",
@@ -67,6 +68,9 @@ regex = { version = "=1.13.2" }
 reqwest = { version = "=0.12.28", default-features = false }
 # ニュースの RSS を読む（読むだけの小さな XML の木。依存は既にロックにある memchr だけ）。
 roxmltree = { version = "=0.21.2" }
+# Web のレート制限の窓の時計（Linux の CLOCK_MONOTONIC。Python の time.monotonic() と同じ時計を読み、Python と Rust の
+# Web が同じ Valkey の窓を数えられるようにする）。tempfile が既に使っている版。features は Web の crate が足す。
+rustix = { version = "=1.1.6", default-features = false }
 serde_json = { version = "=1.0.154" }
 sha1 = { version = "=0.10.7" }
 # VirusTotal の URL の鍵とファイルのハッシュ（sqlx が既に使っている版）。
