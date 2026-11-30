@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""画面のスクリーンショットを撮る（CI の UI のジョブが回す。手元の PC では回さない）。
+"""画面のスクリーンショットを撮る（CI の UI のジョブが回す。手元でも回せる）。
 
     python tools/ui/screens.py --root . --out ui-out/head
+    python tools/ui/screens.py --root . --out ui-out/head --channel msedge --only web-   # 手元の PC で
 
 サーバーは立てない。ブラウザ（Playwright の Chromium）が出す要求を全部この道具が受けて、その場で答える:
 
@@ -22,6 +23,12 @@
 同じ撮り方で比べるため）。
 
 撮れなかった場面が 1 つでもあれば、終わりの値は 1（絵と report.json は、撮れた分だけ残す）。
+
+■ 手元の PC で回すとき
+
+--channel に msedge か chrome を渡すと、その PC に入っているブラウザを使う（Playwright のブラウザは取ってこない）。
+要る部品は tools/ui/requirements.txt（リポジトリの外に作った仮想環境に入れる）。文字の形や絵の細部は OS と
+ブラウザで変わるので、手元で撮った絵は、同じ PC で撮った絵とだけ比べる（CI の絵とは比べない）。
 """
 
 from __future__ import annotations
@@ -293,6 +300,28 @@ SETTLE = """async () => {
 }"""
 
 
+# 続けて撮った 2 枚が同じになるまで撮り直す回数の上限と、撮り直すまでの間（ミリ秒）。
+STABLE_TRIES = 6
+STABLE_PAUSE = 250
+
+
+def capture(page, path: Path, full_page: bool) -> int:
+    """続けて撮った 2 枚が同じになるまで撮り直して、最後の 1 枚を置く。撮った回数を返す。
+
+    すりガラス（backdrop-filter）の下地や、あとから届く中身は、描き終わるまでに数フレームかかることがある。
+    1 枚だけ撮ると、同じ画面でも、撮る瞬間によって数画素ずつ違う絵になる（CI で、同じ木を 2 回撮って確かめた）。
+    """
+    previous = None
+    for attempt in range(1, STABLE_TRIES + 1):
+        current = page.screenshot(full_page=full_page, animations="disabled", caret="hide")
+        if current == previous:
+            break
+        previous = current
+        page.wait_for_timeout(STABLE_PAUSE)
+    path.write_bytes(current)
+    return attempt
+
+
 def quiet(page, timeout: int) -> bool:
     """通信が静まるのを待つ（定期的に取りに行く画面は静まらないので、時間で見切る）。"""
     try:
@@ -317,7 +346,11 @@ def visit(page, scene: dict, path: Path) -> list[str]:
         page.evaluate(SCROLL_THROUGH)
     page.wait_for_timeout(500)
     page.evaluate(SETTLE)
-    page.screenshot(path=str(path), full_page=scene["full_page"], animations="disabled", caret="hide")
+    attempts = capture(page, path, scene["full_page"])
+    if attempts >= STABLE_TRIES:
+        notes.append(f"絵が落ち着かなかった（{attempts} 回撮った）")
+    elif attempts > 2:
+        notes.append(f"{attempts} 回撮った")
     return notes
 
 
@@ -355,7 +388,7 @@ def shoot(browser, site: Site, scene: dict, viewport: str, scheme: str, out: Pat
     return result
 
 
-def shoot_all(root: Path, out: Path, only: str) -> dict:
+def shoot_all(root: Path, out: Path, only: str, channel: str | None = None) -> dict:
     """全部の場面を撮って、結果（report.json の中身）を返す。"""
     from playwright.sync_api import sync_playwright
 
@@ -363,7 +396,7 @@ def shoot_all(root: Path, out: Path, only: str) -> dict:
     scenes = [scene for scene in fixtures.scenes(root) if only in scene["name"]]
     shots: list[dict] = []
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch()
+        browser = playwright.chromium.launch(channel=channel) if channel else playwright.chromium.launch()
         for scene in scenes:
             for viewport in fixtures.VIEWPORTS:
                 for scheme in fixtures.SCHEMES:
@@ -380,9 +413,10 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--root", type=Path, required=True, help="撮る木（リポジトリの直下）")
     parser.add_argument("--out", type=Path, required=True, help="絵と report.json を置く場所")
     parser.add_argument("--only", default="", help="この文字を名前に含む場面だけ撮る")
+    parser.add_argument("--channel", default=None, help="その PC に入っているブラウザを使う（msedge・chrome）")
     args = parser.parse_args(argv)
     args.out.mkdir(parents=True, exist_ok=True)
-    report = shoot_all(args.root.resolve(), args.out, args.only)
+    report = shoot_all(args.root.resolve(), args.out, args.only, args.channel)
     (args.out / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     failed = [shot["name"] for shot in report["shots"] if shot["error"]]
     noisy = [shot["name"] for shot in report["shots"] if shot["console"]]
