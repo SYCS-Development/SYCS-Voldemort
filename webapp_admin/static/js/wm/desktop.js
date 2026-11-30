@@ -19,11 +19,16 @@ import { mountPanel } from "../forms/panel.js";
 
 const LAYOUT_KEY = "voldemort.desktop.layout.v1";
 
-/* タスクバーの、開いている窓のボタン。手前の窓は色の付いた地（secondary）、最小化した窓は薄くする。 */
+/* タスクバーの、開いている窓のボタン。手前の窓は色の付いた地（secondary）、最小化した窓は薄くする。
+   スマホの幅では窓が画面いっぱいになり、裏の窓のことはこのボタンでしか分からないので、題が読める幅を取る
+   （32 だと「地震アラート」「TTS 読み上げ」が切れた）。 */
 const PILL_CLASS =
   "btn btn-ghost max-w-48 shrink-0 gap-2 px-3 font-normal " +
   "data-[active]:bg-secondary data-[active]:font-medium data-[active]:text-secondary-content " +
-  "data-[minimized]:opacity-60 max-md:max-w-32";
+  "data-[minimized]:opacity-60 max-md:max-w-40";
+/* ボタンの中の、未保存の印。窓の題の印（wm/window.js の dirtyEl）と同じ作り（● の字は見せずに、丸を描く）。
+   題の字（省略される）の外に置く: 字の後ろに足すと、題が長いときに印ごと省略されて見えなくなる。 */
+const PILL_DIRTY_CLASS = "status status-warning shrink-0 overflow-hidden text-[0px]";
 /* スタートメニューのアプリ 1 つ（丸い印と名前を縦に並べる）。 */
 const TILE_CLASS =
   "flex flex-col items-center gap-2 rounded-box px-1 py-3 text-center text-xs leading-snug text-base-content " +
@@ -188,7 +193,8 @@ export class Desktop {
         },
       },
       icon(app.icon, "size-4"),
-      el("span", { class: "truncate", text: app.title })
+      el("span", { class: "truncate", text: app.title }),
+      el("span", { class: PILL_DIRTY_CLASS, hidden: true, title: "未保存の変更があります" }, "●")
     );
     win.pill = pill;
     this.taskbarApps.append(pill);
@@ -207,8 +213,9 @@ export class Desktop {
       }
       win.pill.toggleAttribute("data-active", active);
       win.pill.toggleAttribute("data-minimized", win.minimized);
-      const label = win.pill.querySelector("span");
-      label.textContent = win.dirty ? `${win.title} ●` : win.title;
+      const [label, dirty] = win.pill.querySelectorAll("span");
+      label.textContent = win.title;
+      dirty.hidden = !win.dirty;
     }
   }
 
@@ -341,8 +348,11 @@ export class Desktop {
         return;
       }
       const rect = button.getBoundingClientRect();
+      // 下は、タスクバーの上の端から 8px 空ける（スタートメニューと同じすき間。ボタンの上の端から測ると、
+      // ボタンがタスクバーの中に 4px 下がっているぶん、すき間が半分になる）。
+      const bar = (button.closest("footer") ?? button).getBoundingClientRect();
       menu.style.right = `${Math.round(Math.max(8, window.innerWidth - rect.right))}px`;
-      menu.style.bottom = `${Math.round(window.innerHeight - rect.top + 8)}px`;
+      menu.style.bottom = `${Math.round(window.innerHeight - bar.top + 8)}px`;
       this.#showMenu(menu);
       button.setAttribute("aria-expanded", "true");
       this.#openBackdrop(() => this.closeUserMenu());

@@ -13,8 +13,8 @@
 </head>
 <body class="min-h-screen bg-base-200 text-base-content antialiased">
 
-<header class="sticky top-0 z-30 border-b border-base-300/70 bg-base-200/85 backdrop-blur-md">
-  <div class="mx-auto flex max-w-6xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 sm:h-16 sm:flex-nowrap sm:px-6 sm:py-0">
+<header class="sticky top-0 z-30 border-b border-base-300/70 bg-base-200/85 px-4 backdrop-blur-md sm:px-6">
+  <div class="mx-auto flex max-w-6xl flex-wrap items-center gap-x-3 gap-y-2 py-3 sm:h-16 sm:flex-nowrap sm:py-0">
     <div>
       <a class="flex items-center gap-3 rounded-full py-1 pr-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" href="{{ url_for('landing') }}">
         <span class="flex shrink-0">
@@ -36,7 +36,7 @@
   </div>
 </header>
 
-<div class="mx-auto max-w-3xl px-4 pb-16 sm:px-6 sm:pb-24 [&_code]:rounded-md [&_code]:bg-base-300 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[0.875em] [&_code]:text-base-content [&_h2]:mb-4 [&_h2]:flex [&_h2]:flex-wrap [&_h2]:items-center [&_h2]:gap-x-3 [&_h2]:gap-y-2 [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:tracking-tight [&_h2]:text-base-content sm:[&_h2]:text-2xl [&_h3]:mt-6 [&_h3]:mb-2 [&_h3]:font-semibold [&_h3]:text-base-content [&_strong]:font-semibold [&_strong]:text-base-content [&_ul>li]:relative [&_ul>li]:pl-5 [&_ul>li]:before:absolute [&_ul>li]:before:top-2.75 [&_ul>li]:before:left-1 [&_ul>li]:before:size-1.5 [&_ul>li]:before:rounded-full [&_ul>li]:before:bg-primary [&_ul>li+li]:mt-2">
+<div class="mx-auto max-w-3xl px-4 pb-16 sm:px-6 sm:pb-24 [&_code]:rounded-md [&_code]:bg-base-300 [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[0.875em] [&_code]:text-base-content [&_h2]:mb-4 [&_h2]:flex [&_h2]:flex-wrap [&_h2]:items-center [&_h2]:gap-x-2 [&_h2]:gap-y-2 [&_h2]:text-lg sm:[&_h2]:gap-x-3 [&_h2]:font-semibold [&_h2]:tracking-tight [&_h2]:text-base-content sm:[&_h2]:text-2xl [&_h3]:mt-6 [&_h3]:mb-2 [&_h3]:font-semibold [&_h3]:text-base-content [&_strong]:font-semibold [&_strong]:text-base-content [&_ul>li]:relative [&_ul>li]:pl-5 [&_ul>li]:before:absolute [&_ul>li]:before:top-2.75 [&_ul>li]:before:left-1 [&_ul>li]:before:size-1.5 [&_ul>li]:before:rounded-full [&_ul>li]:before:bg-primary [&_ul>li+li]:mt-2">
 
   <div class="py-12 text-center sm:py-16">
     <div class="mb-6 flex justify-center">
@@ -48,7 +48,7 @@
   </div>
 
   <!-- 一般コマンド -->
-  <div class="mt-4 space-y-3 rounded-box bg-base-100 p-6 leading-7 text-base-content/80 shadow-sm sm:p-8">
+  <div class="mt-4 space-y-3 rounded-box bg-base-100 p-4 leading-7 text-base-content/80 shadow-sm sm:p-8">
     <h2>{{ icon('terminal-fill', 'box-content size-5 shrink-0 rounded-full bg-secondary p-2 fill-current text-secondary-content') }}誰でも使えるコマンド</h2>
     <div class="divide-y divide-base-300 rounded-box border border-base-300">
       <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1 px-4 py-3">
@@ -75,7 +75,7 @@
   </div>
 
   <!-- DJAudio-DL -->
-  <div class="mt-4 space-y-3 rounded-box bg-base-100 p-6 leading-7 text-base-content/80 shadow-sm sm:p-8">
+  <div class="mt-4 space-y-3 rounded-box bg-base-100 p-4 leading-7 text-base-content/80 shadow-sm sm:p-8">
     <h2>{{ icon('music-note-beamed', 'box-content size-5 shrink-0 rounded-full bg-secondary p-2 fill-current text-secondary-content') }}DJAudio-DL<span class="badge badge-soft badge-primary font-medium tracking-normal">自動</span></h2>
     <p>管理者が設定した<strong>監視チャンネル</strong>に URL を貼るだけで MP3 ダウンロードリンクが送信されます。<strong>出力チャンネル</strong>を別途設定すると、リンクをそちらへ転送することもできます。</p>
     <ol class="space-y-2 [counter-reset:step] [&>li]:relative [&>li]:pl-10 [&>li]:[counter-increment:step] [&>li]:before:absolute [&>li]:before:top-0 [&>li]:before:left-0 [&>li]:before:grid [&>li]:before:size-7 [&>li]:before:place-items-center [&>li]:before:rounded-full [&>li]:before:bg-secondary [&>li]:before:text-xs [&>li]:before:font-semibold [&>li]:before:text-secondary-content [&>li]:before:content-[counter(step)]">
@@ -98,7 +98,7 @@
   </div>
 
   <!-- TTS 読み上げ -->
-  <div class="mt-4 space-y-3 rounded-box bg-base-100 p-6 leading-7 text-base-content/80 shadow-sm sm:p-8">
+  <div class="mt-4 space-y-3 rounded-box bg-base-100 p-4 leading-7 text-base-content/80 shadow-sm sm:p-8">
     <h2>{{ icon('soundwave', 'box-content size-5 shrink-0 rounded-full bg-secondary p-2 fill-current text-secondary-content') }}TTS 読み上げ<span class="badge badge-soft badge-primary font-medium tracking-normal">自動</span></h2>
     <p>管理者が設定した<strong>読み上げチャンネル</strong>にメッセージを投稿すると、指定した<strong>VC で自動読み上げ</strong>されます。VC に誰かが入ると Bot も自動参加し、全員退出で自動退出します。</p>
     <ol class="space-y-2 [counter-reset:step] [&>li]:relative [&>li]:pl-10 [&>li]:[counter-increment:step] [&>li]:before:absolute [&>li]:before:top-0 [&>li]:before:left-0 [&>li]:before:grid [&>li]:before:size-7 [&>li]:before:place-items-center [&>li]:before:rounded-full [&>li]:before:bg-secondary [&>li]:before:text-xs [&>li]:before:font-semibold [&>li]:before:text-secondary-content [&>li]:before:content-[counter(step)]">
@@ -141,7 +141,7 @@
   </div>
 
   <!-- AI 会話 -->
-  <div class="mt-4 space-y-3 rounded-box bg-base-100 p-6 leading-7 text-base-content/80 shadow-sm sm:p-8">
+  <div class="mt-4 space-y-3 rounded-box bg-base-100 p-4 leading-7 text-base-content/80 shadow-sm sm:p-8">
     <h2>{{ icon('chat-dots-fill', 'box-content size-5 shrink-0 rounded-full bg-secondary p-2 fill-current text-secondary-content') }}AI 会話（ヴォルデモート）<span class="badge badge-soft badge-primary font-medium tracking-normal">自動</span></h2>
     <p>管理者が指定した<strong>応答チャンネル</strong>にメッセージを送るだけで Bot が返信します。応答チャンネルが未設定の場合、すべてのチャンネルで反応します。</p>
     <ul>
@@ -151,7 +151,7 @@
   </div>
 
   <!-- 地震アラート -->
-  <div class="mt-4 space-y-3 rounded-box bg-base-100 p-6 leading-7 text-base-content/80 shadow-sm sm:p-8">
+  <div class="mt-4 space-y-3 rounded-box bg-base-100 p-4 leading-7 text-base-content/80 shadow-sm sm:p-8">
     <h2>{{ icon('activity', 'box-content size-5 shrink-0 rounded-full bg-secondary p-2 fill-current text-secondary-content') }}地震アラート<span class="badge badge-soft badge-primary font-medium tracking-normal">自動</span></h2>
     <p>管理者が設定した通知チャンネルに地震情報をリアルタイムで通知します。</p>
     <ul>
@@ -162,7 +162,7 @@
   </div>
 
   <!-- その他の自動機能 -->
-  <div class="mt-4 space-y-3 rounded-box bg-base-100 p-6 leading-7 text-base-content/80 shadow-sm sm:p-8">
+  <div class="mt-4 space-y-3 rounded-box bg-base-100 p-4 leading-7 text-base-content/80 shadow-sm sm:p-8">
     <h2>{{ icon('stars', 'box-content size-5 shrink-0 rounded-full bg-secondary p-2 fill-current text-secondary-content') }}その他の自動機能</h2>
     <ul>
       <li><strong>ウェルカム / グッバイ</strong> — メンバーの参加・退出時に設定したメッセージを自動送信します。</li>
@@ -174,7 +174,7 @@
   </div>
 
   <!-- 管理者向け -->
-  <div class="mt-4 space-y-3 rounded-box bg-base-100 p-6 leading-7 text-base-content/80 shadow-sm sm:p-8">
+  <div class="mt-4 space-y-3 rounded-box bg-base-100 p-4 leading-7 text-base-content/80 shadow-sm sm:p-8">
     <h2>{{ icon('shield-fill-check', 'box-content size-5 shrink-0 rounded-full bg-secondary p-2 fill-current text-secondary-content') }}管理者向け設定<span class="badge badge-soft badge-error font-medium tracking-normal">要管理者権限</span></h2>
     <p>上記の自動機能はすべてサーバーの管理者が設定する必要があります。スラッシュコマンド（Discord 上）または <strong>Web 管理画面</strong>から設定できます。</p>
     <div class="rounded-box border border-primary/20 bg-primary/5 p-4 text-sm leading-7 sm:p-5">

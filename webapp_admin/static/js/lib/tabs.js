@@ -73,9 +73,13 @@ export function createTabs(items) {
   }
 
   return {
+    /* 帯の下には、横いっぱいの線を引く（作り直す前もあった。中身を送ったとき、帯の真下で切れる中身と帯とを分ける）。
+       帯と中身の間の空きは、中身の箱の外（mt）に取る。内（pt）に取ると、中身の箱を送り先にしたとき（開発者パネル）、
+       空きも一緒に上へ流れて、切れた中身が帯にじかに食い込む。 */
     el: el("div", { class: "flex min-h-0 flex-col" },
-           el("div", { class: "tabs tabs-border shrink-0 flex-nowrap overflow-x-auto", role: "tablist" }, buttons),
-           el("div", { class: "min-h-0 flex-1 pt-4" }, panels)),
+           el("div", { class: "tabs tabs-border shrink-0 flex-nowrap overflow-x-auto border-b border-base-300",
+                       role: "tablist" }, buttons),
+           el("div", { class: "mt-4 min-h-0 flex-1" }, panels)),
     select,
     setBadge,
   };
