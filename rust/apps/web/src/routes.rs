@@ -42,7 +42,11 @@ pub fn default_routes() -> Vec<Route<Handler>> {
         // `/`・`/index.html`・`/sw.js`・`/manifest.webmanifest` は nginx（W3-2）。
         Route::new("/health", &get, handler(health)),
         Route::new("/api/prices/history", &get, handler(history::price_history)),
-        Route::new("/api/prices/forecast-weekly", &get, handler(forecast::api::weekly_forecast)),
+        Route::new(
+            "/api/prices/forecast-weekly",
+            &get,
+            handler(forecast::api::weekly_forecast),
+        ),
         Route::new("/api/purity/options", &get, handler(prices::purity_options)),
         Route::new("/api/push/public-key", &get, handler(push::public_key)),
         Route::new("/api/push/subscribe", &post, handler(push::subscribe)),

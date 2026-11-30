@@ -41,7 +41,11 @@ const FAKE_KEY: &str = "fixture-key";
 fn seed_statements(cases: &Value, case: &Value) -> Vec<Value> {
     let library = &cases["library"];
     let mut statements = vec![json!(TRUNCATE_SQL)];
-    if case.get("seed_base").and_then(Value::as_bool).unwrap_or(true) {
+    if case
+        .get("seed_base")
+        .and_then(Value::as_bool)
+        .unwrap_or(true)
+    {
         statements.extend(cases["seed"].as_array().unwrap().iter().cloned());
     }
     if let Some(extra) = case.get("seed").and_then(Value::as_array) {
@@ -110,7 +114,11 @@ async fn refresh_matches_python_end_to_end() {
             &want["requests"],
             &Value::Array(fake.sorted_records()),
         );
-        differ.check(&format!("「{name}」のあとの表"), &want["tables"], &tables(&pool).await);
+        differ.check(
+            &format!("「{name}」のあとの表"),
+            &want["tables"],
+            &tables(&pool).await,
+        );
     }
     differ.finish();
 }

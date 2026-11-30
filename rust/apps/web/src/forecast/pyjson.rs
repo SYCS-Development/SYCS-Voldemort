@@ -622,7 +622,10 @@ pub fn py_float(value: &PyJson) -> Result<Option<f64>, Crash> {
         PyJson::BigInt(text) => {
             let parsed: f64 = text.parse().unwrap_or(f64::INFINITY);
             if parsed.is_infinite() {
-                return Err(Crash::new("OverflowError", "int too large to convert to float"));
+                return Err(Crash::new(
+                    "OverflowError",
+                    "int too large to convert to float",
+                ));
             }
             Some(parsed)
         }
@@ -656,9 +659,15 @@ pub fn py_int(value: &PyJson) -> Result<i128, Crash> {
         PyJson::BigInt(text) => Ok(saturated(text)),
         PyJson::Float(number) => {
             if number.is_nan() {
-                Err(Crash::new("ValueError", "cannot convert float NaN to integer"))
+                Err(Crash::new(
+                    "ValueError",
+                    "cannot convert float NaN to integer",
+                ))
             } else if number.is_infinite() {
-                Err(Crash::new("OverflowError", "cannot convert float infinity to integer"))
+                Err(Crash::new(
+                    "OverflowError",
+                    "cannot convert float infinity to integer",
+                ))
             } else {
                 // `as` は端に寄せる（i128 の外は min・max の相手より必ず大きいか小さい）。
                 Ok(number.trunc() as i128)
@@ -830,13 +839,21 @@ mod tests {
         assert_eq!(read("\"\\ud83d\\ude00\\u3042\""), PyJson::text("😀あ"));
         assert_eq!(read("\"\\ud800x\""), PyJson::text("\u{fffd}x"));
         for bad in [
-            "", "01", "1.", ".5", "[1,]", "{\"a\":1,}", "nan", "\"\t\"", "{'a': 1}", "\u{feff}{}",
-            "1 2", "-", "tru",
+            "",
+            "01",
+            "1.",
+            ".5",
+            "[1,]",
+            "{\"a\":1,}",
+            "nan",
+            "\"\t\"",
+            "{'a': 1}",
+            "\u{feff}{}",
+            "1 2",
+            "-",
+            "tru",
         ] {
-            assert!(
-                matches!(loads(bad), Err(LoadsError::Decode(_))),
-                "{bad:?}"
-            );
+            assert!(matches!(loads(bad), Err(LoadsError::Decode(_))), "{bad:?}");
         }
         let huge = "9".repeat(4301);
         assert!(matches!(loads(&huge), Err(LoadsError::Raised(c)) if c.kind == "ValueError"));
@@ -879,7 +896,10 @@ mod tests {
     #[test]
     fn builtins_follow_python() {
         let value = read("{\"a\": [1, 1.5, \"it's\", null, true], \"b\": {}}");
-        assert_eq!(py_str(&value), "{'a': [1, 1.5, \"it's\", None, True], 'b': {}}");
+        assert_eq!(
+            py_str(&value),
+            "{'a': [1, 1.5, \"it's\", None, True], 'b': {}}"
+        );
         assert_eq!(py_str(&PyJson::text("x")), "x");
         assert_eq!(py_float(&PyJson::text(" 2.5 ")).unwrap(), Some(2.5));
         assert_eq!(py_float(&PyJson::None).unwrap(), None);
@@ -891,11 +911,17 @@ mod tests {
         assert_eq!(py_int(&PyJson::text(" -1_2 ")).unwrap(), -12);
         assert_eq!(py_int(&PyJson::text("1.5")).unwrap_err().kind, "ValueError");
         assert_eq!(py_int(&PyJson::None).unwrap_err().kind, "TypeError");
-        assert_eq!(py_int(&PyJson::Float(f64::NAN)).unwrap_err().kind, "ValueError");
+        assert_eq!(
+            py_int(&PyJson::Float(f64::NAN)).unwrap_err().kind,
+            "ValueError"
+        );
         assert!(PyJson::Float(f64::NAN).truthy());
         assert!(!PyJson::Float(-0.0).truthy());
         assert!(!PyJson::Dict(Vec::new()).truthy());
-        assert_eq!(int_of_float(1e20), PyJson::BigInt("100000000000000000000".into()));
+        assert_eq!(
+            int_of_float(1e20),
+            PyJson::BigInt("100000000000000000000".into())
+        );
         assert_eq!(int_of_float(-3.7), PyJson::Int(-3));
         assert_eq!(
             PyJson::List(Vec::new()).attr_get("x").unwrap_err().message,

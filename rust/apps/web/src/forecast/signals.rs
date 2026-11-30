@@ -60,8 +60,14 @@ pub const FORECAST_FLAT_THRESHOLD_PCT: f64 = 0.3;
 
 /// 金属ごとの検索語（`NEWS_QUERY_BY_METAL`。並びは Python の dict の順）。
 pub const NEWS_QUERY_BY_METAL: [(&str, &str); 3] = [
-    ("gold", "gold price xau bullion federal reserve inflation usd jpy"),
-    ("silver", "silver price xag bullion industrial demand usd jpy"),
+    (
+        "gold",
+        "gold price xau bullion federal reserve inflation usd jpy",
+    ),
+    (
+        "silver",
+        "silver price xag bullion industrial demand usd jpy",
+    ),
     (
         "platinum",
         "platinum price xpt auto catalyst industrial demand usd jpy",
@@ -307,7 +313,12 @@ impl FxSignal {
             ("daily_factor", PyJson::Float(self.daily_factor)),
             (
                 "daily_returns",
-                PyJson::List(self.daily_returns.iter().map(|v| PyJson::Float(*v)).collect()),
+                PyJson::List(
+                    self.daily_returns
+                        .iter()
+                        .map(|v| PyJson::Float(*v))
+                        .collect(),
+                ),
             ),
             (
                 "daily_returns_by_date",
@@ -491,7 +502,9 @@ pub fn decode_text(body: &[u8], content_type: Option<&str>) -> Option<String> {
             .is_ascii()
             .then(|| String::from_utf8(body.to_vec()).ok())
             .flatten(),
-        Some("iso-8859-1" | "latin-1" | "latin1") => Some(body.iter().map(|b| char::from(*b)).collect()),
+        Some("iso-8859-1" | "latin-1" | "latin1") => {
+            Some(body.iter().map(|b| char::from(*b)).collect())
+        }
         _ => String::from_utf8(body.to_vec()).ok(),
     }
 }
@@ -814,7 +827,9 @@ pub async fn fetch_news_signals(http: &reqwest::Client, template: &str) -> NewsS
         sample_headlines: IndexMap::new(),
     };
     for ((metal, _), (titles, score)) in NEWS_QUERY_BY_METAL.iter().zip([first, second, third]) {
-        signal.sentiment.insert(metal.to_string(), py_round(score, 4));
+        signal
+            .sentiment
+            .insert(metal.to_string(), py_round(score, 4));
         signal
             .article_counts
             .insert(metal.to_string(), titles.len() as i64);
@@ -837,7 +852,8 @@ pub struct ChatCall {
 }
 
 /// Groq の答え（`(content, finish_reason)`）か、失敗の文。
-pub type ChatFuture<'a> = Pin<Box<dyn Future<Output = Result<(String, Option<String>), String>> + Send + 'a>>;
+pub type ChatFuture<'a> =
+    Pin<Box<dyn Future<Output = Result<(String, Option<String>), String>> + Send + 'a>>;
 
 /// JSON の答えを求める口（本番は [`GroqChat`]。テストは呼び出しを控える偽物）。
 pub trait JsonChat: Send + Sync {
@@ -976,7 +992,9 @@ pub fn llm_scores(parsed: &PyJson, model: &str) -> Result<LlmSignal, Crash> {
             .rationales
             .insert(key, clip_text(python_strip(&rationale), 140));
     }
-    let comment = parsed.get("global_comment").map_or_else(String::new, py_str);
+    let comment = parsed
+        .get("global_comment")
+        .map_or_else(String::new, py_str);
     signal.global_comment = clip_text(python_strip(&comment), 180);
     Ok(signal)
 }
@@ -998,10 +1016,16 @@ pub async fn fetch_llm_signal(
     recent_accuracy: &IndexMap<String, f64>,
 ) -> Result<LlmSignal, Crash> {
     if !config.llm_enabled {
-        return Ok(LlmSignal::empty(&config.llm_model, "FORECAST_LLM_ENABLED=false"));
+        return Ok(LlmSignal::empty(
+            &config.llm_model,
+            "FORECAST_LLM_ENABLED=false",
+        ));
     }
     if !chat.has_key() {
-        return Ok(LlmSignal::empty(&config.llm_model, "GROQ_API_KEY not configured"));
+        return Ok(LlmSignal::empty(
+            &config.llm_model,
+            "GROQ_API_KEY not configured",
+        ));
     }
     let mut metals = Vec::new();
     for metal in METALS {
@@ -1014,7 +1038,10 @@ pub async fn fetch_llm_signal(
         (
             "fx",
             PyJson::dict(vec![
-                ("usd_jpy_weekly_change_pct", PyJson::Float(fx.weekly_change_pct)),
+                (
+                    "usd_jpy_weekly_change_pct",
+                    PyJson::Float(fx.weekly_change_pct),
+                ),
                 ("usd_jpy_latest", PyJson::optional_float(fx.latest)),
                 ("available", PyJson::Bool(fx.available)),
             ]),
@@ -1049,7 +1076,10 @@ pub async fn fetch_llm_signal(
                 content.chars().count(),
                 head_repr(&content, 200)
             );
-            Ok(LlmSignal::empty(&config.llm_model, "LLM response not parseable"))
+            Ok(LlmSignal::empty(
+                &config.llm_model,
+                "LLM response not parseable",
+            ))
         }
     }
 }
@@ -1063,7 +1093,9 @@ pub fn range_direction(lower_pct: f64, upper_pct: f64) -> &'static str {
     if upper_pct < -FORECAST_FLAT_THRESHOLD_PCT {
         return "down";
     }
-    if lower_pct.abs() <= FORECAST_FLAT_THRESHOLD_PCT && upper_pct.abs() <= FORECAST_FLAT_THRESHOLD_PCT {
+    if lower_pct.abs() <= FORECAST_FLAT_THRESHOLD_PCT
+        && upper_pct.abs() <= FORECAST_FLAT_THRESHOLD_PCT
+    {
         return "flat";
     }
     "unclear"
@@ -1090,7 +1122,10 @@ fn iterate(value: &PyJson) -> Result<Vec<PyJson>, Crash> {
     Ok(match value {
         PyJson::List(items) => items.clone(),
         PyJson::Str(text) => text.chars().map(|c| PyJson::text(c.to_string())).collect(),
-        PyJson::Dict(pairs) => pairs.iter().map(|(key, _)| PyJson::text(key.clone())).collect(),
+        PyJson::Dict(pairs) => pairs
+            .iter()
+            .map(|(key, _)| PyJson::text(key.clone()))
+            .collect(),
         other => {
             return Err(Crash::new(
                 "TypeError",
@@ -1124,8 +1159,14 @@ fn summary_input(item: Option<&PyJson>) -> Result<Option<(PyJson, &'static str)>
     };
     let direction = range_direction(lower, upper);
     let conclusion = PyJson::dict(vec![
-        ("range_low_pct_over_next_7_days", PyJson::Float(py_round(lower, 2))),
-        ("range_high_pct_over_next_7_days", PyJson::Float(py_round(upper, 2))),
+        (
+            "range_low_pct_over_next_7_days",
+            PyJson::Float(py_round(lower, 2)),
+        ),
+        (
+            "range_high_pct_over_next_7_days",
+            PyJson::Float(py_round(upper, 2)),
+        ),
         (
             "interval_probability",
             PyJson::optional_float(safe_float(item.get("interval_prob"))?),
@@ -1274,12 +1315,23 @@ mod tests {
         let signal = fx_from_payload(&payload).unwrap();
         assert!(signal.available);
         assert_eq!(signal.latest, Some(151.5));
-        assert_eq!(signal.weekly_change_pct, py_round((151.5 - 149.0) / 149.0 * 100.0, 3));
-        let dates: Vec<&str> = signal.daily_returns_by_date.keys().map(String::as_str).collect();
+        assert_eq!(
+            signal.weekly_change_pct,
+            py_round((151.5 - 149.0) / 149.0 * 100.0, 3)
+        );
+        let dates: Vec<&str> = signal
+            .daily_returns_by_date
+            .keys()
+            .map(String::as_str)
+            .collect();
         assert_eq!(dates, ["2026-11-03", "2026-11-06"]);
         let short = pyjson::loads(r#"{"rates": {"2026-11-03": {"JPY": 150.0}}}"#).unwrap();
         assert!(!fx_from_payload(&short).unwrap().available);
-        let huge = pyjson::loads(&format!(r#"{{"rates": {{"d": {{"JPY": 1{}}}}}}}"#, "0".repeat(400))).unwrap();
+        let huge = pyjson::loads(&format!(
+            r#"{{"rates": {{"d": {{"JPY": 1{}}}}}}}"#,
+            "0".repeat(400)
+        ))
+        .unwrap();
         assert_eq!(fx_from_payload(&huge).unwrap_err().kind, "OverflowError");
     }
 
@@ -1338,7 +1390,10 @@ mod tests {
         assert_eq!(range_direction(-0.3, 0.3), "flat");
         assert_eq!(range_direction(-1.0, 1.0), "unclear");
         assert!(contradicts_direction("上昇が期待できます", "down"));
-        assert!(!contradicts_direction("直近は上向きですが今後は値下がり", "down"));
+        assert!(!contradicts_direction(
+            "直近は上向きですが今後は値下がり",
+            "down"
+        ));
         assert!(contradicts_direction("値下がりしそう", "unclear"));
         assert!(!contradicts_direction("値下がりしそう", "flat"));
     }
@@ -1349,7 +1404,10 @@ mod tests {
         let config = SignalsConfig::from_lookup(|_| None);
         assert!(config.llm_enabled && config.summary_enabled);
         assert_eq!(config.llm_model, "openai/gpt-oss-120b");
-        assert_eq!((config.llm_timeout_seconds, config.summary_timeout_seconds), (20, 20));
+        assert_eq!(
+            (config.llm_timeout_seconds, config.summary_timeout_seconds),
+            (20, 20)
+        );
         assert_eq!(config.llm_max_completion_tokens, 3000);
         assert_eq!(config.reasoning_effort, "low");
         let custom = SignalsConfig::from_lookup(|key| match key {
@@ -1372,7 +1430,10 @@ mod tests {
             part.replace('\n', "\\n")
         }
         for part in LLM_SYSTEM_PARTS.into_iter().chain(SUMMARY_SYSTEM_PARTS) {
-            assert!(python.contains(&format!("\"{}\"", escaped(part))), "{part:?}");
+            assert!(
+                python.contains(&format!("\"{}\"", escaped(part))),
+                "{part:?}"
+            );
         }
         for part in &LLM_SCHEMA_PARTS[1..6] {
             assert!(python.contains(&format!("'{part}'")), "{part:?}");
@@ -1386,7 +1447,10 @@ mod tests {
             assert!(python.contains(&format!("    \"{word}\",\n")), "{word}");
         }
         for (metal, query) in NEWS_QUERY_BY_METAL {
-            assert!(python.contains(&format!("\"{metal}\": \"{query}\",")), "{metal}");
+            assert!(
+                python.contains(&format!("\"{metal}\": \"{query}\",")),
+                "{metal}"
+            );
         }
         for line in [
             "anchor = closes[-6] if len(closes) >= 6 else closes[0]",
@@ -1399,7 +1463,9 @@ mod tests {
             assert!(python.contains(line), "{line}");
         }
         let utils = include_str!("../../../../../webapp/forecast_utils.py");
-        assert!(utils.contains(&format!("USDJPY_TIMESERIES_BASE_URL = \"{USDJPY_TIMESERIES_BASE_URL}\"")));
+        assert!(utils.contains(&format!(
+            "USDJPY_TIMESERIES_BASE_URL = \"{USDJPY_TIMESERIES_BASE_URL}\""
+        )));
         assert!(utils.contains(&format!("GOOGLE_NEWS_RSS_URL = \"{GOOGLE_NEWS_RSS_URL}\"")));
     }
 }

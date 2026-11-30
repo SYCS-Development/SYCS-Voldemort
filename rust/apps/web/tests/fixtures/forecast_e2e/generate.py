@@ -108,9 +108,7 @@ def case_patches(modules: dict[str, Any], case: dict[str, Any], base: str, now: 
     return patchers
 
 
-async def run_case(
-    db: Any, modules: dict[str, Any], document: dict[str, Any], case: dict[str, Any]
-) -> dict[str, Any]:
+async def run_case(db: Any, modules: dict[str, Any], document: dict[str, Any], case: dict[str, Any]) -> dict[str, Any]:
     """1 つの例を回し、届いた要求・答え・表を返す。"""
     library = document.get("library") or {}
     await fh.run_sql(db.engine, seed_statements(document, case))

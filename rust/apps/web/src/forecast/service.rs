@@ -21,16 +21,20 @@ use sycs_core::env::Env;
 use sycs_core::groq::{Groq, GroqConfig};
 use tracing::{error, info};
 
-use super::models::{ForecastConfig, MODEL_VARIANT, MetalInputs, ReturnsByDate, forecast_for_metal};
+use super::models::{
+    ForecastConfig, MODEL_VARIANT, MetalInputs, ReturnsByDate, forecast_for_metal,
+};
 use super::pyjson::{self, PyJson};
 use super::pymath::{format_fixed, format_percent};
 use super::signals::{
-    BROWSER_USER_AGENT, FxSignal, GroqChat, HistoryByMetal, JsonChat, LlmSignal, NewsSignal, SignalsConfig,
-    fetch_forecast_summaries, fetch_llm_signal, fetch_news_signals, fetch_usdjpy_signal, float_dict,
+    BROWSER_USER_AGENT, FxSignal, GroqChat, HistoryByMetal, JsonChat, LlmSignal, NewsSignal,
+    SignalsConfig, fetch_forecast_summaries, fetch_llm_signal, fetch_news_signals,
+    fetch_usdjpy_signal, float_dict,
 };
 use super::store::{
     LOOKBACK_DAYS, RECONCILE_MAX_ROWS, RecentAccuracy, StoreDefaults, load_recent_forecast_error,
-    load_stored_weekly_forecast, reconcile_forecast_accuracy, record_forecast_snapshot, store_weekly_forecast,
+    load_stored_weekly_forecast, reconcile_forecast_accuracy, record_forecast_snapshot,
+    store_weekly_forecast,
 };
 use crate::clock::{Clock, jst};
 use crate::dates::iso;
@@ -65,7 +69,12 @@ impl ForecastSettings {
         Self {
             signals: SignalsConfig::from_lookup(lookup),
             model: ForecastConfig::from_env(&env),
-            history_window_min_days: env.int("FORECAST_HISTORY_WINDOW_MIN_DAYS", 120, Some(45), None),
+            history_window_min_days: env.int(
+                "FORECAST_HISTORY_WINDOW_MIN_DAYS",
+                120,
+                Some(45),
+                None,
+            ),
         }
     }
 
@@ -130,7 +139,11 @@ struct Gathered {
 }
 
 /// `_live_signals_payload(...)`（payload の signals。保存したものを読み直す形と同じ並び）。
-fn live_signals_payload(gathered: &Gathered, accuracy: &RecentAccuracy, model: &ForecastConfig) -> PyJson {
+fn live_signals_payload(
+    gathered: &Gathered,
+    accuracy: &RecentAccuracy,
+    model: &ForecastConfig,
+) -> PyJson {
     let Gathered { fx, news, llm } = gathered;
     let accuracy_py = accuracy.to_py();
     let pick = |key: &str| accuracy_py.get(key).cloned().unwrap_or(PyJson::None);
@@ -151,7 +164,10 @@ fn live_signals_payload(gathered: &Gathered, accuracy: &RecentAccuracy, model: &
             "interval",
             PyJson::dict(vec![
                 ("prob", PyJson::Float(model.interval_prob)),
-                ("tilt_max_pct_per_day", PyJson::Float(model.tilt_max_per_day * 100.0)),
+                (
+                    "tilt_max_pct_per_day",
+                    PyJson::Float(model.tilt_max_per_day * 100.0),
+                ),
             ]),
         ),
         (
@@ -159,11 +175,19 @@ fn live_signals_payload(gathered: &Gathered, accuracy: &RecentAccuracy, model: &
             PyJson::dict(vec![
                 (
                     "available",
-                    PyJson::Bool(!accuracy.mean_abs_error_pct.is_empty() || !accuracy.coverage.is_empty()),
+                    PyJson::Bool(
+                        !accuracy.mean_abs_error_pct.is_empty() || !accuracy.coverage.is_empty(),
+                    ),
                 ),
                 ("lookback_days", PyJson::Int(accuracy.lookback_days)),
-                ("mean_abs_error_pct", float_dict(&accuracy.mean_abs_error_pct)),
-                ("baseline_mean_abs_error_pct", pick("baseline_mean_abs_error_pct")),
+                (
+                    "mean_abs_error_pct",
+                    float_dict(&accuracy.mean_abs_error_pct),
+                ),
+                (
+                    "baseline_mean_abs_error_pct",
+                    pick("baseline_mean_abs_error_pct"),
+                ),
                 ("tilt_effect", pick("tilt_effect")),
                 ("coverage", float_dict(&accuracy.coverage)),
             ]),
@@ -192,7 +216,12 @@ impl std::fmt::Debug for WeeklyForecasts {
 impl WeeklyForecasts {
     /// 作る（為替とニュースの HTTP は、Python の `_gather_signals` の aiohttp と同じ送り手の名前と上限: 全体
     /// max(AI の秒数 + 10, 30) 秒・接続 8 秒）。
-    pub fn new(pool: PgPool, clock: Arc<dyn Clock>, chat: Arc<dyn JsonChat>, settings: ForecastSettings) -> Self {
+    pub fn new(
+        pool: PgPool,
+        clock: Arc<dyn Clock>,
+        chat: Arc<dyn JsonChat>,
+        settings: ForecastSettings,
+    ) -> Self {
         let total = (settings.signals.llm_timeout_seconds + 10).max(30);
         let http = reqwest::Client::builder()
             .user_agent(BROWSER_USER_AGENT)
@@ -239,7 +268,15 @@ impl WeeklyForecasts {
             fetch_news_signals(&self.http, &signals.news_url_template),
         );
         let fx = fx?;
-        let llm = fetch_llm_signal(self.chat.as_ref(), signals, history, &fx, &news, mae_by_metal).await?;
+        let llm = fetch_llm_signal(
+            self.chat.as_ref(),
+            signals,
+            history,
+            &fx,
+            &news,
+            mae_by_metal,
+        )
+        .await?;
         Ok(Gathered { fx, news, llm })
     }
 
@@ -258,7 +295,11 @@ impl WeeklyForecasts {
             .daily_returns_by_date
             .iter()
             .map(|(date, value)| {
-                let value = if value.is_finite() && *value != 0.0 { *value } else { 0.0 };
+                let value = if value.is_finite() && *value != 0.0 {
+                    *value
+                } else {
+                    0.0
+                };
                 (date.clone(), value)
             })
             .collect();
@@ -294,18 +335,24 @@ impl WeeklyForecasts {
     pub async fn build_weekly_forecast(&self, horizon_days: i64) -> Result<PyJson, JobError> {
         let window = self.settings.history_window_min_days.max(horizon_days * 20);
         let today = self.clock.today_jst();
-        let history = PgPriceStore::new(self.pool.clone()).history(window, today).await?;
+        let history = PgPriceStore::new(self.pool.clone())
+            .history(window, today)
+            .await?;
         let history = history_dicts(&history);
         let accuracy = load_recent_forecast_error(&self.pool, today, LOOKBACK_DAYS).await?;
-        let gathered = self.gather_signals(&history, &accuracy.mean_abs_error_pct).await?;
+        let gathered = self
+            .gather_signals(&history, &accuracy.mean_abs_error_pct)
+            .await?;
         let now = now_jst(self.clock.as_ref());
         let as_of = now.date_naive();
-        let mut forecast = self.forecast_all_metals(&history, horizon_days, as_of, &gathered, &accuracy)?;
+        let mut forecast =
+            self.forecast_all_metals(&history, horizon_days, as_of, &gathered, &accuracy)?;
         if !forecast.truthy() {
             return Err(JobError::new("RuntimeError", NO_HISTORY));
         }
         // _fill_summaries: 予測のある金属にだけ、空でない要約を入れる。
-        let summaries = fetch_forecast_summaries(self.chat.as_ref(), &self.settings.signals, &forecast).await?;
+        let summaries =
+            fetch_forecast_summaries(self.chat.as_ref(), &self.settings.signals, &forecast).await?;
         for (metal, text) in summaries {
             if !text.is_empty()
                 && let Some(item) = forecast.get_mut(&metal)
@@ -339,7 +386,10 @@ impl WeeklyForecasts {
     }
 
     /// `refresh_weekly_forecast_cache(session, horizon_days=…)`（作る → 保存 → 答え合わせの控え。控えの失敗はログだけ）。
-    pub async fn refresh_weekly_forecast_cache(&self, horizon_days: i64) -> Result<PyJson, JobError> {
+    pub async fn refresh_weekly_forecast_cache(
+        &self,
+        horizon_days: i64,
+    ) -> Result<PyJson, JobError> {
         let payload = self.build_weekly_forecast(horizon_days).await?;
         store_weekly_forecast(
             &self.pool,
@@ -367,7 +417,9 @@ impl WeeklyForecasts {
         let accuracy = load_recent_forecast_error(&self.pool, today, LOOKBACK_DAYS).await?;
         for (metal, effect) in &accuracy.tilt_effect {
             let number = |key: &str| effect.get(key).and_then(Value::as_f64).unwrap_or(0.0);
-            let samples = effect.get("samples").map_or_else(|| "0".to_string(), Value::to_string);
+            let samples = effect
+                .get("samples")
+                .map_or_else(|| "0".to_string(), Value::to_string);
             info!(
                 "シグナル有効性 metal={metal} 予測MAE={}% 何もしない場合={}% 改善={}% (n={samples})",
                 format_fixed(number("model_mae_pct"), 3, false),
@@ -382,7 +434,8 @@ impl WeeklyForecasts {
 impl Forecasts for WeeklyForecasts {
     fn load_stored(&self, days: u32) -> JobFuture<'_, Option<Value>> {
         Box::pin(async move {
-            let stored = load_stored_weekly_forecast(&self.pool, i64::from(days), &self.defaults).await?;
+            let stored =
+                load_stored_weekly_forecast(&self.pool, i64::from(days), &self.defaults).await?;
             match stored {
                 Some(payload) => Ok(Some(pyjson::to_value(&payload)?)),
                 None => Ok(None),
@@ -414,11 +467,16 @@ mod tests {
     #[test]
     fn generated_at_is_written_like_isoformat() {
         let at = |text: &str| FixedClock {
-            now: DateTime::parse_from_rfc3339(text).unwrap().with_timezone(&Utc),
+            now: DateTime::parse_from_rfc3339(text)
+                .unwrap()
+                .with_timezone(&Utc),
             monotonic: 0.0,
         };
         let clock = at("2026-11-29T21:05:00.1234567Z");
-        assert_eq!(isoformat(&now_jst(&clock)), "2026-11-30T06:05:00.123456+09:00");
+        assert_eq!(
+            isoformat(&now_jst(&clock)),
+            "2026-11-30T06:05:00.123456+09:00"
+        );
         let whole = at("2026-11-29T15:00:00Z");
         assert_eq!(isoformat(&now_jst(&whole)), "2026-11-30T00:00:00+09:00");
     }

@@ -98,7 +98,10 @@ mod tests {
         let day = NaiveDate::from_ymd_opt(2026, 11, 28).unwrap();
         assert_eq!(store.load_latest_rows().await, Err(not_connected()));
         assert_eq!(store.load_history(365, day).await, Err(not_connected()));
-        assert_eq!(store.load_stored_weekly_forecast(7).await, Err(not_connected()));
+        assert_eq!(
+            store.load_stored_weekly_forecast(7).await,
+            Err(not_connected())
+        );
         let earliest = store.load_earliest_snapshot_date().await;
         assert_eq!(earliest, Err(not_connected()));
     }

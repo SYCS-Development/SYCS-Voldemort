@@ -17,8 +17,8 @@ use serde_json::{Value, json};
 use sycs_core::python_repr::repr_float;
 use sycs_webapp::forecast::pyjson::{self, PyJson};
 use sycs_webapp::forecast::signals::{
-    self, ChatCall, ChatFuture, FxSignal, HistoryByMetal, JsonChat, NEWS_QUERY_BY_METAL, NewsSignal,
-    SignalsConfig,
+    self, ChatCall, ChatFuture, FxSignal, HistoryByMetal, JsonChat, NEWS_QUERY_BY_METAL,
+    NewsSignal, SignalsConfig,
 };
 use sycs_webapp::forecast::store::as_decimal;
 
@@ -205,12 +205,17 @@ async fn check_fetches(cases: &Value, expected: &Value, differ: &mut Differ) -> 
     for (case, want) in pairs(cases, expected, "fx") {
         let name = case["name"].as_str().unwrap();
         fake.script(json!({"fx": case["response"]}));
-        let result = match signals::fetch_usdjpy_signal(&http, &fake.fx_base(), today_utc(cases)).await {
-            Ok(signal) => enc(&signal.to_py()),
-            Err(e) => error_json(&e.kind, &e.message),
-        };
+        let result =
+            match signals::fetch_usdjpy_signal(&http, &fake.fx_base(), today_utc(cases)).await {
+                Ok(signal) => enc(&signal.to_py()),
+                Err(e) => error_json(&e.kind, &e.message),
+            };
         differ.check(&format!("fx「{name}」の答え"), &want["result"], &result);
-        differ.check(&format!("fx「{name}」の要求"), &want["targets"], &targets(&fake));
+        differ.check(
+            &format!("fx「{name}」の要求"),
+            &want["targets"],
+            &targets(&fake),
+        );
         count += 1;
     }
     for (case, want) in pairs(cases, expected, "news") {
@@ -222,10 +227,15 @@ async fn check_fetches(cases: &Value, expected: &Value, differ: &mut Differ) -> 
             .unwrap()
             .1;
         fake.script(json!({"news": {metal: case["response"]}}));
-        let (titles, score) = signals::fetch_news_for_query(&http, &fake.news_template(), query).await;
+        let (titles, score) =
+            signals::fetch_news_for_query(&http, &fake.news_template(), query).await;
         let result = json!({"titles": titles, "score": {"$float": repr_float(score)}});
         differ.check(&format!("news「{name}」の答え"), &want["result"], &result);
-        differ.check(&format!("news「{name}」の要求"), &want["targets"], &targets(&fake));
+        differ.check(
+            &format!("news「{name}」の要求"),
+            &want["targets"],
+            &targets(&fake),
+        );
         count += 1;
     }
     for (case, want) in pairs(cases, expected, "news_signals") {
@@ -261,12 +271,17 @@ async fn check_chats(cases: &Value, expected: &Value, differ: &mut Differ) -> us
         let mut config = SignalsConfig::from_lookup(|_| None);
         apply_settings(&mut config, &case["settings"]);
         let chat = FakeChat::new(case);
-        let result = match signals::fetch_llm_signal(&chat, &config, &history, &fx, &news, &recent).await {
-            Ok(signal) => enc(&signal.to_py()),
-            Err(e) => error_json(&e.kind, &e.message),
-        };
+        let result =
+            match signals::fetch_llm_signal(&chat, &config, &history, &fx, &news, &recent).await {
+                Ok(signal) => enc(&signal.to_py()),
+                Err(e) => error_json(&e.kind, &e.message),
+            };
         differ.check(&format!("llm「{name}」の答え"), &want["result"], &result);
-        differ.check(&format!("llm「{name}」の呼び出し"), &want["calls"], &chat.calls());
+        differ.check(
+            &format!("llm「{name}」の呼び出し"),
+            &want["calls"],
+            &chat.calls(),
+        );
         count += 1;
     }
     for (case, want) in pairs(cases, expected, "summaries") {
@@ -284,7 +299,11 @@ async fn check_chats(cases: &Value, expected: &Value, differ: &mut Differ) -> us
             ),
             Err(e) => error_json(&e.kind, &e.message),
         };
-        differ.check(&format!("summaries「{name}」の答え"), &want["result"], &result);
+        differ.check(
+            &format!("summaries「{name}」の答え"),
+            &want["result"],
+            &result,
+        );
         differ.check(
             &format!("summaries「{name}」の呼び出し"),
             &want["calls"],
@@ -331,7 +350,11 @@ fn check_utils(cases: &Value, expected: &Value, differ: &mut Differ) -> usize {
                     }
                 }
             };
-            differ.check(&format!("{section}「{name}」の答え"), &want["result"], &result);
+            differ.check(
+                &format!("{section}「{name}」の答え"),
+                &want["result"],
+                &result,
+            );
             count += 1;
         }
     }
@@ -351,7 +374,11 @@ async fn signals_match_python() {
     for (case, want) in pairs(&cases, &expected, "news_score") {
         let name = case["name"].as_str().unwrap();
         let score = signals::news_score(case["text"].as_str().unwrap());
-        differ.check(&format!("news_score「{name}」"), &want["result"], &json!(score));
+        differ.check(
+            &format!("news_score「{name}」"),
+            &want["result"],
+            &json!(score),
+        );
         count += 1;
     }
     let total: usize = [

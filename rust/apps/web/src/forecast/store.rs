@@ -215,7 +215,9 @@ pub fn quantize(value: f64, scale: u32) -> Result<String, Crash> {
     if whole.is_empty() || !digits(whole) || !digits(fraction) {
         return Err(invalid());
     }
-    let coefficient: u128 = format!("{whole}{fraction}").parse().map_err(|_| invalid())?;
+    let coefficient: u128 = format!("{whole}{fraction}")
+        .parse()
+        .map_err(|_| invalid())?;
     let fraction_len = i64::try_from(fraction.len()).map_err(|_| invalid())?;
     let shift = exponent - fraction_len + i64::from(scale);
     let units: u128 = if shift >= 0 {
@@ -346,12 +348,13 @@ fn desired_daily_rows(
                 implied: as_decimal(item.get("implied_daily_return_pct"), PCT_SCALE)?,
                 lower: as_decimal(daily_item.get("lower_price_per_gram"), PRICE_SCALE)?,
                 upper: as_decimal(daily_item.get("upper_price_per_gram"), PRICE_SCALE)?,
-                drivers_json: pyjson::dumps(item.get("drivers").unwrap_or(&PyJson::List(Vec::new()))),
+                drivers_json: pyjson::dumps(
+                    item.get("drivers").unwrap_or(&PyJson::List(Vec::new())),
+                ),
             };
-            match desired
-                .iter_mut()
-                .find(|old| old.metal_key == row.metal_key && old.forecast_date == row.forecast_date)
-            {
+            match desired.iter_mut().find(|old| {
+                old.metal_key == row.metal_key && old.forecast_date == row.forecast_date
+            }) {
                 Some(slot) => *slot = row,
                 None => desired.push(row),
             }
@@ -395,13 +398,23 @@ fn generated_at_text(text: &str) -> Option<String> {
     };
     let parts: Vec<&str> = clock.split(':').collect();
     let hour = two_digits(parts.first().copied()?, 23)?;
-    let minute = parts.get(1).copied().map_or(Some(0), |part| two_digits(part, 59))?;
-    let second = parts.get(2).copied().map_or(Some(0), |part| two_digits(part, 59))?;
+    let minute = parts
+        .get(1)
+        .copied()
+        .map_or(Some(0), |part| two_digits(part, 59))?;
+    let second = parts
+        .get(2)
+        .copied()
+        .map_or(Some(0), |part| two_digits(part, 59))?;
     if parts.len() > 3 || (fraction.is_some() && parts.len() != 3) {
         return None;
     }
     let micros = match fraction {
-        Some(digits) if !digits.is_empty() && digits.len() <= 6 && digits.bytes().all(|b| b.is_ascii_digit()) => {
+        Some(digits)
+            if !digits.is_empty()
+                && digits.len() <= 6
+                && digits.bytes().all(|b| b.is_ascii_digit()) =>
+        {
             format!("{digits:0<6}")
         }
         Some(_) => return None,
@@ -420,8 +433,14 @@ fn generated_at_text(text: &str) -> Option<String> {
                 vec![body]
             };
             let hours = two_digits(pieces.first().copied()?, 23)?;
-            let minutes = pieces.get(1).copied().map_or(Some(0), |part| two_digits(part, 59))?;
-            let seconds = pieces.get(2).copied().map_or(Some(0), |part| two_digits(part, 59))?;
+            let minutes = pieces
+                .get(1)
+                .copied()
+                .map_or(Some(0), |part| two_digits(part, 59))?;
+            let seconds = pieces
+                .get(2)
+                .copied()
+                .map_or(Some(0), |part| two_digits(part, 59))?;
             if pieces.len() > 3 {
                 return None;
             }
@@ -450,14 +469,22 @@ fn generated_at_of(payload: &PyJson, clock: &dyn Clock) -> String {
 }
 
 /// `_headlines_json(payload, signal_data)`（見出し・AI・区間・精度・要約・内訳を 1 つの列に相乗りさせる）。
-fn headlines_json(payload: &PyJson, signals: &PyJson, defaults: &StoreDefaults) -> Result<String, Crash> {
+fn headlines_json(
+    payload: &PyJson,
+    signals: &PyJson,
+    defaults: &StoreDefaults,
+) -> Result<String, Crash> {
     let empty = PyJson::Dict(Vec::new());
     let news = dict_or_empty(signals, "news", &empty);
     let llm = dict_or_empty(signals, "llm", &empty);
     let interval = dict_or_empty(signals, "interval", &empty);
     let accuracy = dict_or_empty(signals, "accuracy", &empty);
     let forecast = dict_or_empty(payload, "forecast", &empty);
-    let or_empty = |obj: &PyJson, key: &str| obj.get(key).cloned().unwrap_or_else(|| PyJson::Dict(Vec::new()));
+    let or_empty = |obj: &PyJson, key: &str| {
+        obj.get(key)
+            .cloned()
+            .unwrap_or_else(|| PyJson::Dict(Vec::new()))
+    };
     let lookback = match safe_float(accuracy.get("lookback_days"))? {
         Some(value) if value != 0.0 => int_of_float(value),
         _ => PyJson::Int(14),
@@ -466,7 +493,10 @@ fn headlines_json(payload: &PyJson, signals: &PyJson, defaults: &StoreDefaults) 
     let mut breakdowns = Vec::new();
     for metal in metals::METALS {
         // `(forecast_map.get(metal_key) or {})`（偽の値は空の辞書。辞書でない真の値は `.get` で AttributeError）。
-        let item = forecast.get(metal.key).filter(|item| item.truthy()).unwrap_or(&empty);
+        let item = forecast
+            .get(metal.key)
+            .filter(|item| item.truthy())
+            .unwrap_or(&empty);
         let summary = item.attr_get("summary")?.map_or_else(String::new, py_str);
         summaries.push((metal.key, PyJson::text(summary)));
         let breakdown = item
@@ -480,13 +510,22 @@ fn headlines_json(payload: &PyJson, signals: &PyJson, defaults: &StoreDefaults) 
         (
             "llm",
             PyJson::dict(vec![
-                ("available", PyJson::Bool(llm.get("available").is_some_and(PyJson::truthy))),
+                (
+                    "available",
+                    PyJson::Bool(llm.get("available").is_some_and(PyJson::truthy)),
+                ),
                 ("source", PyJson::text(str_or(llm, "source", "Groq"))),
-                ("model", PyJson::text(str_or(llm, "model", &defaults.llm_model))),
+                (
+                    "model",
+                    PyJson::text(str_or(llm, "model", &defaults.llm_model)),
+                ),
                 ("scores", or_empty(llm, "scores")),
                 ("confidences", or_empty(llm, "confidences")),
                 ("rationales", or_empty(llm, "rationales")),
-                ("global_comment", PyJson::text(str_or(llm, "global_comment", ""))),
+                (
+                    "global_comment",
+                    PyJson::text(str_or(llm, "global_comment", "")),
+                ),
             ]),
         ),
         (
@@ -513,7 +552,10 @@ fn headlines_json(payload: &PyJson, signals: &PyJson, defaults: &StoreDefaults) 
                     PyJson::Bool(accuracy.get("available").is_some_and(PyJson::truthy)),
                 ),
                 ("lookback_days", lookback),
-                ("mean_abs_error_pct", or_empty(accuracy, "mean_abs_error_pct")),
+                (
+                    "mean_abs_error_pct",
+                    or_empty(accuracy, "mean_abs_error_pct"),
+                ),
             ]),
         ),
         ("summaries", PyJson::dict(summaries)),
@@ -553,9 +595,8 @@ fn meta_values(
     let signals = dict_or_empty(payload, "signals", &empty);
     let usd_jpy = dict_or_empty(signals, "usd_jpy", &empty);
     let news = dict_or_empty(signals, "news", &empty);
-    let json_of = |obj: &PyJson, key: &str| {
-        pyjson::dumps(obj.get(key).unwrap_or(&PyJson::Dict(Vec::new())))
-    };
+    let json_of =
+        |obj: &PyJson, key: &str| pyjson::dumps(obj.get(key).unwrap_or(&PyJson::Dict(Vec::new())));
     Ok(MetaValues {
         as_of: iso(as_of),
         generated_at: generated_at_of(payload, clock),
@@ -645,7 +686,10 @@ pub async fn store_weekly_forecast(
     // 足す（payload の順）。
     for row in &desired {
         let key = key_of(row);
-        if existing.iter().any(|(_, metal, date)| (metal.clone(), date.clone()) == key) {
+        if existing
+            .iter()
+            .any(|(_, metal, date)| (metal.clone(), date.clone()) == key)
+        {
             continue;
         }
         sqlx::query(DAILY_INSERT_SQL)
@@ -669,7 +713,11 @@ pub async fn store_weekly_forecast(
     // 消す（id の順。今回の payload に無い行は、as_of が違っても消す）。
     let mut stale: Vec<i32> = existing
         .iter()
-        .filter(|(_, metal, date)| !desired.iter().any(|row| key_of(row) == (metal.clone(), date.clone())))
+        .filter(|(_, metal, date)| {
+            !desired
+                .iter()
+                .any(|row| key_of(row) == (metal.clone(), date.clone()))
+        })
         .map(|(id, _, _)| *id)
         .collect();
     stale.sort_unstable();
@@ -762,7 +810,9 @@ pub async fn record_forecast_snapshot(pool: &PgPool, payload: &PyJson) -> Result
                 continue;
             }
             let predicted = safe_float(daily_item.get("price_per_gram"))?;
-            let (Some(PyJson::Str(raw_date)), Some(predicted)) = (daily_item.get("date"), predicted) else {
+            let (Some(PyJson::Str(raw_date)), Some(predicted)) =
+                (daily_item.get("date"), predicted)
+            else {
                 continue;
             };
             let forecast_date = iso(fromisoformat(raw_date)?);
@@ -954,7 +1004,9 @@ impl RecentAccuracy {
                 PyJson::Dict(
                     self.tilt_effect
                         .iter()
-                        .map(|(key, map)| (key.clone(), pyjson::from_value(&Value::Object(map.clone()))))
+                        .map(|(key, map)| {
+                            (key.clone(), pyjson::from_value(&Value::Object(map.clone())))
+                        })
                         .collect(),
                 ),
             ),
@@ -1028,7 +1080,9 @@ pub async fn load_recent_forecast_error(
     for (metal, total, hits) in &coverage_rows {
         if *total != 0 {
             let hits = hits.unwrap_or(0) as f64;
-            accuracy.coverage.insert(metal.clone(), hits / *total as f64);
+            accuracy
+                .coverage
+                .insert(metal.clone(), hits / *total as f64);
         }
     }
     Ok(accuracy)
@@ -1082,7 +1136,13 @@ struct Sections {
 fn headline_sections(text: &str) -> Result<Sections, Crash> {
     let payload = json_loads(Some(text), PyJson::Dict(Vec::new()))?;
     let empty = || PyJson::Dict(Vec::new());
-    let or_empty = |key: &str| payload.get(key).filter(|v| v.truthy()).cloned().unwrap_or_else(empty);
+    let or_empty = |key: &str| {
+        payload
+            .get(key)
+            .filter(|v| v.truthy())
+            .cloned()
+            .unwrap_or_else(empty)
+    };
     if matches!(payload, PyJson::Dict(_)) && payload.get("sample_headlines").is_some() {
         return Ok(Sections {
             sample_headlines: or_empty("sample_headlines"),
@@ -1152,11 +1212,20 @@ fn metal_payload(
     let first = sorted[0].1;
     let start_price = numeric_float(&first.2)?;
     let last_daily = daily.last().cloned().unwrap_or(PyJson::Dict(Vec::new()));
-    let projected_lower = last_daily.get("lower_price_per_gram").cloned().unwrap_or(PyJson::None);
-    let projected_upper = last_daily.get("upper_price_per_gram").cloned().unwrap_or(PyJson::None);
+    let projected_lower = last_daily
+        .get("lower_price_per_gram")
+        .cloned()
+        .unwrap_or(PyJson::None);
+    let projected_upper = last_daily
+        .get("upper_price_per_gram")
+        .cloned()
+        .unwrap_or(PyJson::None);
     let interval_prob = safe_float_or(sections.interval.attr_get("prob")?, defaults.interval_prob)?;
     let summary = match &sections.summaries {
-        PyJson::Dict(_) => sections.summaries.get(metal_key).map_or_else(String::new, py_str),
+        PyJson::Dict(_) => sections
+            .summaries
+            .get(metal_key)
+            .map_or_else(String::new, py_str),
         _ => String::new(),
     };
     let breakdown = match &sections.driver_breakdowns {
@@ -1172,24 +1241,40 @@ fn metal_payload(
     let upper_change = change_pct(&projected_upper, start_price);
     Ok(PyJson::dict(vec![
         ("start_price_per_gram", PyJson::Float(start_price)),
-        ("projected_price_per_gram", PyJson::Float(numeric_float(&first.3)?)),
-        ("projected_change_pct_7d", PyJson::Float(numeric_float(&first.6)?)),
+        (
+            "projected_price_per_gram",
+            PyJson::Float(numeric_float(&first.3)?),
+        ),
+        (
+            "projected_change_pct_7d",
+            PyJson::Float(numeric_float(&first.6)?),
+        ),
         ("confidence", PyJson::Float(numeric_float(&first.7)?)),
-        ("implied_daily_return_pct", PyJson::Float(numeric_float(&first.8)?)),
+        (
+            "implied_daily_return_pct",
+            PyJson::Float(numeric_float(&first.8)?),
+        ),
         ("projected_lower_per_gram", projected_lower),
         ("projected_upper_per_gram", projected_upper),
         ("projected_lower_change_pct", lower_change),
         ("projected_upper_change_pct", upper_change),
         ("interval_prob", PyJson::Float(interval_prob)),
         ("daily", PyJson::List(daily)),
-        ("drivers", json_loads(Some(first.11.as_str()), PyJson::List(Vec::new()))?),
+        (
+            "drivers",
+            json_loads(Some(first.11.as_str()), PyJson::List(Vec::new()))?,
+        ),
         ("summary", PyJson::text(summary)),
         ("driver_breakdown", breakdown),
     ]))
 }
 
 /// `_signals_payload(meta, sections)`（保存されていない区画は既定で補う）。
-fn signals_payload(meta: &MetaRow, sections: &Sections, defaults: &StoreDefaults) -> Result<PyJson, Crash> {
+fn signals_payload(
+    meta: &MetaRow,
+    sections: &Sections,
+    defaults: &StoreDefaults,
+) -> Result<PyJson, Crash> {
     let llm = if sections.llm.truthy() {
         sections.llm.clone()
     } else {
@@ -1208,7 +1293,10 @@ fn signals_payload(meta: &MetaRow, sections: &Sections, defaults: &StoreDefaults
     } else {
         PyJson::dict(vec![
             ("prob", PyJson::Float(defaults.interval_prob)),
-            ("tilt_max_pct_per_day", PyJson::Float(defaults.tilt_max_pct_per_day)),
+            (
+                "tilt_max_pct_per_day",
+                PyJson::Float(defaults.tilt_max_pct_per_day),
+            ),
         ])
     };
     let accuracy = if sections.accuracy.truthy() {
@@ -1239,7 +1327,10 @@ fn signals_payload(meta: &MetaRow, sections: &Sections, defaults: &StoreDefaults
             PyJson::dict(vec![
                 ("available", PyJson::Bool(meta.9)),
                 ("source", PyJson::text(meta.10.clone())),
-                ("sentiment", json_loads(Some(meta.11.as_str()), PyJson::Dict(Vec::new()))?),
+                (
+                    "sentiment",
+                    json_loads(Some(meta.11.as_str()), PyJson::Dict(Vec::new()))?,
+                ),
                 (
                     "article_counts",
                     json_loads(Some(meta.12.as_str()), PyJson::Dict(Vec::new()))?,
@@ -1288,7 +1379,10 @@ pub fn trim_payload_to_days(payload: PyJson, days: i64) -> Result<PyJson, Crash>
         let Some(last) = daily.last() else {
             continue;
         };
-        let projected = last.attr_get("price_per_gram")?.cloned().unwrap_or(PyJson::None);
+        let projected = last
+            .attr_get("price_per_gram")?
+            .cloned()
+            .unwrap_or(PyJson::None);
         item.set("projected_price_per_gram", projected);
         let start = safe_float(item.get("start_price_per_gram"))?;
         let projected = safe_float(item.get("projected_price_per_gram"))?;
@@ -1335,7 +1429,10 @@ pub async fn load_stored_weekly_forecast(
     let sections = headline_sections(&meta.13)?;
     let mut forecast = Vec::new();
     for (metal, group) in &by_metal {
-        forecast.push((metal.clone(), metal_payload(metal, group, &sections, defaults)?));
+        forecast.push((
+            metal.clone(),
+            metal_payload(metal, group, &sections, defaults)?,
+        ));
     }
     let payload = PyJson::dict(vec![
         ("timezone", PyJson::text("Asia/Tokyo")),
@@ -1386,7 +1483,11 @@ mod tests {
             assert_eq!(quantize(value, scale).unwrap(), want, "{value} {scale}");
         }
         for bad in [1e23, f64::INFINITY, f64::NAN] {
-            assert_eq!(quantize(bad, 6).unwrap_err().kind, "InvalidOperation", "{bad}");
+            assert_eq!(
+                quantize(bad, 6).unwrap_err().kind,
+                "InvalidOperation",
+                "{bad}"
+            );
         }
         assert_eq!(as_decimal(Some(&PyJson::text("nan")), 4).unwrap(), None);
         assert_eq!(as_decimal(None, 4).unwrap(), None);
@@ -1400,12 +1501,29 @@ mod tests {
             read("2026-11-30T06:05:00.123456+09:00").as_deref(),
             Some("2026-11-30 06:05:00.123456+09:00")
         );
-        assert_eq!(read("2026-11-30T06:05:00+09:00").as_deref(), Some("2026-11-30 06:05:00.000000+09:00"));
-        assert_eq!(read("2026-11-30 06:05Z").as_deref(), Some("2026-11-30 06:05:00.000000+00:00"));
-        assert_eq!(read("2026-11-30T06").as_deref(), Some("2026-11-30 06:00:00.000000"));
-        assert_eq!(read("2026-11-30T06:05:00.5-0130").as_deref(), Some("2026-11-30 06:05:00.500000-01:30"));
+        assert_eq!(
+            read("2026-11-30T06:05:00+09:00").as_deref(),
+            Some("2026-11-30 06:05:00.000000+09:00")
+        );
+        assert_eq!(
+            read("2026-11-30 06:05Z").as_deref(),
+            Some("2026-11-30 06:05:00.000000+00:00")
+        );
+        assert_eq!(
+            read("2026-11-30T06").as_deref(),
+            Some("2026-11-30 06:00:00.000000")
+        );
+        assert_eq!(
+            read("2026-11-30T06:05:00.5-0130").as_deref(),
+            Some("2026-11-30 06:05:00.500000-01:30")
+        );
         assert_eq!(read("2026-11-30").as_deref(), Some("2026-11-30 00:00:00"));
-        for bad in ["2026-11-30T25:00", "not a date", "2026-11-30T06:05:00.1234567", "2026-13-01T00:00"] {
+        for bad in [
+            "2026-11-30T25:00",
+            "not a date",
+            "2026-11-30T06:05:00.1234567",
+            "2026-13-01T00:00",
+        ] {
             assert_eq!(read(bad), None, "{bad}");
         }
     }
@@ -1426,9 +1544,18 @@ mod tests {
         let gold = trimmed.get("forecast").unwrap().get("gold").unwrap();
         assert_eq!(trimmed.get("horizon_days"), Some(&PyJson::Int(2)));
         assert_eq!(gold.get("daily").unwrap().as_list().unwrap().len(), 2);
-        assert_eq!(gold.get("projected_price_per_gram"), Some(&PyJson::Float(102.0)));
-        assert_eq!(gold.get("projected_change_pct_7d"), Some(&PyJson::Float(2.0)));
-        assert_eq!(gold.get("projected_lower_per_gram"), Some(&PyJson::Float(90.0)));
+        assert_eq!(
+            gold.get("projected_price_per_gram"),
+            Some(&PyJson::Float(102.0))
+        );
+        assert_eq!(
+            gold.get("projected_change_pct_7d"),
+            Some(&PyJson::Float(2.0))
+        );
+        assert_eq!(
+            gold.get("projected_lower_per_gram"),
+            Some(&PyJson::Float(90.0))
+        );
         let silver = trimmed.get("forecast").unwrap().get("silver").unwrap();
         assert_eq!(silver.get("projected_change_pct_7d"), None);
     }
@@ -1437,9 +1564,15 @@ mod tests {
     #[test]
     fn headline_sections_read_both_shapes() {
         let old = headline_sections(r#"{"gold": ["a"]}"#).unwrap();
-        assert_eq!(old.sample_headlines.get("gold"), Some(&PyJson::List(vec![PyJson::text("a")])));
+        assert_eq!(
+            old.sample_headlines.get("gold"),
+            Some(&PyJson::List(vec![PyJson::text("a")]))
+        );
         assert!(!old.llm.truthy());
-        let new = headline_sections(r#"{"sample_headlines": {}, "llm": {"available": true}, "interval": null}"#).unwrap();
+        let new = headline_sections(
+            r#"{"sample_headlines": {}, "llm": {"available": true}, "interval": null}"#,
+        )
+        .unwrap();
         assert!(new.llm.truthy());
         assert!(!new.interval.truthy());
         let broken = headline_sections("not json").unwrap();
@@ -1458,7 +1591,9 @@ mod tests {
         ] {
             assert!(models.contains(name), "{name}");
         }
-        assert!(RECORD_SQL.contains("ON CONFLICT ON CONSTRAINT uq_forecast_accuracy_key_asof_date"));
+        assert!(
+            RECORD_SQL.contains("ON CONFLICT ON CONSTRAINT uq_forecast_accuracy_key_asof_date")
+        );
         let accuracy = include_str!("../../../../../webapp/forecast_accuracy_service.py");
         for line in [
             "async def reconcile_forecast_accuracy(session: AsyncSession, *, max_rows: int = 500)",

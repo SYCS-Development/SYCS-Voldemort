@@ -392,7 +392,9 @@ impl FakeRemote {
     /// 127.0.0.1 の空いた口で待ち受ける。
     pub async fn start() -> Self {
         let shared = Arc::new(Shared::default());
-        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+            .await
+            .unwrap();
         let addr = listener.local_addr().unwrap();
         let router = axum::Router::new()
             .fallback(handle)
@@ -408,7 +410,11 @@ impl FakeRemote {
 
     /// 例の script（fx・news・groq）を入れ、控えを空にする。
     pub fn script(&self, script: Value) {
-        *self.shared.script.lock().unwrap_or_else(PoisonError::into_inner) = script;
+        *self
+            .shared
+            .script
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = script;
         self.shared
             .records
             .lock()
@@ -543,8 +549,14 @@ fn answer(script: &Value, role: &str, body: Option<&Value>) -> Response {
         return reply(404, "text/plain", b"not scripted".to_vec());
     };
     if let Some(content) = spec.get("content") {
-        let model = body.and_then(|body| body.get("model")).cloned().unwrap_or(Value::Null);
-        let finish = spec.get("finish_reason").cloned().unwrap_or_else(|| json!("stop"));
+        let model = body
+            .and_then(|body| body.get("model"))
+            .cloned()
+            .unwrap_or(Value::Null);
+        let finish = spec
+            .get("finish_reason")
+            .cloned()
+            .unwrap_or_else(|| json!("stop"));
         let completion = json!({
             "id": "chatcmpl-fixture",
             "object": "chat.completion",
@@ -572,11 +584,13 @@ fn answer(script: &Value, role: &str, body: Option<&Value>) -> Response {
 /// 偽の受け口の係（控えてから答える）。
 async fn handle(State(shared): State<Arc<Shared>>, request: Request) -> Response {
     let (parts, body) = request.into_parts();
-    let raw = axum::body::to_bytes(body, 1 << 24).await.unwrap_or_default();
-    let target = parts
-        .uri
-        .path_and_query()
-        .map_or_else(|| parts.uri.path().to_string(), |pq| pq.as_str().to_string());
+    let raw = axum::body::to_bytes(body, 1 << 24)
+        .await
+        .unwrap_or_default();
+    let target = parts.uri.path_and_query().map_or_else(
+        || parts.uri.path().to_string(),
+        |pq| pq.as_str().to_string(),
+    );
     let is_groq = target.starts_with("/groq/");
     let json_body: Option<Value> = if is_groq && !raw.is_empty() {
         serde_json::from_slice(&raw).ok()

@@ -20,8 +20,8 @@ use sycs_webapp::clock::{Clock, FixedClock};
 use sycs_webapp::forecast::ForecastConfig;
 use sycs_webapp::forecast::signals::SignalsConfig;
 use sycs_webapp::forecast::store::{
-    StoreDefaults, load_recent_forecast_error, load_stored_weekly_forecast, reconcile_forecast_accuracy,
-    record_forecast_snapshot, store_weekly_forecast,
+    StoreDefaults, load_recent_forecast_error, load_stored_weekly_forecast,
+    reconcile_forecast_accuracy, record_forecast_snapshot, store_weekly_forecast,
 };
 use sycs_webapp::jobs::JobError;
 
@@ -38,7 +38,9 @@ fn clock_at(cases: &Value, step: &Value) -> FixedClock {
         .and_then(Value::as_str)
         .unwrap_or_else(|| cases["now"].as_str().unwrap());
     FixedClock {
-        now: DateTime::parse_from_rfc3339(now).unwrap().with_timezone(&Utc),
+        now: DateTime::parse_from_rfc3339(now)
+            .unwrap()
+            .with_timezone(&Utc),
         monotonic: 0.0,
     }
 }
@@ -116,7 +118,11 @@ async fn store_matches_python_in_postgres() {
         }
         let result = run_fn(&pool, &cases, step, &defaults).await;
         differ.check(&format!("「{name}」の答え"), &want["result"], &result);
-        differ.check(&format!("「{name}」のあとの表"), &want["tables"], &tables(&pool).await);
+        differ.check(
+            &format!("「{name}」のあとの表"),
+            &want["tables"],
+            &tables(&pool).await,
+        );
     }
     differ.finish();
 }

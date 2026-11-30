@@ -776,10 +776,7 @@ mod tests {
     fn request(effort: Option<&str>, temperature: Option<f64>) -> JsonChatRequest {
         JsonChatRequest {
             model: "openai/gpt-oss-120b".into(),
-            messages: vec![
-                ("system".into(), "s".into()),
-                ("user".into(), "u".into()),
-            ],
+            messages: vec![("system".into(), "s".into()), ("user".into(), "u".into())],
             max_completion_tokens: 3000,
             temperature,
             reasoning_effort: effort.map(str::to_string),
@@ -791,7 +788,12 @@ mod tests {
     #[test]
     fn json_bodies_follow_create_json_chat_completion() {
         let preferred = request(Some("low"), Some(0.15)).preferred_body();
-        let keys: Vec<&str> = preferred.as_object().unwrap().keys().map(String::as_str).collect();
+        let keys: Vec<&str> = preferred
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
         assert_eq!(
             keys,
             [
@@ -806,10 +808,21 @@ mod tests {
         );
         assert_eq!(preferred["response_format"], json!({"type": "json_object"}));
         assert_eq!(preferred["reasoning_format"], "hidden");
-        assert_eq!(preferred["messages"][1], json!({"role": "user", "content": "u"}));
+        assert_eq!(
+            preferred["messages"][1],
+            json!({"role": "user", "content": "u"})
+        );
         let base = request(Some("low"), Some(0.15)).base_body();
-        let keys: Vec<&str> = base.as_object().unwrap().keys().map(String::as_str).collect();
-        assert_eq!(keys, ["messages", "model", "max_completion_tokens", "temperature"]);
+        let keys: Vec<&str> = base
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(
+            keys,
+            ["messages", "model", "max_completion_tokens", "temperature"]
+        );
         let bare = request(Some(""), None).preferred_body();
         assert!(bare.get("reasoning_effort").is_none());
         assert!(bare.get("temperature").is_none());
@@ -829,14 +842,16 @@ mod tests {
     /// choices が無い・並びでなければ読めない答え。
     #[test]
     fn completion_text_follows_the_sdk_objects() {
-        let answer = json!({"choices": [{"message": {"content": "{\"a\":1}"}, "finish_reason": "stop"}]});
+        let answer =
+            json!({"choices": [{"message": {"content": "{\"a\":1}"}, "finish_reason": "stop"}]});
         assert_eq!(
             completion_text(&answer).unwrap(),
             ("{\"a\":1}".to_string(), Some("stop".to_string()))
         );
         let empty = json!({"choices": []});
         assert_eq!(completion_text(&empty).unwrap(), (String::new(), None));
-        let no_content = json!({"choices": [{"message": {"content": null}, "finish_reason": "length"}]});
+        let no_content =
+            json!({"choices": [{"message": {"content": null}, "finish_reason": "length"}]});
         assert_eq!(
             completion_text(&no_content).unwrap(),
             (String::new(), Some("length".to_string()))
