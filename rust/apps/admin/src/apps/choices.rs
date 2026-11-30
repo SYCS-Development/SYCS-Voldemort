@@ -397,6 +397,11 @@ impl Choices {
         }
     }
 
+    /// チャンネルの一覧の使い回し（開発者パネルのチャンネルの選択肢〔A9〕と分け合う）。
+    pub fn channels(&self) -> &ChannelCache {
+        &self.channels
+    }
+
     /// `choices.resolve`。要る供給元だけを並べて取り、語の順の辞書にする（取れなかったものは空の並び）。
     pub async fn resolve(
         &self,

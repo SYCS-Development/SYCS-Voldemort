@@ -30,15 +30,29 @@
 //! - [`db`] `user_state_audit` の Postgres への接続の束（`services/user_state_db.py` の engine）
 //! - [`users`] 利用者の状態の API と読み出し（A4。`api/users.py`・`services/user_state_service.py`）
 //! - [`dev`] 開発者パネルのうち管理画面の中で済むもの（A8。`api/dev.py` の概要・ログ・設定の書き出しと取り込み・DJAudio の
-//!   キャッシュ・Bot への依頼。依頼は `dev_signal` 表へ）
+//!   キャッシュ・Bot への依頼。依頼は `dev_signal` 表へ）と、外へ出るもの（A9。P2P地震情報・Discord への送信と転記・
+//!   ニュースの即時送信・チャンネルと利用者の参照）
 //! - [`sql`] SQL エディタ（A10。`api/sql.py`。接続先は DSN のとおり、読み取り専用・打ち切り・止める。Postgres との手順は自前）
+//! - [`groq`]・[`email_date`]・[`html_unescape`] Bot と同じソースのファイルを読む部品（下の説明）
+//!
+//! Groq の呼び方・メールの形の日付・HTML の実体参照は、Bot（`rust/apps/bot/src/`）のファイルを `#[path]` でそのまま
+//! 読む（写さない。Python の `services/groq_client.py`・`email.utils`・`html.unescape` と揃えたものを、もう 1 つ
+//! 持たないため）。3 つとも serenity を使わず、中の `crate::` は `crate::groq::python_is_space` だけなので、ここでも
+//! 同じ名前で根に置く。共有の crate へ動かすときは、ここを `use` に替える（Web の W3-6 が Groq を共有の crate へ
+//! 動かす予定。HANDBACK の A9 に書いた）。
 
 pub mod app;
 pub mod apps;
 pub mod auth;
 pub mod db;
 pub mod dev;
+#[path = "../../bot/src/email_date.rs"]
+pub mod email_date;
 pub mod errors;
+#[path = "../../bot/src/groq.rs"]
+pub mod groq;
+#[path = "../../bot/src/html_unescape.rs"]
+pub mod html_unescape;
 pub mod jsonsafe;
 pub mod metrics;
 pub mod monitor;
