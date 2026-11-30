@@ -1,0 +1,696 @@
+{
+ "generated_by": "rust/apps/web/tests/fixtures/push_store_pg/generate.py",
+ "env": {
+  "ALLOWED_HOSTS": "testserver,localhost,127.0.0.1,::1",
+  "API_CALCULATE_RATE_LIMIT_PER_MINUTE": "5",
+  "API_RATE_LIMIT_PER_MINUTE": "8",
+  "APP_PUBLIC_PATH": "/",
+  "METAL_AUTO_REPAIR_ENABLED": "false",
+  "PUSH_MAX_SUBSCRIPTIONS": "100",
+  "REQUIRE_CF_CONNECTING_IP": "false",
+  "TRUSTED_PROXY_CIDRS": "127.0.0.1/32,::1/128,172.16.0.0/12",
+  "TRUST_CF_HEADERS": "false",
+  "VAPID_AUTO_GENERATE": "false",
+  "WEB_SCHEDULER_ENABLED": "false"
+ },
+ "columns": [
+  [
+   "id",
+   "integer",
+   null,
+   32,
+   0,
+   "NO"
+  ],
+  [
+   "endpoint",
+   "character varying",
+   1024,
+   null,
+   null,
+   "NO"
+  ],
+  [
+   "p256dh_key",
+   "character varying",
+   512,
+   null,
+   null,
+   "NO"
+  ],
+  [
+   "auth_key",
+   "character varying",
+   512,
+   null,
+   null,
+   "NO"
+  ],
+  [
+   "user_agent",
+   "character varying",
+   512,
+   null,
+   null,
+   "YES"
+  ],
+  [
+   "created_at",
+   "timestamp with time zone",
+   null,
+   null,
+   null,
+   "NO"
+  ],
+  [
+   "updated_at",
+   "timestamp with time zone",
+   null,
+   null,
+   null,
+   "NO"
+  ]
+ ],
+ "steps": [
+  {
+   "name": "subscribe_new",
+   "subscribe": {
+    "endpoint": "https://fcm.googleapis.com/fcm/send/a",
+    "keys": {
+     "p256dh": "pa1",
+     "auth": "aa1"
+    }
+   },
+   "user_agent": "UA/1",
+   "result": {
+    "status": 200,
+    "json": {
+     "ok": true
+    }
+   },
+   "table": [
+    [
+     1,
+     "https://fcm.googleapis.com/fcm/send/a",
+     "pa1",
+     "aa1",
+     "UA/1",
+     false
+    ]
+   ],
+   "count": 1
+  },
+  {
+   "name": "subscribe_same",
+   "subscribe": {
+    "endpoint": "https://fcm.googleapis.com/fcm/send/a",
+    "keys": {
+     "p256dh": "pa1",
+     "auth": "aa1"
+    }
+   },
+   "user_agent": "UA/1",
+   "result": {
+    "status": 200,
+    "json": {
+     "ok": true
+    }
+   },
+   "table": [
+    [
+     1,
+     "https://fcm.googleapis.com/fcm/send/a",
+     "pa1",
+     "aa1",
+     "UA/1",
+     false
+    ]
+   ],
+   "count": 1
+  },
+  {
+   "name": "subscribe_new_keys",
+   "subscribe": {
+    "endpoint": "https://fcm.googleapis.com/fcm/send/a",
+    "keys": {
+     "p256dh": "pa2",
+     "auth": "aa1"
+    }
+   },
+   "user_agent": "UA/1",
+   "result": {
+    "status": 200,
+    "json": {
+     "ok": true
+    }
+   },
+   "table": [
+    [
+     1,
+     "https://fcm.googleapis.com/fcm/send/a",
+     "pa2",
+     "aa1",
+     "UA/1",
+     true
+    ]
+   ],
+   "count": 1
+  },
+  {
+   "name": "subscribe_new_agent",
+   "subscribe": {
+    "endpoint": "https://fcm.googleapis.com/fcm/send/a",
+    "keys": {
+     "p256dh": "pa2",
+     "auth": "aa1"
+    }
+   },
+   "user_agent": "UA/2",
+   "result": {
+    "status": 200,
+    "json": {
+     "ok": true
+    }
+   },
+   "table": [
+    [
+     1,
+     "https://fcm.googleapis.com/fcm/send/a",
+     "pa2",
+     "aa1",
+     "UA/2",
+     true
+    ]
+   ],
+   "count": 1
+  },
+  {
+   "name": "subscribe_without_agent",
+   "subscribe": {
+    "endpoint": "https://fcm.googleapis.com/fcm/send/a",
+    "keys": {
+     "p256dh": "pa2",
+     "auth": "aa1"
+    }
+   },
+   "user_agent": null,
+   "result": {
+    "status": 200,
+    "json": {
+     "ok": true
+    }
+   },
+   "table": [
+    [
+     1,
+     "https://fcm.googleapis.com/fcm/send/a",
+     "pa2",
+     "aa1",
+     null,
+     true
+    ]
+   ],
+   "count": 1
+  },
+  {
+   "name": "subscribe_strips_endpoint",
+   "subscribe": {
+    "endpoint": "  https://fcm.googleapis.com/fcm/send/b \n",
+    "keys": {
+     "p256dh": "pb",
+     "auth": "ab"
+    }
+   },
+   "user_agent": null,
+   "result": {
+    "status": 200,
+    "json": {
+     "ok": true
+    }
+   },
+   "table": [
+    [
+     1,
+     "https://fcm.googleapis.com/fcm/send/a",
+     "pa2",
+     "aa1",
+     null,
+     true
+    ],
+    [
+     2,
+     "https://fcm.googleapis.com/fcm/send/b",
+     "pb",
+     "ab",
+     null,
+     false
+    ]
+   ],
+   "count": 2
+  },
+  {
+   "name": "agent_at_the_column_limit",
+   "subscribe": {
+    "endpoint": "https://fcm.googleapis.com/fcm/send/c",
+    "keys": {
+     "p256dh": "pc",
+     "auth": "ac"
+    }
+   },
+   "user_agent": "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu",
+   "result": {
+    "status": 200,
+    "json": {
+     "ok": true
+    }
+   },
+   "table": [
+    [
+     1,
+     "https://fcm.googleapis.com/fcm/send/a",
+     "pa2",
+     "aa1",
+     null,
+     true
+    ],
+    [
+     2,
+     "https://fcm.googleapis.com/fcm/send/b",
+     "pb",
+     "ab",
+     null,
+     false
+    ],
+    [
+     3,
+     "https://fcm.googleapis.com/fcm/send/c",
+     "pc",
+     "ac",
+     "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu",
+     false
+    ]
+   ],
+   "count": 3
+  },
+  {
+   "name": "agent_over_the_column_limit",
+   "subscribe": {
+    "endpoint": "https://fcm.googleapis.com/fcm/send/d",
+    "keys": {
+     "p256dh": "pd",
+     "auth": "ad"
+    }
+   },
+   "user_agent": "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu",
+   "result": {
+    "status": 500,
+    "raises": "DBAPIError"
+   },
+   "table": [
+    [
+     1,
+     "https://fcm.googleapis.com/fcm/send/a",
+     "pa2",
+     "aa1",
+     null,
+     true
+    ],
+    [
+     2,
+     "https://fcm.googleapis.com/fcm/send/b",
+     "pb",
+     "ab",
+     null,
+     false
+    ],
+    [
+     3,
+     "https://fcm.googleapis.com/fcm/send/c",
+     "pc",
+     "ac",
+     "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu",
+     false
+    ]
+   ],
+   "count": 3
+  },
+  {
+   "name": "endpoint_over_the_column_limit",
+   "subscribe": {
+    "endpoint": "https://fcm.googleapis.com/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "keys": {
+     "p256dh": "pe",
+     "auth": "ae"
+    }
+   },
+   "user_agent": null,
+   "result": {
+    "status": 500,
+    "raises": "DBAPIError"
+   },
+   "table": [
+    [
+     1,
+     "https://fcm.googleapis.com/fcm/send/a",
+     "pa2",
+     "aa1",
+     null,
+     true
+    ],
+    [
+     2,
+     "https://fcm.googleapis.com/fcm/send/b",
+     "pb",
+     "ab",
+     null,
+     false
+    ],
+    [
+     3,
+     "https://fcm.googleapis.com/fcm/send/c",
+     "pc",
+     "ac",
+     "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu",
+     false
+    ]
+   ],
+   "count": 3
+  },
+  {
+   "name": "key_over_the_column_limit",
+   "subscribe": {
+    "endpoint": "https://fcm.googleapis.com/fcm/send/f",
+    "keys": {
+     "p256dh": "ppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp",
+     "auth": "af"
+    }
+   },
+   "user_agent": null,
+   "result": {
+    "status": 500,
+    "raises": "DBAPIError"
+   },
+   "table": [
+    [
+     1,
+     "https://fcm.googleapis.com/fcm/send/a",
+     "pa2",
+     "aa1",
+     null,
+     true
+    ],
+    [
+     2,
+     "https://fcm.googleapis.com/fcm/send/b",
+     "pb",
+     "ab",
+     null,
+     false
+    ],
+    [
+     3,
+     "https://fcm.googleapis.com/fcm/send/c",
+     "pc",
+     "ac",
+     "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu",
+     false
+    ]
+   ],
+   "count": 3
+  },
+  {
+   "name": "update_over_the_column_limit",
+   "subscribe": {
+    "endpoint": "https://fcm.googleapis.com/fcm/send/a",
+    "keys": {
+     "p256dh": "pa2",
+     "auth": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+   },
+   "user_agent": null,
+   "result": {
+    "status": 500,
+    "raises": "DBAPIError"
+   },
+   "table": [
+    [
+     1,
+     "https://fcm.googleapis.com/fcm/send/a",
+     "pa2",
+     "aa1",
+     null,
+     true
+    ],
+    [
+     2,
+     "https://fcm.googleapis.com/fcm/send/b",
+     "pb",
+     "ab",
+     null,
+     false
+    ],
+    [
+     3,
+     "https://fcm.googleapis.com/fcm/send/c",
+     "pc",
+     "ac",
+     "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu",
+     false
+    ]
+   ],
+   "count": 3
+  },
+  {
+   "name": "unsubscribe_a",
+   "unsubscribe": {
+    "endpoint": "https://fcm.googleapis.com/fcm/send/a"
+   },
+   "result": {
+    "status": 200,
+    "json": {
+     "ok": true,
+     "deleted": 1
+    }
+   },
+   "table": [
+    [
+     2,
+     "https://fcm.googleapis.com/fcm/send/b",
+     "pb",
+     "ab",
+     null,
+     false
+    ],
+    [
+     3,
+     "https://fcm.googleapis.com/fcm/send/c",
+     "pc",
+     "ac",
+     "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu",
+     false
+    ]
+   ],
+   "count": 2
+  },
+  {
+   "name": "unsubscribe_a_again",
+   "unsubscribe": {
+    "endpoint": "https://fcm.googleapis.com/fcm/send/a"
+   },
+   "result": {
+    "status": 200,
+    "json": {
+     "ok": true,
+     "deleted": 0
+    }
+   },
+   "table": [
+    [
+     2,
+     "https://fcm.googleapis.com/fcm/send/b",
+     "pb",
+     "ab",
+     null,
+     false
+    ],
+    [
+     3,
+     "https://fcm.googleapis.com/fcm/send/c",
+     "pc",
+     "ac",
+     "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu",
+     false
+    ]
+   ],
+   "count": 2
+  },
+  {
+   "name": "unsubscribe_strips",
+   "unsubscribe": {
+    "endpoint": " https://fcm.googleapis.com/fcm/send/b\t"
+   },
+   "result": {
+    "status": 200,
+    "json": {
+     "ok": true,
+     "deleted": 1
+    }
+   },
+   "table": [
+    [
+     3,
+     "https://fcm.googleapis.com/fcm/send/c",
+     "pc",
+     "ac",
+     "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu",
+     false
+    ]
+   ],
+   "count": 1
+  },
+  {
+   "name": "unsubscribe_other_case",
+   "unsubscribe": {
+    "endpoint": "https://FCM.googleapis.com/fcm/send/c"
+   },
+   "result": {
+    "status": 200,
+    "json": {
+     "ok": true,
+     "deleted": 0
+    }
+   },
+   "table": [
+    [
+     3,
+     "https://fcm.googleapis.com/fcm/send/c",
+     "pc",
+     "ac",
+     "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu",
+     false
+    ]
+   ],
+   "count": 1
+  },
+  {
+   "name": "bulk_rows",
+   "sql": "INSERT INTO push_subscription (endpoint, p256dh_key, auth_key) SELECT 'https://bulk.example/' || g, 'k', 'a' FROM generate_series(1, 99) AS g",
+   "table": [
+    [
+     3,
+     "https://fcm.googleapis.com/fcm/send/c",
+     "pc",
+     "ac",
+     "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu",
+     false
+    ]
+   ],
+   "count": 100
+  },
+  {
+   "name": "subscribe_at_the_limit",
+   "subscribe": {
+    "endpoint": "https://fcm.googleapis.com/fcm/send/g",
+    "keys": {
+     "p256dh": "pg",
+     "auth": "ag"
+    }
+   },
+   "user_agent": null,
+   "result": {
+    "status": 429,
+    "detail": "Push購読数が上限に達しています。"
+   },
+   "table": [
+    [
+     3,
+     "https://fcm.googleapis.com/fcm/send/c",
+     "pc",
+     "ac",
+     "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu",
+     false
+    ]
+   ],
+   "count": 100
+  },
+  {
+   "name": "update_at_the_limit",
+   "subscribe": {
+    "endpoint": "https://fcm.googleapis.com/fcm/send/c",
+    "keys": {
+     "p256dh": "pc2",
+     "auth": "ac"
+    }
+   },
+   "user_agent": null,
+   "result": {
+    "status": 200,
+    "json": {
+     "ok": true
+    }
+   },
+   "table": [
+    [
+     3,
+     "https://fcm.googleapis.com/fcm/send/c",
+     "pc2",
+     "ac",
+     null,
+     true
+    ]
+   ],
+   "count": 100
+  },
+  {
+   "name": "delete_bulk",
+   "sql": "DELETE FROM push_subscription WHERE endpoint LIKE 'https://bulk.example/%'",
+   "table": [
+    [
+     3,
+     "https://fcm.googleapis.com/fcm/send/c",
+     "pc2",
+     "ac",
+     null,
+     true
+    ]
+   ],
+   "count": 1
+  },
+  {
+   "name": "subscribe_after_delete",
+   "subscribe": {
+    "endpoint": "https://fcm.googleapis.com/fcm/send/g",
+    "keys": {
+     "p256dh": "pg",
+     "auth": "ag"
+    }
+   },
+   "user_agent": "UA/3",
+   "result": {
+    "status": 200,
+    "json": {
+     "ok": true
+    }
+   },
+   "table": [
+    [
+     3,
+     "https://fcm.googleapis.com/fcm/send/c",
+     "pc2",
+     "ac",
+     null,
+     true
+    ],
+    [
+     103,
+     "https://fcm.googleapis.com/fcm/send/g",
+     "pg",
+     "ag",
+     "UA/3",
+     false
+    ]
+   ],
+   "count": 2
+  }
+ ]
+}

@@ -4251,6 +4251,7 @@ dependencies = [
  "chrono",
  "getrandom 0.3.4",
  "indexmap",
+ "p256",
  "redis",
  "rustix",
  "serde_json",

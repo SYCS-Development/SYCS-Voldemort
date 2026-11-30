@@ -129,7 +129,9 @@ async fn resolve(host: &str) -> Result<Vec<IpAddr>, UrlSafetyError> {
 
 /// ホスト名を ASCII に。ASCII の名前は Python の idna コーデックと同じく、最後以外のラベルが
 /// 1〜63 文字・最後は 63 文字以下であることを確かめる。ASCII 以外は UTS46（モジュールの説明）。
-fn ascii_hostname(host: &str) -> Result<String, UrlSafetyError> {
+/// 名前を自分の口で引く使い手（Web の Push の送り先の確かめ。テストで偽物の引き方を差す）も、引く前にこれを通す
+/// （Python の `_resolve_hostname_async` と同じ順）。
+pub fn ascii_hostname(host: &str) -> Result<String, UrlSafetyError> {
     if host.is_ascii() {
         let labels: Vec<&str> = host.split('.').collect();
         let (last, rest) = labels.split_last().expect("split は 1 つ以上返す");

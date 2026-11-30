@@ -39,6 +39,7 @@ use crate::clock::Clock;
 use crate::config::Config;
 use crate::errors::{Crash, Failure, HttpError, validation_reply};
 use crate::hosts::HostCheck;
+use crate::push::Push;
 use crate::ratelimit::{CALCULATE_PATH, RateLimiter, WINDOW_SECONDS};
 use crate::security;
 use crate::shared::SharedCache;
@@ -132,6 +133,7 @@ pub struct WebApp {
     caches: Caches,
     limiter: RateLimiter,
     prices: Arc<dyn PriceStore>,
+    push: Arc<Push>,
 }
 
 impl std::fmt::Debug for WebApp {
@@ -161,12 +163,19 @@ impl WebApp {
             caches,
             limiter,
             prices: Arc::new(Unconfigured),
+            push: Arc::new(Push::unconfigured()),
         }
     }
 
     /// 値段の置き場を差し込む（本番は W3-3 の Postgres。テストは偽物）。
     pub fn with_prices(mut self, prices: Arc<dyn PriceStore>) -> Self {
         self.prices = prices;
+        self
+    }
+
+    /// プッシュ通知の一式を差し込む（本番は VAPID の鍵と Postgres の購読の表。W3-7。テストは偽物）。
+    pub fn with_push(mut self, push: Arc<Push>) -> Self {
+        self.push = push;
         self
     }
 
@@ -188,6 +197,11 @@ impl WebApp {
     /// 値段の置き場。
     pub fn prices(&self) -> &dyn PriceStore {
         self.prices.as_ref()
+    }
+
+    /// プッシュ通知の一式（VAPID の鍵・購読の表など。W3-8 の配信も使う）。
+    pub fn push(&self) -> &Push {
+        self.push.as_ref()
     }
 
     /// Netdata へ出すゲージ（Python の `_web_gauges`）。

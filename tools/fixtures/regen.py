@@ -73,6 +73,11 @@ GENERATORS = [
     # どちらも道具が自分の隣に書き出す。
     ("web_prices_history", ".", ["rust/apps/web/tests/fixtures/prices_history/generate.py"], None, False),
     ("web_store_pg", ".", ["rust/apps/web/tests/fixtures/store_pg/generate.py"], None, True),
+    # Web のプッシュ通知（W3-7）: /api/push/* の 3 本（偽物の購読の表と名前の引き方）、VAPID の鍵の読み方・作り方・
+    # subject と py_vapid の秘密鍵の読み方（テスト用の鍵）、購読の表の Postgres の読み書き（空の Postgres）。
+    ("web_push_api", ".", ["rust/apps/web/tests/fixtures/push_api/generate.py"], None, False),
+    ("web_vapid_keys", ".", ["rust/apps/web/tests/fixtures/vapid_keys/generate.py"], None, False),
+    ("web_push_store_pg", ".", ["rust/apps/web/tests/fixtures/push_store_pg/generate.py"], None, True),
     # Web の予測の計算（純粋な関数。W3-4）: forecast_for_metal・部品・Python の数の振る舞い・libm の控え。
     ("web_forecast_pure", ".", ["rust/apps/web/tests/fixtures/forecast_pure/generate.py"], None, False),
     # W3-5: 値段のまとめ取り（偽物の MetalpriceAPI に本物の metal_service を当てる）と、定期の仕事の時刻

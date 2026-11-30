@@ -19,6 +19,8 @@ chrono = { workspace = true, features = ["clock", "std"] }
 getrandom = { workspace = true }
 # 応答のキャッシュの「最後に使われた順」（Python の OrderedDict）。
 indexmap = { workspace = true }
+# Web Push の VAPID の鍵（P-256。PKCS#8・SEC1 の PEM の読み書きと、W3-8 の ES256 の署名。W3-7）。
+p256 = { workspace = true, features = ["arithmetic", "ecdsa", "pem", "std"] }
 # 共有キャッシュとレート制限の置き場（Valkey。Python の services/shared_cache.py と同じ鍵）。sycs-core と同じ features。
 redis = { workspace = true, features = ["tokio-comp", "connection-manager"] }
 # 答えの JSON を、入れた鍵の順のまま読み書きする（Python の dict と同じ順）。

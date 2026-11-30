@@ -352,13 +352,20 @@ def record_response(response: Any) -> dict[str, Any]:
 
 
 def send(client: Any, spec: dict[str, Any], headers: dict[str, str]) -> Any:
-    """要求を 1 回送り、応答を返す（リダイレクトは追わない）。content は JSON にしない生の本文（壊れた JSON など）。"""
+    """要求を 1 回送り、応答を返す（リダイレクトは追わない）。
+
+    content は JSON にしない生の本文（壊れた JSON など。文字は UTF-8 で送る）、content_base64 はバイトの本文
+    （UTF-8 でない本文・BOM つきの本文など）。
+    """
+    content = spec.get("content")
+    if spec.get("content_base64") is not None:
+        content = base64.b64decode(spec["content_base64"])
     return client.request(
         spec["method"],
         spec["target"],
         headers=headers,
         json=spec.get("json"),
-        content=spec.get("content"),
+        content=content,
         follow_redirects=False,
     )
 
@@ -377,15 +384,23 @@ def _step(client: Any, wrapper: ClientAddress, spec: dict[str, Any], calls: list
     wrapper.host = str(spec.get("client", DEFAULT_CLIENT))
     start = len(calls)
     response = send(client, spec, headers)
+    sent = response.request
+    # httpx が JSON の本文に付けた content-type も書く（Rust のテストは、書いた見出しだけで要求を組み直す）。
+    sent_type = sent.headers.get("content-type")
+    if sent_type is not None and "content-type" not in headers:
+        headers = {**headers, "content-type": sent_type}
     request: dict[str, Any] = {
         "method": spec["method"],
-        "target": response.request.url.raw_path.decode("ascii"),
+        "target": sent.url.raw_path.decode("ascii"),
         "client": wrapper.host,
         "headers": sorted([name, value] for name, value in headers.items()),
     }
-    for key in ("json", "content"):
+    for key in ("json", "content", "content_base64"):
         if spec.get(key) is not None:
             request[key] = spec[key]
+    if spec.get("json") is not None:
+        # httpx が実際に送った JSON の本文（書き方は httpx の版で変わるので、Rust のテストはこれをそのまま送る）。
+        request["body"] = sent.content.decode("utf-8")
     return {"request": request, "calls": calls[start:], "response": record_response(response)}
 
 
@@ -410,13 +425,15 @@ def run_case(
     document: dict[str, Any],
     patches: Callable[[dict[str, Any], list[dict[str, Any]], dict[str, Any]], list[Any]],
     clock_modules: tuple[str, ...] = (WEB_MODULE,),
+    session_factory: Callable[[list[dict[str, Any]]], Any] | None = None,
 ) -> dict[str, Any]:
     """1 つの例（要求の並び）を回し、開いた service と、要求ごとの送った要求・呼び出し・応答を返す。
 
     patches は（例の service・呼び出しを控える list・library）から、差し替える patch の並びを作る関数
     （prices_calculate/generate.py の _patches）。状態（キャッシュ・レート制限）は例の始めに空にする。
     TestClient を with で開かないのは、起動時の処理（DB の移行・スケジューラ・メトリクス）を動かさないため
-    （tests/test_webapp.py と同じ）。
+    （tests/test_webapp.py と同じ）。session_factory は（呼び出しを控える list）から DB のセッションの偽物を作る
+    関数（無ければ FakeSession。API がセッションに直に触る基準〔push_api の購読の表〕が、表の偽物を差す）。
     """
     from starlette.testclient import TestClient
 
@@ -426,10 +443,11 @@ def run_case(
     steps: list[dict[str, Any]] = []
     reset_state(web)
     wrapper = ClientAddress(web.app)
+    make_session = session_factory or FakeSession
 
-    async def fake_db_session() -> AsyncIterator[FakeSession]:
-        """Depends(get_db_session) の代わり。直に触られたら止まる偽物のセッションを渡す。"""
-        yield FakeSession(calls)
+    async def fake_db_session() -> AsyncIterator[Any]:
+        """Depends(get_db_session) の代わり。偽物のセッション（既定は、直に触られたら止まるもの）を渡す。"""
+        yield make_session(calls)
 
     web.app.dependency_overrides[web.get_db_session] = fake_db_session
     client = TestClient(wrapper, base_url=BASE_URL, raise_server_exceptions=False)
