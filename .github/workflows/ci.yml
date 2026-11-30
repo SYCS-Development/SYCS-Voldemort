@@ -133,8 +133,9 @@ jobs:
               -m "ci(autofix): ${what}を CI が作り直したものに揃える" \
               -m "CI（run $GITHUB_RUN_ID）の Format と Fixtures が作った差分を、そのまま積んだもの。手元では整形の道具も、基準を作る Python も動かさない。"
           git push origin "HEAD:refs/heads/$BRANCH"
-          # workflow のトークンでの push は workflow を起動しないので、手で回す口から回し直す。
-          # 同じブランチの古い run（この run）は、新しい run が始まると止まる（上の concurrency）。
+          # workflow のトークンでの push では、pull request の検査は動かない（GitHub は「承認待ち」の空の run を
+          # 作るだけ）。手で回す口から回し直す。同じブランチの古い run（この run）は、新しい run が始まると
+          # 止まる（上の concurrency）。回し直した run の合否は、Merge gate が commit の印として付ける（下）。
           gh workflow run ci.yml --ref "$BRANCH"
 
   python:
@@ -162,6 +163,10 @@ jobs:
     if: always()
     needs: [format, fixtures, python, rust, mutation]
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # 下の「commit の印」を付けるため。
+      statuses: write
     steps:
       - name: Every check above must have passed
         env:
@@ -169,3 +174,22 @@ jobs:
         run: |
           echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
           echo "$NEEDS" | jq -e 'all(.[]; .result == "success")' > /dev/null
+
+      - name: Report the verdict as a commit status (runs started by hand or by Autofix)
+        # **なぜ要るか。** 手で回す口（workflow_dispatch）から起動した run の検査は、通っていても、その commit の
+        # プルリクエストの検査には数えられない（GitHub の仕様。2026-11-30 に、Autofix が積んだあとの run が
+        # 全部通ったのに、プルリクエストが「Merge gate を待っている」まま止まって分かった）。commit の印
+        # （commit status）は commit そのものに付くので、プルリクエストからも見える。合否を同じ名前
+        # （Merge gate）の印として付けて、main のルールセットが求める検査を満たす。
+        #
+        # pull request と push の run では付けない（その run の検査そのものが数えられる）。
+        if: always() && github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATE: ${{ job.status == 'success' && 'success' || 'failure' }}
+        run: |
+          gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+            -f state="$STATE" \
+            -f context="Merge gate" \
+            -f description="CI run $GITHUB_RUN_ID (started by workflow_dispatch): $STATE" \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
