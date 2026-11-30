@@ -21,9 +21,9 @@
 //! 突き合わせ: RFC 8291 の付録 A の途中の値と暗号文（このファイルのテスト）と、基準 `webpush` の `ece`（本物の
 //! `http_ece.encrypt` に同じ salt と鍵を渡した暗号文。平文の長さと rs を変えて、レコードの切れ目を見る）。
 
+use aes_gcm::Aes128Gcm;
 use aes_gcm::aead::generic_array::GenericArray;
 use aes_gcm::aead::{Aead, KeyInit};
-use aes_gcm::Aes128Gcm;
 use hkdf::Hkdf;
 use p256::elliptic_curve::sec1::ToEncodedPoint;
 use p256::{PublicKey, SecretKey};
@@ -218,7 +218,12 @@ pub fn decrypt(body: &[u8], receiver: &SecretKey, auth_secret: &[u8]) -> Result<
     let content = &body[key_end..];
     let receiver_point = receiver.public_key().to_encoded_point(false);
     let shared = shared_secret(receiver, sender_public)?;
-    let ikm = input_keying_material(&shared, auth_secret, receiver_point.as_bytes(), sender_public);
+    let ikm = input_keying_material(
+        &shared,
+        auth_secret,
+        receiver_point.as_bytes(),
+        sender_public,
+    );
     let keys = content_keys(&ikm, salt);
     let chunk = usize::try_from(rs).map_err(|_| EceError::new("Record size too large"))?;
     if chunk <= OVERHEAD {
@@ -232,7 +237,9 @@ pub fn decrypt(body: &[u8], receiver: &SecretKey, auth_secret: &[u8]) -> Result<
         let end = start.saturating_add(chunk).min(content.len());
         let record = &content[start..end];
         if record.len() < TAG_LENGTH {
-            return Err(EceError::new("Authentication tag must be 16 bytes or longer"));
+            return Err(EceError::new(
+                "Authentication tag must be 16 bytes or longer",
+            ));
         }
         let nonce = record_nonce(&keys.nonce, counter);
         let opened = cipher
@@ -313,12 +320,17 @@ mod tests {
         let shared = shared_secret(&sender, &bytes(UA_PUBLIC)).unwrap();
         assert_eq!(urlsafe_b64encode_unpadded(&shared), ECDH_SECRET);
         assert_eq!(shared_secret(&receiver, &bytes(AS_PUBLIC)).unwrap(), shared);
-        let ikm = input_keying_material(&shared, &bytes(AUTH), &bytes(UA_PUBLIC), &bytes(AS_PUBLIC));
+        let ikm =
+            input_keying_material(&shared, &bytes(AUTH), &bytes(UA_PUBLIC), &bytes(AS_PUBLIC));
         assert_eq!(urlsafe_b64encode_unpadded(&ikm), IKM);
         let keys = content_keys(&ikm, &salt());
         assert_eq!(urlsafe_b64encode_unpadded(&keys.key), CEK);
         assert_eq!(urlsafe_b64encode_unpadded(&keys.nonce), NONCE);
-        assert_eq!(format!("{keys:?}"), "ContentKeys { .. }", "鍵を Debug に出さない");
+        assert_eq!(
+            format!("{keys:?}"),
+            "ContentKeys { .. }",
+            "鍵を Debug に出さない"
+        );
         let body = encrypt(
             PLAINTEXT.as_bytes(),
             &salt(),
@@ -330,7 +342,10 @@ mod tests {
         .unwrap();
         assert_eq!(body.len(), 144);
         assert_eq!(urlsafe_b64encode_unpadded(&body), BODY);
-        assert_eq!(decrypt(&body, &receiver, &bytes(AUTH)).unwrap(), PLAINTEXT.as_bytes());
+        assert_eq!(
+            decrypt(&body, &receiver, &bytes(AUTH)).unwrap(),
+            PLAINTEXT.as_bytes()
+        );
     }
 
     /// レコードの切れ目: rs 25（平文 8 バイトずつ）で 20 バイトは 3 つ、16 バイトは 2 つ（空のレコードを足さない）、
@@ -347,15 +362,24 @@ mod tests {
         assert_eq!(twenty.len(), head + 25 + 25 + (4 + OVERHEAD));
         assert_eq!(&twenty[SALT_LENGTH..SALT_LENGTH + 4], &25u32.to_be_bytes());
         assert_eq!(twenty[SALT_LENGTH + 4], 65);
-        assert_eq!(decrypt(&twenty, &receiver, &bytes(AUTH)).unwrap(), b"abcdefghijklmnopqrst");
+        assert_eq!(
+            decrypt(&twenty, &receiver, &bytes(AUTH)).unwrap(),
+            b"abcdefghijklmnopqrst"
+        );
         let sixteen = seal(b"abcdefghijklmnop", 25).unwrap();
         assert_eq!(sixteen.len(), head + 25 + 25);
-        assert_eq!(decrypt(&sixteen, &receiver, &bytes(AUTH)).unwrap(), b"abcdefghijklmnop");
+        assert_eq!(
+            decrypt(&sixteen, &receiver, &bytes(AUTH)).unwrap(),
+            b"abcdefghijklmnop"
+        );
         let empty = seal(b"", RECORD_SIZE).unwrap();
         assert_eq!(empty.len(), head);
         assert_eq!(decrypt(&empty, &receiver, &bytes(AUTH)).unwrap(), b"");
         assert_eq!(seal(b"x", 17).unwrap_err().0, "Record size too small");
-        assert_eq!(seal(b"x", MAX_RECORD_SIZE + 1).unwrap_err().0, "Too much content");
+        assert_eq!(
+            seal(b"x", MAX_RECORD_SIZE + 1).unwrap_err().0,
+            "Too much content"
+        );
         assert!(seal(b"x", 18).is_ok());
     }
 
@@ -366,10 +390,27 @@ mod tests {
         let sender = secret(AS_PRIVATE);
         let mut off_curve = bytes(UA_PUBLIC);
         off_curve[64] ^= 1;
-        assert!(encrypt(b"x", &salt(), &sender, &off_curve, &bytes(AUTH), RECORD_SIZE).is_err());
+        assert!(
+            encrypt(
+                b"x",
+                &salt(),
+                &sender,
+                &off_curve,
+                &bytes(AUTH),
+                RECORD_SIZE
+            )
+            .is_err()
+        );
         assert!(encrypt(b"x", &salt(), &sender, &[], &bytes(AUTH), RECORD_SIZE).is_err());
-        let body =
-            encrypt(b"hello", &salt(), &sender, &bytes(UA_PUBLIC), &bytes(AUTH), RECORD_SIZE).unwrap();
+        let body = encrypt(
+            b"hello",
+            &salt(),
+            &sender,
+            &bytes(UA_PUBLIC),
+            &bytes(AUTH),
+            RECORD_SIZE,
+        )
+        .unwrap();
         let mut tampered = body.clone();
         let last = tampered.len() - 1;
         tampered[last] ^= 1;
@@ -389,12 +430,27 @@ mod tests {
     fn nonces_and_delimiters_follow_http_ece() {
         let base = [0u8, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
         assert_eq!(record_nonce(&base, 0), base);
-        assert_eq!(record_nonce(&base, 1), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10]);
-        assert_eq!(record_nonce(&base, 0x0100), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 11]);
+        assert_eq!(
+            record_nonce(&base, 1),
+            [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 10]
+        );
+        assert_eq!(
+            record_nonce(&base, 0x0100),
+            [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 11]
+        );
         assert_eq!(unpad(b"ab\x02\x00\x00", true).unwrap(), b"ab");
         assert_eq!(unpad(b"ab\x01", false).unwrap(), b"ab");
-        assert_eq!(unpad(b"ab\x01", true).unwrap_err().0, "last record delimiter != 2");
-        assert_eq!(unpad(b"ab\x02", false).unwrap_err().0, "record delimiter != 1");
-        assert_eq!(unpad(b"\x00\x00", true).unwrap_err().0, "all zero record plaintext");
+        assert_eq!(
+            unpad(b"ab\x01", true).unwrap_err().0,
+            "last record delimiter != 2"
+        );
+        assert_eq!(
+            unpad(b"ab\x02", false).unwrap_err().0,
+            "record delimiter != 1"
+        );
+        assert_eq!(
+            unpad(b"\x00\x00", true).unwrap_err().0,
+            "all zero record plaintext"
+        );
     }
 }

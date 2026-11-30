@@ -129,7 +129,10 @@ fn decimal_of(value: &Value) -> Result<Decimal, Crash> {
         Value::Number(number) if !number.is_f64() => Ok(Decimal::parse(&number.to_string())?),
         other => Err(Crash::new(
             "TypeError",
-            format!("conversion from {} to Decimal is not supported", python_type(other)),
+            format!(
+                "conversion from {} to Decimal is not supported",
+                python_type(other)
+            ),
         )),
     }
 }
@@ -208,9 +211,9 @@ pub fn pick_top_delta(snapshot: &Value) -> Result<Option<TopDelta>, Crash> {
             continue;
         };
         let delta = decimal_of(delta_raw)?;
-        let larger = top.as_ref().is_none_or(|current| {
-            compare_magnitude(&delta, &current.delta) == Ordering::Greater
-        });
+        let larger = top
+            .as_ref()
+            .is_none_or(|current| compare_magnitude(&delta, &current.delta) == Ordering::Greater);
         if larger {
             top = Some(TopDelta {
                 metal,
@@ -226,7 +229,10 @@ pub fn pick_top_delta(snapshot: &Value) -> Result<Option<TopDelta>, Crash> {
 /// 形も読むが、Python も Rust もこの形でしか書かない）。
 fn snapshot_day(value: &Value) -> Result<NaiveDate, Crash> {
     let Value::String(text) = value else {
-        return Err(Crash::new("TypeError", "fromisoformat: argument must be str"));
+        return Err(Crash::new(
+            "TypeError",
+            "fromisoformat: argument must be str",
+        ));
     };
     NaiveDate::parse_from_str(text, "%Y-%m-%d")
         .ok()
@@ -347,7 +353,10 @@ impl WebPushJobs {
     }
 
     /// コンテナの中かの調べ方を差し替える（テスト用）。
-    pub fn with_container_probe(mut self, probe: impl Fn() -> bool + Send + Sync + 'static) -> Self {
+    pub fn with_container_probe(
+        mut self,
+        probe: impl Fn() -> bool + Send + Sync + 'static,
+    ) -> Self {
         self.in_container = Arc::new(probe);
         self
     }
@@ -380,7 +389,9 @@ impl WebPushJobs {
             .claim_slot(NOTIFY_TOP_DELTA_TYPE, snapshot_date)
             .await?
         else {
-            info!("日次Push通知は別インスタンスで処理中/送信済みのためスキップ。snapshot={date_text}");
+            info!(
+                "日次Push通知は別インスタンスで処理中/送信済みのためスキップ。snapshot={date_text}"
+            );
             return Ok(());
         };
         // Python も枠を取ってから本文を作る（ここで落ちると枠は pending のまま残る。値段の桁では起きない）。
@@ -525,7 +536,11 @@ mod tests {
     #[test]
     fn payloads_are_dumped_like_python() {
         assert_eq!(
-            build_push_payload(DAILY_TITLE, "金の前日差が最大: -50.00 円/g (2026-11-27)", PUBLIC_ROOT),
+            build_push_payload(
+                DAILY_TITLE,
+                "金の前日差が最大: -50.00 円/g (2026-11-27)",
+                PUBLIC_ROOT
+            ),
             concat!(
                 r#"{"title": "本日の価格変動通知 (JST 11:00)", "#,
                 r#""body": "金の前日差が最大: -50.00 円/g (2026-11-27)", "#,
@@ -555,16 +570,25 @@ mod tests {
     /// 絶対値の比べ方（桁を落とさない）・符号（-0 は + 側）・.2f の偶数への丸め。
     #[test]
     fn deltas_are_compared_and_written_like_decimal() {
-        assert_eq!(compare_magnitude(&d("-50.0000"), &d("49.9999")), Ordering::Greater);
+        assert_eq!(
+            compare_magnitude(&d("-50.0000"), &d("49.9999")),
+            Ordering::Greater
+        );
         assert_eq!(compare_magnitude(&d("5.0000"), &d("-5")), Ordering::Equal);
         assert_eq!(compare_magnitude(&d("12.3"), &d("12.345")), Ordering::Less);
-        assert_eq!(compare_magnitude(&d("0.0000"), &d("-0.0001")), Ordering::Less);
+        assert_eq!(
+            compare_magnitude(&d("0.0000"), &d("-0.0001")),
+            Ordering::Less
+        );
         assert_eq!(compare_magnitude(&d("0.0000"), &d("-0")), Ordering::Equal);
         assert_eq!(
             compare_magnitude(&d("12345678901234.5679"), &d("12345678901234.5678")),
             Ordering::Greater
         );
-        assert_eq!(compare_magnitude(&d("1E+3"), &d("999.9999")), Ordering::Greater);
+        assert_eq!(
+            compare_magnitude(&d("1E+3"), &d("999.9999")),
+            Ordering::Greater
+        );
         let signed = |text: &str| {
             TopDelta {
                 metal: &crate::metals::GOLD,
@@ -600,16 +624,37 @@ mod tests {
             "platinum": {"date": "2026-11-26", "delta_from_previous": "-0.0001"},
         });
         let top = pick_top_delta(&platinum).unwrap().unwrap();
-        assert_eq!((top.metal.key, top.date_text()), ("platinum", "2026-11-26".to_string()));
+        assert_eq!(
+            (top.metal.key, top.date_text()),
+            ("platinum", "2026-11-26".to_string())
+        );
         assert_eq!(pick_top_delta(&json!({})).unwrap(), None);
-        assert_eq!(pick_top_delta(&json!([])).unwrap_err().kind, "AttributeError");
-        assert_eq!(pick_top_delta(&json!({"gold": "x"})).unwrap_err().kind, "AttributeError");
+        assert_eq!(
+            pick_top_delta(&json!([])).unwrap_err().kind,
+            "AttributeError"
+        );
+        assert_eq!(
+            pick_top_delta(&json!({"gold": "x"})).unwrap_err().kind,
+            "AttributeError"
+        );
         assert_eq!(pick_top_delta(&json!({"gold": 0})).unwrap(), None);
         let broken = json!({"gold": {"date": "2026-11-27", "delta_from_previous": "abc"}});
-        assert_eq!(pick_top_delta(&broken).unwrap_err().kind, "InvalidOperation");
-        assert_eq!(snapshot_day(&json!("2026-11-27")).unwrap().to_string(), "2026-11-27");
-        assert_eq!(snapshot_day(&json!("2026-1-27")).unwrap_err().kind, "ValueError");
-        assert_eq!(snapshot_day(&json!(20261127)).unwrap_err().kind, "TypeError");
+        assert_eq!(
+            pick_top_delta(&broken).unwrap_err().kind,
+            "InvalidOperation"
+        );
+        assert_eq!(
+            snapshot_day(&json!("2026-11-27")).unwrap().to_string(),
+            "2026-11-27"
+        );
+        assert_eq!(
+            snapshot_day(&json!("2026-1-27")).unwrap_err().kind,
+            "ValueError"
+        );
+        assert_eq!(
+            snapshot_day(&json!(20261127)).unwrap_err().kind,
+            "TypeError"
+        );
     }
 
     /// 起動時のテストの設定の既定と、走らせてよいかの決め方（app.py の文と突き合わせる）。
@@ -639,8 +684,18 @@ mod tests {
         };
         assert!(anywhere.enabled(|| false));
         let read = StartupTestConfig::from_lookup(|key| {
-            matches!(key, "STARTUP_TEST_MODE" | "STARTUP_TEST_FORCE_SNAPSHOT_REFRESH")
-                .then(|| if key == "STARTUP_TEST_MODE" { "yes" } else { "off" }.to_string())
+            matches!(
+                key,
+                "STARTUP_TEST_MODE" | "STARTUP_TEST_FORCE_SNAPSHOT_REFRESH"
+            )
+            .then(|| {
+                if key == "STARTUP_TEST_MODE" {
+                    "yes"
+                } else {
+                    "off"
+                }
+                .to_string()
+            })
         });
         assert!(read.mode && !read.force_snapshot_refresh);
         let app = include_str!("../../../../../webapp/app.py");

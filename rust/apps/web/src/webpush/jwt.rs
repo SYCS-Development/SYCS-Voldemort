@@ -96,8 +96,8 @@ pub fn url_scheme(url: &str) -> String {
 
 /// pywebpush の `aud`（`f"{url.scheme}://{url.netloc}"`。netloc は sycs-core の urlsplit の写し）。
 pub fn audience(endpoint: &str) -> Result<String, JwtError> {
-    let netloc = sycs_core::url_safety::netloc(endpoint)
-        .map_err(|error| JwtError::InvalidUrl(error.0))?;
+    let netloc =
+        sycs_core::url_safety::netloc(endpoint).map_err(|error| JwtError::InvalidUrl(error.0))?;
     Ok(format!("{}://{netloc}", url_scheme(endpoint)))
 }
 
@@ -195,9 +195,18 @@ mod tests {
     #[test]
     fn audiences_follow_urlparse() {
         let aud = |endpoint: &str| audience(endpoint).unwrap();
-        assert_eq!(aud("https://fcm.googleapis.com/fcm/send/a:b"), "https://fcm.googleapis.com");
-        assert_eq!(aud("HTTPS://Push.Example.COM:8443/a?b#c"), "https://Push.Example.COM:8443");
-        assert_eq!(aud(" \thttps://user@push.example.com/x"), "https://user@push.example.com");
+        assert_eq!(
+            aud("https://fcm.googleapis.com/fcm/send/a:b"),
+            "https://fcm.googleapis.com"
+        );
+        assert_eq!(
+            aud("HTTPS://Push.Example.COM:8443/a?b#c"),
+            "https://Push.Example.COM:8443"
+        );
+        assert_eq!(
+            aud(" \thttps://user@push.example.com/x"),
+            "https://user@push.example.com"
+        );
         assert_eq!(aud("https://push.example.com"), "https://push.example.com");
         assert_eq!(aud("push.example.com/x"), "://");
         assert_eq!(aud("1http://x/"), "://");
@@ -276,6 +285,9 @@ mod tests {
             token(&vapid, "https://a:b@c", 0),
             Err(JwtError::Claims(MISSING_AUD))
         );
-        assert_eq!(JwtError::Claims(MISSING_AUD).python_kind(), "VapidException");
+        assert_eq!(
+            JwtError::Claims(MISSING_AUD).python_kind(),
+            "VapidException"
+        );
     }
 }

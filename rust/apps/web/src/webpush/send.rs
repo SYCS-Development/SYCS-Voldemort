@@ -294,7 +294,10 @@ impl PushSender {
             let text = response.text().await.unwrap_or_default();
             return Outcome::Rejected {
                 status: Some(status.as_u16()),
-                message: format!("Push failed: {} {reason}\nResponse body:{text}", status.as_u16()),
+                message: format!(
+                    "Push failed: {} {reason}\nResponse body:{text}",
+                    status.as_u16()
+                ),
             };
         }
         Outcome::Sent {
@@ -306,8 +309,15 @@ impl PushSender {
     fn encrypt(&self, payload: &str, receiver: &[u8], auth: &[u8]) -> Result<Vec<u8>, String> {
         let ephemeral = self.randomness.ephemeral_key()?;
         let salt = self.randomness.salt()?;
-        ece::encrypt(payload.as_bytes(), &salt, &ephemeral, receiver, auth, RECORD_SIZE)
-            .map_err(|error| error.to_string())
+        ece::encrypt(
+            payload.as_bytes(),
+            &salt,
+            &ephemeral,
+            receiver,
+            auth,
+            RECORD_SIZE,
+        )
+        .map_err(|error| error.to_string())
     }
 }
 

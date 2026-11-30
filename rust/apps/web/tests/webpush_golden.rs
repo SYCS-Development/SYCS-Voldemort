@@ -30,8 +30,8 @@ use sycs_webapp::webpush::ece;
 use sycs_webapp::webpush::jwt::{self, EXPIRY_SECONDS};
 use sycs_webapp::webpush::send::{FixedRandomness, PushSender, Subscription};
 use webpush_support::{
-    FakePushService, Received, b64url, closed_base, expand, pywebpush_key_bytes, read, secret_from_b64url,
-    secret_from_hex,
+    FakePushService, Received, b64url, closed_base, expand, pywebpush_key_bytes, read,
+    secret_from_b64url, secret_from_hex,
 };
 
 const DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/webpush");
@@ -127,11 +127,21 @@ fn records_match_http_ece() {
         let name = case["name"].as_str().unwrap();
         let plain = expand(&case["text"]);
         let rs = u32::try_from(case["rs"].as_u64().unwrap()).unwrap();
-        let got = ece::encrypt(plain.as_bytes(), &keys.salt, &keys.sender, &receiver_public, &auth, rs);
+        let got = ece::encrypt(
+            plain.as_bytes(),
+            &keys.salt,
+            &keys.sender,
+            &receiver_public,
+            &auth,
+            rs,
+        );
         match (&got, case["body"].as_str()) {
             (Ok(body), Some(want)) => {
                 if b64encode(body) != want {
-                    wrong.push(format!("{name}: 暗号文が http_ece と違う\n  py {want}\n  rs {}", b64encode(body)));
+                    wrong.push(format!(
+                        "{name}: 暗号文が http_ece と違う\n  py {want}\n  rs {}",
+                        b64encode(body)
+                    ));
                 }
                 let python = b64decode(want.as_bytes()).unwrap();
                 match ece::decrypt(&python, &keys.receiver, &auth) {
@@ -142,13 +152,21 @@ fn records_match_http_ece() {
             (Err(error), None) => {
                 let want = case["error"]["message"].as_str().unwrap_or_default();
                 if error.0 != want {
-                    wrong.push(format!("{name}: 誤りの文が違う（py {want:?}・rs {:?}）", error.0));
+                    wrong.push(format!(
+                        "{name}: 誤りの文が違う（py {want:?}・rs {:?}）",
+                        error.0
+                    ));
                 }
             }
             (got, want) => wrong.push(format!("{name}: py {want:?}・rs {got:?}")),
         }
     }
-    assert!(wrong.is_empty(), "http_ece と違う（{} 件）:\n{}", wrong.len(), wrong.join("\n"));
+    assert!(
+        wrong.is_empty(),
+        "http_ece と違う（{} 件）:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
 }
 
 /// 例の private_key（raw・der・pem_file・broken_file・{"literal": …}・null）の VapidConfig（Rust の書き方の鍵で。
@@ -211,11 +229,14 @@ fn request_json(
         .collect();
     let authorization = received
         .header("authorization")
-        .map_or(Value::Null, |value| split_authorization(value, Some(service)));
+        .map_or(Value::Null, |value| {
+            split_authorization(value, Some(service))
+        });
     let plaintext = if received.body.is_empty() {
         String::new()
     } else {
-        let opened = ece::decrypt(&received.body, &keys.receiver, &pywebpush_key_bytes(auth)).unwrap();
+        let opened =
+            ece::decrypt(&received.body, &keys.receiver, &pywebpush_key_bytes(auth)).unwrap();
         String::from_utf8(opened).unwrap()
     };
     json!({
@@ -274,9 +295,13 @@ async fn sends_match_pywebpush() {
             .as_str()
             .map_or_else(|| format!("$server/push/{name}"), str::to_string);
         let endpoint = resolve(&spec, &service, &closed);
-        let p256dh = case.get("p256dh").map_or_else(|| keys.receiver_public.clone(), expand);
+        let p256dh = case
+            .get("p256dh")
+            .map_or_else(|| keys.receiver_public.clone(), expand);
         let auth = case.get("auth").map_or_else(|| keys.auth.clone(), expand);
-        let payload = case.get("payload").map_or_else(|| expand(&data["default_payload"]), expand);
+        let payload = case
+            .get("payload")
+            .map_or_else(|| expand(&data["default_payload"]), expand);
         let reply = case.get("reply").cloned().unwrap_or_else(|| json!(201));
         service.set_replies(&json!({"*": reply}));
         let vapid = vapid_config(case, &data, &keys, dir.path());
@@ -300,12 +325,18 @@ async fn sends_match_pywebpush() {
             "status": result["status"],
         });
         if got != want {
-            wrong.push(format!("{name} の答え:\n  py {want}\n  rs {got}（{outcome:?}）"));
+            wrong.push(format!(
+                "{name} の答え:\n  py {want}\n  rs {got}（{outcome:?}）"
+            ));
         }
         let received = service.take();
         let python = case["requests"].as_array().unwrap();
         if received.len() != python.len() {
-            wrong.push(format!("{name}: 要求の数が違う（py {}・rs {}）", python.len(), received.len()));
+            wrong.push(format!(
+                "{name}: 要求の数が違う（py {}・rs {}）",
+                python.len(),
+                received.len()
+            ));
             continue;
         }
         for (got, want) in received.iter().zip(python) {
@@ -318,12 +349,19 @@ async fn sends_match_pywebpush() {
             if !body.is_empty() {
                 let opened = ece::decrypt(&body, &keys.receiver, &pywebpush_key_bytes(&auth));
                 if opened.as_deref() != Ok(want["plaintext"].as_str().unwrap().as_bytes()) {
-                    wrong.push(format!("{name}: Python の本文を Rust が戻せない（{opened:?}）"));
+                    wrong.push(format!(
+                        "{name}: Python の本文を Rust が戻せない（{opened:?}）"
+                    ));
                 }
             }
         }
     }
-    assert!(wrong.is_empty(), "pywebpush と違う（{} 件）:\n{}", wrong.len(), wrong.join("\n"));
+    assert!(
+        wrong.is_empty(),
+        "pywebpush と違う（{} 件）:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
 }
 
 /// 送り先の URL と subject ごとの claims（か、断られたときの例外の型）が pywebpush と同じこと。
@@ -350,7 +388,8 @@ fn audiences_match_pywebpush() {
         let got = match jwt::audience(endpoint).and_then(|aud| jwt::token(&vapid, &aud, exp)) {
             Err(error) => json!({"error": error.python_kind()}),
             Ok(token) => {
-                let parsed = split_authorization(&jwt::authorization(&token, &vapid.public_b64url), None);
+                let parsed =
+                    split_authorization(&jwt::authorization(&token, &vapid.public_b64url), None);
                 json!({"claims": parsed["claims"], "verified": parsed["verified"]})
             }
         };
@@ -362,5 +401,10 @@ fn audiences_match_pywebpush() {
             wrong.push(format!("{name}（{endpoint:?}）:\n  py {want}\n  rs {got}"));
         }
     }
-    assert!(wrong.is_empty(), "pywebpush と違う（{} 件）:\n{}", wrong.len(), wrong.join("\n"));
+    assert!(
+        wrong.is_empty(),
+        "pywebpush と違う（{} 件）:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
 }

@@ -40,12 +40,17 @@ use sycs_webapp::push::{Push, PushSettings};
 use sycs_webapp::shared::SharedCache;
 use sycs_webapp::store_pg::PgPriceStore;
 use sycs_webapp::webpush::ece;
-use sycs_webapp::webpush::{OsRandomness, PgDispatchStore, PushSender, StartupTestConfig, WebPushJobs};
+use sycs_webapp::webpush::{
+    OsRandomness, PgDispatchStore, PushSender, StartupTestConfig, WebPushJobs,
+};
 use webpush_support::{FakePushService, b64url, read, secret_from_b64url, secret_from_hex};
 
 static COUNTER: AtomicU32 = AtomicU32::new(0);
 
-const DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/push_dispatch_pg");
+const DIR: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/tests/fixtures/push_dispatch_pg"
+);
 
 /// テストの表（`migrations/versions/0001_initial_schema.py` の 3 つの表と同じ列・制約・索引）。
 const DDL: [&str; 6] = [
@@ -109,7 +114,10 @@ impl Duties for Recorder {
         panic!("起動時のテストは修復を呼ばない")
     }
 
-    fn dispatch_top_delta_notification(&self, _enforce: bool) -> DutyFuture<'_, Result<(), JobError>> {
+    fn dispatch_top_delta_notification(
+        &self,
+        _enforce: bool,
+    ) -> DutyFuture<'_, Result<(), JobError>> {
         panic!("起動時のテストは日次の配信を呼ばない")
     }
 
@@ -128,7 +136,9 @@ async fn isolated_pool(name: &str) -> PgPool {
         std::process::id(),
         COUNTER.fetch_add(1, Ordering::SeqCst)
     );
-    let admin = PgPool::connect(&url).await.expect("Postgres につながらない");
+    let admin = PgPool::connect(&url)
+        .await
+        .expect("Postgres につながらない");
     // スキーマ名はこのテストが英数字だけで作ったもの（外から来た文字列は入らない）。
     sqlx::query(AssertSqlSafe(format!("CREATE SCHEMA {schema}")))
         .execute(&admin)
@@ -250,7 +260,10 @@ fn jobs_for(case: &Value, data: &Value, pool: &PgPool, keys: &Keys) -> (Arc<WebA
         })
         .unwrap_or_default();
     let now: DateTime<Utc> = DateTime::parse_from_rfc3339(
-        case["now"].as_str().or_else(|| data["now"].as_str()).unwrap(),
+        case["now"]
+            .as_str()
+            .or_else(|| data["now"].as_str())
+            .unwrap(),
     )
     .unwrap()
     .with_timezone(&Utc);

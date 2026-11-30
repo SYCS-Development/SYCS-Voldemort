@@ -227,6 +227,9 @@ mod tests {
             assert!(app.contains(line), "{line}");
         }
         assert!(CLAIM_SQL.contains("uq_notification_dispatch_type_date DO NOTHING RETURNING id"));
-        assert!(!SUBSCRIPTIONS_SQL.contains("ORDER BY"), "Python は並べ替えない");
+        assert!(
+            !SUBSCRIPTIONS_SQL.contains("ORDER BY"),
+            "Python は並べ替えない"
+        );
     }
 }
