@@ -28,6 +28,8 @@
 //! - 答えに載せる地震の値の入れ子は 200 段まで（[`MAX_VALUE_DEPTH`]。超えたら Python と同じ `RecursionError` の 500。
 //!   Python は C の再帰の上限〔もっと深い〕で止まるので、境目が違う。本物の電文の入れ子は数段）
 //! - Discord の答えの `NaN` は読めない（A3 と同じ。Python は読んでから答えを書くところで 500）
+//! - 震度の名前（[`SCALE_LABELS`]）は、P2P地震情報の決まりのとおり（45 が震度5弱）。Python の一覧は 1 段ずつずれていて、
+//!   Python を消したあと（2026-11-30）に直した。これは画面に出る違い。基準の該当の 2 か所（`scale_label`）も手で直した
 
 use std::error::Error as _;
 use std::sync::Arc;
@@ -98,17 +100,21 @@ pub const DISCORD_EPOCH_MS: u128 = 1_420_070_400_000;
 /// （2026-11-30 の CI）。外から来た電文の形でプロセスが落ちないように、十分に浅くしてある。
 pub const MAX_VALUE_DEPTH: usize = 200;
 
-/// 震度の数 → 名前（`SCALE_LABELS`。Python の並び）。
+/// 震度の数 → 名前。数は、P2P地震情報の JSON API v2 の決まり（`earthquake.maxScale`）のもの。
+///
+/// 以前は 45 を「震度4強」、50 を「震度5弱」…と 1 段ずつずらして持っていた（Python の管理画面の一覧をそのまま
+/// 写していた）。震度5弱の地震が、気象庁に無い階級の「震度4強」と、震度6強の地震が「震度6弱」と出ていた。
+/// 通知を作る Bot の表（`sycs-bot` の `earthquake::scale_label`）は決まりのとおりで、ずれていたのは、開発者パネルの
+/// リプレイ用の一覧に出すこの名前だけ。決まりに無い数（以前の一覧にあった 65 など）は「不明」。
 pub const SCALE_LABELS: &[(i64, &str)] = &[
     (10, "震度1"),
     (20, "震度2"),
     (30, "震度3"),
     (40, "震度4"),
-    (45, "震度4強"),
-    (50, "震度5弱"),
-    (55, "震度5強"),
-    (60, "震度6弱"),
-    (65, "震度6強"),
+    (45, "震度5弱"),
+    (50, "震度5強"),
+    (55, "震度6弱"),
+    (60, "震度6強"),
     (70, "震度7"),
 ];
 
@@ -1101,7 +1107,7 @@ mod tests {
         assert_eq!(
             event_value(&event).unwrap(),
             json!({
-                "time": "外", "place": "不明", "magnitude": 6.0, "scale": 45.0, "scale_label": "震度4強",
+                "time": "外", "place": "不明", "magnitude": 6.0, "scale": 45.0, "scale_label": "震度5弱",
                 "json": "{\"time\": \"外\", \"earthquake\": {\"time\": \"\", \"maxScale\": 45.0, \"hypocenter\": {\"name\": \"\", \"magnitude\": 6.0}}}"
             })
         );
@@ -1138,6 +1144,31 @@ mod tests {
         ] {
             assert_eq!(scale_label(Some(&loads(scale))).unwrap(), label, "{scale}");
         }
+    }
+
+    /// 震度の名前は、P2P地震情報の決まりのとおり（45 が 5弱。以前は 1 段ずつずれていて、震度5弱の地震を
+    /// 「震度4強」と出していた）。決まりに無い数（以前の一覧にあった 65 など）は「不明」。
+    #[test]
+    fn scale_labels_match_the_p2p_specification() {
+        for (scale, label) in [
+            ("10", "震度1"),
+            ("20", "震度2"),
+            ("30", "震度3"),
+            ("40", "震度4"),
+            ("45", "震度5弱"),
+            ("50", "震度5強"),
+            ("55", "震度6弱"),
+            ("60", "震度6強"),
+            ("70", "震度7"),
+            ("-1", "不明"),
+            ("0", "不明"),
+            ("46", "不明"),
+            ("65", "不明"),
+            ("99", "不明"),
+        ] {
+            assert_eq!(scale_label(Some(&loads(scale))).unwrap(), label, "{scale}");
+        }
+        assert_eq!(SCALE_LABELS.len(), 9);
     }
 
     /// 答えに書く値（大きい整数は文字、書けない小数は Python と同じ ValueError、入れ子の上限）。
