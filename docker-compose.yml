@@ -137,13 +137,11 @@ services:
   # ここには無い。** 同じディスクにしか無いバックアップは、ディスクが死んだ日に
   # 一緒に死ぬ。ボリュームを別の場所へ持ち出す手順は docs/BACKUP.ja.md に書いた。
   postgres-backup:
-    # スクリプトはイメージに焼く。**ホストのファイルをバインドマウントしては
-    # いけない**（理由は docker/postgres-backup.Dockerfile の冒頭。要約すると、
-    # デプロイ先にファイルが無いと Docker が空のディレクトリを作って黙って
-    # マウントし、バックアップが1度も動かないまま再起動を繰り返す）。
-    build:
-      context: .
-      dockerfile: docker/postgres-backup.Dockerfile
+    # スクリプトはイメージに焼いてある（docker/postgres-backup.Dockerfile。CI が作って GHCR に置く）。**ホストの
+    # ファイルをバインドマウントしてはいけない**（理由は Dockerfile の冒頭。要約すると、デプロイ先にファイルが
+    # 無いと Docker が空のディレクトリを作って黙ってマウントし、バックアップが 1 度も動かないまま再起動を繰り返す）。
+    image: ${BACKUP_IMAGE:-ghcr.io/sukun-inu/sycs-voldemort-postgres-backup:main}
+    pull_policy: ${BACKUP_PULL_POLICY:-always}
     container_name: sycs-voldemort-postgres-backup
     restart: unless-stopped
     depends_on:
@@ -190,21 +188,13 @@ services:
     mem_limit: 256m
 
   sycs-voldemort:
-    # Bot の実装を選ぶ。**既定は Python**（このサーバーで Dockerfile から作る）。Rust の Bot は CI が作って
-    # GHCR に置いたイメージを取ってくる（このサーバーでは Rust をコンパイルしない）。切り替えるときは 3 つ:
-    #   BOT_IMAGE=ghcr.io/sukun-inu/sycs-voldemort-bot-rs:main   取ってくるイメージ
-    #   BOT_PULL_POLICY=always                                   作らずに取ってくる
-    #   BOT_DOCKERFILE=docker/bot-rs.Dockerfile                  「作り直す」を選んでも Rust の Bot を作るように
-    # 環境変数の名前と意味は Python と同じなので、ほかは変えなくてよい。切り替え・確かめ方・戻し方は
-    # docs/UPGRADE.ja.md の 5.。
-    #
-    # 既定の pull_policy は build（立ち上げのたびにこのサーバーで作る。どこからも取ってこない）。missing に
-    # しないこと: 手元にしか無いはずの名前を、まず Docker Hub に取りに行く（同じ名前を置かれると、それを動かす）。
-    image: ${BOT_IMAGE:-sycs-voldemort-bot:local}
-    pull_policy: ${BOT_PULL_POLICY:-build}
-    build:
-      context: .
-      dockerfile: ${BOT_DOCKERFILE:-Dockerfile}
+    # Bot（Rust。rust/apps/bot）。イメージは CI が作って GHCR に置いたもの（このサーバーでは何も作らない）。
+    #   BOT_IMAGE         取ってくるイメージ。版を決め打ちにするなら …:sha-<コミット>（戻すときもこれ）
+    #   BOT_PULL_POLICY   既定は always（再デプロイのたびに、その名札のいまの版を取り直す）。GHCR に届かない
+    #                     ときに手元の版のまま上げ直すなら missing
+    # 上げ方・確かめ方・戻し方は docs/UPGRADE.ja.md。
+    image: ${BOT_IMAGE:-ghcr.io/sukun-inu/sycs-voldemort-bot-rs:main}
+    pull_policy: ${BOT_PULL_POLICY:-always}
     container_name: sycs-voldemort
     restart: unless-stopped
     depends_on:
@@ -309,28 +299,15 @@ services:
     mem_limit: 1g
 
   sycs-voldemort-admin:
-    # 管理画面の実装を選ぶ。**既定は Python**（このサーバーで Dockerfile から作る）。Rust の管理画面は CI が作って
-    # GHCR に置いたイメージを取ってくる（このサーバーでは Rust をコンパイルしない）。切り替えるときは 3 つ（Bot と同じ形）:
-    #   ADMIN_IMAGE=ghcr.io/sukun-inu/sycs-voldemort-admin-rs:main   取ってくるイメージ
-    #   ADMIN_PULL_POLICY=always                                     作らずに取ってくる
-    #   ADMIN_DOCKERFILE=docker/admin-rs.Dockerfile                  「作り直す」を選んでも Rust の管理画面を作るように
-    # 環境変数の名前と意味は Python と同じなので、ほかは変えなくてよい（Rust が読まないものは UPGRADE の 7. に書いた）。
-    # 同じ名前のコンテナを入れ替えるので、Python と Rust が同時には動かない（監視の巡回とレート制限が二重にならない）。
+    # 管理画面（Rust。rust/apps/admin）。イメージは CI が作って GHCR に置いたもの。ADMIN_IMAGE・ADMIN_PULL_POLICY は
+    # Bot と同じ使い方。
     #
-    # **Rust の管理画面は /static と /dlaudio を自分で返さない。先に nginx と Rust の配信に切り替えてあること**
-    # （下の profile nginx。docs/UPGRADE.ja.md の 6.）。切り替え・確かめ方・戻し方は docs/UPGRADE.ja.md の 7.。
-    #
-    # 既定の pull_policy は build（Bot と同じ。立ち上げのたびにこのサーバーで作る。missing にしない理由も Bot と同じ）。
-    image: ${ADMIN_IMAGE:-sycs-voldemort-admin:local}
-    pull_policy: ${ADMIN_PULL_POLICY:-build}
-    build:
-      context: .
-      dockerfile: ${ADMIN_DOCKERFILE:-Dockerfile}
+    # **/static と /dlaudio は返さない**（/static は下の nginx、/dlaudio は Rust の配信）。外からは nginx を通して
+    # 使う（ホストの口は nginx が持つ。このコンテナはホストに口を出さない）。
+    image: ${ADMIN_IMAGE:-ghcr.io/sukun-inu/sycs-voldemort-admin-rs:main}
+    pull_policy: ${ADMIN_PULL_POLICY:-always}
     container_name: sycs-voldemort-admin
     restart: unless-stopped
-    # Python のイメージのための command。Rust のイメージでは sycs-admin の引数として渡り、読まれない
-    # （docker/admin-rs.Dockerfile の先頭。CI がこの command を付けて起こして確かめている）。変えなくてよい。
-    command: python admin_main.py
     depends_on:
       postgres:
         condition: service_healthy
@@ -343,12 +320,6 @@ services:
       # Valkey が無くても管理画面は使える。
       valkey:
         condition: service_started
-    # 既定はいまと同じ（ホストの全部の口の 5001）。nginx（下の profile nginx）がホストの 5001 を受けるときは、
-    # ここを別の口へ逃がす（例: ADMIN_HOST_PORT=127.0.0.1:15001。番号の前に IP も書ける）。
-    # **短い書き方のままにすること。** 長い書き方の host_ip を空の既定で書くと、Portainer の compose が
-    # 「invalid ip address」で読めず、スタックごと再デプロイできなくなる（2026-11-29 に本番で起きた）。
-    ports:
-      - "${ADMIN_HOST_PORT:-5001}:5001"
     environment:
       - TZ=Asia/Tokyo
       - DISCORD_BOT_TOKEN=${DISCORD_BOT_TOKEN}
@@ -440,30 +411,15 @@ services:
     mem_limit: 768m
 
   sycs-voldemort-web:
-    # 公開サイトの API の実装を選ぶ。**既定は Python**（このサーバーで Dockerfile から作る）。Rust の Web は CI が作って
-    # GHCR に置いたイメージを取ってくる（このサーバーでは Rust をコンパイルしない）。切り替えるときは 3 つ（Bot・管理画面と
-    # 同じ形）:
-    #   WEB_IMAGE=ghcr.io/sukun-inu/sycs-voldemort-web-rs:main   取ってくるイメージ
-    #   WEB_PULL_POLICY=always                                   作らずに取ってくる
-    #   WEB_DOCKERFILE=docker/web-rs.Dockerfile                  「作り直す」を選んでも Rust の Web を作るように
-    # 環境変数の名前と意味は Python と同じなので、ほかは変えなくてよい（Rust が読まないものは UPGRADE の 8. に書いた）。
-    # 同じ名前のコンテナを入れ替えるので、Python と Rust が同時には動かない。nginx の上流（sycs-voldemort-web:8000）も
-    # 変えなくてよい。
+    # 公開サイトの API（Rust。rust/apps/web）。イメージは CI が作って GHCR に置いたもの。WEB_IMAGE・WEB_PULL_POLICY は
+    # Bot と同じ使い方。
     #
-    # **Rust の Web は画面（index.html・sw.js）と /static を自分で返さない。先に nginx に切り替えてあること**
-    # （下の profile nginx。docs/UPGRADE.ja.md の 6.）。切り替え・確かめ方・戻し方は docs/UPGRADE.ja.md の 8.。
-    #
-    # 既定の pull_policy は build（Bot・管理画面と同じ。立ち上げのたびにこのサーバーで作る）。
-    image: ${WEB_IMAGE:-sycs-voldemort-web:local}
-    pull_policy: ${WEB_PULL_POLICY:-build}
-    build:
-      context: .
-      dockerfile: ${WEB_DOCKERFILE:-Dockerfile}
+    # **画面（index.html・sw.js・manifest）と /static は返さない**（下の nginx が返す）。答えるのは /api と /health
+    # だけ。外からは nginx を通して使う（ホストの口は nginx が持つ。このコンテナはホストに口を出さない）。
+    image: ${WEB_IMAGE:-ghcr.io/sukun-inu/sycs-voldemort-web-rs:main}
+    pull_policy: ${WEB_PULL_POLICY:-always}
     container_name: sycs-voldemort-web
     restart: unless-stopped
-    # Python のイメージのための command。Rust のイメージでは sycs-webapp の引数として渡り、読まれない
-    # （docker/web-rs.Dockerfile の先頭。CI がこの command を付けて起こして確かめている）。変えなくてよい。
-    command: python web_main.py
     depends_on:
       postgres:
         condition: service_healthy
@@ -474,10 +430,6 @@ services:
       # 起動順だけ揃えて、繋がらない場合は遮断器に任せる。
       valkey:
         condition: service_started
-    # 既定はいまと同じ（ホストの全部の口の 8001）。nginx がホストの 8001 を受けるときは、管理画面と同じく
-    # WEB_HOST_PORT で別の口へ逃がす（例: WEB_HOST_PORT=127.0.0.1:18001）。短い書き方のままにすること（管理画面と同じ）。
-    ports:
-      - "${WEB_HOST_PORT:-8001}:8000"
     environment:
       - TZ=Asia/Tokyo
       - METALPRICE_API_KEY=${METALPRICE_API_KEY}
@@ -554,23 +506,15 @@ services:
     pids_limit: 512
     mem_limit: 1g
 
-  # 配信（/dlaudio/）の Rust 版（rust/apps/cdn）。nginx の後ろで、リンクを確かめて X-Accel-Redirect を返す（ファイルの
-  # 中身は nginx が置き場から送る）。答えは Python の管理画面の /dlaudio/ と同じ（基準で確かめてある）。
+  # 配信（/dlaudio/。Rust。rust/apps/cdn）。nginx の後ろで、リンクを確かめて X-Accel-Redirect を返す（ファイルの
+  # 中身は nginx が置き場から送る）。イメージは CI が作って GHCR に置いたもの。CDN_IMAGE・CDN_PULL_POLICY は Bot と
+  # 同じ使い方。
   #
-  # **既定では起動しない**（profile nginx。COMPOSE_PROFILES=nginx で、下の nginx と一緒に起きる）。イメージは CI が
-  # 作って GHCR に置いたもの（このサーバーでは Rust をコンパイルしない）。切り替え・確かめ方・戻し方は
-  # docs/UPGRADE.ja.md の 6.。
-  #
-  # 置き場は Bot と同じボリューム。期限の切れたリンクを開かれたら消すので、書ける形で付ける（Python の管理画面と同じ）。
+  # 置き場は Bot と同じボリューム。期限の切れたリンクを開かれたら消すので、書ける形で付ける。
   sycs-voldemort-cdn:
     image: ${CDN_IMAGE:-ghcr.io/sukun-inu/sycs-voldemort-cdn-rs:main}
     pull_policy: ${CDN_PULL_POLICY:-always}
-    build:
-      context: .
-      dockerfile: docker/cdn-rs.Dockerfile
     container_name: sycs-voldemort-cdn
-    profiles:
-      - nginx
     restart: unless-stopped
     depends_on:
       # web / admin と同じ理由で service_started（healthy を待たない）。Valkey は数を送るのに使うだけ。
@@ -598,22 +542,15 @@ services:
     pids_limit: 128
     mem_limit: 256m
 
-  # 管理画面（ホストの 5001）・Web（ホストの 8001）・配信（/dlaudio/）の前に立つ nginx（docker/nginx/）。
-  # ホストの同じ口で受けるので、Cloudflare のトンネルの設定は変えなくてよい。静的ファイル（/static/）は焼き込んだ
-  # ものを Python と同じ見出しで返し、配信のファイルは Rust の配信が確かめたものを置き場から送り、ほかは上流へ回す。
-  # Web は index.html・sw.js・manifest・予約の 404 も nginx が返し、上流へ回すのは /api と /health だけ。
-  #
-  # **既定では起動しない**（profile nginx）。起こすときは、管理画面と Web のホストの口を先に逃がす（ADMIN_HOST_PORT=
-  # 127.0.0.1:15001・WEB_HOST_PORT=127.0.0.1:18001 など。同じ口は 2 つのコンテナで取り合えない）。手順は docs/UPGRADE.ja.md の 6.。
+  # 管理画面（ホストの 5001）・Web（ホストの 8001）・配信（/dlaudio/）の前に立つ nginx（docker/nginx/）。**外から
+  # 届くのは、このコンテナだけ**（Cloudflare のトンネルは、ホストの 5001 と 8001 へつなぐ）。静的ファイル
+  # （/static/）と Web の画面（index.html・sw.js・manifest）は焼き込んだものを返し、配信のファイルは Rust の配信が
+  # 確かめたものを置き場から送り、ほかは上流（管理画面・Web）へ回す。Web の上流へ回すのは /api と /health だけ。
+  # イメージは CI が作って GHCR に置いたもの。NGINX_IMAGE・NGINX_PULL_POLICY は Bot と同じ使い方。
   sycs-voldemort-nginx:
     image: ${NGINX_IMAGE:-ghcr.io/sukun-inu/sycs-voldemort-nginx:main}
     pull_policy: ${NGINX_PULL_POLICY:-always}
-    build:
-      context: .
-      dockerfile: docker/nginx/Dockerfile
     container_name: sycs-voldemort-nginx
-    profiles:
-      - nginx
     restart: unless-stopped
     # 起きる順だけ揃える。上流の名前はリクエストのたびに引くので、上流が落ちていても nginx は起きる（502 を返す）。
     depends_on:
