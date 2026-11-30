@@ -393,7 +393,8 @@ def shoot_all(root: Path, out: Path, only: str, channel: str | None = None) -> d
     from playwright.sync_api import sync_playwright
 
     site = Site(root)
-    scenes = [scene for scene in fixtures.scenes(root) if only in scene["name"]]
+    wanted = [part for part in only.split(",") if part] or [""]
+    scenes = [scene for scene in fixtures.scenes(root) if any(part in scene["name"] for part in wanted)]
     shots: list[dict] = []
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel=channel) if channel else playwright.chromium.launch()
@@ -412,7 +413,7 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", type=Path, required=True, help="撮る木（リポジトリの直下）")
     parser.add_argument("--out", type=Path, required=True, help="絵と report.json を置く場所")
-    parser.add_argument("--only", default="", help="この文字を名前に含む場面だけ撮る")
+    parser.add_argument("--only", default="", help="この文字を名前に含む場面だけ撮る（, で区切って複数）")
     parser.add_argument("--channel", default=None, help="その PC に入っているブラウザを使う（msedge・chrome）")
     args = parser.parse_args(argv)
     args.out.mkdir(parents=True, exist_ok=True)
