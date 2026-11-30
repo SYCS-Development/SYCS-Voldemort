@@ -5,7 +5,7 @@ name: Python
 # （gh workflow run ci.yml --ref main。手で回す口が要る理由は ci.yml に書いてある）。
 #
 # Python のアプリ（Bot・管理画面・Web・配信）は消した（2026-11-30。本番は全部 Rust と nginx）。残っている Python は
-# どれも標準ライブラリだけで動く:
+# このジョブで動かすものは、どれも標準ライブラリだけで動く:
 #
 #   tools/ci/rust_tests.py             Rust のテストを分担して回す（rust.yml の test）
 #   tools/mutate/                      変異テストの道具と一覧（mutate.yml）
@@ -14,6 +14,9 @@ name: Python
 #   scripts/minify_assets.py           イメージを作る途中で、CSS と JS を最小化する（rcssmin・rjsmin はイメージの中で入れる）
 #   tools/generate_admin_docs.py       管理画面の文書の設定の表を、宣言の JSON から作る（format.yml が回す）
 #   tools/build_icon_sprite.py ほか    人が手で回す道具
+#   tools/ui/                          画面のスクリーンショット（ui.yml が回す。偽物の答えを作る fixtures.py は
+#                                      標準ライブラリだけ。ブラウザを動かす screens.py と、絵を比べる compare.py は、
+#                                      UI のジョブでだけ入れる部品を、使うときに読み込む）
 #   tests/                             上の道具と、compose・workflow・Dockerfile の噛み合わせの unittest
 #
 # pytest は入っていない前提のリポジトリなので、テストは必ず unittest で回す。

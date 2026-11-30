@@ -1,0 +1,431 @@
+#!/usr/bin/env python3
+"""画面のスクリーンショットを撮る（CI の UI のジョブが回す。手元でも回せる）。
+
+    python tools/ui/screens.py --root . --out ui-out/head
+    python tools/ui/screens.py --root . --out ui-out/head --channel msedge --only web-   # 手元の PC で
+
+サーバーは立てない。ブラウザ（Playwright の Chromium）が出す要求を全部この道具が受けて、その場で答える:
+
+  静的ファイル        root の下のファイルをそのまま返す（webapp/static・webapp_admin/static）
+  管理画面のページ    テンプレート（webapp_admin/templates）を Jinja2 で描いて返す
+  API                 決めてある偽物の答えを返す（tools/ui/fixtures.py。貴金属サイトは作った相場、管理画面は
+                      Rust のテストの基準に入っている答え）。書き込みの要求は受けない（405）
+  案内のページ        貴金属サイトの無い URL は nginx が返すファイル、配信（/dlaudio）は Rust のテストの基準の答え
+  外（ほかのホスト）  出さない（止める。止めたものは report.json に残す）
+
+本番と同じ見出し（Content-Security-Policy など）を付けて返すので、見出しが止めるもの（インラインのスタイルなど）は、
+ここでも止まる。
+
+撮る場面は fixtures.scenes()。場面ごとに、画面の幅（パソコン・スマホ）と配色（ライト・ダーク）の 4 通りを撮る。
+時計は決めた時刻に止め、動きは止めて撮る（毎回同じ絵になるように）。
+
+--root に別の木（main を取り出したものなど）を渡すと、この道具のまま、その木の画面を撮る（直す前と後を、
+同じ撮り方で比べるため）。
+
+撮れなかった場面が 1 つでもあれば、終わりの値は 1（絵と report.json は、撮れた分だけ残す）。
+
+■ 手元の PC で回すとき
+
+--channel に msedge か chrome を渡すと、その PC に入っているブラウザを使う（Playwright のブラウザは取ってこない）。
+要る部品は tools/ui/requirements.txt（リポジトリの外に作った仮想環境に入れる）。文字の形や絵の細部は OS と
+ブラウザで変わるので、手元で撮った絵は、同じ PC で撮った絵とだけ比べる（CI の絵とは比べない）。
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+import traceback
+from pathlib import Path
+from urllib.parse import urlsplit
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import fixtures  # noqa: E402
+
+CONTENT_TYPES = {
+    ".html": "text/html; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
+    ".json": "application/json",
+    ".webmanifest": "application/manifest+json",
+    ".svg": "image/svg+xml",
+    ".png": "image/png",
+    ".webp": "image/webp",
+    ".ico": "image/x-icon",
+    ".woff": "font/woff",
+    ".woff2": "font/woff2",
+    ".map": "application/json",
+}
+# 管理画面の見出しを取り出す基準（本物の管理画面が HTML のページに付けた見出し）。
+ADMIN_HEADER_SOURCE = fixtures.ADMIN_FIXTURES / "templates" / "expected.json"
+ADMIN_HEADER_NAMES = ("content-security-policy", "referrer-policy", "x-content-type-options", "x-frame-options")
+WEB_HEADER_SOURCE = Path("docker") / "nginx" / "sycs-web-security-headers.conf"
+NO_STORE = "no-store, no-cache, must-revalidate, max-age=0"
+NOT_FOUND = {"detail": "Not Found"}
+
+
+def web_headers(root: Path) -> dict[str, str]:
+    """貴金属サイトの答えに付ける見出し（nginx の設定に書いてある 8 つ）。"""
+    path = root / WEB_HEADER_SOURCE
+    if not path.is_file():
+        return {}
+    found = re.findall(r'^add_header (\S+) "([^"]*)" always;$', path.read_text(encoding="utf-8"), re.MULTILINE)
+    return dict(found)
+
+
+def html_steps(document: dict) -> list[dict]:
+    """基準の中の、HTML の答えを返した段（要求と答えの組）。"""
+    steps: list[dict] = []
+    for case in document.get("cases", []):
+        for step in case.get("steps") or ([case] if "response" in case else []):
+            headers = dict(step.get("response", {}).get("headers", []))
+            if headers.get("content-type", "").startswith("text/html"):
+                steps.append(step)
+    return steps
+
+
+def admin_headers(root: Path) -> dict[str, str]:
+    """管理画面のページに付ける見出し（基準に入っている、本物の管理画面の HTML の答えのもの）。"""
+    path = root / ADMIN_HEADER_SOURCE
+    if not path.is_file():
+        return {}
+    for step in html_steps(json.loads(path.read_text(encoding="utf-8"))):
+        headers = dict(step["response"]["headers"])
+        if "content-security-policy" in headers:
+            return {name: headers[name] for name in ADMIN_HEADER_NAMES if name in headers}
+    return {}
+
+
+def send_json(route, status: int, payload: object, headers: dict[str, str]) -> None:
+    """JSON の答え。"""
+    body = json.dumps(payload, ensure_ascii=False)
+    route.fulfill(status=status, headers={**headers, "content-type": "application/json"}, body=body)
+
+
+def send_file(route, base: Path, relative: str, headers: dict[str, str]) -> None:
+    """base の下のファイルを返す（base の外と、無いファイルは 404）。"""
+    target = (base / relative).resolve()
+    if base not in target.parents or not target.is_file():
+        send_json(route, 404, NOT_FOUND, headers)
+        return
+    kind = CONTENT_TYPES.get(target.suffix.lower(), "application/octet-stream")
+    route.fulfill(status=200, headers={**headers, "content-type": kind}, body=target.read_bytes())
+
+
+class Site:
+    """ブラウザの要求に、その場で答える（1 つの木ぶん）。"""
+
+    def __init__(self, root: Path) -> None:
+        """root の木から、答えに要るものを読んでおく。"""
+        import jinja2
+        import markupsafe
+
+        self.root = root
+        self.web_static = (root / "webapp" / "static").resolve()
+        self.admin_static = (root / "webapp_admin" / "static").resolve()
+        self.web_headers = web_headers(root)
+        self.admin_headers = admin_headers(root)
+        self.admin_api = fixtures.admin_api_index(root)
+        self.cdn_pages = fixtures.cdn_pages(root)
+        self.blocked: list[str] = []
+        self.unmocked: list[str] = []
+        self.templates = jinja2.Environment(
+            loader=jinja2.FileSystemLoader(str(root / "webapp_admin" / "templates")),
+            autoescape=True,
+        )
+
+        def icon(name: str, css_class: str = "icon") -> markupsafe.Markup:
+            """テンプレートの icon（同梱のスプライトを指す svg）。"""
+            ident = markupsafe.escape(name.removeprefix("bi-"))
+            css = markupsafe.escape(css_class)
+            return markupsafe.Markup(
+                f'<svg class="{css}" aria-hidden="true" focusable="false">'
+                f'<use href="/static/icons/sprite.svg#{ident}"></use></svg>'
+            )
+
+        self.templates.globals.update(
+            admin_asset_url=lambda path: f"/static/{path}?v=ui",
+            icon=icon,
+            url_for=fixtures.url_for,
+        )
+
+    # ── 貴金属サイト ────────────────────────────────────────────────
+
+    def web_api(self, route, request, url) -> None:
+        """貴金属サイトの API（GET だけ。知らない道すじは 404 にして、report.json に残す）。"""
+        target = url.path + (f"?{url.query}" if url.query else "")
+        answer = fixtures.web_api(target) if request.method == "GET" else None
+        if answer is None:
+            self.unmocked.append(f"{request.method} {target}")
+            answer = (404, NOT_FOUND)
+        send_json(route, answer[0], answer[1], self.web_headers)
+
+    def web_missing(self, route, path: str) -> None:
+        """貴金属サイトの無い URL（予約の先頭の下は JSON の 404、ほかは案内のページ。nginx と同じ）。"""
+        first = path.strip("/").split("/", 1)[0]
+        page = self.root / fixtures.WEB_NOT_FOUND
+        if first in fixtures.WEB_RESERVED or not page.is_file():
+            send_json(route, 404, NOT_FOUND, self.web_headers)
+            return
+        headers = {**self.web_headers, "cache-control": NO_STORE, "content-type": CONTENT_TYPES[".html"]}
+        route.fulfill(status=404, headers=headers, body=page.read_bytes())
+
+    def web(self, route, request, url) -> None:
+        """貴金属サイト（webapp/static と /api/）。"""
+        path = url.path
+        if path in ("/", "/index.html"):
+            send_file(route, self.web_static, "index.html", {**self.web_headers, "cache-control": NO_STORE})
+        elif path == "/manifest.webmanifest":
+            send_file(route, self.web_static, "manifest.webmanifest", self.web_headers)
+        elif path.startswith("/static/"):
+            send_file(route, self.web_static, path[len("/static/") :], self.web_headers)
+        elif path.startswith("/api/"):
+            self.web_api(route, request, url)
+        else:
+            self.web_missing(route, path)
+
+    # ── 管理画面と配信 ──────────────────────────────────────────────
+
+    def admin_page(self, route, path: str) -> None:
+        """管理画面のページ（テンプレートを描く）。表に無い道すじは、エラーのページ（404）。"""
+        page = fixtures.ADMIN_PAGES.get(path) or fixtures.ADMIN_PAGES["/admin/no-such-page"]
+        context = {
+            "session": fixtures.SESSION,
+            "csrf_token": fixtures.CSRF_TOKEN,
+            "messages": [],
+            **page["ctx"],
+        }
+        body = self.templates.get_template(page["template"]).render(**context)
+        headers = {**self.admin_headers, "content-type": CONTENT_TYPES[".html"]}
+        route.fulfill(status=page.get("status", 200), headers=headers, body=body)
+
+    def admin_api_answer(self, route, request, path: str) -> None:
+        """管理画面の API（GET だけ。基準に無い道すじは 404 にして、report.json に残す）。"""
+        if request.method != "GET":
+            send_json(route, 405, {"detail": "画面の確かめでは書き込みません。"}, {})
+            return
+        answer = self.admin_api.get(path)
+        if answer is None:
+            self.unmocked.append(f"{request.method} {path}")
+            send_json(route, 404, NOT_FOUND, {})
+            return
+        route.fulfill(status=answer[0], headers={"content-type": answer[1]}, body=answer[2])
+
+    def cdn_page(self, route, path: str) -> None:
+        """配信の案内のページ（Rust のテストの基準に入っている答えを、見出しごと返す）。"""
+        status = path.rsplit("/", 1)[-1]
+        page = self.cdn_pages.get(int(status)) if status.isdigit() else None
+        if page is None:
+            send_json(route, 404, NOT_FOUND, {})
+            return
+        headers = {name: value for name, value in page[0] if name.lower() != "content-length"}
+        route.fulfill(status=int(status), headers=headers, body=page[1])
+
+    def admin(self, route, request, url) -> None:
+        """管理画面（webapp_admin/static・/admin/api/・ページ）と、同じホストの配信（/dlaudio/）。"""
+        path = url.path
+        if path.startswith("/static/"):
+            send_file(route, self.admin_static, path[len("/static/") :], {})
+        elif path.startswith("/admin/api/"):
+            self.admin_api_answer(route, request, path)
+        elif path.startswith("/dlaudio/"):
+            self.cdn_page(route, path)
+        else:
+            self.admin_page(route, path)
+
+    def handle(self, route, request) -> None:
+        """要求 1 つに答える（知らないホストへは出さない）。"""
+        url = urlsplit(request.url)
+        origin = f"{url.scheme}://{url.netloc}"
+        try:
+            if origin == fixtures.WEB_ORIGIN:
+                self.web(route, request, url)
+            elif origin == fixtures.ADMIN_ORIGIN:
+                self.admin(route, request, url)
+            else:
+                self.blocked.append(request.url)
+                route.abort()
+        except Exception:  # 答えを作れなかったことを、その要求の失敗として残す（道具を止めない）
+            self.unmocked.append(f"{request.method} {request.url}: {traceback.format_exc(limit=3)}")
+            try:
+                route.abort()
+            except Exception:  # もう答えた要求（答えの途中で落ちた）は、止められない
+                pass
+
+
+# ── 開いたあとにすること ───────────────────────────────────────────────
+
+
+def open_first_faq(page) -> None:
+    """よくある質問の 1 つ目を開く（開閉の作りが変わっても押せるように、ボタンでも summary でも探す）。"""
+    target = page.locator("#faqAccordion button, #faqAccordion summary").first
+    target.scroll_into_view_if_needed()
+    target.click()
+    page.wait_for_timeout(600)
+
+
+def calculate_gold(page) -> None:
+    """純度計算に 12.5 グラムを入れて計算する。"""
+    page.locator("#calcGrams").fill("12.5")
+    # 開いたときの計算の結果がもう出ているので、押したあとの答えが届くのを待つ（出ているかどうかでは見分けられない）。
+    with page.expect_response(lambda response: "/api/prices/calculate" in response.url, timeout=10000):
+        page.locator("#calcButton").click()
+    page.wait_for_function("document.querySelector('#calcResult')?.children.length > 0", timeout=10000)
+    page.wait_for_timeout(300)
+
+
+ACTIONS = {"open_first_faq": open_first_faq, "calculate_gold": calculate_gold}
+
+# ページの下まで 1 画面ずつ送ってから、上に戻す（見えてから読み込む画像や、見えてから描くグラフを出し切る）。
+SCROLL_THROUGH = """async () => {
+  const step = window.innerHeight;
+  for (let y = 0; y < document.documentElement.scrollHeight; y += step) {
+    window.scrollTo(0, y);
+    await new Promise((resolve) => setTimeout(resolve, 80));
+  }
+  window.scrollTo(0, 0);
+  return true;
+}"""
+
+# 撮る直前に、文字の形と画像が出そろい、そのあとの描き直しが 2 回済むのを待つ（待たないと、同じ画面でも、画像の
+# 読み込みや描き直しの途中が写って、数画素ずつ違う絵になる）。
+SETTLE = """async () => {
+  await document.fonts.ready;
+  await Promise.all(Array.from(document.images, (image) => image.decode().catch(() => undefined)));
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  return true;
+}"""
+
+
+# 続けて撮った 2 枚が同じになるまで撮り直す回数の上限と、撮り直すまでの間（ミリ秒）。
+STABLE_TRIES = 6
+STABLE_PAUSE = 250
+
+
+def capture(page, path: Path, full_page: bool) -> int:
+    """続けて撮った 2 枚が同じになるまで撮り直して、最後の 1 枚を置く。撮った回数を返す。
+
+    すりガラス（backdrop-filter）の下地や、あとから届く中身は、描き終わるまでに数フレームかかることがある。
+    1 枚だけ撮ると、同じ画面でも、撮る瞬間によって数画素ずつ違う絵になる（CI で、同じ木を 2 回撮って確かめた）。
+    """
+    previous = None
+    for attempt in range(1, STABLE_TRIES + 1):
+        current = page.screenshot(full_page=full_page, animations="disabled", caret="hide")
+        if current == previous:
+            break
+        previous = current
+        page.wait_for_timeout(STABLE_PAUSE)
+    path.write_bytes(current)
+    return attempt
+
+
+def quiet(page, timeout: int) -> bool:
+    """通信が静まるのを待つ（定期的に取りに行く画面は静まらないので、時間で見切る）。"""
+    try:
+        page.wait_for_load_state("networkidle", timeout=timeout)
+    except Exception:  # 時間切れ（Playwright の TimeoutError）。撮るのはやめない
+        return False
+    return True
+
+
+def visit(page, scene: dict, path: Path) -> list[str]:
+    """場面を開き、決めた操作をして、撮る。気づいたこと（静まらなかった、など）を返す。"""
+    notes: list[str] = []
+    page.goto(scene["url"], wait_until="load", timeout=30000)
+    if not quiet(page, 8000):
+        notes.append("通信が静まらなかった（開いた直後）")
+    if scene.get("wait_for"):
+        page.wait_for_selector(scene["wait_for"], timeout=15000)
+        quiet(page, 5000)
+    for action in scene.get("actions", []):
+        ACTIONS[action](page)
+    if scene["full_page"]:
+        page.evaluate(SCROLL_THROUGH)
+    page.wait_for_timeout(500)
+    page.evaluate(SETTLE)
+    attempts = capture(page, path, scene["full_page"])
+    if attempts >= STABLE_TRIES:
+        notes.append(f"絵が落ち着かなかった（{attempts} 回撮った）")
+    elif attempts > 2:
+        notes.append(f"{attempts} 回撮った")
+    return notes
+
+
+def shoot(browser, site: Site, scene: dict, viewport: str, scheme: str, out: Path) -> dict:
+    """場面 1 つを、その幅・その配色で撮る。"""
+    width, height = fixtures.VIEWPORTS[viewport]
+    name = f"{scene['name']}__{viewport}__{scheme}"
+    result: dict = {"name": name, "url": scene["url"], "console": [], "notes": [], "error": None}
+    context = browser.new_context(
+        viewport={"width": width, "height": height},
+        color_scheme=scheme,
+        reduced_motion="reduce",
+        locale="ja-JP",
+        timezone_id="Asia/Tokyo",
+        service_workers="block",
+        device_scale_factor=1,
+    )
+
+    def on_console(message) -> None:
+        """ブラウザのコンソールの、誤りと警告を残す。"""
+        if message.type in ("error", "warning"):
+            result["console"].append(f"{message.type}: {message.text}")
+
+    try:
+        context.route("**/*", site.handle)
+        page = context.new_page()
+        page.clock.set_fixed_time(fixtures.NOW)
+        page.on("pageerror", lambda error: result["console"].append(f"pageerror: {error}"))
+        page.on("console", on_console)
+        result["notes"] = visit(page, scene, out / f"{name}.png")
+    except Exception as error:  # 1 つの場面の失敗で、ほかを撮るのをやめない
+        result["error"] = f"{type(error).__name__}: {error}".splitlines()[0][:400]
+    finally:
+        context.close()
+    return result
+
+
+def shoot_all(root: Path, out: Path, only: str, channel: str | None = None) -> dict:
+    """全部の場面を撮って、結果（report.json の中身）を返す。"""
+    from playwright.sync_api import sync_playwright
+
+    site = Site(root)
+    scenes = [scene for scene in fixtures.scenes(root) if only in scene["name"]]
+    shots: list[dict] = []
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(channel=channel) if channel else playwright.chromium.launch()
+        for scene in scenes:
+            for viewport in fixtures.VIEWPORTS:
+                for scheme in fixtures.SCHEMES:
+                    shot = shoot(browser, site, scene, viewport, scheme, out)
+                    shots.append(shot)
+                    print(("NG " if shot["error"] else "ok ") + shot["name"] + f" {shot['error'] or ''}", flush=True)
+        browser.close()
+    return {"shots": shots, "blocked": sorted(set(site.blocked)), "unmocked": sorted(set(site.unmocked))}
+
+
+def main(argv: list[str]) -> int:
+    """全部の場面を撮り、report.json に結果を残す。"""
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--root", type=Path, required=True, help="撮る木（リポジトリの直下）")
+    parser.add_argument("--out", type=Path, required=True, help="絵と report.json を置く場所")
+    parser.add_argument("--only", default="", help="この文字を名前に含む場面だけ撮る")
+    parser.add_argument("--channel", default=None, help="その PC に入っているブラウザを使う（msedge・chrome）")
+    args = parser.parse_args(argv)
+    args.out.mkdir(parents=True, exist_ok=True)
+    report = shoot_all(args.root.resolve(), args.out, args.only, args.channel)
+    (args.out / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    failed = [shot["name"] for shot in report["shots"] if shot["error"]]
+    noisy = [shot["name"] for shot in report["shots"] if shot["console"]]
+    print(f"shots: {len(report['shots'])} / failed: {len(failed)} / with console messages: {len(noisy)}")
+    print(f"blocked: {len(report['blocked'])} / unmocked: {len(report['unmocked'])}")
+    for line in report["unmocked"]:
+        print(f"unmocked: {line}")
+    return 1 if failed or not report["shots"] else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
