@@ -313,8 +313,9 @@ pgAdmin を別に立てずに Postgres を見て触るための画面です。`D
 
 ## 3. データ保存先
 
-- ギルドごとの Bot 設定: `SETTINGS_BACKEND=postgres`（本番の既定）なら `USER_STATE_POSTGRES_DB` の `bot_settings_guild` 表、`file` なら `settings.json`
+- ギルドごとの Bot 設定: Postgres（`USER_STATE_POSTGRES_DB` の `bot_settings_guild` 表。表は、Bot か管理 UI が最初に起動したときに無ければ作る）。`data/settings.json` が残っていても、2026-11-25 より前の置き場の名残で、読まれない
 - `data/.admin_session_secret`: 管理UI セッション署名キー（`ADMIN_FLASK_SECRET_KEY` 未設定時に初回起動で自動生成）
+- `data/admin_monitor/incidents.jsonl`: 監視の画面のインシデントの記録
 - `data/logs/bot.log` / `bot.jsonl`: Discord Bot のログ
 - `data/logs/admin.log` / `admin.jsonl`: 管理 UI のログ
 - `data/logs/web.log` / `web.jsonl`: 公開サイトのログ
@@ -328,72 +329,47 @@ pgAdmin を別に立てずに Postgres を見て触るための画面です。`D
 ### カテゴリ
 
 1行ごとに、どの機能から出たログかを表す**カテゴリ**が付きます。テキストなら
-`2026-09-08 10:00:00 [INFO] [tts] services.tts_service: ...` の
+`2026-11-25 12:34:56,789 [INFO] [tts] sycs_bot::tts: ...` の
 3つめ、JSONL なら `category` です。
 
-カテゴリはロガー名（＝モジュール名）から自動で決まります。各ファイルが
-`logger.info("[tts] ...")` と手で書く方式は、実際に `[SECURITY]` と
-`[security]`、`[TTS]` と `[tts_service]` のように**同じ機能が別名で出る**ことに
-なったため、`services/log_setup.py` の `CATEGORY_RULES` 1箇所へ集約しました。
-新しいモジュールを足したらここへ1行足します（忘れるとテストが落ちます）。
+カテゴリは、ログを出したモジュールの名前（`sycs_bot::tts` など）から自動で決まります。各ファイルが
+`[tts] ...` と手で書く方式は、実際に `[SECURITY]` と `[security]`、`[TTS]` と `[tts_service]` の
+ように**同じ機能が別名で出る**ことになったため、1 箇所（`rust/crates/sycs-core/src/log.rs` の
+`CATEGORY_RULES`）へ集約してあります。新しいモジュールを足したら、ここへ 1 行足します
+（当たらないモジュールのログは `other` になります）。
 
 | カテゴリ | 何が起きたとき |
 | --- | --- |
 | `command` | スラッシュコマンドが打たれた（成功・権限拒否・エラーのいずれも）。誰が・どのギルドで・何ミリ秒かかったか。**引数の中身は残しません**（値まで要る操作は監査チャンネル側に出ています） |
-| `settings` | 設定が書き換えられた。どのセッターが・どのギルドで（値は残しません） |
-| `bot` | 起動・再接続と、常駐タスクの開始。同期したコマンド数と参加ギルド数も1行出ます |
+| `settings` | 設定が読み込まれた・書き換えられた。どのギルドで（値は残しません） |
+| `bot` | 起動・再接続と、常駐の仕事の開始。管理画面からの依頼の受け取りと実行も |
 | `security` | 迷惑投稿・レイド検知・URL 検査・コンテンツ判定 |
+| `ai` | AI（Groq）の呼び出し。会話・判定・ニュースの要約・相場の予測 |
 | `voice` / `tts` / `djaudio` | 音声まわり |
 | `earthquake` / `news` / `welcome` / `sticky` / `reactionrole` / `metal` | 各通知機能 |
 | `auditlog` | 監査チャンネルへの送信 |
 | `userstate` | ユーザー状態の同期と保持期間の掃除 |
+| `discord` | Discord とのつなぎ（ゲートウェイ・音声）の下回り |
 | `admin` / `web` / `cdn` / `dev` / `http` / `metrics` / `system` | 各プロセスと土台 |
-| `stall` | **イベントループが止まった。** 止めている場所のスタック付き（下記） |
 
-### `stall` — 動作が重いときに読むところ
+### 動作が重いときに読むところ
 
-「たまにえらく重い」の原因は、たいていイベントループを止める同期処理です。
-各プロセスは見張りを1つ持っていて、**500ms 以上ループが止まると、止めている
-場所をスタック付きで残します。**
+Python で動いていたころは、`stall` というカテゴリに「イベントループが止まった場所」が残りました。
+Python は 1 本のイベントループで全部を回していたので、どこか 1 か所が同期の処理で止めると全部が
+止まり、その場所を名指しで残す見張りが要りました。**Rust にこのカテゴリはありません。** Rust の
+各プロセスは、仕事を複数のスレッドで回していて、1 つの処理が長くかかっても、ほかの要求やイベントは
+別のスレッドで進みます。時間のかかる処理（地震の画像を描く・DJAudio のファイルの扱いなど）は、
+もとから別のスレッドへ逃がしてあります。
 
-```
-[WARNING] [stall] services.loop_watchdog: イベントループが 612 ms 止まっています。止めている場所:
-  ...
-  File "services/djaudio_cache.py", line 205, in _cleanup_expired
-    with meta_path.open("r", encoding="utf-8") as f:
-[WARNING] [stall] services.loop_watchdog: イベントループの停止が解けました（約 795 ms）
-```
+「たまにえらく重い」を調べるときは、次を見ます。
 
-最初の1行が「しきい値を超えた時点」、2行目が**実際に何 ms 止まったか**です。
-開発者パネルのログタブでカテゴリ `stall` を選ぶと、これだけを追えます。
-
-**スタックに `services/` の行が1つも無いとき**は、ループを埋めていたのが
-こちらのコードではなく、届いた通信の処理そのものです（TLS の復号など）。
-その場合は `相手:` の行を見てください。どの接続かが分かります。
-
-```
-[WARNING] [stall] services.loop_watchdog: イベントループが 699 ms 止まっています。止めている場所:
-  ...
-  File "/usr/local/lib/python3.13/asyncio/sslproto.py", line 740, in _do_read
-    self._do_read__copied()
-  相手: cdn.discordapp.com / 162.159.135.234:443 / ResponseHandler / 受信 18204 KB
-[WARNING] [stall] services.loop_watchdog: 同じ停止が続いています（812 ms 経過）。今度はここにいます:
-  ...
-```
-
-「同じ停止が続いています」は、**1回の停止のうちに止めている場所が移った**
-ときだけ出ます（最大2回まで）。同じところで止まり続けているなら出ません。
-短いコールバックが切れ目なく続いてループが空かない形では、最初の1本だけでは
-たまたまそこに居ただけということが起こるための備えです。
-
-| 環境変数 | 既定 | 意味 |
-| --- | --- | --- |
-| `LOOP_STALL_WARN_MS` | 500 | この時間以上止まったら残す。`0` で見張りを切る |
-| `LOOP_STALL_CHECK_MS` | 100 | 見張りが起きる間隔。報告する時間の誤差もこの程度 |
-
-止まっていないときの費用は「眠っているスレッド1本 + 100ms ごとの時刻書き込み」
-だけです。asyncio のデバッグモード（`loop.slow_callback_duration`）は全ての
-コールバックを計測用に包むため、常時入れる前提の仕組みではありません。
+| 何が重いか | 見るもの |
+| --- | --- |
+| 管理画面・公開サイト・配信の応答 | nginx のログ（`docker logs sycs-voldemort-nginx`）の `rt=`（その要求にかかった秒数）と `upstream=`（回した先）。遅い要求と、その時刻が分かる |
+| Bot の反応 | Bot のステータス欄の `Ping`、`/metrics` の `sycs_bot_gateway_latency_seconds`（Discord との往復の時間） |
+| プロセスが固まっていないか | `/metrics` の `sycs_heartbeat_age_seconds`（最後の報告からの秒数）。報告は 30 秒おきなので、これが増え続けているプロセスは、仕事を回せていない |
+| ホスト全体 | 管理画面の監視の画面（CPU・メモリ・インシデント）と Netdata |
+| そのとき何をしていたか | 開発者パネルの「ログ」タブで、重かった時刻の前後を、プロセスごとに `WARNING` 以上から見る |
 
 開発者パネルの「ログ」タブから、プロセス（Bot / 管理画面 / 公開サイト / CDN）・
 カテゴリ・重大度・本文の検索で絞り込めます。重大度は**指定した以上**を通すので、
