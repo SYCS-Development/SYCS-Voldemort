@@ -1,0 +1,116 @@
+{
+ "about": "SQL エディタを本物の Postgres に当てる基準の例。cells は『型ごとのセルの変換』（asyncpg が型の OID ごとに読んだ値を _cell に通した JSON）、live は読み取り専用・書き込み・打ち切り・止めるを本物の Postgres で確かめる要求の並び。書き方は generate.py の先頭。基準は expected.json（generate.py が作る）",
+ "secret": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+ "now": 1798761600,
+ "dev_user_id": "4242",
+ "sessions": {
+  "dev": {"user": {"id": "4242", "username": "tester", "global_name": "Tester", "avatar": null}, "_csrf_token": "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"}
+ },
+ "pg_type_oid_below": 6000,
+ "cells": [
+  {"name": "ints", "sql": "SELECT 1::int2 AS a, -2::int2 AS b, 3::int4 AS c, 2147483647::int4 AS d, 4::int8 AS e, (-9223372036854775808)::int8 AS f, 9223372036854775807::int8 AS g, 9007199254740993::int8 AS h, 4294967295::oid AS i"},
+  {"name": "bool_and_null", "sql": "SELECT true AS t, false AS f, NULL::int4 AS n, NULL::text AS s, NULL::numeric AS d, NULL::timestamptz AS ts, NULL::int4[] AS a"},
+  {"name": "floats", "sql": "SELECT 1.1::float4 AS a, 1.1::float8 AS b, 'NaN'::float8 AS c, 'Infinity'::float8 AS d, '-Infinity'::float4 AS e, '-0'::float8 AS f, 1e300::float8 AS g, 1e-5::float8 AS h, 16777216::float4 AS i, 0.1::float4 AS j"},
+  {"name": "numerics", "sql": "SELECT 1.50::numeric AS a, 10000::numeric AS b, 0.0000001::numeric AS c, 123456789012345678901234567890.123456789::numeric AS d, 'NaN'::numeric AS e, 0::numeric AS f, 0.00::numeric AS g, (-12.5)::numeric AS h, 100::numeric(10,2) AS i, 1e-10::numeric AS j, 12345678::numeric AS k, 100000000::numeric AS l, 0.5::numeric AS m, (-0.0001)::numeric AS n, 99999999999999999999::numeric AS o"},
+  {"name": "numeric_special", "sql": "SELECT 'Infinity'::numeric AS a, '-Infinity'::numeric AS b"},
+  {"name": "texts", "sql": "SELECT 'abc'::text AS a, ''::text AS b, 'こんにちは'::varchar(10) AS c, 'x'::char(3) AS d, 'name'::name AS e, 'quote\" and \\ and tab\t'::text AS f"},
+  {"name": "long_text", "sql": "SELECT repeat('あ', 4001) AS a, repeat('x', 4000) AS b, repeat('x', 4001) AS c"},
+  {"name": "json_types", "sql": "SELECT '{\"a\": 1, \"b\": [1, 2]}'::json AS a, '{\"b\": 1, \"a\": [true, null]}'::jsonb AS b, '[]'::jsonb AS c, '\"x\"'::jsonb AS d, '$.a[*]'::jsonpath AS e"},
+  {"name": "bytes", "sql": "SELECT '\\x00ff10'::bytea AS a, ''::bytea AS b, decode(repeat('ab', 2001), 'hex') AS c, decode(repeat('00', 2000), 'hex') AS d, 'a'::\"char\" AS e"},
+  {"name": "uuid", "sql": "SELECT '12345678-1234-5678-1234-567812345678'::uuid AS a, '00000000-0000-0000-0000-000000000000'::uuid AS b"},
+  {"name": "dates", "sql": "SELECT '2020-01-02'::date AS a, 'infinity'::date AS b, '-infinity'::date AS c, '0001-01-01'::date AS d, '9999-12-31'::date AS e, '2000-01-01'::date AS f, '1999-12-31'::date AS g"},
+  {"name": "timestamps", "sql": "SELECT '2020-01-02 03:04:05.6'::timestamp AS a, '2020-01-02 03:04:05+09'::timestamptz AS b, 'infinity'::timestamp AS c, '-infinity'::timestamptz AS d, '2020-01-02 00:00:00'::timestamp AS e, '1999-12-31 23:59:59.999999'::timestamp AS f, '2000-01-01 00:00:00'::timestamptz AS g, '0001-01-01 00:00:00'::timestamp AS h"},
+  {"name": "times", "sql": "SELECT '03:04:05.123'::time AS a, '03:04:05+09'::timetz AS b, '23:59:59.999999'::time AS c, '03:04:05-05:30'::timetz AS d, '00:00:00'::time AS e, '03:04:05.5+00'::timetz AS f"},
+  {"name": "intervals", "sql": "SELECT '1 day 02:03:04.5'::interval AS a, '1 year 2 mons'::interval AS b, '-1 days'::interval AS c, '0 seconds'::interval AS d, '13 months 40 days 25 hours'::interval AS e, '-00:00:01'::interval AS f, '2 days'::interval AS g"},
+  {"name": "network", "sql": "SELECT '192.168.0.1/24'::inet AS a, '10.0.0.1'::inet AS b, '::1'::inet AS c, '10.0.0.0/8'::cidr AS d, '2001:db8::/32'::cidr AS e, '192.168.0.1/32'::inet AS f"},
+  {"name": "text_codec_types", "sql": "SELECT 'pg_class'::regclass AS a, 'int4'::regtype AS b, 'now'::regproc AS c, to_tsvector('english', 'a b') AS d, 'a & b'::tsquery AS e, 'postgres=r/postgres'::aclitem AS f, '1 2'::int2vector AS g, '08:00:2b:01:02:03'::macaddr AS h"},
+  {"name": "misc_ints", "sql": "SELECT '0/16B3748'::pg_lsn AS a, '12345'::xid8 AS b, '(1,2)'::tid AS c, '5'::xid AS d, '6'::cid AS e"},
+  {"name": "void", "sql": "SELECT pg_sleep(0) AS a"},
+  {"name": "arrays_numbers", "sql": "SELECT ARRAY[1,2,3]::int4[] AS a, ARRAY[[1,2],[3,4]]::int4[] AS b, ARRAY[1,NULL]::int8[] AS c, '{}'::int4[] AS d, ARRAY[1.5,2.5]::numeric[] AS e, ARRAY[true,false]::bool[] AS f, ARRAY[1.5,NULL]::float8[] AS g, ARRAY[1,2]::int2[] AS h"},
+  {"name": "arrays_text", "sql": "SELECT ARRAY['a','b c',NULL]::text[] AS a, ARRAY['a','b']::varchar[] AS b, ARRAY['x\"y','z,w','{q}','NULL']::text[] AS c, '{}'::text[] AS d, ARRAY['a\\b']::text[] AS e"},
+  {"name": "arrays_other", "sql": "SELECT ARRAY['2020-01-01']::date[] AS a, ARRAY['12345678-1234-5678-1234-567812345678'::uuid] AS b, ARRAY['{\"a\":1}'::json] AS c, ARRAY['\\x01'::bytea] AS d, ARRAY['03:04:05'::time] AS e, ARRAY['1 day'::interval] AS f, ARRAY['postgres=r/postgres'::aclitem] AS g, ARRAY['pg_class'::regclass] AS h, ARRAY['192.168.0.1/24'::inet] AS i"},
+  {"name": "type_names", "sql": "SELECT NULL::point[] AS a, NULL::point AS b, NULL::lseg AS c, NULL::box AS d, NULL::line AS e, NULL::name AS f, NULL::oidvector AS g, NULL::int2vector[] AS h, NULL::bit[] AS i, NULL::int4range[] AS j, NULL::text[] AS k, NULL::oid[] AS l, NULL::path AS m, NULL::circle[] AS n"},
+  {"name": "no_rows", "sql": "SELECT 1::int4 AS a, 'x'::text AS b WHERE false"},
+  {"name": "several_rows", "sql": "SELECT n, n::text AS t FROM generate_series(1, 3) AS n"},
+  {"name": "truncated", "sql": "SELECT n FROM generate_series(1, 10) AS n", "limit": 3},
+  {"name": "limit_exact", "sql": "SELECT n FROM generate_series(1, 3) AS n", "limit": 3},
+  {"name": "duplicate_column_names", "sql": "SELECT 1 AS a, 2 AS a, 3 AS \"A b\""},
+  {"name": "python_differs_record", "python_only": "asyncpg の Record（Python は <Record …> の文字）。Rust はタプルの並び", "sql": "SELECT ROW(1, 'a') AS r"},
+  {"name": "python_differs_range", "python_only": "asyncpg の Range（Python は Range(…) の文字）。Rust は Postgres の文字", "sql": "SELECT int4range(1, 5) AS r"},
+  {"name": "python_differs_geometric_and_bits", "python_only": "asyncpg の Point・BitString など（Python は専用の値の文字）。Rust は Postgres の文字", "sql": "SELECT point(1, 2) AS p, B'101'::bit(3) AS b"}
+ ],
+ "live": [
+  {"name": "live_readonly_blocks_writes",
+   "setup": ["DROP TABLE IF EXISTS sqled_live_t", "CREATE TABLE sqled_live_t (id int PRIMARY KEY, v text NOT NULL DEFAULT 'x')", "CREATE INDEX sqled_live_t_v_idx ON sqled_live_t (v)"],
+   "steps": [
+    {"method": "POST", "target": "/admin/api/sql/query", "json": {"sql": "INSERT INTO sqled_live_t (id) VALUES (1)", "server": "$server"}},
+    {"method": "POST", "target": "/admin/api/sql/query", "json": {"sql": "SELECT count(*) AS n FROM sqled_live_t", "server": "$server"}},
+    {"method": "POST", "target": "/admin/api/sql/query", "json": {"sql": "CREATE TEMP TABLE sqled_tmp (a int)", "server": "$server"}},
+    {"method": "POST", "target": "/admin/api/sql/query", "json": {"sql": "SELECT 1 AS a; UPDATE sqled_live_t SET v = 'y'; SELECT 2 AS b", "server": "$server"}},
+    {"method": "POST", "target": "/admin/api/sql/query", "json": {"sql": "DELETE FROM sqled_live_t", "server": "$server", "write": false}},
+    {"method": "POST", "target": "/admin/api/sql/query", "json": {"sql": "SELECT * FROM sqled_no_such_table", "server": "$server"}},
+    {"method": "POST", "target": "/admin/api/sql/query", "json": {"sql": "SELEC 1", "server": "$server"}},
+    {"method": "POST", "target": "/admin/api/sql/query", "json": {"sql": "VACUUM", "server": "$server"}}
+   ]},
+  {"name": "live_write_commits_and_rolls_back",
+   "setup": ["DROP TABLE IF EXISTS sqled_live_t", "CREATE TABLE sqled_live_t (id int PRIMARY KEY, v text NOT NULL DEFAULT 'x')"],
+   "steps": [
+    {"method": "POST", "target": "/admin/api/sql/query", "json": {"sql": "INSERT INTO sqled_live_t (id) VALUES (1), (2)", "server": "$server", "write": true}},
+    {"method": "POST", "target": "/admin/api/sql/query", "json": {"sql": "SELECT id, v FROM sqled_live_t ORDER BY id", "server": "$server"}},
+    {"method": "POST", "target": "/admin/api/sql/query", "json": {"sql": "INSERT INTO sqled_live_t (id) VALUES (3); INSERT INTO sqled_live_t (id) VALUES (1)", "server": "$server", "write": true}},
+    {"method": "POST", "target": "/admin/api/sql/query", "json": {"sql": "SELECT count(*) AS n FROM sqled_live_t", "server": "$server"}},
+    {"method": "POST", "target": "/admin/api/sql/query", "json": {"sql": "UPDATE sqled_live_t SET v = 'z' WHERE id = 2", "server": "$server", "write": true}},
+    {"method": "POST", "target": "/admin/api/sql/query", "json": {"sql": "SELECT id, v FROM sqled_live_t ORDER BY id", "server": "$server"}}
+   ]},
+  {"name": "live_user_commit_escapes_readonly",
+   "setup": ["DROP TABLE IF EXISTS sqled_live_t", "CREATE TABLE sqled_live_t (id int PRIMARY KEY, v text NOT NULL DEFAULT 'x')"],
+   "steps": [
+    {"method": "POST", "target": "/admin/api/sql/query", "json": {"sql": "COMMIT; INSERT INTO sqled_live_t (id) VALUES (7)", "server": "$server"}},
+    {"method": "POST", "target": "/admin/api/sql/query", "json": {"sql": "SELECT id FROM sqled_live_t", "server": "$server"}},
+    {"method": "POST", "target": "/admin/api/sql/query", "json": {"sql": "SET TRANSACTION READ WRITE; INSERT INTO sqled_live_t (id) VALUES (8)", "server": "$server"}},
+    {"method": "POST", "target": "/admin/api/sql/query", "json": {"sql": "SELECT id FROM sqled_live_t ORDER BY id", "server": "$server"}}
+   ]},
+  {"name": "live_outside_transaction",
+   "setup": ["DROP TABLE IF EXISTS sqled_live_t", "CREATE TABLE sqled_live_t (id int PRIMARY KEY)"],
+   "steps": [
+    {"method": "POST", "target": "/admin/api/sql/query", "json": {"sql": "VACUUM sqled_live_t", "server": "$server", "write": true}},
+    {"method": "POST", "target": "/admin/api/sql/query", "json": {"sql": "-- 整理\nVACUUM sqled_live_t;", "server": "$server", "write": true}},
+    {"method": "POST", "target": "/admin/api/sql/query", "json": {"sql": "VACUUM sqled_no_such_table", "server": "$server", "write": true}},
+    {"method": "POST", "target": "/admin/api/sql/query", "json": {"sql": "VACUUM sqled_live_t; VACUUM sqled_live_t", "server": "$server", "write": true}}
+   ]},
+  {"name": "live_timeout_is_cut",
+   "setup": [],
+   "steps": [
+    {"method": "POST", "target": "/admin/api/sql/query", "loose": true, "json": {"sql": "SELECT pg_sleep(31)", "server": "$server", "timeout": 1}},
+    {"method": "POST", "target": "/admin/api/sql/query", "loose": true, "json": {"sql": "SELECT 1 AS ok; SELECT pg_sleep(31)", "server": "$server", "timeout": 1}},
+    {"method": "POST", "target": "/admin/api/sql/query", "json": {"sql": "SELECT 1 AS ok", "server": "$server", "timeout": 1}}
+   ]},
+  {"name": "live_client_timeout_cancels_the_backend",
+   "setup": [],
+   "steps": [
+    {"method": "POST", "target": "/admin/api/sql/query", "within_seconds": 20, "json": {"sql": "SET LOCAL statement_timeout = 0; SELECT pg_sleep(32)", "server": "$server", "timeout": 1}}
+   ]},
+  {"name": "live_limit_truncates",
+   "setup": [],
+   "steps": [
+    {"method": "POST", "target": "/admin/api/sql/query", "json": {"sql": "SELECT n FROM generate_series(1, 100000) AS n", "server": "$server", "limit": 3}},
+    {"method": "POST", "target": "/admin/api/sql/query", "json": {"sql": "SELECT n FROM generate_series(1, 5) AS n", "server": "$server", "limit": 5}}
+   ]},
+  {"name": "live_cancel_stops_a_running_query",
+   "setup": [],
+   "cancel_scenario": {
+    "marker": "pg_sleep(33)",
+    "query": {"method": "POST", "target": "/admin/api/sql/query", "json": {"sql": "SELECT pg_sleep(33)", "server": "$server", "timeout": 25, "token": "live-cancel-token-longer-than-64-characters-012345678901234567890123456789"}},
+    "cancel": {"method": "POST", "target": "/admin/api/sql/cancel", "json": {"token": "live-cancel-token-longer-than-64-characters-012345678901234567890123456789"}},
+    "again": {"method": "POST", "target": "/admin/api/sql/cancel", "json": {"token": "live-cancel-token-longer-than-64-characters-012345678901234567890123456789"}}
+   }},
+  {"name": "live_catalog_ddl_and_objects",
+   "setup": ["DROP TABLE IF EXISTS sqled_live_t", "CREATE TABLE sqled_live_t (id int PRIMARY KEY, v text NOT NULL DEFAULT 'x', note text)", "CREATE INDEX sqled_live_t_v_idx ON sqled_live_t (v)", "COMMENT ON TABLE sqled_live_t IS 'コメント'"],
+   "steps": [
+    {"method": "GET", "target": "/admin/api/sql/ddl?server=$server&database=$database&schema=public&table=sqled_live_t"},
+    {"method": "GET", "target": "/admin/api/sql/ddl?server=$server&database=$database&schema=public&table=sqled_no_such_table"},
+    {"method": "GET", "target": "/admin/api/sql/objects?server=$server&database=$database", "pick_table": ["public", "sqled_live_t"]},
+    {"method": "GET", "target": "/admin/api/sql/objects?server=$server&database=sqled_no_such_database"}
+   ]}
+ ]
+}

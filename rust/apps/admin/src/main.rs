@@ -51,6 +51,7 @@ use sycs_admin::dev::DevPanel;
 use sycs_admin::monitor::{self, Monitor};
 use sycs_admin::routes;
 use sycs_admin::secret;
+use sycs_admin::sql::SqlEditor;
 use sycs_admin::templates::{Pages, PagesConfig};
 use sycs_admin::users::store::PgUserStates;
 use sycs_admin::views::{self, Site};
@@ -178,6 +179,7 @@ async fn main() -> ExitCode {
         routes::default_routes(&site),
     );
     let admin = admin.with_monitor(Arc::new(Monitor::from_env(&env, app::system_clock())));
+    let admin = admin.with_sql(SqlEditor::from_env(|key| std::env::var(key).ok()));
     let state = Arc::new(admin.with_users(users));
     // 監視の巡回（起動のときの停止の記録と心拍、そのあと間隔ごと）。Python は app を作るときにスレッドで始める。
     let _watch = monitor::watch::spawn(Arc::clone(&state));

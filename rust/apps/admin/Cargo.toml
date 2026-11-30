@@ -21,6 +21,8 @@ getrandom = { workspace = true }
 hmac = { workspace = true }
 # テンプレート（webapp_admin/templates/ を Jinja2 と同じ書き方のまま読む。A2）。
 minijinja = { workspace = true, features = ["loader"] }
+# SQL エディタ（A10）が Postgres と直に話す手順（wire.rs）。MD5 の認証（md-5。ニュースの印と同じ版）と SCRAM（sha2 と hmac）。
+md-5 = { workspace = true }
 percent-encoding = { workspace = true }
 # /metrics が Valkey の sycs:metrics: の下を読む（SCAN・MGET。A7）。sycs-core の報告口と同じ版・同じ features。
 redis = { workspace = true, features = ["tokio-comp", "connection-manager"] }
@@ -31,11 +33,12 @@ reqwest = { workspace = true, features = ["rustls-tls"] }
 # セッションの中身を、入れた鍵の順のまま読み書きする（Python の dict と同じ順）。
 serde_json = { workspace = true, features = ["preserve_order"] }
 sha1 = { workspace = true }
+sha2 = { workspace = true }
 # 利用者の状態（A4）を user_state_audit の Postgres から読む（Bot と sycs-core と同じ版・同じ features）。
 sqlx = { workspace = true, features = ["runtime-tokio", "postgres"] }
 sycs-core = { workspace = true }
 sycs-web = { workspace = true }
-tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
 tracing = { workspace = true }
 
 [dev-dependencies]

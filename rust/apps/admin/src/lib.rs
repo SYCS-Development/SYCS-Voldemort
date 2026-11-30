@@ -31,6 +31,7 @@
 //! - [`users`] 利用者の状態の API と読み出し（A4。`api/users.py`・`services/user_state_service.py`）
 //! - [`dev`] 開発者パネルのうち管理画面の中で済むもの（A8。`api/dev.py` の概要・ログ・設定の書き出しと取り込み・DJAudio の
 //!   キャッシュ・Bot への依頼。依頼は `dev_signal` 表へ）
+//! - [`sql`] SQL エディタ（A10。`api/sql.py`。接続先は DSN のとおり、読み取り専用・打ち切り・止める。Postgres との手順は自前）
 
 pub mod app;
 pub mod apps;
@@ -49,6 +50,7 @@ pub mod routing;
 pub mod secret;
 pub mod security;
 pub mod session;
+pub mod sql;
 pub mod templates;
 pub mod users;
 pub mod views;
