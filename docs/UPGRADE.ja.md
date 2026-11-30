@@ -23,6 +23,7 @@
 |---|---|---|
 | Python の `starlette`（fastapi が連れてくる web の土台）を `requirements.txt` で 1.10.0 に固定した。これまでは固定が無く、イメージを作った日の最新が入っていた | 管理画面と Web（Python）のイメージが作り直され、starlette が 1.10.0 になる。**いま入っている版が 1.10.0 より古ければ、`Host` の見出しの読み方が変わる**（形の違う `Host` は 400、大文字小文字は問わない）。Cloudflare 経由のふつうの要求の答えは変わらない。いまが 1.10.0 なら、何も変わらない | なし。いまの版は `docker exec sycs-voldemort-web pip show starlette` で見られる |
 | 管理画面のサービス（compose の `sycs-voldemort-admin`）を、Bot と同じ「環境変数でイメージを選ぶ」形にした（Rust の管理画面に切り替えられるようにするため。7.）。**既定は Python のまま** | 何も足さなければ、これまでどおり Python の管理画面がこのサーバーで作られて動く。変わるのは、作ったイメージの名前だけ（`sycs-voldemort-admin:local`。再デプロイのたびに作り直すのは Bot と同じ） | なし。古い名前のイメージが 1 つ残る（`docker image prune` で消してよい） |
+| Web のサービス（compose の `sycs-voldemort-web`）も、同じ「環境変数でイメージを選ぶ」形にした（Rust の Web に切り替えられるようにするため。8.）。**既定は Python のまま** | 何も足さなければ、これまでどおり Python の Web がこのサーバーで作られて動く。変わるのは、作ったイメージの名前だけ（`sycs-voldemort-web:local`） | なし。古い名前のイメージが 1 つ残る（`docker image prune` で消してよい） |
 | Python の間接の依存（`requirements.txt` に書いたものが連れてくる pydantic・anyio など）の版を、全部 `constraints.txt` に固定した。これまでは固定が無く、イメージを作った日の最新が入っていた。`Dockerfile` は `constraints.txt` も写して `pip install` する | 管理画面と Web（Python）のイメージを作り直すと、間接の依存が `constraints.txt` の版で入る。固定したのは 2026-11-30 に CI が選んだ版（その日の最新）で、いまのイメージを作った日のあとに出た版があれば、その分だけ新しくなる。CI は、この版でテストと基準を全部通している。以後は、同じ commit なら何度作り直しても同じ中身になる | なし（ビルドの手順は変わらない）。スタックはリポジトリから取り直すこと（2. の手順 2.。`constraints.txt` が無いと `pip install` が止まる）。入っている版は `docker exec sycs-voldemort-web pip freeze` で見られる |
 | Bot（Rust）が貴金属の値段を取るところ（`/metal` が使う MetalpriceAPI の呼び方）を、Rust の Web と共有する土台（`sycs-core`）へ移した（0d2ef9f）。Bot の振る舞いは移す前と同じ（同じテストと、Python の答えから作った基準が通っている） | 次に Bot を再デプロイすると（`:main` を取り直す）、この版の Bot になる。値段の取り方・覚えておく時間・ログのカテゴリ（`metal`）は変わらない | なし。上げたあと `/metal` を 1 回打つ（3.） |
 | Bot（Rust）が Groq を呼ぶところ（AI の会話・セキュリティの判定などが使う）を、Rust の Web と共有する土台（`sycs-core`）へ移した。Bot の振る舞いは移す前と同じ（Groq へ名乗る名前 `sycs-bot (groq)`・送る本文・待ち方・やり直し方は変えていない。同じテストが通っている） | 次に Bot を再デプロイすると（`:main` を取り直す）、この版の Bot になる。ログのカテゴリは、いままでどおり `ai` | なし。上げたあと、応答チャンネルで AI に 1 回話しかける（3.） |
@@ -262,6 +263,99 @@ Cloudflare のトンネルも変えません。
   同じ形で使っているので、戻しても失いません
 - セッションの Cookie も同じ形なので、戻してもログインは切れません
 - Python に戻すと、回数の制限はまた Valkey で数えます（Rust が数えていた分は引き継がれません）
+
+## 8. Rust の Web に切り替える（まだ。本人がする）
+
+公開サイトの API（`sycs-voldemort-web` のコンテナ）だけを、Python から Rust に入れ替えます。Bot・管理画面のときと
+同じ形で、**足すのは Web の実装を選ぶ環境変数 3 つだけ**です。同じ名前のコンテナを入れ替えるので、nginx の設定も
+Cloudflare のトンネルも変えません。
+
+答えは Python と同じです（JSON・見出し・エラーの文まで、Python に答えさせた基準と突き合わせてあります。予測の数は
+小数の最後の桁まで、通知の本文の暗号は同じ乱数なら同じバイトになることまで比べてあります）。相場・
+予測・通知の購読は同じ表を、VAPID の鍵は同じファイルを、キャッシュとレート制限は同じ Valkey の鍵を、そのまま使います。
+**通知の購読は切れません**（配る公開鍵が同じなので、ブラウザは登録し直しません）。
+
+**切り替える前に満たしていること。**
+
+- **6.（nginx）が済んでいる。** Rust の Web が答えるのは `/api` と `/health` だけです。画面（index.html・sw.js・
+  manifest）と `/static/` は nginx が返します。nginx が居ないと、公開サイトが開きません
+- 本番が今の `main` の Python の Web で動いていて、上の 1.〜3. が済んでいる（ほかの変更と同時に入れない）。
+  **Python の Web が 1 回は起動していること**が、表の形の拠り所です（Python の Web は起動のたびに表を今の形に
+  直します。Rust の Web は直さず、形が合っているかを確かめるだけです）
+- GHCR のイメージがログインなしで取れる。本番のサーバーで
+  `docker pull ghcr.io/sukun-inu/sycs-voldemort-web-rs:main` が通ること（**初めて置かれたパッケージは非公開のことが
+  ある**。通らなければ GitHub のパッケージの設定で公開にする。Bot のイメージと同じ）
+- `APP_ROOT_PATH` が空で、`APP_PUBLIC_PATH` が `/`（どちらも既定）。ほかの値にしていると、Rust の Web は起動しません
+- `TRUSTED_PROXY_CIDRS` を既定から狭めていないこと（6. と同じ。nginx のコンテナの帯域が入っていること）
+- 切り替える前の公開鍵を控えておく（下の表の「通知」で比べる）。公開サイトを開いた端末で
+  `https://<公開サイト>/api/push/public-key` を開き、`public_key` の値を写す
+
+**手順。**
+
+1. Portainer のスタックの環境変数に 3 つ足す。ほかは変えない。
+   - `WEB_IMAGE=ghcr.io/sukun-inu/sycs-voldemort-web-rs:main`（版を決め打ちにするなら `:sha-<コミット>`）
+   - `WEB_PULL_POLICY=always`（作らずに取ってくる）
+   - `WEB_DOCKERFILE=docker/web-rs.Dockerfile`（Portainer で「作り直す」を選んでも、Rust の Web を作るように。
+     作ることになると、このサーバーでコンパイルするので時間がかかる）
+2. スタックを再デプロイする（イメージを取り直す設定で）。同じ名前のコンテナを作り直すので、Python の Web と
+   同時には動かない（作り直す数秒のあいだ、`/api` は nginx が 502 を返す。画面は nginx が返し続ける）。新しい `main` の
+   版に上げるときも、同じく再デプロイするだけ（`:main` を取り直す）
+3. 下の表を確かめる
+
+| 確かめること | どう確かめるか | 何がまずいと失敗するか |
+|---|---|---|
+| 起動した | Web のログ（`/app/data/logs/web.log`）に `Web を起動します` が出て、`/metrics` の `sycs_up{app="web-1"}` が 1 | 起動しない・すぐ落ちるなら、`docker logs sycs-voldemort-web` と `web.log` の最後の ERROR（`APP_PUBLIC_PATH`・VAPID の鍵のファイル・予測の時刻の設定が読めないときは、理由を書いて止まる） |
+| 表の形が合っている | `web.log` に `DB の表の版は 0005 です（Alembic）。定期の仕事を動かせます。` | `DB の表の版が … です` か `alembic_version がありません` なら、Python の Web に戻して 1 回起動する（表が今の形になる）。API は答えるが、取り込み・予測・通知の配信が動かない |
+| 定期の仕事の担当になった | `web.log` に `background scheduler started (advisory lock acquired)`（起動時の取り込みと予測が済んでから出る） | `他プロセスが定期ジョブのadvisory lockを保持している` が出たら、Python の Web がまだ動いている（同じ名前のコンテナなら起きない）。60 秒ごとに取り直しに行く |
+| 公開サイト | いつもの URL で開き、相場・グラフ・予測が出る。計算（グラム数を入れる）が動く | 相場が出ないなら `web.log` の ERROR（Postgres に届いているか）。`Invalid host header` なら `ALLOWED_HOSTS` |
+| 予測が作り直される | 6:05・12:05・18:05（JST）と 0:00 過ぎに、`web.log` に `7日予測データを更新し、DBに保存した。` が出て、画面の予測が新しくなる（AI の要約も出る）。起動の直後は、その日の予測がもうあれば `7日予測データは最新のため更新をスキップした。` が出る | `7日予測データの更新保存に失敗した。` が出ていれば、その文。要約が出ないだけなら、`web.log` の Groq の行（`GROQ_API_KEY`・回数の上限）。Groq に届かなくても、予測そのもの（数）は作られる |
+| 通知 | `/api/push/public-key` の `public_key` が、切り替える前に控えた値と同じ。通知を登録し直せる（画面の通知のボタン） | 値が変わっていたら、鍵のファイル（`shared_secrets` の `/shared/vapid`）を読めていない。**そのまま使い続けない**（登録済みの端末に届かなくなる）。Python に戻して調べる |
+| 監視 | `/metrics` に `sycs_up{app="web-1"}` が 1 で出る。Python のワーカーの行（`sycs_up{app="web-<ほかの数字>"}`）が 0 のまま残るので消す（下の「古い心拍を消す」） | 消さないと、`sycs_up == 0` のアラームが鳴り続ける |
+| ログが続いている | `web.log`・`web.jsonl` に、Python の行のあとから Rust の行が続く（同じファイル名） | |
+| 翌日 | 0:00（JST）を過ぎたら、その日の相場が増えている（グラフの右端）。11:00 の通知が届き、`web.log` に `日次Push通知を送信した。snapshot=… success=… stale_removed=…` が 1 行だけ出る | 相場が増えていなければ `web.log` の 0:00 過ぎの行（MetalpriceAPI の鍵・回数の上限）。通知が届かず `WebPush送信エラー`・`WebPush VAPID設定エラー` が出ていれば、その文。`別インスタンスで処理中/送信済みのためスキップ` は、その日の分をもう送ってある（Python が送った日に切り替えたときなど） |
+
+**古い心拍を消す。** Web の死活は、プロセスごとの名前（`web-<PID>`）で Valkey に残ります。Python はワーカーごとに
+別の名前（`web-7`・`web-8` など）、Rust は 1 プロセスでいつも `web-1` です。止めた側の名前は 0 のまま残るので、
+切り替えたあと（戻したあとも）、動いていない方を消します。
+
+```sh
+# 残っている名前を見る
+docker exec sycs-voldemort-valkey valkey-cli --scan --pattern 'sycs:metrics:hb:web-*'
+# 動いていない方を消す（例: Rust に切り替えたあと、Python のワーカーが web-7 と web-8 だったとき）
+docker exec sycs-voldemort-valkey valkey-cli del sycs:metrics:hb:web-7 sycs:metrics:hb:web-8
+```
+
+**切り替えると変わること**（Python のときとの違い。ふつうに使う分には、答えそのものは変わらない）:
+
+- 1 プロセスで動く（`WEB_WORKERS` は読まない）。監視の Web の系列は `web-1` の 1 つになる（上の「古い心拍を消す」）
+- 起動のたびの仕事（その日の相場の取り込み・予測）のあいだも、要求に答える（Python は、担当のワーカーが終わるまで
+  要求を受けなかった）
+- **表を作らない・直さない。** Python の Web は起動のたびに移行（Alembic）を流していた。Rust の Web は、表の版が
+  合っているかを確かめるだけ（上の表の「表の形が合っている」）。Postgres に届かない・版が違うときも、Web は起動して
+  `/health` に答える（定期の仕事だけが止まり、60 秒ごとに確かめ直す）。Python は起動しなかった
+- Postgres が再起動しているあいだ（接続を断られるあいだ）、相場の API は最長 `DB_POOL_TIMEOUT`（既定 30 秒）、
+  Postgres が起きてくるのを待ってから答える（起きてこなければ 500。Python はすぐに 500 を返していた）
+- `/health` と `/api` のほか（`/`・`/static/…` など）は、nginx を通さずに直に尋ねると 404（Python は自分で返して
+  いた）。ホストの `127.0.0.1:18001` から確かめるときは `/health` か `/api/…` で
+- `APP_PUBLIC_PATH` が `/` 以外・`APP_ROOT_PATH` が空でない・VAPID の鍵が P-256 でない・予測の時刻
+  （`FORECAST_REFRESH_EXTRA_HOURS_JST`・`FORECAST_REFRESH_MINUTE_JST`）が読めないときは、理由をログに書いて起動しない
+- 外のサービスへ名乗る名前（User-Agent）が変わる（相手には害が無い）: Groq へは `sycs-web (groq)`（Python は groq の
+  SDK の名前。Bot は `sycs-bot (groq)` なので、Groq の利用の記録で見分けられる）、MetalpriceAPI と Push サービスへは
+  付けない（Python は aiohttp・`python-requests` の名前）。為替（Frankfurter）とニュース（Google News）へは Python と同じ
+- 予測の材料の取り方の細部: 為替とニュースの取得で、1 回の読み取りごとの上限（Python は 20 秒から）は付けていない
+  （全体の上限と接続の上限は同じ。止まったときは Python と同じく「材料なし」で予測を作る）。AI の答えの JSON が
+  200 段より深ければ読まない（Python はもっと深くまで読む。読めないときは、どちらも「AI の判定なし」で予測を作る）
+- 通知の署名（VAPID の JWT）は、同じ中身なら毎回同じ値になる（Python は毎回違う値。どちらも同じ公開鍵で確かめられ、
+  Push サービスから見て違いは無い）。送るときの失敗のログは、文だけになる（Python は呼び出しの跡〔traceback〕つき）
+- uvicorn が書いていた 1 要求ごとの行（`docker logs` の `"GET /api/… HTTP/1.1" 200`）は出なくなる。要求の行は
+  nginx のログ（`docker logs sycs-voldemort-nginx`）にある
+
+**戻し方。** 足した 3 つの環境変数を消して再デプロイします（このサーバーで Python の Web を作る）。Rust の
+ひとつ前の版に戻したいだけなら、`WEB_IMAGE` を `:sha-<ひとつ前のコミット>` にして再デプロイします。
+
+- 相場・予測・購読の表、VAPID の鍵のファイル、Valkey のキャッシュとレート制限の鍵は、Python と Rust で同じ置き場を
+  同じ形で使っているので、戻しても失いません（通知の購読も切れません）
+- 戻したあとも「古い心拍を消す」をする（今度は `sycs:metrics:hb:web-1` が残る）
 
 ---
 

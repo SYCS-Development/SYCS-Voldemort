@@ -340,16 +340,59 @@ jobs:
           retention-days: 1
           compression-level: 0
 
+  web-app-image:
+    name: "image: web"
+    # Web（貴金属の公開サイトの API）の Rust 版のイメージ（docker/web-rs.Dockerfile）。admin-image と同じ作り。
+    # cpu-check の段が、動かす段と同じ中身を QEMU の Sandy Bridge のふりで起動して、自分に 1 回尋ねる。そのあと、
+    # 本番の compose と同じ付け方（読み取り専用のルート・command は Python のもののまま）で起こして、/health と
+    # API が答え、VAPID の鍵を作れることを確かめる（docker/web-rs-smoke.sh）。
+    # 答えの中身が Python と同じかは、上の test（基準との突き合わせ）が見ている。ここで見るのはイメージの作り。
+    # （ジョブの名前が web-app-image なのは、web-images が先に配信と nginx のイメージに使われているから。）
+    #
+    # main への push のときは、動かす段のイメージを成果物にして publish へ渡す（GHCR に置くのは publish）。
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Build, and start it as the production CPU
+        run: docker build -f docker/web-rs.Dockerfile --target cpu-check -t sycs-web-rs:cpu-check .
+
+      - name: Build the runtime image
+        # 上と同じ層を使うので、ほとんど作り直さない。source のラベルは Bot のイメージと同じ理由。
+        run: >-
+          docker build -f docker/web-rs.Dockerfile
+          --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}"
+          --label "org.opencontainers.image.revision=${{ github.sha }}"
+          -t sycs-web-rs:final .
+
+      - name: Start it the way production does and check the API
+        run: sh docker/web-rs-smoke.sh sycs-web-rs:final
+
+      - name: Save the image for publish (push to main only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: docker save sycs-web-rs:final | zstd -T0 -3 -o "$RUNNER_TEMP/web-rs.tar.zst"
+
+      - name: Upload the image for publish (push to main only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v7
+        with:
+          name: image-web-app
+          path: ${{ runner.temp }}/web-rs.tar.zst
+          retention-days: 1
+          compression-level: 0
+
   publish:
     name: publish to GHCR (push to main only)
-    # main への push のとき、image・web-images・admin-image が作ったイメージを GHCR に置く。
-    #   ghcr.io/<持ち主>/sycs-voldemort-bot-rs・sycs-voldemort-cdn-rs・sycs-voldemort-nginx・sycs-voldemort-admin-rs
+    # main への push のとき、image・web-images・admin-image・web-app-image が作ったイメージを GHCR に置く。
+    #   ghcr.io/<持ち主>/sycs-voldemort-bot-rs・sycs-voldemort-cdn-rs・sycs-voldemort-nginx・sycs-voldemort-admin-rs・
+    #   sycs-voldemort-web-rs
     # 本番はこれを取ってくるだけで、本番のサーバーでは Rust をコンパイルしない（切り替えは docs/UPGRADE.ja.md の
-    # 5.・6.・7.）。
+    # 5.・6.・7.・8.）。
     # **lint とテストが通ってから置く**（needs）。落ちた版を本番が取ってこないように。
     # 名札は :main（いちばん新しい main）と :sha-<コミット>（版を決め打ちにしたいとき・戻したいとき）。
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [lint, test, image, web-images, admin-image]
+    needs: [lint, test, image, web-images, admin-image, web-app-image]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -378,7 +421,8 @@ jobs:
             "sycs-bot-rs:final sycs-voldemort-bot-rs" \
             "sycs-cdn-rs:final sycs-voldemort-cdn-rs" \
             "sycs-nginx:final sycs-voldemort-nginx" \
-            "sycs-admin-rs:final sycs-voldemort-admin-rs"; do
+            "sycs-admin-rs:final sycs-voldemort-admin-rs" \
+            "sycs-web-rs:final sycs-voldemort-web-rs"; do
             local_image=${pair% *}
             image="ghcr.io/$owner/${pair#* }"
             for tag in main "sha-$SHA"; do
