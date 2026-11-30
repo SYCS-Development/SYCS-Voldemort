@@ -1,26 +1,32 @@
 //! 貴金属の値段を外の API（MetalpriceAPI）から取る。Python の `services/metal_service.py`。
 //!
-//! Bot のコマンド（/metal）が使うのは「1 つの金属の、1 グラムあたりの円」だけなので、移したのはその道
-//! （`calculate_metal_value` → `fetch_metal_price_per_gram` → `_fetch_metal_prices_live`）。複数の金属を
-//! 1 回の要求でまとめて取る道（日次の記録が使う）は、Web の側のものなので移していない。
+//! もとは Bot の中にあった（Bot のコマンド /metal は「1 つの金属の、1 グラムあたりの円」だけを使う。
+//! `calculate_metal_value` → `fetch_metal_price_per_gram` → `_fetch_metal_prices_live`）。Web の日次の記録（W3-5）も
+//! 使うので共有の土台へ移し、複数の金属を 1 回の要求でまとめて取る道（[`MetalPrices::prices_per_gram`]。Python の
+//! `fetch_metal_prices_per_gram`）を足した。Bot からは、いままでと同じ `crate::metal` の名前で使う。**Bot の道
+//! （[`MetalPrices::price_per_gram`]・[`MetalPrices::value`]）の振る舞いは、移す前と同じ**（送る問い合わせの文字も同じ）。
 //!
 //! - 取った値段は金属ごとに覚えておく（`METALPRICE_CACHE_TTL_SECONDS`、既定 30 分）。無料枠は月に 100 回しか
 //!   呼べないので、コマンドの連打で使い切らないようにする
 //! - API へは 1 つずつ行く（同時に来た要求は並んで待ち、待っている間に他が取っていればそれを使う）
+//! - まとめて取る道は、API が断ったら（Python の `MetalPriceError`）1 つずつ取り直す。応答に入っていなかった金属も
+//!   1 つずつ取り直す。それ以外の失敗（つながらない・壊れた JSON・思わぬ形）は取り直さずに返す（Python と同じ）
 //! - 失敗の文は Python の例外の文と同じにしてある（ログチャンネルの「エラー内容」に出る）
 //!
 //! **鍵は URL に入る**（`?api_key=…`）。失敗の文に URL を入れない（[`MetalError`] の文はログチャンネルへ出る）。
+//! 金属をまとめて指定するときの区切りの `,` は、Python（aiohttp が使う yarl）と同じく逃がさずに送る（reqwest の
+//! `query` は `%2C` にする。MetalpriceAPI が `%2C` を戻すかは確かめていないので、Python と同じ文字にした）。
 
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
+use indexmap::IndexMap;
 use regex::Regex;
 use serde_json::Value;
-use sycs_core::env::Env;
-use tracing::debug;
+use tracing::{debug, error, warn};
 
-use crate::commands::settings::python_truthy;
+use crate::env::Env;
 use crate::python_repr::{python_repr, python_str};
 
 /// 1 トロイオンスのグラム数。Python の `TROY_OUNCE_GRAMS`。
@@ -31,6 +37,9 @@ pub const DEFAULT_BASE_URL: &str = "https://api.metalpriceapi.com/v1/latest";
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(12);
 /// 値段を覚えておく秒数の既定（30 分）。
 pub const DEFAULT_CACHE_TTL_SECONDS: i64 = 1800;
+
+/// 金属のコード → 1 グラムあたりの円（Python の dict と同じく、入れた順）。
+pub type PricesByCode = IndexMap<String, f64>;
 
 /// 設定。環境変数の名前・既定・下限は Python（config.py）と同じ。
 #[derive(Clone)]
@@ -171,20 +180,135 @@ impl MetalPrices {
         Ok(price)
     }
 
+    /// 複数の金属の、1 グラムあたりの円を **1 回の要求で** まとめて取る。Python の `fetch_metal_prices_per_gram`。
+    ///
+    /// - 空のコードと重なりは落とす（順は保つ）。1 つも無ければ何も呼ばない
+    /// - 覚えている金属は API を呼ばない。全部覚えていれば何も呼ばない
+    /// - まとめての要求を API が断ったら（[`MetalError::Price`]）、金属が 2 つ以上なら 1 つずつ取り直す（1 つなら
+    ///   そのまま返す）。応答に入っていなかった金属も 1 つずつ取り直す。1 つずつの取り直しが断られた金属は落とす
+    /// - 1 つも取れなければ `<コード,…> の価格取得に失敗した。`。それ以外の失敗は取り直さずにそのまま返す
+    pub async fn prices_per_gram(&self, codes: &[&str]) -> Result<PricesByCode, MetalError> {
+        let mut unique: Vec<String> = Vec::new();
+        for code in codes {
+            if !code.is_empty() && !unique.iter().any(|seen| seen == code) {
+                unique.push((*code).to_string());
+            }
+        }
+        let mut resolved = PricesByCode::new();
+        if unique.is_empty() {
+            return Ok(resolved);
+        }
+        let mut missing = Vec::new();
+        for code in unique {
+            match self.cached(&code) {
+                Some(price) => {
+                    resolved.insert(code, price);
+                }
+                None => missing.push(code),
+            }
+        }
+        if missing.is_empty() {
+            return Ok(resolved);
+        }
+        let _turn = self.gate.lock().await;
+        // 待っている間に、他の要求が取っているかもしれない。
+        let mut still_missing = Vec::new();
+        for code in missing {
+            match self.cached(&code) {
+                Some(price) => {
+                    resolved.insert(code, price);
+                }
+                None => still_missing.push(code),
+            }
+        }
+        if still_missing.is_empty() {
+            return Ok(resolved);
+        }
+        let (fetched, batch_failed) = match self.fetch_live_many(&still_missing).await {
+            Ok(fetched) => (fetched, false),
+            // まとめての指定を断られたときの保険。ここで諦めると、その日の記録ごと落ちる（Python の注のとおり）。
+            Err(MetalError::Price(message)) if still_missing.len() > 1 => {
+                warn!(
+                    "金属APIのバッチ取得に失敗したため個別取得へフォールバックする codes={} err={message}",
+                    still_missing.join(",")
+                );
+                (PricesByCode::new(), true)
+            }
+            Err(e) => return Err(e),
+        };
+        let now = Instant::now();
+        for (code, price) in &fetched {
+            self.lock().insert(
+                code.clone(),
+                Cached {
+                    price: *price,
+                    at: now,
+                },
+            );
+            resolved.insert(code.clone(), *price);
+        }
+        let leftovers: Vec<String> = still_missing
+            .iter()
+            .filter(|code| !fetched.contains_key(*code))
+            .cloned()
+            .collect();
+        for code in leftovers {
+            if !batch_failed {
+                warn!(
+                    "金属APIのバッチ応答に {code} が含まれなかったため個別取得へフォールバックする。"
+                );
+            }
+            // 1 つの金属の失敗で全体を落とさない（取れたぶんは残す）。断られた以外の失敗はそのまま返す。
+            let single = match self.fetch_live_many(std::slice::from_ref(&code)).await {
+                Ok(single) => single,
+                Err(MetalError::Price(message)) => {
+                    error!("金属価格の個別取得にも失敗した code={code} err={message}");
+                    continue;
+                }
+                Err(e) => return Err(e),
+            };
+            if let Some(price) = single.get(&code).copied() {
+                self.lock().insert(
+                    code.clone(),
+                    Cached {
+                        price,
+                        at: Instant::now(),
+                    },
+                );
+                resolved.insert(code, price);
+            }
+        }
+        if resolved.is_empty() {
+            return Err(MetalError::Price(format!(
+                "{} の価格取得に失敗した。",
+                still_missing.join(",")
+            )));
+        }
+        Ok(resolved)
+    }
+
     /// API から 1 つ取る。Python の `_fetch_metal_prices_live`（金属 1 つで呼んだとき）。
     async fn fetch_live(&self, code: &str) -> Result<f64, MetalError> {
+        let prices = self.fetch_live_many(&[code.to_string()]).await?;
+        prices
+            .get(code)
+            .copied()
+            .ok_or_else(|| MetalError::Price(format!("{code} の価格取得に失敗した。")))
+    }
+
+    /// API から、渡した金属をまとめて 1 回の要求で取る。Python の `_fetch_metal_prices_live`（取れた金属だけを返す。
+    /// 1 つも取れなければ失敗）。
+    async fn fetch_live_many(&self, codes: &[String]) -> Result<PricesByCode, MetalError> {
+        if codes.is_empty() {
+            return Ok(PricesByCode::new());
+        }
         let Some(key) = self.config.api_key.as_deref() else {
             return Err(MetalError::Price(
                 "METALPRICE_API_KEY が設定されていない。".into(),
             ));
         };
-        let response = self
-            .http
-            .get(&self.config.base_url)
-            .query(&[("api_key", key), ("base", "JPY"), ("currencies", code)])
-            .send()
-            .await
-            .map_err(transport_error)?;
+        let request = self.request(key, codes)?;
+        let response = self.http.execute(request).await.map_err(transport_error)?;
         let status = response.status().as_u16();
         let content_type = response
             .headers()
@@ -194,8 +318,29 @@ impl MetalPrices {
             .to_lowercase();
         let body = response.bytes().await.map_err(transport_error)?;
         let data = parse_body(status, &content_type, &body)?;
-        debug!("金属APIレスポンス({code}): {data}");
-        price_from_response(status, &data, code)
+        debug!("金属APIレスポンス({}): {data}", codes.join(","));
+        prices_from_response(status, &data, codes)
+    }
+
+    /// 要求を組む。問い合わせは Python の `params` と同じ順（`api_key`・`base`・`currencies`）。
+    ///
+    /// `api_key` と `base` は reqwest の `query`（form の書き方）で付け、`currencies` は金属ごとに同じ書き方で
+    /// 逃がして `,` でつなぎ、後ろに足す。金属が 1 つなら、3 つとも `query` で付けたときと同じ文字になる。
+    fn request(&self, key: &str, codes: &[String]) -> Result<reqwest::Request, MetalError> {
+        let mut request = self
+            .http
+            .get(&self.config.base_url)
+            .query(&[("api_key", key), ("base", "JPY")])
+            .build()
+            .map_err(transport_error)?;
+        let currencies = currencies_value(codes);
+        let url = request.url_mut();
+        let query = match url.query() {
+            Some(head) if !head.is_empty() => format!("{head}&currencies={currencies}"),
+            _ => format!("currencies={currencies}"),
+        };
+        url.set_query(Some(&query));
+        Ok(request)
     }
 
     /// グラム数から、純度ごとの値段（円。小数は切り捨て）。Python の `calculate_metal_value`。
@@ -216,6 +361,31 @@ impl MetalPrices {
     }
 }
 
+/// `currencies` の値（金属ごとに form の書き方で逃がし、`,` でつなぐ。`,` は逃がさない）。
+fn currencies_value(codes: &[String]) -> String {
+    codes
+        .iter()
+        .map(|code| form_encode(code))
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+/// `application/x-www-form-urlencoded` の書き方（reqwest の `query` が使う `form_urlencoded::byte_serialize` と同じ。
+/// 英数字と `*-._` はそのまま、空白は `+`、ほかは `%XX`）。
+fn form_encode(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for &byte in text.as_bytes() {
+        match byte {
+            b'*' | b'-' | b'.' | b'_' | b'0'..=b'9' | b'A'..=b'Z' | b'a'..=b'z' => {
+                out.push(char::from(byte));
+            }
+            b' ' => out.push('+'),
+            other => out.push_str(percent_encoding::percent_encode_byte(other)),
+        }
+    }
+    out
+}
+
 /// つながらない・時間切れ。**URL は文に入れない**（鍵が入っている）。
 fn transport_error(error: reqwest::Error) -> MetalError {
     if error.is_timeout() {
@@ -226,7 +396,7 @@ fn transport_error(error: reqwest::Error) -> MetalError {
 }
 
 /// aiohttp が JSON として読む種類か（`application/json` か `application/…+json`）。
-pub(crate) fn is_json_content_type(content_type: &str) -> bool {
+pub fn is_json_content_type(content_type: &str) -> bool {
     static JSON: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"^application/(?:[\w.+-]+?\+)?json").expect("正しい正規表現"));
     JSON.is_match(content_type)
@@ -252,8 +422,26 @@ fn parse_body(status: u16, content_type: &str, body: &[u8]) -> Result<Value, Met
     serde_json::from_slice(stripped).map_err(|e| MetalError::Value(e.to_string()))
 }
 
-/// 応答から 1 グラムあたりの円を取り出す。Python の `_fetch_metal_prices_live` の後ろ半分。
-fn price_from_response(status: u16, data: &Value, code: &str) -> Result<f64, MetalError> {
+/// Python の真偽（`if value:`）。JSON から読んだ値について（Bot の `commands::settings::python_truthy` と同じ規則）。
+fn python_truthy(value: Option<&Value>) -> bool {
+    match value {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(b)) => *b,
+        Some(Value::Number(n)) => n.as_f64().is_some_and(|f| f != 0.0),
+        Some(Value::String(s)) => !s.is_empty(),
+        Some(Value::Array(a)) => !a.is_empty(),
+        Some(Value::Object(o)) => !o.is_empty(),
+    }
+}
+
+/// 応答から、金属ごとの 1 グラムあたりの円を取り出す。Python の `_fetch_metal_prices_live` の後ろ半分。
+///
+/// 並びは渡した金属の順（Python の `for code in codes`）。1 つも取れなければ `<コード,…> の価格取得に失敗した。`。
+fn prices_from_response(
+    status: u16,
+    data: &Value,
+    codes: &[String],
+) -> Result<PricesByCode, MetalError> {
     let object = data.as_object();
     // Python: `data.get("success", True) if isinstance(data, dict) else False`
     let succeeded = object.is_some_and(|o| o.get("success").is_none_or(|v| python_truthy(Some(v))));
@@ -283,22 +471,34 @@ fn price_from_response(status: u16, data: &Value, code: &str) -> Result<f64, Met
         Some(Value::Object(rates)) => Some(rates),
         Some(other) => return Err(no_attribute_get(other)),
     };
-    // Python: `rate = rates.get(f"JPY{code}") or 0` → `if rate:`
-    let rate = rates.and_then(|r| r.get(&format!("JPY{code}")));
-    let price = match rate {
-        Some(value) if python_truthy(rate) => match value {
-            Value::Number(n) => n.as_f64().map(|rate| rate / TROY_OUNCE_GRAMS),
-            Value::Bool(_) => Some(1.0 / TROY_OUNCE_GRAMS),
-            other => {
-                return Err(MetalError::Other(format!(
-                    "unsupported operand type(s) for /: '{}' and 'float'",
-                    python_type_name(other)
-                )));
-            }
-        },
-        _ => None,
-    };
-    price.ok_or_else(|| MetalError::Price(format!("{code} の価格取得に失敗した。")))
+    let mut prices = PricesByCode::new();
+    for code in codes {
+        // Python: `rate = rates.get(f"JPY{code}") or 0` → `if rate:`
+        let rate = rates.and_then(|r| r.get(&format!("JPY{code}")));
+        let price = match rate {
+            Some(value) if python_truthy(rate) => match value {
+                Value::Number(n) => n.as_f64().map(|rate| rate / TROY_OUNCE_GRAMS),
+                Value::Bool(_) => Some(1.0 / TROY_OUNCE_GRAMS),
+                other => {
+                    return Err(MetalError::Other(format!(
+                        "unsupported operand type(s) for /: '{}' and 'float'",
+                        python_type_name(other)
+                    )));
+                }
+            },
+            _ => None,
+        };
+        if let Some(price) = price {
+            prices.insert(code.clone(), price);
+        }
+    }
+    if prices.is_empty() {
+        return Err(MetalError::Price(format!(
+            "{} の価格取得に失敗した。",
+            codes.join(",")
+        )));
+    }
+    Ok(prices)
 }
 
 /// Python の `int(小数)`（0 へ向けて切り捨て）。数でない値は Python と同じ文の失敗にする。
@@ -344,7 +544,11 @@ mod tests {
     use super::*;
 
     fn price(status: u16, data: Value) -> Result<f64, MetalError> {
-        price_from_response(status, &data, "XAU")
+        prices_from_response(status, &data, &["XAU".to_string()]).map(|prices| prices["XAU"])
+    }
+
+    fn codes(list: &[&str]) -> Vec<String> {
+        list.iter().map(|code| (*code).to_string()).collect()
     }
 
     /// 値段は「1 トロイオンスの円 ÷ 31.1035」。
@@ -366,6 +570,28 @@ mod tests {
         assert_eq!(
             price(200, json!({"rates": {"JPYXAU": 0}})),
             Err(MetalError::Price("XAU の価格取得に失敗した。".into()))
+        );
+    }
+
+    /// まとめて読むときは、渡した順に、値段のある金属だけを返す（1 つも無ければ、全部の名前で失敗）。
+    #[test]
+    fn a_batch_reads_every_code_in_the_order_asked() {
+        let data = json!({"rates": {"JPYXPT": 186_621, "JPYXAU": 622_070.0, "JPYXAG": 0}});
+        let got = prices_from_response(200, &data, &codes(&["XAG", "XPT", "XAU"])).unwrap();
+        let keys: Vec<&str> = got.keys().map(String::as_str).collect();
+        assert_eq!(keys, ["XPT", "XAU"]);
+        assert_eq!(got["XPT"], 186_621.0 / 31.1035);
+        assert_eq!(
+            prices_from_response(200, &json!({"rates": {}}), &codes(&["XAU", "XAG"])),
+            Err(MetalError::Price("XAU,XAG の価格取得に失敗した。".into()))
+        );
+        assert_eq!(
+            prices_from_response(
+                200,
+                &json!({"rates": {"JPYXAG": true}}),
+                &codes(&["XAU", "XAG"])
+            ),
+            Ok(PricesByCode::from([("XAG".to_string(), 1.0 / 31.1035)]))
         );
     }
 
@@ -492,5 +718,71 @@ mod tests {
         assert_eq!(config.base_url, "http://127.0.0.1:9/v1/latest");
         let shown = format!("{config:?}");
         assert!(!shown.contains("secret"), "{shown}");
+    }
+
+    fn prices_at(base_url: &str) -> MetalPrices {
+        MetalPrices::new(MetalConfig {
+            api_key: None,
+            cache_ttl_seconds: 0.0,
+            base_url: base_url.to_string(),
+            timeout: Duration::from_secs(1),
+        })
+    }
+
+    /// 金属 1 つの要求は、3 つとも reqwest の `query` で付けた（移す前の Bot の）文字と同じであること。鍵に記号が
+    /// あっても、API の場所に問い合わせが付いていても。
+    #[tokio::test]
+    async fn one_code_is_asked_exactly_as_before() {
+        for base in [
+            "http://127.0.0.1:9/v1/latest",
+            "http://127.0.0.1:9/v1/latest?x=1",
+            "http://127.0.0.1:9/v1/latest?",
+        ] {
+            let prices = prices_at(base);
+            for key in ["test-key", "k ey~/é,+&=%"] {
+                let ours = prices.request(key, &codes(&["XAU"])).unwrap();
+                let before = prices
+                    .http
+                    .get(&prices.config.base_url)
+                    .query(&[("api_key", key), ("base", "JPY"), ("currencies", "XAU")])
+                    .build()
+                    .unwrap();
+                assert_eq!(ours.url().as_str(), before.url().as_str(), "{base} {key}");
+            }
+        }
+    }
+
+    /// まとめて頼むときは、金属を `,` でつなぎ、`,` は逃がさない（Python の aiohttp と同じ）。
+    #[tokio::test]
+    async fn codes_are_joined_by_bare_commas() {
+        let prices = prices_at("http://127.0.0.1:9/v1/latest");
+        let batch = prices
+            .request("fixture-key", &codes(&["XAU", "XAG", "XPT"]))
+            .unwrap();
+        assert_eq!(
+            batch.url().query(),
+            Some("api_key=fixture-key&base=JPY&currencies=XAU,XAG,XPT")
+        );
+        assert_eq!(form_encode("a b*-._~/é"), "a+b*-._%7E%2F%C3%A9");
+    }
+
+    /// 鍵が無ければ、まとめても 1 つずつでも API を呼ばずに失敗する（まとめた道は 1 つずつ取り直したうえで）。
+    #[tokio::test]
+    async fn without_a_key_nothing_is_asked() {
+        let prices = prices_at("http://127.0.0.1:9/v1/latest");
+        assert_eq!(
+            prices.prices_per_gram(&["XAU", "XAG"]).await,
+            Err(MetalError::Price("XAU,XAG の価格取得に失敗した。".into()))
+        );
+        assert_eq!(
+            prices.prices_per_gram(&["XAU"]).await,
+            Err(MetalError::Price(
+                "METALPRICE_API_KEY が設定されていない。".into()
+            ))
+        );
+        assert_eq!(
+            prices.prices_per_gram(&["", ""]).await,
+            Ok(PricesByCode::new())
+        );
     }
 }

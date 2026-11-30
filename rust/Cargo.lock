@@ -4199,6 +4199,8 @@ dependencies = [
  "indexmap",
  "percent-encoding",
  "redis",
+ "regex",
+ "reqwest",
  "serde_json",
  "sqlx",
  "tempfile",

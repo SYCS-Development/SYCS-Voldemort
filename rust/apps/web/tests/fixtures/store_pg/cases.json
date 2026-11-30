@@ -1,5 +1,5 @@
 {
- "note": "表は空から始める。行は日付の順と違う順に入れる（並びは id ではなく日付で決まることを見る）。表にだけある金属（copper・zinc）は、どの期間でも同じ日に初めて出てこないようにしてある（Python では同じ日の中の並びが決まっていないため）",
+ "note": "表は空から始める。行は日付の順と違う順に入れる（並びは id ではなく日付で決まることを見る）。表にだけある金属（copper・zinc）は、どの期間でも同じ日に初めて出てこないようにしてある（Python では同じ日の中の並びが決まっていないため）。後半（reset_for_ingest から）は W3-5 の取り込み（store_snapshot）と修復（repair_metalprice_integrity）。値段の API・保存済みの予測・作り直しは偽物で、時計は step の now に止める",
  "steps": [
   {"name": "latest_on_empty", "fn": "load_latest_rows"},
   {"name": "history_on_empty", "fn": "load_history", "days": 365, "end_date": "2026-11-28"},
@@ -35,6 +35,179 @@
   {"name": "latest_after_delete", "fn": "load_latest_rows"},
   {"name": "delete_old_rows", "sql": "DELETE FROM metal_price_daily WHERE snapshot_date < '2016-12-01'"},
   {"name": "earliest_after_delete", "fn": "load_earliest_snapshot_date"},
-  {"name": "history_ten_years_after_delete", "fn": "load_history", "days": 3650, "end_date": "2026-11-28"}
+  {"name": "history_ten_years_after_delete", "fn": "load_history", "days": 3650, "end_date": "2026-11-28"},
+  {"name": "reset_for_ingest", "sql": "DELETE FROM metal_price_daily"},
+  {
+   "name": "ingest_seed",
+   "insert": [
+    {"metal_key": "gold", "metal_code": "XAU", "snapshot_date": "2027-01-05", "price_per_gram": "10000.0000", "delta_from_previous": null},
+    {"metal_key": "silver", "metal_code": "XAG", "snapshot_date": "2027-01-05", "price_per_gram": "150.0000", "delta_from_previous": null},
+    {"metal_key": "platinum", "metal_code": "XPT", "snapshot_date": "2027-01-03", "price_per_gram": "5000.0000", "delta_from_previous": null},
+    {"metal_key": "copper", "metal_code": "XCU", "snapshot_date": "2027-01-05", "price_per_gram": "1.0000", "delta_from_previous": null}
+   ]
+  },
+  {
+   "name": "ingest_first_day",
+   "fn": "store_snapshot", "snapshot_date": "2027-01-06", "skip_if_exists": true,
+   "prices": {"XAU": 10123.45678, "XAG": 151.00005, "XPT": 5012.3}
+  },
+  {
+   "name": "ingest_skips_a_complete_day",
+   "fn": "store_snapshot", "snapshot_date": "2027-01-06", "skip_if_exists": true,
+   "prices": {"XAU": 1.0, "XAG": 1.0, "XPT": 1.0}
+  },
+  {
+   "name": "ingest_forced_overwrites_what_it_got",
+   "fn": "store_snapshot", "snapshot_date": "2027-01-06", "skip_if_exists": false,
+   "prices": {"XAU": 10100.0, "XAG": 150.5}
+  },
+  {
+   "name": "ingest_seed_untracked_day",
+   "insert": [
+    {"metal_key": "gold", "metal_code": "XAU", "snapshot_date": "2027-01-07", "price_per_gram": "10200.0000", "delta_from_previous": "100.0000"},
+    {"metal_key": "copper", "metal_code": "XCU", "snapshot_date": "2027-01-07", "price_per_gram": "1.1000", "delta_from_previous": null},
+    {"metal_key": "zinc", "metal_code": "XZN", "snapshot_date": "2027-01-07", "price_per_gram": "0.6000", "delta_from_previous": null}
+   ]
+  },
+  {
+   "name": "ingest_counts_untracked_rows_as_complete",
+   "fn": "store_snapshot", "snapshot_date": "2027-01-07", "skip_if_exists": true,
+   "prices": {"XAU": 1.0, "XAG": 1.0, "XPT": 1.0}
+  },
+  {
+   "name": "ingest_only_what_came_back",
+   "fn": "store_snapshot", "snapshot_date": "2027-01-08", "skip_if_exists": true,
+   "prices": {"XAG": 152.25}
+  },
+  {
+   "name": "ingest_when_the_api_fails",
+   "fn": "store_snapshot", "snapshot_date": "2027-01-09", "skip_if_exists": true,
+   "prices_raise": {"$raise": "RuntimeError", "message": "金属API呼び出しに失敗 (401): Invalid API Key"}
+  },
+  {
+   "name": "ingest_when_nothing_tracked_came_back",
+   "fn": "store_snapshot", "snapshot_date": "2027-01-09", "skip_if_exists": true,
+   "prices": {"XCU": 1.0}
+  },
+  {
+   "name": "ingest_rounds_half_up",
+   "fn": "store_snapshot", "snapshot_date": "2027-01-10", "skip_if_exists": true,
+   "prices": {"XAU": 5e-05, "XAG": 1e-05, "XPT": 123456789.12345679}
+  },
+  {
+   "name": "ingest_too_many_digits",
+   "fn": "store_snapshot", "snapshot_date": "2027-01-09", "skip_if_exists": true,
+   "prices": {"XAU": 1e+24, "XAG": 1.0}
+  },
+  {"name": "break_a_code", "sql": "UPDATE metal_price_daily SET metal_code = 'GOLD' WHERE metal_key = 'gold' AND snapshot_date = '2027-01-06'"},
+  {"name": "break_a_delta", "sql": "UPDATE metal_price_daily SET delta_from_previous = 9.9999 WHERE metal_key = 'silver' AND snapshot_date = '2027-01-08'"},
+  {
+   "name": "repair_refills_today_and_fixes_rows",
+   "fn": "repair_metalprice_integrity", "now": "2027-01-11T00:30:00+09:00",
+   "prices": {"XAU": 10300, "XAG": 153, "XPT": 5100},
+   "stored_forecast": null
+  },
+  {"name": "drop_todays_platinum", "sql": "DELETE FROM metal_price_daily WHERE metal_key = 'platinum' AND snapshot_date = '2027-01-11'"},
+  {
+   "name": "repair_waits_for_the_cooldown",
+   "fn": "repair_metalprice_integrity", "now": "2027-01-11T03:00:00+09:00",
+   "prices": {"XPT": 9999},
+   "stored_forecast": {"as_of_date": "2027-01-10", "forecast": {}}
+  },
+  {
+   "name": "repair_after_the_cooldown",
+   "fn": "repair_metalprice_integrity", "now": "2027-01-11T06:30:00+09:00",
+   "prices": {"XPT": 5150},
+   "stored_forecast": {
+    "as_of_date": "2027-01-11",
+    "forecast": {
+     "gold": {"daily": [{"date": "2027-01-12"}]},
+     "silver": {"daily": [{"date": "2027-01-12"}]},
+     "platinum": {"daily": [{"date": "2027-01-12"}]}
+    }
+   }
+  },
+  {
+   "name": "repair_forced_refresh",
+   "fn": "repair_metalprice_integrity", "now": "2027-01-11T07:00:00+09:00", "force_forecast_refresh": true,
+   "stored_forecast": {
+    "as_of_date": "2027-01-11",
+    "forecast": {
+     "gold": {"daily": [{"date": "2027-01-12"}]},
+     "silver": {"daily": [{"date": "2027-01-12"}]},
+     "platinum": {"daily": [{"date": "2027-01-12"}]}
+    }
+   }
+  },
+  {
+   "name": "repair_old_forecast",
+   "fn": "repair_metalprice_integrity", "now": "2027-01-11T07:30:00+09:00",
+   "stored_forecast": {
+    "as_of_date": "2027-01-10",
+    "forecast": {
+     "gold": {"daily": [{"date": "2027-01-11"}]},
+     "silver": {"daily": [{"date": "2027-01-11"}]},
+     "platinum": {"daily": [{"date": "2027-01-11"}]}
+    }
+   }
+  },
+  {
+   "name": "repair_forecast_missing_a_metal",
+   "fn": "repair_metalprice_integrity", "now": "2027-01-11T08:00:00+09:00",
+   "stored_forecast": {
+    "as_of_date": "2027-01-11",
+    "forecast": {"gold": {"daily": [{"date": "2027-01-12"}]}, "silver": {"daily": [{"date": "2027-01-12"}]}}
+   }
+  },
+  {
+   "name": "repair_forecast_with_an_empty_day",
+   "fn": "repair_metalprice_integrity", "now": "2027-01-11T08:30:00+09:00",
+   "stored_forecast": {
+    "as_of_date": "2027-01-11",
+    "forecast": {
+     "gold": {"daily": [{"date": "2027-01-12"}]},
+     "silver": {"daily": []},
+     "platinum": {"daily": [{"date": "2027-01-12"}]}
+    }
+   }
+  },
+  {
+   "name": "repair_forecast_with_a_numeric_date",
+   "fn": "repair_metalprice_integrity", "now": "2027-01-11T09:00:00+09:00",
+   "stored_forecast": {
+    "as_of_date": "2027-01-11",
+    "forecast": {
+     "gold": {"daily": [{"date": 20270112}]},
+     "silver": {"daily": [{"date": "2027-01-12"}]},
+     "platinum": {"daily": [{"date": "2027-01-12"}]}
+    }
+   }
+  },
+  {"name": "break_another_delta", "sql": "UPDATE metal_price_daily SET delta_from_previous = NULL WHERE metal_key = 'gold' AND snapshot_date = '2027-01-11'"},
+  {
+   "name": "repair_refresh_fails_rolls_back",
+   "fn": "repair_metalprice_integrity", "now": "2027-01-11T10:00:00+09:00",
+   "stored_forecast": null,
+   "refresh_raise": {"$raise": "RuntimeError", "message": "予測の作り直しに失敗した"}
+  },
+  {"name": "drop_todays_gold", "sql": "DELETE FROM metal_price_daily WHERE metal_key = 'gold' AND snapshot_date = '2027-01-11'"},
+  {
+   "name": "repair_refill_fails",
+   "fn": "repair_metalprice_integrity", "now": "2027-01-11T13:00:00+09:00",
+   "prices_raise": {"$raise": "ConnectionError", "message": "metalpriceapi.com に届かない"},
+   "stored_forecast": null
+  },
+  {
+   "name": "repair_cooldown_after_a_failure",
+   "fn": "repair_metalprice_integrity", "now": "2027-01-11T14:00:00+09:00",
+   "prices": {"XAU": 10400},
+   "stored_forecast": null
+  },
+  {
+   "name": "repair_on_a_new_day",
+   "fn": "repair_metalprice_integrity", "now": "2027-01-12T00:10:00+09:00",
+   "prices": {"XAU": 10500, "XAG": 154, "XPT": 5200},
+   "stored_forecast": null
+  }
  ]
 }

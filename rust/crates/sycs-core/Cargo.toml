@@ -18,6 +18,9 @@ idna = { workspace = true }
 indexmap = { workspace = true }
 percent-encoding = { workspace = true }
 redis = { workspace = true, features = ["tokio-comp", "connection-manager"] }
+# 貴金属の値段の API（metal。もとは Bot の中にあった。W3-5 で Web も使う）。Bot・管理画面と同じ版・同じ TLS。
+regex = { workspace = true }
+reqwest = { workspace = true, features = ["rustls-tls"] }
 serde_json = { workspace = true, features = ["preserve_order"] }
 sqlx = { workspace = true, features = ["runtime-tokio", "postgres", "json", "derive"] }
 tokio = { workspace = true, features = ["sync", "time", "rt", "net"] }
@@ -27,4 +30,4 @@ unicode-normalization = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread"] }

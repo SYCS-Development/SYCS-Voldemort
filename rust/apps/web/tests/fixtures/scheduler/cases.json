@@ -1,0 +1,99 @@
+{
+ "note": "APScheduler 3.11.3 の CronTrigger・IntervalTrigger の次の時刻、来ている時刻のまとめ方と取りこぼし（misfire_grace_time）、webapp/app.py の _build_scheduler() が登録する仕事の表。時刻は JST の isoformat",
+ "cron": [
+  {"name": "midnight_from_the_evening", "hour": "0", "minute": "0", "previous": null, "now": "2026-11-28T21:15:30.250000+09:00"},
+  {"name": "midnight_exactly_now", "hour": "0", "minute": "0", "previous": null, "now": "2026-11-29T00:00:00+09:00"},
+  {"name": "midnight_one_microsecond_late", "hour": "0", "minute": "0", "previous": null, "now": "2026-11-29T00:00:00.000001+09:00"},
+  {"name": "midnight_after_the_previous", "hour": "0", "minute": "0", "previous": "2026-11-29T00:00:00+09:00", "now": "2026-11-29T00:00:00.500000+09:00"},
+  {"name": "midnight_previous_equals_now", "hour": "0", "minute": "0", "previous": "2026-11-29T00:00:00+09:00", "now": "2026-11-29T00:00:00+09:00"},
+  {"name": "midnight_clock_went_back", "hour": "0", "minute": "0", "previous": "2026-11-29T00:00:00+09:00", "now": "2026-11-28T23:59:59+09:00"},
+  {"name": "midnight_new_year", "hour": "0", "minute": "0", "previous": null, "now": "2026-12-31T23:59:59.999999+09:00"},
+  {"name": "midnight_leap_day", "hour": "0", "minute": "0", "previous": "2028-02-28T00:00:00+09:00", "now": "2028-02-28T00:00:00+09:00"},
+  {"name": "midnight_month_end", "hour": "0", "minute": "0", "previous": null, "now": "2027-04-30T12:00:00+09:00"},
+  {"name": "midnight_from_utc", "hour": "0", "minute": "0", "previous": null, "now": "2026-11-28T15:00:00+00:00"},
+  {"name": "intraday_before_six", "hour": "6,12,18", "minute": "5", "previous": null, "now": "2026-11-28T05:00:00+09:00"},
+  {"name": "intraday_exactly", "hour": "6,12,18", "minute": "5", "previous": null, "now": "2026-11-28T06:05:00+09:00"},
+  {"name": "intraday_a_little_late", "hour": "6,12,18", "minute": "5", "previous": null, "now": "2026-11-28T06:05:00.100000+09:00"},
+  {"name": "intraday_between", "hour": "6,12,18", "minute": "5", "previous": "2026-11-28T12:05:00+09:00", "now": "2026-11-28T12:05:00+09:00"},
+  {"name": "intraday_after_the_last", "hour": "6,12,18", "minute": "5", "previous": null, "now": "2026-11-28T18:05:01+09:00"},
+  {"name": "intraday_last_microsecond", "hour": "6,12,18", "minute": "5", "previous": null, "now": "2026-11-28T23:59:59.999999+09:00"},
+  {"name": "intraday_minute_zero", "hour": "6,12,18", "minute": "0", "previous": null, "now": "2026-11-28T12:00:30+09:00"},
+  {"name": "push_just_before", "hour": "11", "minute": "0", "previous": null, "now": "2026-11-28T10:59:59.999999+09:00"},
+  {"name": "push_just_after", "hour": "11", "minute": "0", "previous": null, "now": "2026-11-28T11:00:00.000001+09:00"},
+  {"name": "push_custom_time", "hour": "9", "minute": "30", "previous": null, "now": "2026-11-28T09:31:00+09:00"},
+  {"name": "every_six_hours", "hour": "*/6", "minute": "5", "previous": null, "now": "2026-11-28T13:00:00+09:00"},
+  {"name": "range_with_step", "hour": "9-17/4", "minute": "0", "previous": null, "now": "2026-11-28T14:00:00+09:00"},
+  {"name": "first_with_step", "hour": "1/5", "minute": "0", "previous": null, "now": "2026-11-28T22:00:00+09:00"},
+  {"name": "range_ending_at_zero", "hour": "0-0/5", "minute": "0", "previous": null, "now": "2026-11-28T01:00:00+09:00"},
+  {"name": "every_hour", "hour": "*", "minute": "15", "previous": null, "now": "2026-11-28T23:16:00+09:00"},
+  {"name": "spaces_around_commas", "hour": "6 , 12", "minute": "5", "previous": null, "now": "2026-11-28T07:00:00+09:00"},
+  {"name": "leading_zero", "hour": "06,18", "minute": "05", "previous": null, "now": "2026-11-28T07:00:00+09:00"},
+  {"name": "hour_too_big", "hour": "24", "minute": "0", "previous": null, "now": "2026-11-28T07:00:00+09:00"},
+  {"name": "hour_in_a_list_too_big", "hour": "6,25", "minute": "5", "previous": null, "now": "2026-11-28T07:00:00+09:00"},
+  {"name": "step_zero", "hour": "*/0", "minute": "0", "previous": null, "now": "2026-11-28T07:00:00+09:00"},
+  {"name": "range_step_zero", "hour": "1-5/0", "minute": "0", "previous": null, "now": "2026-11-28T07:00:00+09:00"},
+  {"name": "range_backwards", "hour": "5-3", "minute": "0", "previous": null, "now": "2026-11-28T07:00:00+09:00"},
+  {"name": "step_bigger_than_the_hours", "hour": "*/24", "minute": "0", "previous": null, "now": "2026-11-28T07:00:00+09:00"},
+  {"name": "step_bigger_than_the_range", "hour": "1-5/5", "minute": "0", "previous": null, "now": "2026-11-28T07:00:00+09:00"},
+  {"name": "first_beyond_the_hours_with_step", "hour": "30/2", "minute": "0", "previous": null, "now": "2026-11-28T07:00:00+09:00"},
+  {"name": "range_end_beyond_the_hours", "hour": "20-30", "minute": "0", "previous": null, "now": "2026-11-28T07:00:00+09:00"},
+  {"name": "not_an_expression", "hour": "x", "minute": "0", "previous": null, "now": "2026-11-28T07:00:00+09:00"},
+  {"name": "empty_item", "hour": "6,,12", "minute": "0", "previous": null, "now": "2026-11-28T07:00:00+09:00"},
+  {"name": "minute_too_big", "hour": "6", "minute": "60", "previous": null, "now": "2026-11-28T07:00:00+09:00"},
+  {"name": "both_wrong_hour_first", "hour": "99", "minute": "99", "previous": null, "now": "2026-11-28T07:00:00+09:00"}
+ ],
+ "interval": [
+  {"name": "first_is_created_plus_interval", "minutes": 30, "created": "2026-11-28T00:10:00.123456+09:00", "previous": null, "now": "2026-11-28T00:10:00.123456+09:00"},
+  {"name": "next_after_the_previous", "minutes": 30, "created": "2026-11-28T00:10:00.123456+09:00", "previous": "2026-11-28T00:40:00.123456+09:00", "now": "2026-11-28T00:40:00.123456+09:00"},
+  {"name": "previous_far_ahead", "minutes": 30, "created": "2026-11-28T00:10:00+09:00", "previous": "2026-12-25T23:40:00.999999+09:00", "now": "2026-11-28T00:40:00+09:00"},
+  {"name": "catch_up_without_previous", "minutes": 30, "created": "2026-11-28T00:10:00+09:00", "previous": null, "now": "2026-11-28T02:00:00+09:00"},
+  {"name": "catch_up_exactly_on_a_boundary", "minutes": 30, "created": "2026-11-28T00:10:00+09:00", "previous": null, "now": "2026-11-28T01:40:00+09:00"},
+  {"name": "five_minutes", "minutes": 5, "created": "2026-11-28T23:58:30.500000+09:00", "previous": null, "now": "2026-11-28T23:58:30.500000+09:00"},
+  {"name": "ninety_minutes_chain", "minutes": 90, "created": "2026-11-28T08:00:00.000001+09:00", "previous": "2026-11-28T09:30:00.000001+09:00", "now": "2026-11-28T09:30:00.000001+09:00"},
+  {"name": "a_day", "minutes": 1440, "created": "2027-03-01T12:34:56.789012+09:00", "previous": null, "now": "2027-03-05T00:00:00+09:00"}
+ ],
+ "runs": [
+  {"name": "midnight_on_time", "trigger": {"kind": "cron", "hour": "0", "minute": "0"}, "next_run_time": "2026-11-29T00:00:00+09:00", "now": "2026-11-29T00:00:00.002000+09:00", "misfire_grace_time": 3600, "coalesce": true},
+  {"name": "midnight_late_within_grace", "trigger": {"kind": "cron", "hour": "0", "minute": "0"}, "next_run_time": "2026-11-29T00:00:00+09:00", "now": "2026-11-29T00:59:59.999999+09:00", "misfire_grace_time": 3600, "coalesce": true},
+  {"name": "midnight_late_exactly_the_grace", "trigger": {"kind": "cron", "hour": "0", "minute": "0"}, "next_run_time": "2026-11-29T00:00:00+09:00", "now": "2026-11-29T01:00:00+09:00", "misfire_grace_time": 3600, "coalesce": true},
+  {"name": "midnight_late_beyond_the_grace", "trigger": {"kind": "cron", "hour": "0", "minute": "0"}, "next_run_time": "2026-11-29T00:00:00+09:00", "now": "2026-11-29T01:00:00.000001+09:00", "misfire_grace_time": 3600, "coalesce": true},
+  {"name": "started_later_than_woken", "trigger": {"kind": "cron", "hour": "0", "minute": "0"}, "next_run_time": "2026-11-29T00:00:00+09:00", "now": "2026-11-29T00:00:01+09:00", "started": "2026-11-29T01:00:01+09:00", "misfire_grace_time": 3600, "coalesce": true},
+  {"name": "slept_two_days_coalesced", "trigger": {"kind": "cron", "hour": "0", "minute": "0"}, "next_run_time": "2026-11-27T00:00:00+09:00", "now": "2026-11-29T00:30:00+09:00", "misfire_grace_time": 3600, "coalesce": true},
+  {"name": "slept_two_days_not_coalesced", "trigger": {"kind": "cron", "hour": "0", "minute": "0"}, "next_run_time": "2026-11-27T00:00:00+09:00", "now": "2026-11-29T00:30:00+09:00", "misfire_grace_time": 3600, "coalesce": false},
+  {"name": "slept_past_the_grace", "trigger": {"kind": "cron", "hour": "0", "minute": "0"}, "next_run_time": "2026-11-27T00:00:00+09:00", "now": "2026-11-29T02:00:00+09:00", "misfire_grace_time": 3600, "coalesce": true},
+  {"name": "not_due_yet", "trigger": {"kind": "cron", "hour": "0", "minute": "0"}, "next_run_time": "2026-11-29T00:00:00+09:00", "now": "2026-11-28T23:59:59.999999+09:00", "misfire_grace_time": 3600, "coalesce": true},
+  {"name": "intraday_catch_up", "trigger": {"kind": "cron", "hour": "6,12,18", "minute": "5"}, "next_run_time": "2026-11-28T06:05:00+09:00", "now": "2026-11-28T18:20:00+09:00", "misfire_grace_time": 1800, "coalesce": true},
+  {"name": "push_within_two_hours", "trigger": {"kind": "cron", "hour": "11", "minute": "0"}, "next_run_time": "2026-11-28T11:00:00+09:00", "now": "2026-11-28T12:59:59+09:00", "misfire_grace_time": 7200, "coalesce": true},
+  {"name": "push_beyond_two_hours", "trigger": {"kind": "cron", "hour": "11", "minute": "0"}, "next_run_time": "2026-11-28T11:00:00+09:00", "now": "2026-11-28T13:00:00.000001+09:00", "misfire_grace_time": 7200, "coalesce": true},
+  {"name": "repair_catch_up", "trigger": {"kind": "interval", "minutes": 30, "created": "2026-11-28T00:10:00.123456+09:00"}, "next_run_time": "2026-11-28T00:40:00.123456+09:00", "now": "2026-11-28T02:15:00+09:00", "misfire_grace_time": 1800, "coalesce": true},
+  {"name": "repair_on_time", "trigger": {"kind": "interval", "minutes": 30, "created": "2026-11-28T00:10:00.123456+09:00"}, "next_run_time": "2026-11-28T00:40:00.123456+09:00", "now": "2026-11-28T00:40:00.130000+09:00", "misfire_grace_time": 1800, "coalesce": true}
+ ],
+ "jobs": [
+  {"name": "defaults", "consts": {}, "created": "2026-11-28T00:00:05.250000+09:00", "probes": ["2026-11-28T00:00:05.250000+09:00", "2026-11-28T11:00:00+09:00"]},
+  {
+   "name": "no_intraday_and_no_repair",
+   "consts": {"FORECAST_REFRESH_EXTRA_HOURS_JST": [], "METAL_AUTO_REPAIR_ENABLED": false},
+   "created": "2026-11-28T03:00:00+09:00",
+   "probes": ["2026-11-28T03:00:00+09:00"]
+  },
+  {
+   "name": "custom_times",
+   "consts": {
+    "FORECAST_REFRESH_EXTRA_HOURS_JST": ["3", "15"],
+    "FORECAST_REFRESH_MINUTE_JST": 45,
+    "PUSH_NOTIFY_HOUR_JST": 9,
+    "PUSH_NOTIFY_MINUTE_JST": 30,
+    "METAL_AUTO_REPAIR_INTERVAL_MINUTES": 5,
+    "METAL_AUTO_REPAIR_FORCE_FORECAST_REFRESH": true
+   },
+   "created": "2026-11-28T15:44:59.999999+09:00",
+   "probes": ["2026-11-28T15:44:59.999999+09:00", "2026-11-28T23:59:59+09:00"]
+  },
+  {
+   "name": "long_repair_interval",
+   "consts": {"METAL_AUTO_REPAIR_INTERVAL_MINUTES": 90},
+   "created": "2026-11-28T12:00:00+09:00",
+   "probes": ["2026-11-28T12:00:00+09:00"]
+  }
+ ]
+}
