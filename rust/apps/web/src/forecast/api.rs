@@ -66,19 +66,10 @@ pub async fn weekly_forecast(app: Arc<WebApp>, req: Req) -> Result<Reply, Failur
 mod tests {
     use super::*;
 
-    /// 503 の文・引数の範囲・no-store が Python の app.py のとおりであること。
+    /// 答えに付ける Cache-Control が、Python の頃の app.py と同じ文字であること。503 の文・引数の範囲は基準
+    /// （`tests/fixtures/forecast_weekly_api/`）が確かめる。
     #[test]
-    fn the_route_follows_app_py() {
-        let python = include_str!("../../../../../webapp/app.py");
-        for line in [
-            "@app.get(\"/api/prices/forecast-weekly\")",
-            "    days: int = Query(default=7, ge=1, le=7),",
-            "    cache_key = f\"forecast:{datetime.now(JST).date().isoformat()}:{days}\"",
-            "            detail=\"予測データがまだありません。次回の予測更新後に利用できます。\",",
-            "        headers={\"Cache-Control\": \"no-store, no-cache, must-revalidate, max-age=0\"},",
-        ] {
-            assert!(python.contains(line), "{line}");
-        }
+    fn the_route_is_not_cached_by_browsers() {
         assert_eq!(NO_STORE, "no-store, no-cache, must-revalidate, max-age=0");
     }
 }

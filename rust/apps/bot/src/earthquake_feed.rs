@@ -472,15 +472,15 @@ mod tests {
         assert!(seen.insert("0"), "いちばん古いものを覚えたままだった");
     }
 
-    /// 本番の場所と待ちが Python と同じであること。
+    /// 本番の場所（P2P地震情報と気象庁の、外の API の場所）と待ち（Python の頃の `heartbeat=20`・`sleep(10)` と同じ）。
     #[test]
-    fn the_defaults_match_python() {
-        let python = include_str!("../../../../services/earthquake_service.py");
+    fn the_defaults_are_the_production_endpoints() {
         let c = FeedConfig::default();
-        assert!(python.contains(&format!("_WS_URL = \"{}\"", c.ws_url)));
-        assert!(python.contains(&format!("_JMA_QUAKE_LIST_URL = \"{JMA_LIST_URL}\"")));
-        assert!(python.contains("ws_connect(_WS_URL, heartbeat=20)"));
-        assert!(python.contains("await asyncio.sleep(10)"));
+        assert_eq!(c.ws_url, "wss://api.p2pquake.net/v2/ws");
+        assert_eq!(
+            JMA_LIST_URL,
+            "https://www.jma.go.jp/bosai/quake/data/list.json"
+        );
         assert_eq!(c.heartbeat, Duration::from_secs(20));
         assert_eq!(c.pong_wait, Duration::from_secs(10));
         assert_eq!(c.reconnect_delay, Duration::from_secs(10));

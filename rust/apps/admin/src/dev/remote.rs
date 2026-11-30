@@ -962,103 +962,33 @@ mod tests {
 
     use super::*;
 
-    const DEV_PY: &str = include_str!("../../../../../webapp_admin/api/dev.py");
-
     fn loads(text: &str) -> PyJson {
         pyjson::loads(text).unwrap().value
     }
 
-    /// 経路ごとの回数の制限が、Python のデコレータと同じ数であること（デコレータは経路の宣言のすぐ下）。
+    /// テキストと声のチャンネルの種類（Discord の API の `type` の数。Python の頃の `text_types`・`voice_types` と同じ）。
     #[test]
-    fn the_limits_match_the_python_decorators() {
-        for (route, limit) in [
-            ("@router.get(\"/earthquakes\")", QUAKES_PER_MINUTE),
-            ("@router.post(\"/send-message\")", SEND_PER_MINUTE),
-            ("@router.post(\"/forward-message\")", SEND_PER_MINUTE),
-            ("@router.post(\"/news-send\")", NEWS_PER_MINUTE),
-            ("@router.get(\"/channels\")", CHANNELS_PER_MINUTE),
-            ("@router.get(\"/user\")", USER_PER_MINUTE),
-        ] {
-            let decorated = format!("{route}\n@limiter.limit(\"{limit}/minute\")");
-            assert!(DEV_PY.contains(&decorated), "{decorated}");
-        }
-        assert!(DEV_PY.contains(&format!("_P2PQUAKE_API = \"{P2PQUAKE_API}\"")));
-        assert!(DEV_PY.contains(&format!(
-            "limit: int = Query({DEFAULT_QUAKE_LIMIT}, ge=1, le={MAX_QUAKE_LIMIT})"
-        )));
-        assert!(DEV_PY.contains(&format!("params={{\"codes\": \"{QUAKE_CODES}\", ")));
-        for piece in [
-            format!("sanitize(body.get(\"content\", \"\"), {CONTENT_LENGTH})"),
-            format!("sanitize(body.get(\"message_url\", \"\"), {URL_LENGTH})"),
-            format!("sanitize(body.get(\"query\", \"\"), {QUERY_LENGTH})"),
-            format!("[:{FORWARD_LENGTH}]"),
-            format!("article[\"title\"][:{EMBED_TITLE_LENGTH}]"),
-            format!("article[\"desc\"][:{EMBED_DESCRIPTION_LENGTH}]"),
-            format!("article[\"source\"][:{EMBED_TITLE_LENGTH}]"),
-            format!("summary[:{EMBED_FIELD_LENGTH}]"),
-            format!("article['title'][:{NOTICE_TITLE_LENGTH}]"),
-            format!("\"color\": 0x{EMBED_COLOR:X}"),
-            format!("+ {DISCORD_EPOCH_MS}"),
-        ] {
-            assert!(DEV_PY.contains(&piece), "{piece}");
-        }
-    }
-
-    /// 震度の表とチャンネルの種類が、Python と同じ並び・同じ中身であること。
-    #[test]
-    fn the_tables_match_python() {
-        let mut from = 0;
-        for (scale, label) in SCALE_LABELS {
-            let line = format!("    {scale}: \"{label}\",");
-            let at = DEV_PY[from..]
-                .find(&line)
-                .unwrap_or_else(|| panic!("{line}"));
-            from += at;
-        }
-        let start = DEV_PY.find("SCALE_LABELS: dict[int, str] = {").unwrap();
-        let block = &DEV_PY[start..];
-        let block = &block[..block.find('}').unwrap()];
-        assert_eq!(block.matches(": \"震度").count(), SCALE_LABELS.len());
-        assert!(DEV_PY.contains("text_types = {0, 5, 10, 11, 12, 15}"));
-        assert!(DEV_PY.contains("voice_types = {2, 13}"));
+    fn the_channel_types_are_discord_types() {
         assert_eq!(TEXT_TYPES, [0, 5, 10, 11, 12, 15]);
         assert_eq!(VOICE_TYPES, [2, 13]);
     }
 
-    /// 断る文・知らせる文が Python のソースと同じであること。
+    /// 外の相手との約束の値（P2P地震情報の場所と電文の種類、Discord の文字の上限。Python の頃の `api/dev.py` と
+    /// 同じ）。基準は偽物の相手に当てるので、本番の場所はここで値として固定する。
     #[test]
-    fn the_messages_match_python() {
-        for text in [
-            NO_CONTENT,
-            SEND_FAILED,
-            INVALID_MESSAGE_URL,
-            TARGET_LABEL,
-            SOURCE_UNAVAILABLE,
-            FORWARD_FAILED,
-            FORWARDED,
-            NO_QUERY,
-            NO_ARTICLES,
-            SUMMARY_FIELD,
-            USER_LABEL,
-            USER_NOT_FOUND,
-            "\"不明\"",
-            "or \"Unknown\"",
-            "or '(内容なし)'",
-            "f\"ch:{channel_id} へ送信しました。\"",
-            "f\"**[転送: {username}]**\\n{message.get('content') or '(内容なし)'}\"[:2000]",
-            "f\"「{article['title'][:50]}…」を ch:{channel_id} へ送信しました。\"",
-            "f\"https://cdn.discordapp.com/avatars/{uid}/{avatar}.webp?size=128\"",
-            ".strftime(\"%Y/%m/%d %H:%M:%S\")",
-            "(int(uid) >> 22)",
-            "f\"タイムアウト（{timeout:g}秒以内に応答なし）\"",
-            "f\"接続できません（DNSまたはネットワーク到達性: ",
-            "f\"TLS証明書エラー（{exc}）\"",
-            "f\"HTTP {exc.status} {exc.message}\"",
-            "error = f\"HTTP {resp.status}\"",
-            "r\"https?://discord(?:app)?\\.com/channels/\\d+/(\\d+)/(\\d+)\"",
-        ] {
-            assert!(DEV_PY.contains(text), "{text}");
-        }
+    fn the_external_values_are_fixed() {
+        assert_eq!(P2PQUAKE_API, "https://api.p2pquake.net/v2/history");
+        assert_eq!(QUAKE_CODES, "551");
+        assert_eq!(
+            (
+                CONTENT_LENGTH,
+                FORWARD_LENGTH,
+                EMBED_TITLE_LENGTH,
+                EMBED_DESCRIPTION_LENGTH,
+                EMBED_FIELD_LENGTH,
+            ),
+            (2000, 2000, 256, 4096, 1024)
+        );
     }
 
     /// メッセージの URL の読み方（頭から当てる・後ろは何でもよい・app と s は有っても無くても・全角の数字も

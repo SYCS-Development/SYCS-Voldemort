@@ -1646,9 +1646,9 @@ mod tests {
         assert!(started.elapsed() >= Duration::from_millis(60));
     }
 
-    /// 既定値と下限が Python と同じであること（保管期間は短くできない）。
+    /// 既定値と下限（Python の頃と同じ。保管期間は 3650 日より短くできない）。
     #[test]
-    fn the_defaults_match_python() {
+    fn the_defaults_and_minimums_are_fixed() {
         let env = |pairs: &'static [(&'static str, &'static str)]| {
             Env::from_fn(move |k| {
                 pairs
@@ -1661,6 +1661,13 @@ mod tests {
             UserStateConfig::from_env(&env(&[])),
             UserStateConfig::default()
         );
+        assert_eq!(
+            UserStateConfig::default(),
+            UserStateConfig {
+                retention_days: 3650,
+                cleanup_interval_seconds: 21600,
+            }
+        );
         let c = UserStateConfig::from_env(&env(&[
             ("USER_STATE_RETENTION_DAYS", "30"),
             ("USER_STATE_CLEANUP_INTERVAL_SECONDS", "1"),
@@ -1668,9 +1675,5 @@ mod tests {
         assert_eq!((c.retention_days, c.cleanup_interval_seconds), (3650, 300));
         let c = UserStateConfig::from_env(&env(&[("USER_STATE_RETENTION_DAYS", "4000")]));
         assert_eq!(c.retention_days, 4000);
-        let python = include_str!("../../../../services/user_state_service.py");
-        assert!(python.contains("env_int(\"USER_STATE_RETENTION_DAYS\", 3650, minimum=3650)"));
-        assert!(python.contains("\"USER_STATE_CLEANUP_INTERVAL_SECONDS\","));
-        assert!(python.contains("    21600,") && python.contains("    minimum=300,"));
     }
 }

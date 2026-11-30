@@ -779,28 +779,16 @@ mod tests {
         assert_eq!(&s[19..20], ".");
     }
 
-    /// 排他の鍵と時刻の鍵が Python のソースの値と同じであること。
+    /// 排他の鍵・時刻の鍵・変更の通知の名前が、本番の Postgres と DB に残っている設定で使っているものと同じであること
+    /// （Python の頃の `settings_pg.py`・`settings_store.py` と同じ値）。
     ///
-    /// 鍵が違うと、Python と Rust が別々の排他を取って同時に書き、片方の変更が消える。
-    /// 時刻の鍵が違うと、放棄された設定の掃除が Rust の書いた時刻を読めず、消してよいか
-    /// 判断できない。
+    /// 鍵が違うと、入れ替えの間に古いプロセスと新しいプロセスが別々の排他を取って同時に書き、片方の変更が消える。
+    /// 時刻の鍵が違うと、放棄された設定の掃除が保存済みの時刻を読めず、消してよいか判断できない。通知の名前が
+    /// 違うと、ほかのプロセスに変更が届かない。
     #[test]
-    fn the_lock_key_and_the_stamp_key_match_python() {
-        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../services/");
-        let pg = std::fs::read_to_string(format!("{root}settings_pg.py")).unwrap();
-        let store = std::fs::read_to_string(format!("{root}settings_store.py")).unwrap();
-        let lock = pg
-            .lines()
-            .find_map(|l| l.strip_prefix("LOCK_KEY = "))
-            .expect("settings_pg.py に LOCK_KEY が無い");
-        let lock = lock.split('#').next().unwrap().trim();
-        let lock = i64::from_str_radix(lock.trim_start_matches("0x"), 16).unwrap();
-        assert_eq!(lock, LOCK_KEY);
-        assert!(
-            store.contains(&format!("TOUCHED_AT_KEY = \"{TOUCHED_AT_KEY}\"")),
-            "settings_store.py の TOUCHED_AT_KEY が違う"
-        );
-        let channel = format!("CHANNEL = \"{CHANNEL}\"");
-        assert!(pg.contains(&channel), "settings_pg.py の CHANNEL が違う");
+    fn the_lock_key_the_stamp_key_and_the_channel_are_fixed() {
+        assert_eq!(LOCK_KEY, 0x5E77_1165);
+        assert_eq!(TOUCHED_AT_KEY, "_updated_at");
+        assert_eq!(CHANNEL, "bot_settings_changed");
     }
 }

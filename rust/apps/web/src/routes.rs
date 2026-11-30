@@ -80,21 +80,8 @@ async fn fallback_page(_app: std::sync::Arc<WebApp>, req: Req) -> Result<Reply, 
 mod tests {
     use super::*;
 
-    /// 予約の先頭が Python と同じこと。
-    #[test]
-    fn reserved_paths_match_webapp() {
-        let python = include_str!("../../../../webapp/app.py");
-        for name in RESERVED_TOP_LEVEL_PATHS {
-            assert!(python.contains(&format!("    \"{name}\",\n")), "{name}");
-        }
-        let start = python.find("RESERVED_TOP_LEVEL_PATHS = {").unwrap();
-        let end = start + python[start..].find('}').unwrap();
-        let count = python[start..end].matches("\",\n").count();
-        assert_eq!(count, RESERVED_TOP_LEVEL_PATHS.len());
-    }
-
-    /// 表の最後が受け皿で、Python の登録の順（health → history → purity → push の 3 本 → calculate）であること。
-    /// メソッドも Python の `@app.get`・`@app.post` と同じこと。
+    /// 表の最後が受け皿で、Python の頃の登録の順（health → history → forecast → purity → push の 3 本 → calculate）
+    /// であること。メソッドも Python の頃の `@app.get`・`@app.post` と同じこと。
     #[test]
     fn the_table_keeps_the_python_order() {
         let routes = default_routes();
@@ -116,16 +103,10 @@ mod tests {
                 "/{page_path:path}",
             ]
         );
-        let python = include_str!("../../../../webapp/app.py");
-        let mut last = 0;
-        for route in &routes {
-            let template = route.template();
-            let decorator = format!("@app.{}(\"{template}\"", route.allow().to_lowercase());
-            let at = python
-                .find(&decorator)
-                .unwrap_or_else(|| panic!("{decorator} が無い"));
-            assert!(at > last, "{template} の順が Python と違う");
-            last = at;
-        }
+        let methods: Vec<String> = routes.iter().map(|route| route.allow()).collect();
+        assert_eq!(
+            methods,
+            ["GET", "GET", "GET", "GET", "GET", "POST", "POST", "GET", "GET"]
+        );
     }
 }

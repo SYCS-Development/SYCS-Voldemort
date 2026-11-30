@@ -493,17 +493,5 @@ mod tests {
         assert_eq!(low.history_window_min_days, 45);
         let store = defaults.defaults();
         assert_eq!(store.tilt_max_pct_per_day, 0.0015 * 100.0);
-        let python = include_str!("../../../../../webapp/forecast_service.py");
-        for line in [
-            "env_int(\"FORECAST_HISTORY_WINDOW_MIN_DAYS\", 120, minimum=45)",
-            "history_window_days = max(FORECAST_HISTORY_WINDOW_MIN_DAYS, horizon_days * 20)",
-            "f\"現在価格を中心に、過去の7日変動分布から求めた{FORECAST_INTERVAL_PROB:.0%}予測区間を示すモデル。\"",
-            "\"USD/JPY・ニュース・AI判定は中心をわずかに傾けるだけに留める。\"",
-            "raise RuntimeError(\"予測に必要な価格履歴データがありません。\")",
-            "total=max(FORECAST_LLM_TIMEOUT_SECONDS + 10, 30),",
-            "connect=8,",
-        ] {
-            assert!(python.contains(line), "{line}");
-        }
     }
 }

@@ -175,9 +175,9 @@ mod tests {
         text.parse().unwrap()
     }
 
-    /// 既定と下限が Python と同じこと。
+    /// 既定と下限（Python の頃の `webapp/app.py` と同じ値）。
     #[test]
-    fn defaults_and_floors_match_python() {
+    fn defaults_and_floors_are_fixed() {
         let defaults = config(&[]).unwrap();
         assert_eq!(defaults.rate_limit.per_minute, 120);
         assert_eq!(defaults.rate_limit.calculate_per_minute, 60);
@@ -201,18 +201,6 @@ mod tests {
         assert_eq!(floored.purity_options_cache_seconds, 60);
         assert_eq!(floored.forecast_cache_seconds, 60);
         assert_eq!(floored.rate_limit.per_minute, 0);
-        let python = include_str!("../../../../webapp/app.py");
-        for line in [
-            "env_int(\"API_RESPONSE_CACHE_SECONDS\", 20, minimum=1)",
-            "env_int(\"PURITY_OPTIONS_CACHE_SECONDS\", 3600, minimum=60)",
-            "env_int(\"FORECAST_CACHE_SECONDS\", 1800, minimum=60)",
-            "env_int(\"API_RATE_LIMIT_PER_MINUTE\", 120)",
-            "env_int(\"API_CALCULATE_RATE_LIMIT_PER_MINUTE\", 60)",
-            "read_env_bool(\"TRUST_CF_HEADERS\", False)",
-            "read_env_bool(\"REQUIRE_CF_CONNECTING_IP\", False)",
-        ] {
-            assert!(python.contains(line), "{line}");
-        }
     }
 
     /// 信頼する帯域: 未設定は既定、空はレート制限では誰も信頼せず uvicorn では 127.0.0.1、読めないものは捨てる。

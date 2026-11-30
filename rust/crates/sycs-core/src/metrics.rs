@@ -268,15 +268,13 @@ mod tests {
         assert_eq!(counter_key("requests", &a), counter_key("requests", &b));
     }
 
-    /// 鍵の頭が Python と同じであること（管理画面はこの下だけを走査する）。
+    /// 鍵の頭が、本番の Valkey で管理画面が走査する場所と同じであること（Python の頃の `metrics_registry.py`・
+    /// `shared_cache.py` と同じ値。管理画面はこの下だけを走査する）。ゲージの期限も Python の頃と同じ。
     #[test]
     fn keys_live_under_the_same_namespace_as_python() {
         assert_eq!(full_key("hb:bot"), "sycs:metrics:hb:bot");
-        let registry = include_str!("../../../../services/metrics_registry.py");
-        let cache = include_str!("../../../../services/shared_cache.py");
-        assert!(registry.contains(&format!("NAMESPACE = \"{NAMESPACE}\"")));
-        assert!(registry.contains(&format!("_DEFAULT_GAUGE_TTL_SECONDS = {GAUGE_TTL_SECONDS}")));
-        assert!(cache.contains(&format!("KEY_PREFIX = \"{KEY_PREFIX}\"")));
+        assert_eq!((KEY_PREFIX, NAMESPACE), ("sycs", "metrics"));
+        assert_eq!(GAUGE_TTL_SECONDS, 120);
     }
 
     /// 整数は小数点なしで書くこと（Python の _format_value と同じ）。

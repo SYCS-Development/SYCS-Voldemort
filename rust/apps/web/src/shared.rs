@@ -355,7 +355,8 @@ impl SharedCache {
 mod tests {
     use super::*;
 
-    /// 鍵の形が Python と同じこと（`sycs:<名前空間>:<鍵>`）。
+    /// 鍵の形（`sycs:<名前空間>:<鍵>`）が、本番の Valkey に残っている鍵と同じこと（Python の頃の `shared_cache.py`
+    /// の `KEY_PREFIX` と同じ）。待ちと遮断の既定も Python の頃と同じ値。
     #[test]
     fn keys_are_composed_like_python() {
         assert_eq!(
@@ -366,10 +367,11 @@ mod tests {
             compose_key("ratelimit:api", "calculate:203.0.113.5"),
             "sycs:ratelimit:api:calculate:203.0.113.5"
         );
-        let python = include_str!("../../../../services/shared_cache.py");
-        assert!(python.contains(&format!("KEY_PREFIX = \"{KEY_PREFIX}\"")));
-        assert!(python.contains("_DEFAULT_TIMEOUT_SECONDS = 0.5"));
-        assert!(python.contains("_DEFAULT_BREAKER_COOLDOWN_SECONDS = 30.0"));
+        assert_eq!(KEY_PREFIX, "sycs");
+        assert_eq!(
+            (DEFAULT_TIMEOUT_SECONDS, DEFAULT_COOLDOWN_SECONDS),
+            (0.5, 30.0)
+        );
     }
 
     /// つなぐ先が無ければ何もしない。つながらなければ panic せず、遮断器を開いて間は行かない。

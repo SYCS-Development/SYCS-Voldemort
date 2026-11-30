@@ -1650,33 +1650,19 @@ mod tests {
         assert_eq!(python_float_repr(f64::NAN), "nan");
     }
 
-    /// 場所とファイル名が Python と同じであること。
+    /// 気象庁の一覧から個別のページを探すときの上限（先頭から 400 件、点数 10 未満は使わない。Python の頃の
+    /// `items[:400]`・`best_score < 10` と同じ）。場所・ファイル名・ボタンの文字は基準（`tests/fixtures/earthquake/`）が
+    /// 確かめる。
     #[test]
-    fn the_constants_match_python() {
-        let service = include_str!("../../../../services/earthquake_service.py");
-        let config = include_str!("../../../../config.py");
-        for needle in [
-            format!("\"{JMA_FALLBACK_URL}\""),
-            format!("\"{JMA_DETAIL_BASE}\""),
-            format!("\"{BADGE_FILE}\""),
-            format!("\"{MAP_FILE}\""),
-            format!("label=\"{DETAIL_LABEL}\""),
-        ] {
-            assert!(service.contains(&needle), "Python に無い: {needle}");
-        }
-        // アイコンの URL は、Python では 2 つの文字に分けて書いてある。
-        let (head, tail) = BOT_ICON_URL.split_at(BOT_ICON_URL.find("/9d").unwrap());
-        assert!(config.contains(head) && config.contains(tail));
+    fn the_jma_lookup_limits_are_fixed() {
         assert_eq!((JMA_ITEMS_LIMIT, JMA_MIN_SCORE), (400, 10.0));
-        assert!(service.contains("items[:400]") && service.contains("best_score < 10"));
     }
 
-    /// 震度の表示が、Python の `config.SCALE_LABELS` と同じ対応であること。
+    /// 震度の表示が、P2P地震情報の仕様（Python の頃の `config.SCALE_LABELS` と同じ対応）であること。
     ///
     /// ここを 1 段ずらすと、震度 5 弱を「4 強」と伝えることになる（Python で実際にあった）。
     #[test]
     fn scale_labels_match_the_p2p_specification() {
-        let config = include_str!("../../../../config.py");
         for (scale, label) in [
             (10, "1"),
             (20, "2"),
@@ -1689,10 +1675,6 @@ mod tests {
             (70, "7"),
         ] {
             assert_eq!(scale_label(scale), Some(label));
-            assert!(
-                config.contains(&format!("{scale}: \"{label}\",")),
-                "{scale}"
-            );
         }
         for unknown in [-1, 0, 15, 46, 99] {
             assert_eq!(scale_label(unknown), None);

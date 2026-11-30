@@ -54,13 +54,10 @@ pub fn cache_control(ttl_seconds: u64) -> String {
 mod tests {
     use super::*;
 
-    /// CSP の各行が Python の security.py にそのまま書いてあること（片方だけ直すと、基準でしか気づけない）。
+    /// Cache-Control は CDN とブラウザに同じ秒数を伝える形（Python の頃の `_cache_headers` と同じ）。CSP の全文は、
+    /// 基準の答え（`tests/fixtures/` の見出し）が確かめる。
     #[test]
-    fn the_policy_matches_security_py() {
-        let source = include_str!("../../../../webapp/security.py");
-        for part in CONTENT_SECURITY_POLICY.split_inclusive("; ") {
-            assert!(source.contains(&format!("\"{part}\"")), "{part:?}");
-        }
+    fn the_cache_control_tells_the_same_seconds_to_everyone() {
         assert_eq!(
             cache_control(20),
             "public, max-age=20, s-maxage=20, stale-while-revalidate=20"

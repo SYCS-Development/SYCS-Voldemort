@@ -1349,39 +1349,6 @@ pub async fn cancel_query(app: Arc<AdminApp>, req: Req) -> Result<Reply, Failure
 mod tests {
     use super::*;
 
-    /// 定数と決まった問い合わせが Python の `sql.py` と同じであること（文字の空白と改行まで）。
-    #[test]
-    fn constants_and_queries_match_python() {
-        let python = include_str!("../../../../../webapp_admin/api/sql.py");
-        for line in [
-            "MAX_SQL_CHARS = 100_000",
-            "MAX_STATEMENTS = 50",
-            "MAX_ROWS = 5_000",
-            "DEFAULT_ROWS = 500",
-            "MAX_TIMEOUT_SECONDS = 120",
-            "DEFAULT_TIMEOUT_SECONDS = 15",
-            "CONNECT_TIMEOUT_SECONDS = 8",
-            "MAX_CELL_CHARS = 4_000",
-            "SYSTEM_SCHEMAS = (\"pg_catalog\", \"information_schema\", \"pg_toast\")",
-            "MAX_RUNNING = 32",
-            "settings = {\"application_name\": \"sycs-admin-sql\"}",
-            "\"SHOW server_version\"",
-            "\"SELECT pg_cancel_backend($1)\"",
-        ] {
-            assert!(python.contains(line), "{line}");
-        }
-        for query in [
-            queries::DATABASES_SQL,
-            queries::TABLES_SQL,
-            queries::COLUMNS_SQL,
-            queries::DDL_COLUMNS_SQL,
-            queries::CONSTRAINTS_SQL,
-            queries::INDEXES_SQL,
-        ] {
-            assert!(python.contains(&format!("\"\"\"{query}\"\"\"")), "{query}");
-        }
-    }
-
     /// `_affected` と `_clamp` が Python のテスト（AffectedRowsTests・ClampTests）と同じ答え。
     #[test]
     fn affected_and_clamp_follow_python() {

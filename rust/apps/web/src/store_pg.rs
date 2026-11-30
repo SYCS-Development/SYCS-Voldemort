@@ -162,26 +162,13 @@ impl PriceStore for PgPriceStore {
 mod tests {
     use super::*;
 
-    /// 読む文が Python の snapshot_service.py と同じ表・同じ列・同じ並びを使っていること（片方だけ直すと、基準
-    /// `store_pg` でしか気づけない）。
+    /// 読む文が本番の DB の表（`metal_price_daily`。Python の頃の models.py と同じ）を、Python の頃の
+    /// snapshot_service.py と同じ並びで読むこと（答えは基準 `store_pg` が確かめる）。
     #[test]
     fn the_queries_follow_snapshot_service() {
-        let python = include_str!("../../../../webapp/snapshot_service.py");
-        for line in [
-            "func.max(MetalPriceDaily.snapshot_date).label(\"latest_date\")",
-            ".group_by(MetalPriceDaily.metal_key)",
-            "MetalPriceDaily.snapshot_date == latest_date_subq.c.latest_date",
-            "MetalPriceDaily.snapshot_date >= start_date,",
-            "MetalPriceDaily.snapshot_date <= end,",
-            ".order_by(MetalPriceDaily.snapshot_date.asc())",
-            "start_date = end - timedelta(days=days - 1)",
-            "select(func.min(MetalPriceDaily.snapshot_date))",
-        ] {
-            assert!(python.contains(line), "{line}");
+        for sql in [LATEST_SQL, HISTORY_SQL, EARLIEST_SQL] {
+            assert!(sql.contains("FROM metal_price_daily"), "{sql}");
         }
-        let models = include_str!("../../../../webapp/models.py");
-        assert!(models.contains("__tablename__ = \"metal_price_daily\""));
-        assert!(models.contains("mapped_column(Numeric(18, 4), nullable=False)"));
         assert!(HISTORY_SQL.contains("ORDER BY snapshot_date ASC"));
         assert!(LATEST_SQL.contains("GROUP BY metal_key"));
         assert!(EARLIEST_SQL.contains("min(snapshot_date)"));

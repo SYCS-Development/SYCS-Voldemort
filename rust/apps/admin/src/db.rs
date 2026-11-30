@@ -111,14 +111,5 @@ mod tests {
         assert_eq!(config.max_connections, 5);
         assert_eq!(config.acquire_timeout, Duration::from_secs(5));
         assert_eq!(config.max_lifetime, Duration::from_secs(60));
-        let python = include_str!("../../../../services/user_state_db.py");
-        for line in [
-            "_pooled_int(\"USER_STATE_DB_POOL_SIZE\", \"DB_POOL_SIZE\", 5, minimum=1)",
-            "_pooled_int(\"USER_STATE_DB_MAX_OVERFLOW\", \"DB_MAX_OVERFLOW\", 10, minimum=0)",
-            "_pooled_int(\"USER_STATE_DB_POOL_TIMEOUT\", \"DB_POOL_TIMEOUT\", 30, minimum=5)",
-            "_pooled_int(\"USER_STATE_DB_POOL_RECYCLE\", \"DB_POOL_RECYCLE\", 1800, minimum=60)",
-        ] {
-            assert!(python.contains(line), "{line}");
-        }
     }
 }

@@ -122,25 +122,3 @@ pub async fn unsubscribe_core(push: &Push, endpoint: &str) -> Result<Value, Fail
         .await?;
     Ok(json!({"ok": true, "deleted": deleted}))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// 文と答えの形が Python の webapp/app.py と同じこと（基準の例に出ない文も、ここで見る）。
-    #[test]
-    fn the_texts_follow_webapp() {
-        let python = include_str!("../../../../../webapp/app.py");
-        for line in [
-            DISABLED_REASON,
-            DISABLED_DETAIL,
-            FULL_DETAIL,
-            "\"notify_time_jst\": f\"{PUSH_NOTIFY_HOUR_JST:02d}:{PUSH_NOTIFY_MINUTE_JST:02d}\",",
-            "headers=_cache_headers(PUSH_PUBLIC_KEY_CACHE_SECONDS),",
-            "return {\"ok\": True, \"deleted\": int(result.rowcount or 0)}",
-            "if int(current_count or 0) >= PUSH_MAX_SUBSCRIPTIONS:",
-        ] {
-            assert!(python.contains(line), "{line}");
-        }
-    }
-}

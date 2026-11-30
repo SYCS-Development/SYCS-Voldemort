@@ -334,17 +334,6 @@ mod tests {
             latest
         ));
         assert!(forecast_has_drift(Some(&json!({})), None));
-        let python = include_str!("../../../../webapp/repair_service.py");
-        for line in [
-            "if latest_snapshot_date_iso and as_of_date != latest_snapshot_date_iso:",
-            "if not isinstance(daily, list) or len(daily) == 0:",
-            "if not isinstance(first.get(\"date\"), str):",
-            "latest_snapshot_date_iso = next(iter(latest_dates)).isoformat() if len(latest_dates) == 1 else None",
-            "stmt = select(MetalPriceDaily).order_by(MetalPriceDaily.metal_key.asc(), MetalPriceDaily.snapshot_date.asc())",
-            "if cooldown_until is not None and now < cooldown_until:",
-        ] {
-            assert!(python.contains(line), "{line}");
-        }
     }
 
     /// 数の JSON の鍵と並びが Python の stats と同じこと。

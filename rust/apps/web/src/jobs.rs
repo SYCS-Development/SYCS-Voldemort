@@ -723,7 +723,7 @@ mod tests {
         JobsConfig::from_lookup(move |key| map.get(key).cloned())
     }
 
-    /// 既定と上下限が Python の app.py・repair_service.py と同じこと。日中の作り直しの時刻は、空と未設定を区別する。
+    /// 既定と上下限（Python の頃の app.py・repair_service.py と同じ値）。日中の作り直しの時刻は、空と未設定を区別する。
     #[test]
     fn the_settings_follow_webapp() {
         let defaults = config(&[]).unwrap();
@@ -767,23 +767,6 @@ mod tests {
                     .into()
             ))
         );
-        let app = include_str!("../../../../webapp/app.py");
-        for line in [
-            "env_int(\"FORECAST_REFRESH_MINUTE_JST\", 5, minimum=0, maximum=59)",
-            "os.getenv(\"FORECAST_REFRESH_EXTRA_HOURS_JST\", \"6,12,18\").split(\",\") if hour.strip()",
-            "env_int(\"PUSH_NOTIFY_HOUR_JST\", 11, minimum=0, maximum=23)",
-            "env_int(\"PUSH_NOTIFY_MINUTE_JST\", 0, minimum=0, maximum=59)",
-            "read_env_bool(\"WEB_SCHEDULER_ENABLED\", True)",
-            "read_env_bool(\"METAL_AUTO_REPAIR_ENABLED\", True)",
-            "env_int(\"METAL_AUTO_REPAIR_INTERVAL_MINUTES\", 30, minimum=5)",
-            "read_env_bool(\"METAL_AUTO_REPAIR_FORCE_FORECAST_REFRESH\", False)",
-            "env_int(\"WEB_SCHEDULER_LOCK_CHECK_SECONDS\", 60, minimum=5)",
-            "misfire_grace_time=max(300, METAL_AUTO_REPAIR_INTERVAL_MINUTES * 60),",
-        ] {
-            assert!(app.contains(line), "{line}");
-        }
-        let repair = include_str!("../../../../webapp/repair_service.py");
-        assert!(repair.contains("env_int(\"METAL_REPAIR_RETRY_COOLDOWN_HOURS\", 6, minimum=1)"));
     }
 
     /// 起動時の仕事の順を控える記録係。
@@ -866,21 +849,6 @@ mod tests {
                 "startup_tests"
             ]
         );
-        let app = include_str!("../../../../webapp/app.py");
-        let order = [
-            "    await collect_daily_data()\n    if METAL_AUTO_REPAIR_ENABLED:",
-            "await auto_repair_metalprice_data(force_forecast_refresh=METAL_AUTO_REPAIR_FORCE_FORECAST_REFRESH)",
-            "await dispatch_top_delta_notification(enforce_schedule_time=True)",
-            "    await _run_startup_test_jobs()",
-        ];
-        let mut last = 0;
-        for line in order {
-            let at = app
-                .find(line)
-                .unwrap_or_else(|| panic!("{line:?} が app.py に無い"));
-            assert!(at > last, "{line:?} の並びが app.py と違う");
-            last = at;
-        }
     }
 
     /// 登録した仕事の中身が、Python の登録と同じ関数を同じ引数で呼ぶこと。
@@ -964,8 +932,5 @@ mod tests {
         let plain = JobError::new("RuntimeError", "すべての金属価格の取得に失敗した。");
         assert_eq!(run(vec![Err(plain), Ok(4)], true).await, None);
         assert_eq!(*attempts.lock().unwrap(), 1);
-        let app = include_str!("../../../../webapp/app.py");
-        assert!(app.contains("return isinstance(exc, (OperationalError, ProgrammingError))"));
-        assert!(app.contains("if attempt == 0 and await _try_db_self_heal(context=\"collect_daily_snapshot\", exc=e):"));
     }
 }

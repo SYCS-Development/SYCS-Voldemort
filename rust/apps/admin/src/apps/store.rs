@@ -393,14 +393,9 @@ mod tests {
 
     use super::*;
 
-    /// 読み込めないときの文が Python と同じ書き方であること（秒は四捨五入した整数。Python の `:.0f` と同じ偶数への丸め）。
+    /// 読み込めないときの文（Python の頃と同じ文。秒は四捨五入した整数で、Python の `:.0f` と同じ偶数への丸め）。
     #[test]
-    fn the_not_loaded_message_matches_python() {
-        let source = include_str!("../../../../../services/settings_pg.py");
-        assert!(source.contains(
-            "f\"設定を Postgres から {self._load_timeout:.0f} 秒以内に読み込めませんでした。\""
-        ));
-        assert!(source.contains("\"接続先と、ログの [settings] の警告を確かめてください。\""));
+    fn the_not_loaded_message_rounds_seconds_to_even() {
         assert_eq!(
             not_loaded_message(Duration::from_secs(30)),
             "設定を Postgres から 30 秒以内に読み込めませんでした。接続先と、ログの [settings] の警告を確かめてください。"
@@ -408,13 +403,9 @@ mod tests {
         assert!(not_loaded_message(Duration::from_secs_f64(2.5)).contains(" 2 秒"));
     }
 
-    /// 書き込みが待ちきれなかったときの文が、Python の `transact` の `TimeoutError` と同じ書き方であること。
+    /// 書き込みが待ちきれなかったときの誤り（Python の頃の `transact` の `TimeoutError` と同じ型と文）。
     #[test]
-    fn the_write_timeout_message_matches_python() {
-        let source = include_str!("../../../../../services/settings_pg.py");
-        assert!(source.contains(
-            "raise TimeoutError(f\"設定の保存が {self._write_timeout:.0f} 秒以内に終わりませんでした。\")"
-        ));
+    fn the_write_timeout_is_a_timeout_error() {
         let crash = write_crash(&WriteError::Timeout(Duration::from_secs(10)));
         assert_eq!(
             crash,

@@ -533,8 +533,11 @@ mod tests {
     }
 
     /// 本文は json.dumps の既定の区切り（`", "`・`": "`）で、ASCII 以外はそのまま、鍵は title・body・url・tag の順。
+    /// 配信の記録の種類（`daily_top_delta`）は、本番の DB に残っている記録と同じ値（Python の頃の
+    /// `NOTIFY_TOP_DELTA_TYPE`）。
     #[test]
     fn payloads_are_dumped_like_python() {
+        assert_eq!(NOTIFY_TOP_DELTA_TYPE, "daily_top_delta");
         assert_eq!(
             build_push_payload(
                 DAILY_TITLE,
@@ -551,20 +554,6 @@ mod tests {
             build_push_payload("a\"b", "c\nd", "/"),
             r#"{"title": "a\"b", "body": "c\nd", "url": "/", "tag": "metal-daily-delta"}"#
         );
-        let push = include_str!("../../../../../webapp/push_service.py");
-        assert!(push.contains("\"tag\": \"metal-daily-delta\","));
-        assert!(push.contains("return json.dumps(payload, ensure_ascii=False)"));
-        let app = include_str!("../../../../../webapp/app.py");
-        for line in [
-            "title=\"本日の価格変動通知 (JST 11:00)\",",
-            "body=f\"{spec.display_name}の前日差が最大: {delta_sign}{delta_value:.2f} 円/g ({snapshot_date})\",",
-            "title=\"【テスト】起動時 Push 通知\",",
-            "body=f\"{spec.display_name} 変動テスト: {delta_sign}{delta_value:.2f} 円/g ({snapshot_date})\",",
-            ".values(detail=f\"{metal_key}:{delta_value}:ok={success_count}:stale={len(stale_endpoints)}\")",
-            "NOTIFY_TOP_DELTA_TYPE = \"daily_top_delta\"",
-        ] {
-            assert!(app.contains(line), "{line}");
-        }
     }
 
     /// 絶対値の比べ方（桁を落とさない）・符号（-0 は + 側）・.2f の偶数への丸め。
@@ -657,7 +646,7 @@ mod tests {
         );
     }
 
-    /// 起動時のテストの設定の既定と、走らせてよいかの決め方（app.py の文と突き合わせる）。
+    /// 起動時のテストの設定の既定（Python の頃の app.py と同じ値）と、走らせてよいかの決め方。
     #[test]
     fn startup_tests_follow_webapp() {
         let defaults = StartupTestConfig::from_lookup(|_| None);
@@ -698,16 +687,5 @@ mod tests {
             })
         });
         assert!(read.mode && !read.force_snapshot_refresh);
-        let app = include_str!("../../../../../webapp/app.py");
-        for line in [
-            "STARTUP_TEST_MODE = read_env_bool(\"STARTUP_TEST_MODE\", False)",
-            "STARTUP_TEST_REQUIRE_DOCKER = read_env_bool(\"STARTUP_TEST_REQUIRE_DOCKER\", True)",
-            "STARTUP_TEST_RUN_PUSH_ON_BOOT = read_env_bool(\"STARTUP_TEST_RUN_PUSH_ON_BOOT\", False)",
-            "STARTUP_TEST_RUN_MIDNIGHT_JOB_ON_BOOT = read_env_bool(\"STARTUP_TEST_RUN_MIDNIGHT_JOB_ON_BOOT\", False)",
-            "STARTUP_TEST_FORCE_SNAPSHOT_REFRESH = read_env_bool(\"STARTUP_TEST_FORCE_SNAPSHOT_REFRESH\", True)",
-            "return \"docker\" in cgroup_text or \"containerd\" in cgroup_text or \"kubepods\" in cgroup_text",
-        ] {
-            assert!(app.contains(line), "{line}");
-        }
     }
 }

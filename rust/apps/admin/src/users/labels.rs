@@ -189,35 +189,65 @@ mod tests {
         text.parse().unwrap()
     }
 
-    /// 表が Python のソース（webapp_admin/api/users.py）と同じ中身・同じ並びであること。
+    fn keys(table: &[(&'static str, &'static str)]) -> Vec<&'static str> {
+        table.iter().map(|(key, _)| *key).collect()
+    }
+
+    /// 表の鍵が、本番の DB（`status`・`event_type`・`abilities_json` の鍵）に入っている値と同じであること（Python の
+    /// 頃の `webapp_admin/api/users.py` の表と同じ鍵と並び。`event_label` は定期同期の接頭辞をこの順に見る）。言葉は
+    /// 画面の表示なので、ここでは鍵だけを固定する（言葉の一部は基準 `users_state/` が確かめる）。
     #[test]
-    fn the_tables_match_the_python_source() {
-        let python = include_str!("../../../../../webapp_admin/api/users.py");
-        let tables: [(&str, &[(&str, &str)]); 6] = [
-            ("STATUS_LABELS", &STATUS_LABELS),
-            ("STATUS_TONES", &STATUS_TONES),
-            ("EVENT_LABELS", &EVENT_LABELS),
-            ("SYNC_PREFIX_LABELS", &SYNC_PREFIX_LABELS),
-            ("SYNC_SOURCE_LABELS", &SYNC_SOURCE_LABELS),
-            ("ABILITY_LABELS", &ABILITY_LABELS),
-        ];
-        for (name, table) in tables {
-            let start = python
-                .find(&format!("{name}: dict[str, str] = {{"))
-                .unwrap_or_else(|| panic!("{name} が users.py に無い"));
-            let body = &python[start..];
-            let body = &body[..body.find("\n}").unwrap()];
-            let lines: Vec<String> = body
-                .lines()
-                .skip(1)
-                .map(|line| line.trim().to_string())
-                .collect();
-            let ours: Vec<String> = table
-                .iter()
-                .map(|(key, label)| format!("\"{key}\": \"{label}\","))
-                .collect();
-            assert_eq!(lines, ours, "{name}");
-        }
+    fn the_table_keys_are_the_stored_values() {
+        assert_eq!(
+            keys(&STATUS_LABELS),
+            ["active", "left", "kicked", "banned", "unbanned", "unknown"]
+        );
+        assert_eq!(
+            keys(&STATUS_TONES),
+            ["active", "banned", "kicked", "left", "unbanned"]
+        );
+        assert_eq!(
+            keys(&EVENT_LABELS),
+            [
+                "member_join",
+                "member_leave",
+                "member_kick",
+                "member_ban",
+                "member_unban",
+                "member_nickname_changed",
+                "member_role_changed",
+                "member_timeout_set",
+                "member_timeout_cleared",
+                "voice_join",
+                "voice_leave",
+                "voice_move",
+                "sync_discovered_member",
+                "sync_discovered_ban",
+                "sync_mark_left",
+            ]
+        );
+        assert_eq!(
+            keys(&SYNC_PREFIX_LABELS),
+            ["sync_member_", "sync_ban_", "sync_left_"]
+        );
+        assert_eq!(
+            keys(&SYNC_SOURCE_LABELS),
+            ["on_ready", "auto_repair", "manual_signal", "startup_sync"]
+        );
+        assert_eq!(
+            keys(&ABILITY_LABELS),
+            [
+                "administrator",
+                "manage_guild",
+                "kick_members",
+                "ban_members",
+                "moderate_members",
+                "manage_roles",
+                "trusted_user",
+                "bypass_role",
+                "is_bot",
+            ]
+        );
     }
 
     /// 状態・色・イベント・権限の言葉（空・None・表に無いもの・定期同期の起点）。

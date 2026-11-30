@@ -226,17 +226,6 @@ mod tests {
             database_url(&compose),
             "postgresql://metal_user:s3cretPassw0rd@postgres:5432/metal_prices"
         );
-        let python = include_str!("../../../../webapp/db.py");
-        for line in [
-            "dsn = os.getenv(\"POSTGRES_DSN\")",
-            "quote_plus(os.getenv(\"POSTGRES_USER\", \"postgres\"))",
-            "os.getenv(\"POSTGRES_PASSWORD\") or _read_secret_file(os.getenv(\"POSTGRES_PASSWORD_FILE\")) or \"postgres\"",
-            "host = os.getenv(\"POSTGRES_HOST\", \"localhost\")",
-            "port = os.getenv(\"POSTGRES_PORT\", \"5432\")",
-            "db_name = os.getenv(\"POSTGRES_DB\", \"metal_prices\")",
-        ] {
-            assert!(python.contains(line), "{line}");
-        }
     }
 
     /// DSN はそのまま（SQLAlchemy のドライバ指定だけ落とす）。パスワードは環境変数がファイルより先。記号は逃がす。
@@ -259,7 +248,7 @@ mod tests {
         assert!(database_url(&unreadable).contains(":postgres@"));
     }
 
-    /// 束の大きさの既定と下限が Python の webapp/db.py と同じこと。
+    /// 束の大きさの既定と下限（Python の頃の webapp/db.py と同じ値）。
     #[test]
     fn the_pool_follows_webapp_db() {
         let defaults = PoolConfig::from_env(&env(&[]));
@@ -275,16 +264,6 @@ mod tests {
         assert_eq!(floored.max_connections, 1);
         assert_eq!(floored.acquire_timeout, Duration::from_secs(5));
         assert_eq!(floored.max_lifetime, Duration::from_secs(60));
-        let python = include_str!("../../../../webapp/db.py");
-        for line in [
-            "env_int(\"DB_POOL_SIZE\", 5, minimum=1)",
-            "env_int(\"DB_MAX_OVERFLOW\", 10, minimum=0)",
-            "env_int(\"DB_POOL_TIMEOUT\", 30, minimum=5)",
-            "env_int(\"DB_POOL_RECYCLE\", 1800, minimum=60)",
-            "pool_pre_ping=True",
-        ] {
-            assert!(python.contains(line), "{line}");
-        }
     }
 
     /// Postgres に届かなければ、版を確かめられず、定期の仕事を動かさないこと（起動は止めない）。
@@ -298,37 +277,12 @@ mod tests {
         assert!(!startup_schema_check(&pool).await);
     }
 
-    /// `"…"` の中身（`marker` のすぐあと）。
-    fn quoted_after(text: &str, marker: &str) -> Option<String> {
-        let rest = &text[text.find(marker)? + marker.len()..];
-        let rest = rest.strip_prefix('"')?;
-        Some(rest[..rest.find('"')?].to_string())
-    }
-
-    /// [`EXPECTED_REVISION`] が、migrations/versions のどの移行からも「前の版」にされていない、ただ 1 つの版
-    /// （Alembic の head）であること。移行を足したら、ここが落ちる（Rust の読み方を確かめてから版を上げる）。
+    /// [`EXPECTED_REVISION`] が `0005` であること。本番の DB の `alembic_version` に残っている版（Python の頃の Alembic
+    /// の head、`migrations/versions/0005_forecast_baseline.py`）と同じでなければならない（違うと、本番の DB を
+    /// 「知らない版」と読んで定期の仕事を止める）。表の形を変えるときは、版の上げ方を決めてからここを直す。
     #[test]
-    fn the_expected_revision_is_the_alembic_head() {
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../migrations/versions");
-        let mut revisions = Vec::new();
-        let mut parents = Vec::new();
-        for entry in std::fs::read_dir(dir).unwrap() {
-            let path = entry.unwrap().path();
-            if path.extension().and_then(|e| e.to_str()) != Some("py") {
-                continue;
-            }
-            let text = std::fs::read_to_string(&path).unwrap();
-            let revision = quoted_after(&text, "\nrevision: str = ");
-            revisions.push(revision.unwrap_or_else(|| panic!("{} に版が無い", path.display())));
-            if let Some(parent) = quoted_after(&text, "\ndown_revision: Union[str, None] = ") {
-                parents.push(parent);
-            }
-        }
-        let heads: Vec<String> = revisions
-            .into_iter()
-            .filter(|revision| !parents.contains(revision))
-            .collect();
-        assert_eq!(heads, [EXPECTED_REVISION]);
+    fn the_expected_revision_is_fixed() {
+        assert_eq!(EXPECTED_REVISION, "0005");
         assert!(SchemaCheck::Current.allows_jobs());
         assert!(!SchemaCheck::Missing.allows_jobs());
         assert!(!SchemaCheck::Other(vec!["0004".to_string()]).allows_jobs());

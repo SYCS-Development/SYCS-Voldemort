@@ -212,18 +212,23 @@ where
 mod tests {
     use super::*;
 
-    /// 配信元・名乗る名前・待ち時間が Python と同じであること。
+    /// 配信元（国土地理院のタイル）・名乗る名前・出典の表示・待ち時間（Python の頃の `_TILE_URL`・`_TILE_UA`・
+    /// `_TILE_ATTRIBUTION`・`total=3` と同じ）。場所と名乗りと出典は、外の配信元との約束なので値で固定する。
     #[test]
-    fn the_tile_source_matches_python() {
-        let python = include_str!("../../../../../services/earthquake_service.py");
-        assert!(python.contains(&format!("_TILE_URL = \"{TILE_URL}\"")));
-        assert!(python.contains(&format!("_TILE_UA = \"{TILE_USER_AGENT}\"")));
-        assert!(python.contains("timeout=aiohttp.ClientTimeout(total=3),"));
+    fn the_tile_source_is_fixed() {
+        assert_eq!(
+            TILE_URL,
+            "https://cyberjapandata.gsi.go.jp/xyz/blank/{z}/{x}/{y}.png"
+        );
+        assert_eq!(
+            TILE_USER_AGENT,
+            "VoldermortBot/1.0 (earthquake alert; contact: github)"
+        );
         assert_eq!(TILE_TIMEOUT, Duration::from_secs(3));
-        assert!(python.contains(&format!(
-            "_TILE_ATTRIBUTION = \"{}\"",
-            compose::TILE_ATTRIBUTION
-        )));
+        assert_eq!(
+            compose::TILE_ATTRIBUTION,
+            "地理院タイル・地球地図日本（国土地理院）を加工して作成"
+        );
     }
 
     /// 埋め込んだ県の形が、リポジトリの直下（Python が読むもの）と同じファイルであること。
@@ -239,15 +244,10 @@ mod tests {
         }
     }
 
-    /// 色・大きさ・県庁所在地の表が Python と同じであること（Python のソースと突き合わせる）。
+    /// 札の字が震度の段ごとに決まっていること（Python の頃の表と同じ）。色・大きさ・県庁所在地は、地図の基準
+    /// （`tests/earthquake_map_golden.rs`）が画素で確かめる。
     #[test]
-    fn the_tables_match_python() {
-        let python = include_str!("../../../../../services/earthquake_service.py");
-        for (name, lat, lon) in geo::PREF_CENTERS {
-            let line = format!("    \"{name}\": ({lat:.3}, {lon:.3}),");
-            assert!(python.contains(&line), "{line}");
-        }
-        assert_eq!(python.matches("\": (").count(), 47, "県の数");
+    fn the_badge_labels_are_fixed() {
         for (value, label) in [
             (10, "1"),
             (20, "2"),
@@ -259,27 +259,7 @@ mod tests {
             (60, "6+"),
             (70, "7"),
         ] {
-            let scale = compose::Scale::new(value);
-            let [r, g, b] = scale.fill_rgb();
-            assert!(
-                python.contains(&format!("    {value}: ({r}, {g}, {b}),")),
-                "{value} の色"
-            );
-            assert!(
-                python.contains(&format!("    {value}: \"{label}\",")),
-                "{value} の字"
-            );
-            assert_eq!(scale.badge_label(), label);
+            assert_eq!(compose::Scale::new(value).badge_label(), label);
         }
-        let [r, g, b] = tiles::MAP_SEA;
-        assert!(python.contains(&format!("_MAP_SEA = ({r}, {g}, {b})")));
-        let [r, g, b] = tiles::MAP_LAND;
-        assert!(python.contains(&format!("_MAP_LAND = ({r}, {g}, {b})")));
-        let [r, g, b] = tiles::MAP_LINE;
-        assert!(python.contains(&format!("_MAP_LINE = ({r}, {g}, {b})")));
-        let (w, h) = tiles::MAP_SIZE;
-        assert!(python.contains(&format!("_MAP_W, _MAP_H = {w}, {h}")));
-        assert!(python.contains(&format!("_MAP_SS = {}", compose::MAP_SS)));
-        assert!(python.contains(&format!("_TILE_SZ = {}", tiles::TILE_SIZE)));
     }
 }

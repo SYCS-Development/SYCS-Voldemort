@@ -355,13 +355,5 @@ mod tests {
         assert_eq!(Outcome::Unexpected(String::new()).kind(), "unexpected");
         assert_eq!(Outcome::NotConfigured.kind(), "not_configured");
         assert_eq!(rejected(None).kind(), "push_error");
-        let python = include_str!("../../../../../webapp/push_service.py");
-        for line in [
-            "if not config.private_key or not config.subject:",
-            "if status_code in {404, 410}:",
-            "vapid_claims={\"sub\": config.subject},",
-        ] {
-            assert!(python.contains(line), "{line}");
-        }
     }
 }

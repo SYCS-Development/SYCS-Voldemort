@@ -205,27 +205,12 @@ impl DispatchStore for PgDispatchStore {
 mod tests {
     use super::*;
 
-    /// 文が Python のモデルと app.py と同じ表・列・制約を使うこと。
+    /// 文が本番の DB の表・制約（`notification_dispatch`・`uq_notification_dispatch_type_date`。Python の頃の
+    /// models.py と同じ）を使い、枠を `pending` で取ること。
     #[test]
     fn the_statements_follow_webapp() {
-        let models = include_str!("../../../../../webapp/models.py");
-        for line in [
-            "__tablename__ = \"notification_dispatch\"",
-            "name=\"uq_notification_dispatch_type_date\",",
-            "detail: Mapped[str | None] = mapped_column(String(255), nullable=True)",
-        ] {
-            assert!(models.contains(line), "{line}");
-        }
-        let app = include_str!("../../../../../webapp/app.py");
-        for line in [
-            ".on_conflict_do_nothing(constraint=\"uq_notification_dispatch_type_date\")",
-            "detail=\"pending\",",
-            "subscriptions = list((await session.scalars(select(PushSubscription))).all())",
-            "delete(PushSubscription).where(PushSubscription.endpoint.in_(stale_endpoints))",
-            "delete(NotificationDispatch).where(NotificationDispatch.id == dispatch_id)",
-        ] {
-            assert!(app.contains(line), "{line}");
-        }
+        assert!(CLAIM_SQL.starts_with("INSERT INTO notification_dispatch ("));
+        assert!(CLAIM_SQL.contains("VALUES ($1, $2::date, 'pending')"));
         assert!(CLAIM_SQL.contains("uq_notification_dispatch_type_date DO NOTHING RETURNING id"));
         assert!(
             !SUBSCRIPTIONS_SQL.contains("ORDER BY"),

@@ -721,41 +721,6 @@ mod tests {
         );
     }
 
-    /// 文字の上限・期間の単位・真と読む文字・0 以下の単位が、Python のソースと同じであること。
-    #[test]
-    fn constants_match_python() {
-        let security = include_str!("../../../../../webapp_admin/security.py");
-        assert!(security.contains(&format!("MAX_STR_LEN = {}\n", max_str_len())));
-        let duration = include_str!("../../../../../webapp_admin/schema/duration.py");
-        assert!(duration.contains(&format!("return value, \"{SECOND_LABEL}\"")));
-        for (label, factor) in &vocabulary().units {
-            assert!(duration.contains(&format!("(\"{label}\", ")), "{label}");
-            assert!(*factor > 0);
-        }
-        let types = include_str!("../../../../../webapp_admin/schema/types_def.py");
-        let words: Vec<String> = TRUE_WORDS.iter().map(|w| format!("\"{w}\"")).collect();
-        assert!(types.contains(&format!("in ({})", words.join(", "))));
-        let validation = include_str!("../../../../../webapp_admin/schema/validation.py");
-        for message in [
-            CHOOSE,
-            NOT_AN_ID,
-            NOT_IN_LIST,
-            NOT_A_NUMBER,
-            NOT_A_DURATION,
-            NOT_A_CHOICE,
-            NOT_AVAILABLE,
-            NO_CHOICES,
-            NOT_A_LIST,
-            UNKNOWN_CHOICE,
-            REQUIRED,
-            UNKNOWN_FIELD,
-            READ_ONLY,
-            UNKNOWN_ITEM_FIELD,
-        ] {
-            assert!(validation.contains(&format!("\"{message}\"")), "{message}");
-        }
-    }
-
     /// 期間の書き方（割り切れる一番大きい単位。0 以下と割り切れないものは秒）。
     #[test]
     fn durations_are_humanized_like_python() {
