@@ -315,4 +315,20 @@ if docker exec sycs-voldemort-web sh -c 'grep -q "空の DB だったので" /ap
 fi
 echo "9. まっさらな環境へ、文書の手順のとおりに戻せる（相場・設定・通知の鍵・管理画面の秘密鍵）"
 
+# 10. 文書の注意書きが本当であること（最後に見る。ここから先、この環境の DB には入れなくなる）。
+#     ロールのファイルを、metal_user の行を落とさずにそのまま流すと、metal_user のパスワードが古い環境のものに
+#     書き換わり、新しいパスワードのファイルでは入れなくなる。これが起きなくなったら（pg_dumpall がパスワードを
+#     書かなくなった、など）、9-3 の grep と文書の注意は要らなくなるので、ここが落ちて知らせる。
+login() {
+    compose exec -T postgres-backup sh -c '
+        export PGPASSWORD="$(cat /shared/postgres_password)"
+        psql -h postgres -U metal_user -d postgres -tA -c "SELECT 1"' 2>/dev/null || true
+}
+[ "$(login)" = "1" ] || fail "戻したあと、新しいパスワードで入れない（9-3 で書き換わった？）"
+compose exec -T postgres-backup sh -c '
+    export PGPASSWORD="$(cat /shared/postgres_password)"
+    psql -h postgres -U metal_user -d postgres -q -f "$(ls -t /backups/globals-*.sql | head -n 1)"' >/dev/null 2>&1 || true
+[ "$(login)" != "1" ] || fail "ロールをそのまま流しても、新しいパスワードで入れた（文書の注意と 9-3 の grep が要らなくなった？）"
+echo "10. ロールをそのまま流すと、新しいパスワードで入れなくなる（文書の注意のとおり。だから metal_user の行を落とす）"
+
 echo "OK: compose のファイルのとおりに全部を一緒に起こして、nginx を通して届く"
