@@ -29,8 +29,12 @@
 #     gh workflow run ci.yml --ref <その PR のブランチ>
 #
 # 人が起こした run なら、Autofix が直した constraints.txt をブランチに積み、検査を回し直す。
-# （この手順は、まだ実際の Dependabot の PR では使っていない。最初に使ったときに、この注を事実に合わせること。
-# constraints.txt の行そのものを Dependabot が上げてくるかも、最初の PR を見るまで分からない。）
+# （この手順は、まだ実際の Dependabot の PR では使っていない。最初に使ったときに、この注を事実に合わせること。）
+#
+# **constraints.txt の行も、Dependabot は依存として見張る**（constraints.txt を入れた直後の回のログで確かめた。
+# requirements.txt に無い aiofiles・anyio などを 1 つずつ「needs updating」と確かめていた。2026-11-30）。
+# だから週次の PR には、間接の依存の上げも混ざる。組で上げないと解けないもの（pydantic と pydantic-core など）を
+# 片方だけ上げた PR は、上の「合わないとき」と同じ形で落ちる。直し方も同じ（回し直せば、合わない行が解き直される）。
 version: 2
 
 updates:
