@@ -56,7 +56,7 @@ docker compose up -d
 ### バックアップ
 
 `postgres-backup` が毎日 4 時（JST）に Postgres の 2 つの DB と、Postgres に
-入っていない `settings.json`・VAPID の鍵を取ります。設定値と戻し方は
+入っていない VAPID の鍵・管理画面の秘密鍵などを取ります。設定値と戻し方は
 [docs/BACKUP.ja.md](BACKUP.ja.md) にまとめました。
 
 **取ったものはホスト内の `postgres_backups` ボリュームにしかありません。**
