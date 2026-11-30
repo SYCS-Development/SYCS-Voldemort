@@ -135,7 +135,8 @@ impl PushStore for FakeTable {
                 let mut rows = self.rows();
                 let found = rows.iter().find(|row| row.endpoint == endpoint).cloned();
                 // 最初に探した直後に、別の要求が入れた行（generate.py と同じ）。
-                let race = std::mem::take(&mut *self.race.lock().unwrap_or_else(PoisonError::into_inner));
+                let race =
+                    std::mem::take(&mut *self.race.lock().unwrap_or_else(PoisonError::into_inner));
                 for spec in &race {
                     let id = next_id(&rows);
                     rows.push(row_of(id, spec));
@@ -177,7 +178,10 @@ impl PushStore for FakeTable {
         Box::pin(async move { answer })
     }
 
-    fn insert_subscription<'a>(&'a self, fields: &'a SubscriptionFields) -> StoreFuture<'a, Inserted> {
+    fn insert_subscription<'a>(
+        &'a self,
+        fields: &'a SubscriptionFields,
+    ) -> StoreFuture<'a, Inserted> {
         let mut args = vec![json!(fields.endpoint)];
         args.extend(Self::fields_args(fields));
         record(&self.calls, "insert_subscription", args);

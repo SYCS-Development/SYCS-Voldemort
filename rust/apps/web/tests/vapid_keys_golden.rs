@@ -167,7 +167,10 @@ fn test_keys_are_written_and_read_like_python() {
             let pem = entry[field].as_str().unwrap();
             let loaded = vapid::parse_private_key_pem(pem)
                 .unwrap_or_else(|e| panic!("{name}: {field} を Rust が読めない: {e}"));
-            assert!(loaded == secret, "{name}: {field} を Rust が別の鍵として読んだ");
+            assert!(
+                loaded == secret,
+                "{name}: {field} を Rust が別の鍵として読んだ"
+            );
         }
     }
 }
@@ -213,7 +216,8 @@ fn configs_are_loaded_like_python() {
         let lookup = move |key: &str| env.get(key).cloned();
         let generate_with = case["generate_with"].as_str().map(str::to_string);
         let generate = || -> Result<SecretKey, VapidError> {
-            let key = generate_with.unwrap_or_else(|| panic!("「{name}」: 例に書いていない鍵の生成"));
+            let key =
+                generate_with.unwrap_or_else(|| panic!("「{name}」: 例に書いていない鍵の生成"));
             Ok(test_key(&data, &key))
         };
         let got = match vapid::load_vapid_config(&lookup, generate) {
@@ -234,7 +238,9 @@ fn configs_are_loaded_like_python() {
             _ => false,
         };
         if !same {
-            wrong.push(format!("「{name}」の設定:\n    Python {want}\n    Rust   {got}"));
+            wrong.push(format!(
+                "「{name}」の設定:\n    Python {want}\n    Rust   {got}"
+            ));
         }
         let files = read_tree(dir.path());
         if files != case["files_after"] {
@@ -244,7 +250,12 @@ fn configs_are_loaded_like_python() {
             ));
         }
     }
-    assert!(wrong.is_empty(), "Python と違う（{} 件）:\n{}", wrong.len(), wrong.join("\n"));
+    assert!(
+        wrong.is_empty(),
+        "Python と違う（{} 件）:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
 }
 
 /// 送るときの秘密鍵の読み方が pywebpush と同じ鍵になる（か、どちらも読めない）こと。
@@ -259,7 +270,8 @@ fn private_keys_are_read_like_pywebpush() {
         let root = dir.path().to_string_lossy().into_owned();
         place_files(dir.path(), &case["files"]);
         let value = case["value"].as_str().unwrap().replace(TMP, &root);
-        let got = vapid::pywebpush_private_key(&value).map(|secret| vapid::public_key_b64url(&secret));
+        let got =
+            vapid::pywebpush_private_key(&value).map(|secret| vapid::public_key_b64url(&secret));
         let want = case["result"]["public_key"].as_str();
         let same = match (&got, want) {
             (Ok(public), Some(want)) => public == want,
@@ -273,5 +285,10 @@ fn private_keys_are_read_like_pywebpush() {
             ));
         }
     }
-    assert!(wrong.is_empty(), "Python と違う（{} 件）:\n{}", wrong.len(), wrong.join("\n"));
+    assert!(
+        wrong.is_empty(),
+        "Python と違う（{} 件）:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
 }

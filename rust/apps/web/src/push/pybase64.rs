@@ -196,17 +196,15 @@ mod tests {
         assert_eq!(b64decode(b"Zg").unwrap_err(), Base64Error::Padding);
         assert_eq!(b64decode(b"Zm9").unwrap_err(), Base64Error::Padding);
         assert_eq!(b64decode(b"Z").unwrap_err(), Base64Error::ExcessData(1));
-        assert_eq!(
-            b64decode(b"Zm9vZ").unwrap_err(),
-            Base64Error::ExcessData(5)
-        );
+        assert_eq!(b64decode(b"Zm9vZ").unwrap_err(), Base64Error::ExcessData(5));
         // 標準の読み方では `-`・`_` は 64 文字の外なので飛ばし、残る `8` の 1 字が余る。
-        assert_eq!(
-            b64decode(b"-_8=").unwrap_err(),
-            Base64Error::ExcessData(1)
-        );
+        assert_eq!(b64decode(b"-_8=").unwrap_err(), Base64Error::ExcessData(1));
         assert_eq!(urlsafe_b64decode(b"-_8=").unwrap(), [0xfb, 0xff]);
-        assert!(Base64Error::Padding.to_string().contains("Incorrect padding"));
+        assert!(
+            Base64Error::Padding
+                .to_string()
+                .contains("Incorrect padding")
+        );
     }
 
     /// py_vapid の読み方: どちらの 64 文字も受け、`=` は字の数から足す（飛ばす字も数える）。

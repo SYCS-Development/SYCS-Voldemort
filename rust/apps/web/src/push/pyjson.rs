@@ -208,7 +208,8 @@ fn utf8(bytes: &[u8]) -> Result<Vec<u32>, LoadError> {
                 }
                 match bad {
                     [0xed, second @ 0xa0..=0xbf, third @ 0x80..=0xbf, ..] => {
-                        let code = 0xd000 | (u32::from(second & 0x3f) << 6) | u32::from(third & 0x3f);
+                        let code =
+                            0xd000 | (u32::from(second & 0x3f) << 6) | u32::from(third & 0x3f);
                         out.push(code);
                         rest = &bad[3..];
                     }
@@ -403,7 +404,8 @@ impl<T: Text + ?Sized> Scanner<'_, T> {
                             next = after + 1;
                             continue;
                         }
-                        index = self.comma(after, b']', "Illegal trailing comma before end of array")?;
+                        index =
+                            self.comma(after, b']', "Illegal trailing comma before end of array")?;
                         continue 'value;
                     }
                     Frame::Dict(items, key) => {
@@ -422,7 +424,8 @@ impl<T: Text + ?Sized> Scanner<'_, T> {
                             next = after + 1;
                             continue;
                         }
-                        let at = self.comma(after, b'}', "Illegal trailing comma before end of object")?;
+                        let at =
+                            self.comma(after, b'}', "Illegal trailing comma before end of object")?;
                         let (name, at) = self.key(at)?;
                         *key = Some(name);
                         index = at;
@@ -704,7 +707,10 @@ mod tests {
             ]))
         );
         assert!(matches!(loads(b"NaN").unwrap(), PyValue::Float(x) if x.is_nan()));
-        assert_eq!(loads(b"-Infinity").unwrap(), PyValue::Float(f64::NEG_INFINITY));
+        assert_eq!(
+            loads(b"-Infinity").unwrap(),
+            PyValue::Float(f64::NEG_INFINITY)
+        );
         assert_eq!(loads(b"1e400").unwrap(), PyValue::Float(f64::INFINITY));
         assert_eq!(loads(b"-0").unwrap(), PyValue::Int("-0".to_string()));
     }
@@ -720,7 +726,10 @@ mod tests {
         );
         assert_eq!(position(r#"{"endpoint":"#), Some((12, "Expecting value")));
         assert_eq!(position(r#"{"a" 1}"#), Some((5, "Expecting ':' delimiter")));
-        assert_eq!(position(r#"{"a":1 "b"}"#), Some((7, "Expecting ',' delimiter")));
+        assert_eq!(
+            position(r#"{"a":1 "b"}"#),
+            Some((7, "Expecting ',' delimiter"))
+        );
         assert_eq!(
             position(r#"{"a":1,}"#),
             Some((6, "Illegal trailing comma before end of object"))
@@ -738,11 +747,23 @@ mod tests {
         assert_eq!(position("nul"), Some((0, "Expecting value")));
         assert_eq!(position(r#"{"a":"\x"}"#), Some((6, "Invalid \\escape")));
         assert_eq!(position(r#""\u12""#), Some((2, "Invalid \\uXXXX escape")));
-        assert_eq!(position(r#"["\u12zz"]"#), Some((3, "Invalid \\uXXXX escape")));
-        assert_eq!(position(r#""abc"#), Some((0, "Unterminated string starting at")));
-        assert_eq!(position("[\"a\u{1}\"]"), Some((3, "Invalid control character at")));
+        assert_eq!(
+            position(r#"["\u12zz"]"#),
+            Some((3, "Invalid \\uXXXX escape"))
+        );
+        assert_eq!(
+            position(r#""abc"#),
+            Some((0, "Unterminated string starting at"))
+        );
+        assert_eq!(
+            position("[\"a\u{1}\"]"),
+            Some((3, "Invalid control character at"))
+        );
         // 位置は文字で数える（é は UTF-8 で 2 バイトだが 1 字。`1` はバイトでは 6 番目、文字では 5 番目）。
-        assert_eq!(position("[\"\u{e9}\" 1]"), Some((5, "Expecting ',' delimiter")));
+        assert_eq!(
+            position("[\"\u{e9}\" 1]"),
+            Some((5, "Expecting ',' delimiter"))
+        );
     }
 
     /// 単独のサロゲート（`\ud800`・UTF-8 に書いたもの）は印を立てて読み、対になったものは 1 字にまとめること。
@@ -754,7 +775,13 @@ mod tests {
         };
         assert!(escaped.has_surrogate);
         let raw = loads(&[b'"', 0xed, 0xa0, 0x80, b'"']).unwrap();
-        assert!(matches!(raw, PyValue::Str(PyStr { has_surrogate: true, .. })));
+        assert!(matches!(
+            raw,
+            PyValue::Str(PyStr {
+                has_surrogate: true,
+                ..
+            })
+        ));
         // 上位のあとに上位: 1 つ目は単独、2 つ目は次の回に読む。
         let PyValue::Str(two) = loads(br#""\ud800\ud800""#).unwrap() else {
             panic!("str のはず");
@@ -767,9 +794,18 @@ mod tests {
     fn encodings_are_detected_like_python() {
         let mut bom = vec![0xef, 0xbb, 0xbf];
         bom.extend_from_slice(b"[1]");
-        assert_eq!(loads(&bom).unwrap(), PyValue::List(Some(vec![PyValue::Int("1".to_string())])));
-        let utf16: Vec<u8> = "[\"\u{e9}\"]".encode_utf16().flat_map(u16::to_le_bytes).collect();
-        assert_eq!(loads(&utf16).unwrap(), PyValue::List(Some(vec![text("\u{e9}")])));
+        assert_eq!(
+            loads(&bom).unwrap(),
+            PyValue::List(Some(vec![PyValue::Int("1".to_string())]))
+        );
+        let utf16: Vec<u8> = "[\"\u{e9}\"]"
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        assert_eq!(
+            loads(&utf16).unwrap(),
+            PyValue::List(Some(vec![text("\u{e9}")]))
+        );
         assert_eq!(loads(&[b'"', 0xff, b'"']), Err(DECODE_ERROR));
         // 先頭が 0 の 5 バイトは UTF-16（BE）と読み、奇数の長さで誤り。
         assert_eq!(loads(&[0, b'[', 0, b']', 0]), Err(DECODE_ERROR));
@@ -785,7 +821,10 @@ mod tests {
         let fine = "9".repeat(MAX_INT_DIGITS);
         assert!(matches!(loads(fine.as_bytes()), Ok(PyValue::Int(_))));
         let deep = format!("{}{}", "[".repeat(100_000), "]".repeat(100_000));
-        assert_eq!(loads(deep.as_bytes()), Err(LoadError::Other("RecursionError")));
+        assert_eq!(
+            loads(deep.as_bytes()),
+            Err(LoadError::Other("RecursionError"))
+        );
         let limit = format!("{}{}", "[".repeat(MAX_DEPTH), "]".repeat(MAX_DEPTH));
         assert!(loads(limit.as_bytes()).is_ok());
         let nested = loads(br#"{"a": {"b": {"c": [1]}}}"#).unwrap();

@@ -41,7 +41,8 @@ pub enum ResolveError {
 }
 
 /// 名前を引いた答えの future。
-pub type ResolveFuture<'a> = Pin<Box<dyn Future<Output = Result<Vec<IpAddr>, ResolveError>> + Send + 'a>>;
+pub type ResolveFuture<'a> =
+    Pin<Box<dyn Future<Output = Result<Vec<IpAddr>, ResolveError>> + Send + 'a>>;
 
 /// 名前の引き方（Python の `loop.getaddrinfo(host, None, proto=IPPROTO_TCP)`。テストは偽物を差す）。
 pub trait Resolver: Send + Sync {
@@ -174,7 +175,9 @@ mod tests {
         fn getaddrinfo<'a>(&'a self, host: &'a str) -> ResolveFuture<'a> {
             self.asked.lock().unwrap().push(host.to_string());
             let answer = self.answers.get(host).cloned().unwrap_or_else(|| {
-                Err(ResolveError::Gai("[Errno -2] Name or service not known".to_string()))
+                Err(ResolveError::Gai(
+                    "[Errno -2] Name or service not known".to_string(),
+                ))
             });
             Box::pin(async move { answer })
         }
@@ -208,24 +211,48 @@ mod tests {
         let settings = PushSettings::default();
         let resolver = table();
         let cases = [
-            (" https://fcm.googleapis.com/fcm/send/x \n", "ok:https://fcm.googleapis.com/fcm/send/x"),
-            ("http://fcm.googleapis.com/x", "無効なPush endpointです: http_not_allowed"),
-            ("https://internal.example/x", "無効なPush endpointです: non_public_ip:10.0.0.5"),
-            ("https://empty.example/x", "無効なPush endpointです: dns_resolution_empty"),
+            (
+                " https://fcm.googleapis.com/fcm/send/x \n",
+                "ok:https://fcm.googleapis.com/fcm/send/x",
+            ),
+            (
+                "http://fcm.googleapis.com/x",
+                "無効なPush endpointです: http_not_allowed",
+            ),
+            (
+                "https://internal.example/x",
+                "無効なPush endpointです: non_public_ip:10.0.0.5",
+            ),
+            (
+                "https://empty.example/x",
+                "無効なPush endpointです: dns_resolution_empty",
+            ),
             (
                 "https://nowhere.example/x",
                 "無効なPush endpointです: dns_resolution_failed:[Errno -2] Name or service not known",
             ),
-            ("https://a..b/x", "無効なPush endpointです: invalid_hostname:label empty or too long"),
+            (
+                "https://a..b/x",
+                "無効なPush endpointです: invalid_hostname:label empty or too long",
+            ),
             ("https://8.8.8.8/x", "ok:https://8.8.8.8/x"),
         ];
         for (endpoint, want) in cases {
-            assert_eq!(detail(endpoint, &settings, &resolver).await, want, "{endpoint:?}");
+            assert_eq!(
+                detail(endpoint, &settings, &resolver).await,
+                want,
+                "{endpoint:?}"
+            );
         }
         let asked = resolver.asked.lock().unwrap().clone();
         assert_eq!(
             asked,
-            ["fcm.googleapis.com", "internal.example", "empty.example", "nowhere.example"]
+            [
+                "fcm.googleapis.com",
+                "internal.example",
+                "empty.example",
+                "nowhere.example"
+            ]
         );
         let broken = validate_push_endpoint("https://broken.example/", &settings, &resolver).await;
         assert!(matches!(broken, Err(Failure::Crash(_))));
@@ -252,10 +279,18 @@ mod tests {
     /// Rust の名前の引き方の誤りの文を、Python の gaierror の文に直すこと。
     #[test]
     fn resolver_errors_read_like_python() {
-        let error = std::io::Error::other("failed to lookup address information: Name or service not known");
-        assert_eq!(gai_error(&error), ResolveError::Gai("[Errno -2] Name or service not known".to_string()));
+        let error = std::io::Error::other(
+            "failed to lookup address information: Name or service not known",
+        );
+        assert_eq!(
+            gai_error(&error),
+            ResolveError::Gai("[Errno -2] Name or service not known".to_string())
+        );
         let unknown = std::io::Error::other("something else");
-        assert_eq!(gai_error(&unknown), ResolveError::Gai("something else".to_string()));
+        assert_eq!(
+            gai_error(&unknown),
+            ResolveError::Gai("something else".to_string())
+        );
         let os = std::io::Error::from_raw_os_error(5);
         assert!(matches!(gai_error(&os), ResolveError::Os(_)));
     }

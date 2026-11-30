@@ -81,7 +81,10 @@ impl std::fmt::Debug for VapidConfig {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("VapidConfig")
             .field("public_key", &self.public_key)
-            .field("private_key", &self.private_key.as_ref().map(|_| "<伏せた>"))
+            .field(
+                "private_key",
+                &self.private_key.as_ref().map(|_| "<伏せた>"),
+            )
             .field("subject", &self.subject)
             .finish()
     }
@@ -174,7 +177,11 @@ impl std::fmt::Display for VapidError {
                 action,
                 path,
                 source,
-            } => write!(f, "{action}ことができません（{}）: {source}", path.display()),
+            } => write!(
+                f,
+                "{action}ことができません（{}）: {source}",
+                path.display()
+            ),
             Self::NotUtf8 { path } => {
                 write!(f, "{} を UTF-8 として読めません", path.display())
             }
@@ -603,8 +610,8 @@ pub fn pywebpush_private_key(value: &str) -> Result<SecretKey, VapidKeyError> {
 /// 落とし、残りの行をつないだもの〕、含まなければ全体を `from_der`）。
 pub fn pyvapid_from_file(path: &Path) -> Result<SecretKey, VapidKeyError> {
     let bytes = fs::read(path).map_err(|e| key_error(format!("鍵のファイルを読めません: {e}")))?;
-    let text = String::from_utf8(bytes)
-        .map_err(|_| key_error("鍵のファイルを UTF-8 として読めません"))?;
+    let text =
+        String::from_utf8(bytes).map_err(|_| key_error("鍵のファイルを UTF-8 として読めません"))?;
     let text = universal_newlines(&text);
     if text.contains("-----BEGIN") {
         let lines = split_lines(&text);
@@ -683,8 +690,14 @@ mod tests {
         let normalized = |raw: Option<&str>| normalize_vapid_subject(raw).0;
         assert_eq!(normalized(None), DEFAULT_VAPID_SUBJECT);
         assert_eq!(normalized(Some(" \u{3000} ")), DEFAULT_VAPID_SUBJECT);
-        assert_eq!(normalized(Some(" ops@example.com ")), "mailto:ops@example.com");
-        assert_eq!(normalized(Some("https://example.com")), "https://example.com");
+        assert_eq!(
+            normalized(Some(" ops@example.com ")),
+            "mailto:ops@example.com"
+        );
+        assert_eq!(
+            normalized(Some("https://example.com")),
+            "https://example.com"
+        );
         let (fallback, rejected) = normalize_vapid_subject(Some("http://example.com"));
         assert_eq!(fallback, DEFAULT_VAPID_SUBJECT);
         assert_eq!(rejected.as_deref(), Some("http://example.com"));
@@ -736,7 +749,10 @@ mod tests {
         assert_eq!(config.public_key.as_deref(), Some("pub"));
         assert_eq!(config.private_key.as_deref(), Some("priv"));
         assert!(config.is_enabled());
-        assert!(!format!("{config:?}").contains("priv\""), "秘密鍵を Debug に出さない");
+        assert!(
+            !format!("{config:?}").contains("priv\""),
+            "秘密鍵を Debug に出さない"
+        );
         let half = lookup(&[
             ("VAPID_PUBLIC_KEY", "pub"),
             ("VAPID_AUTO_GENERATE", " Off "),
@@ -765,9 +781,8 @@ mod tests {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            let mode = |name: &str| {
-                fs::metadata(keys.join(name)).unwrap().permissions().mode() & 0o777
-            };
+            let mode =
+                |name: &str| fs::metadata(keys.join(name)).unwrap().permissions().mode() & 0o777;
             assert_eq!(mode(PRIVATE_KEY_FILE), 0o600);
             assert_eq!(mode(PUBLIC_KEY_FILE), 0o644);
         }
@@ -789,9 +804,18 @@ mod tests {
     #[test]
     fn keys_dir_follows_python_path() {
         assert_eq!(keys_dir(None), PathBuf::from(DEFAULT_KEYS_DIR));
-        assert_eq!(keys_dir(Some(String::new())).join(PRIVATE_KEY_FILE), PathBuf::from(PRIVATE_KEY_FILE));
-        assert_eq!(keys_dir(Some("./".to_string())).join("x"), PathBuf::from("x"));
-        assert_eq!(keys_dir(Some("/a//b/./c/".to_string())), PathBuf::from("/a/b/c"));
+        assert_eq!(
+            keys_dir(Some(String::new())).join(PRIVATE_KEY_FILE),
+            PathBuf::from(PRIVATE_KEY_FILE)
+        );
+        assert_eq!(
+            keys_dir(Some("./".to_string())).join("x"),
+            PathBuf::from("x")
+        );
+        assert_eq!(
+            keys_dir(Some("/a//b/./c/".to_string())),
+            PathBuf::from("/a/b/c")
+        );
     }
 
     /// 送るときの読み方: 生の 32 バイト（base64url）・PKCS#8 の DER・PEM のファイル・読めないもの。
@@ -813,7 +837,11 @@ mod tests {
         assert!(pyvapid_from_string(&urlsafe_b64encode_unpadded(&[0u8; 32])).is_err());
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("key.pem");
-        fs::write(&file, private_key_pem(&secret).unwrap().replace('\n', "\r\n")).unwrap();
+        fs::write(
+            &file,
+            private_key_pem(&secret).unwrap().replace('\n', "\r\n"),
+        )
+        .unwrap();
         let config = VapidConfig {
             public_key: Some("anything".to_string()),
             private_key: Some(file.to_string_lossy().into_owned()),

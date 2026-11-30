@@ -82,7 +82,10 @@ pub trait PushStore: Send + Sync {
     ) -> StoreFuture<'a, ()>;
 
     /// 行を足す。
-    fn insert_subscription<'a>(&'a self, fields: &'a SubscriptionFields) -> StoreFuture<'a, Inserted>;
+    fn insert_subscription<'a>(
+        &'a self,
+        fields: &'a SubscriptionFields,
+    ) -> StoreFuture<'a, Inserted>;
 
     /// その endpoint の行を消し、消した数を返す。
     fn delete_subscription<'a>(&'a self, endpoint: &'a str) -> StoreFuture<'a, u64>;
@@ -120,7 +123,10 @@ impl PushStore for Unconfigured {
         Box::pin(async { Err(not_connected()) })
     }
 
-    fn insert_subscription<'a>(&'a self, _fields: &'a SubscriptionFields) -> StoreFuture<'a, Inserted> {
+    fn insert_subscription<'a>(
+        &'a self,
+        _fields: &'a SubscriptionFields,
+    ) -> StoreFuture<'a, Inserted> {
         Box::pin(async { Err(not_connected()) })
     }
 
@@ -175,7 +181,13 @@ mod tests {
             auth_key: "a".to_string(),
             user_agent: None,
         };
-        assert_eq!(store.update_subscription(1, &fields).await, Err(not_connected()));
-        assert_eq!(store.insert_subscription(&fields).await, Err(not_connected()));
+        assert_eq!(
+            store.update_subscription(1, &fields).await,
+            Err(not_connected())
+        );
+        assert_eq!(
+            store.insert_subscription(&fields).await,
+            Err(not_connected())
+        );
     }
 }

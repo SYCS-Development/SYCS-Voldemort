@@ -146,7 +146,11 @@ fn string_field(
         errors.push(error("missing", loc, FIELD_REQUIRED));
         return None;
     };
-    let PyValue::Str(PyStr { text, has_surrogate }) = value else {
+    let PyValue::Str(PyStr {
+        text,
+        has_surrogate,
+    }) = value
+    else {
         errors.push(error("string_type", loc, STRING_TYPE));
         return None;
     };
@@ -210,13 +214,31 @@ pub fn subscribe_body(body: &Body) -> Result<SubscribeBody, Vec<Value>> {
     let Some(root) = model(body, &["body"], &mut errors) else {
         return Err(errors);
     };
-    let endpoint = string_field(root, "endpoint", &["body", "endpoint"], ENDPOINT_MAX, &mut errors);
+    let endpoint = string_field(
+        root,
+        "endpoint",
+        &["body", "endpoint"],
+        ENDPOINT_MAX,
+        &mut errors,
+    );
     let mut keys = (None, None);
     match root.get("keys") {
         None => errors.push(error("missing", &["body", "keys"], FIELD_REQUIRED)),
         Some(value @ PyValue::Dict(Some(_))) => {
-            let p256dh = string_field(value, "p256dh", &["body", "keys", "p256dh"], KEY_MAX, &mut errors);
-            let auth = string_field(value, "auth", &["body", "keys", "auth"], KEY_MAX, &mut errors);
+            let p256dh = string_field(
+                value,
+                "p256dh",
+                &["body", "keys", "p256dh"],
+                KEY_MAX,
+                &mut errors,
+            );
+            let auth = string_field(
+                value,
+                "auth",
+                &["body", "keys", "auth"],
+                KEY_MAX,
+                &mut errors,
+            );
             keys = (p256dh, auth);
         }
         Some(_) => errors.push(error(
@@ -225,7 +247,12 @@ pub fn subscribe_body(body: &Body) -> Result<SubscribeBody, Vec<Value>> {
             MODEL_ATTRIBUTES_TYPE,
         )),
     }
-    optional_int_field(root, "expirationTime", &["body", "expirationTime"], &mut errors);
+    optional_int_field(
+        root,
+        "expirationTime",
+        &["body", "expirationTime"],
+        &mut errors,
+    );
     match (endpoint, keys, errors.is_empty()) {
         (Some(endpoint), (Some(p256dh), Some(auth)), true) => Ok(SubscribeBody {
             endpoint,
@@ -242,7 +269,13 @@ pub fn unsubscribe_body(body: &Body) -> Result<String, Vec<Value>> {
     let Some(root) = model(body, &["body"], &mut errors) else {
         return Err(errors);
     };
-    match string_field(root, "endpoint", &["body", "endpoint"], ENDPOINT_MAX, &mut errors) {
+    match string_field(
+        root,
+        "endpoint",
+        &["body", "endpoint"],
+        ENDPOINT_MAX,
+        &mut errors,
+    ) {
         Some(endpoint) => Ok(endpoint),
         None => Err(errors),
     }
@@ -299,23 +332,72 @@ mod tests {
             (json_body("null"), MODEL_ATTRIBUTES_TYPE),
             (json_body("[]"), MODEL_ATTRIBUTES_TYPE),
             (json_body("{}"), "endpoint: Field required"),
-            (json_body(r#"{"endpoint": ""}"#), "endpoint: String should have at least 1 character"),
-            (json_body(r#"{"endpoint": 5, "keys": 1}"#), "endpoint: Input should be a valid string"),
-            (json_body(r#"{"endpoint": "e", "keys": "x"}"#), "keys: Input should be a valid dictionary or object to extract fields from"),
-            (json_body(r#"{"endpoint": "e", "keys": {"p256dh": "a"}}"#), "keys.auth: Field required"),
-            (json_body(r#"{"endpoint": "e", "keys": {"p256dh": [1], "auth": "a"}}"#), "keys.p256dh: Input should be a valid string"),
-            (json_body(r#"{"endpoint": "\ud800", "keys": {}}"#), "endpoint: Input should be a valid string, unable to parse raw data as a unicode string"),
-            (json_body(r#"{"endpoint": "e", "keys": {"p256dh": "a", "auth": "b"}, "expirationTime": "soon"}"#), "expirationTime: Input should be a valid integer, unable to parse string as an integer"),
-            (json_body(r#"{"endpoint": "e", "keys": {"p256dh": "a", "auth": "b"}, "expirationTime": 1.5}"#), "expirationTime: Input should be a valid integer, got a number with a fractional part"),
-            (json_body(r#"{"endpoint": "e", "keys": {"p256dh": "a", "auth": "b"}, "expirationTime": 1e20}"#), "expirationTime: Unable to parse input string as an integer, exceeded maximum size"),
-            (json_body(r#"{"endpoint": "e", "keys": {"p256dh": "a", "auth": "b"}, "expirationTime": NaN}"#), "expirationTime: Input should be a finite number"),
-            (json_body(r#"{"endpoint": "e", "keys": {"p256dh": "a", "auth": "b"}, "expirationTime": {}}"#), "expirationTime: Input should be a valid integer"),
+            (
+                json_body(r#"{"endpoint": ""}"#),
+                "endpoint: String should have at least 1 character",
+            ),
+            (
+                json_body(r#"{"endpoint": 5, "keys": 1}"#),
+                "endpoint: Input should be a valid string",
+            ),
+            (
+                json_body(r#"{"endpoint": "e", "keys": "x"}"#),
+                "keys: Input should be a valid dictionary or object to extract fields from",
+            ),
+            (
+                json_body(r#"{"endpoint": "e", "keys": {"p256dh": "a"}}"#),
+                "keys.auth: Field required",
+            ),
+            (
+                json_body(r#"{"endpoint": "e", "keys": {"p256dh": [1], "auth": "a"}}"#),
+                "keys.p256dh: Input should be a valid string",
+            ),
+            (
+                json_body(r#"{"endpoint": "\ud800", "keys": {}}"#),
+                "endpoint: Input should be a valid string, unable to parse raw data as a unicode string",
+            ),
+            (
+                json_body(
+                    r#"{"endpoint": "e", "keys": {"p256dh": "a", "auth": "b"}, "expirationTime": "soon"}"#,
+                ),
+                "expirationTime: Input should be a valid integer, unable to parse string as an integer",
+            ),
+            (
+                json_body(
+                    r#"{"endpoint": "e", "keys": {"p256dh": "a", "auth": "b"}, "expirationTime": 1.5}"#,
+                ),
+                "expirationTime: Input should be a valid integer, got a number with a fractional part",
+            ),
+            (
+                json_body(
+                    r#"{"endpoint": "e", "keys": {"p256dh": "a", "auth": "b"}, "expirationTime": 1e20}"#,
+                ),
+                "expirationTime: Unable to parse input string as an integer, exceeded maximum size",
+            ),
+            (
+                json_body(
+                    r#"{"endpoint": "e", "keys": {"p256dh": "a", "auth": "b"}, "expirationTime": NaN}"#,
+                ),
+                "expirationTime: Input should be a finite number",
+            ),
+            (
+                json_body(
+                    r#"{"endpoint": "e", "keys": {"p256dh": "a", "auth": "b"}, "expirationTime": {}}"#,
+                ),
+                "expirationTime: Input should be a valid integer",
+            ),
         ];
         for (body, want) in cases {
             assert_eq!(subscribe_detail(&body), want, "{body:?}");
         }
-        let long = format!(r#"{{"endpoint": "{}", "keys": {{"p256dh": "a", "auth": "b"}}}}"#, "e".repeat(ENDPOINT_MAX + 1));
-        assert_eq!(subscribe_detail(&json_body(&long)), "endpoint: String should have at most 4096 characters");
+        let long = format!(
+            r#"{{"endpoint": "{}", "keys": {{"p256dh": "a", "auth": "b"}}}}"#,
+            "e".repeat(ENDPOINT_MAX + 1)
+        );
+        assert_eq!(
+            subscribe_detail(&json_body(&long)),
+            "endpoint: String should have at most 4096 characters"
+        );
     }
 
     /// 通る形: 知らない欄・null・bool・文字の int・同じ鍵は後ろ。
@@ -341,6 +423,9 @@ mod tests {
         let unsubscribe = unsubscribe_body(&json_body(r#"{"endpoint": "  e  "}"#));
         assert_eq!(unsubscribe, Ok("  e  ".to_string()));
         let empty = unsubscribe_body(&json_body(r#"{"endpoint": ""}"#)).unwrap_err();
-        assert_eq!(validation_detail(&empty), "endpoint: String should have at least 1 character");
+        assert_eq!(
+            validation_detail(&empty),
+            "endpoint: String should have at least 1 character"
+        );
     }
 }

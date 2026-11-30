@@ -55,15 +55,15 @@ impl PgPushStore {
             .fetch_optional(&self.pool)
             .await
             .map_err(|e| crash_of(&e))?;
-        Ok(row.map(|(id, endpoint, p256dh_key, auth_key, user_agent)| {
-            StoredSubscription {
+        Ok(row.map(
+            |(id, endpoint, p256dh_key, auth_key, user_agent)| StoredSubscription {
                 id,
                 endpoint,
                 p256dh_key,
                 auth_key,
                 user_agent,
-            }
-        }))
+            },
+        ))
     }
 
     /// 行の数。
@@ -144,7 +144,10 @@ impl PushStore for PgPushStore {
         Box::pin(self.update(id, fields))
     }
 
-    fn insert_subscription<'a>(&'a self, fields: &'a SubscriptionFields) -> StoreFuture<'a, Inserted> {
+    fn insert_subscription<'a>(
+        &'a self,
+        fields: &'a SubscriptionFields,
+    ) -> StoreFuture<'a, Inserted> {
         Box::pin(self.insert(fields))
     }
 

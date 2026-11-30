@@ -77,7 +77,8 @@ pub async fn subscribe_core(
     if !push.vapid().is_enabled() {
         return Err(HttpError::new(503, DISABLED_DETAIL).into());
     }
-    let endpoint = validate_push_endpoint(&request.endpoint, push.settings(), push.resolver()).await?;
+    let endpoint =
+        validate_push_endpoint(&request.endpoint, push.settings(), push.resolver()).await?;
     let fields = SubscriptionFields {
         endpoint,
         p256dh_key: request.p256dh,

@@ -34,9 +34,7 @@ pub use settings::PushSettings;
 use endpoint::{Resolver, SystemResolver};
 use store::{PushStore, Unconfigured};
 use store_pg::PgPushStore;
-use vapid::{
-    DEFAULT_VAPID_SUBJECT, VapidConfig, VapidError, load_vapid_config, random_secret_key,
-};
+use vapid::{DEFAULT_VAPID_SUBJECT, VapidConfig, VapidError, load_vapid_config, random_secret_key};
 
 /// プッシュ通知の API が使うもの一式（設定・VAPID の鍵・購読の表・名前の引き方）。
 pub struct Push {

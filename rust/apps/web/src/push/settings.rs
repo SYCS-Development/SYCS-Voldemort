@@ -97,7 +97,14 @@ mod tests {
         assert_eq!(clamped.public_key_cache_seconds, 300);
         assert_eq!(clamped.notify_time_jst(), "23:00");
         assert_eq!(clamped.max_subscriptions, 100);
-        assert_eq!(settings(&[("PUSH_NOTIFY_HOUR_JST", "7"), ("PUSH_NOTIFY_MINUTE_JST", "5")]).notify_time_jst(), "07:05");
+        assert_eq!(
+            settings(&[
+                ("PUSH_NOTIFY_HOUR_JST", "7"),
+                ("PUSH_NOTIFY_MINUTE_JST", "5")
+            ])
+            .notify_time_jst(),
+            "07:05"
+        );
         let python = include_str!("../../../../../webapp/app.py");
         for line in [
             "env_int(\"PUSH_PUBLIC_KEY_CACHE_SECONDS\", 3600, minimum=300)",
@@ -113,7 +120,13 @@ mod tests {
     /// 許すホストの末尾は、`,` で割って strip と lower をし、空のものを捨てる。
     #[test]
     fn suffixes_are_split_like_python() {
-        let given = settings(&[("PUSH_ALLOWED_ENDPOINT_SUFFIXES", " GoogleAPIs.com ,,\u{3000},web.push.apple.com")]);
-        assert_eq!(given.allowed_endpoint_suffixes, ["googleapis.com", "web.push.apple.com"]);
+        let given = settings(&[(
+            "PUSH_ALLOWED_ENDPOINT_SUFFIXES",
+            " GoogleAPIs.com ,,\u{3000},web.push.apple.com",
+        )]);
+        assert_eq!(
+            given.allowed_endpoint_suffixes,
+            ["googleapis.com", "web.push.apple.com"]
+        );
     }
 }

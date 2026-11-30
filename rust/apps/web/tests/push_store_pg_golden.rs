@@ -213,13 +213,17 @@ async fn run_steps(pool: &PgPool, data: &Value) -> Vec<String> {
             let got = answer(result);
             let want = comparable(&step["result"]);
             if dumps(&got, COMPACT) != dumps(&want, COMPACT) {
-                wrong.push(format!("「{name}」の答え:\n    Python {want}\n    Rust   {got}"));
+                wrong.push(format!(
+                    "「{name}」の答え:\n    Python {want}\n    Rust   {got}"
+                ));
             }
         }
         let table = read_table(pool).await;
         let want = json!({"table": step["table"], "count": step["count"]});
         if dumps(&table, COMPACT) != dumps(&want, COMPACT) {
-            wrong.push(format!("「{name}」のあとの表:\n    Python {want}\n    Rust   {table}"));
+            wrong.push(format!(
+                "「{name}」のあとの表:\n    Python {want}\n    Rust   {table}"
+            ));
         }
     }
     wrong
