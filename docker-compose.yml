@@ -76,22 +76,18 @@ services:
   #
   # ■ なぜ要るか
   #
-  # 3つのアプリ（bot / admin / web）が別プロセスで、web は既定で2ワーカー動く。
-  # そのため次の3つが「プロセスごとに独立」していた。
+  # アプリ（Bot・管理画面・Web・配信）は別々のプロセス（コンテナ）なので、プロセスをまたぐものをここに置く。
   #
-  #   API 応答のキャッシュ  同じ問い合わせに対して同じ DB クエリと同じ予測計算が
-  #                         ワーカーの数だけ走り、期限切れの時刻もずれる。
-  #   レート制限            memory:// だとワーカーごとに数えるので、2ワーカーなら
-  #                         実質2倍通る。ADMIN_WORKERS のコメントに「2以上にする
-  #                         場合は Redis を指定すること」とだけ書かれていた。
-  #   メトリクス            スクレイプがワーカー1個にしか当たらず取りこぼす。
+  #   死活と数（メトリクス）  全部のプロセスがここへ書き、管理画面の /metrics 1 本から出す（Netdata が読む）。
+  #   Web の応答のキャッシュ  プロセスの中のキャッシュの二段目。Web を作り直しても、作り直す前の答えを使える。
+  #   Web の回数の制限        接続元ごとの回数。届かない間は、Web のプロセスの中で数える。
   #
   # ■ なぜ Redis ではなく Valkey なのか
   #
   # BSD ライセンス。Redis は 7.4 系で RSALv2/SSPL へ変わった経緯があり、8 系で
   # AGPLv3 に戻っている。このリポジトリは LICENSES/ と THIRD_PARTY_NOTICES.md を
   # 維持しているので、追記が要らない側を選んだ。プロトコルは互換なので、
-  # アプリ側は redis-py のまま。
+  # アプリ側は Redis 用のクライアントのまま。
   #
   # ■ 永続化しない理由
   #
@@ -218,7 +214,6 @@ services:
       # Discord Bot は環境変数でトークンを渡す
       - DISCORD_BOT_TOKEN=${DISCORD_BOT_TOKEN}
       - METALPRICE_API_KEY=${METALPRICE_API_KEY}
-      - OPENAI_API_KEY=${OPENAI_API_KEY}
       - GROQ_API_KEY=${GROQ_API_KEY}
       # Groq の回数制限の retry-after に従って待つ長さの上限（秒）。これより長い指示は、この秒数だけ待って再試行する。
       - GROQ_MAX_RETRY_AFTER_SECONDS=${GROQ_MAX_RETRY_AFTER_SECONDS:-30}
@@ -242,29 +237,21 @@ services:
       - VC_RAID_THRESHOLD=${VC_RAID_THRESHOLD:-5}
       - VC_RAID_NEW_JOIN_HOURS=${VC_RAID_NEW_JOIN_HOURS:-24}
       - NEW_ACCOUNT_THRESHOLD_DAYS=${NEW_ACCOUNT_THRESHOLD_DAYS:-7}
-      # Bot 設定ファイルの保存先（ボリュームマウント先に合わせる）
+      # ログと DJAudio の置き場（ボリュームのマウント先に合わせる）。ギルドごとの設定は Postgres の
+      # user_state_audit の表にある（Bot と管理画面が同じ表を読み書きする）。
       - SETTINGS_DIR=/app/data
-      # ギルドごとの設定の保存先。postgres は user_state_audit の表（Bot と管理画面で
-      # 同じ値にすること。食い違うと、片方の変更がもう片方に届かない）。初回の起動で
-      # settings.json を取り込む。file に戻すときは docs/UPGRADE.ja.md の手順で
-      # 先に書き出すこと（Postgres にだけある変更が消える）。
-      - SETTINGS_BACKEND=${SETTINGS_BACKEND:-postgres}
+      # 設定を書くときに、ほかの書き込みを待つ上限（秒）。
       - SETTINGS_LOCK_TIMEOUT_SECONDS=${SETTINGS_LOCK_TIMEOUT_SECONDS:-10}
-      - SETTINGS_LOCK_STALE_SECONDS=${SETTINGS_LOCK_STALE_SECONDS:-30}
       # ログは日付で1日1ファイル。既定 3650 日（10年）保管し、回した分は gzip で畳む。
       - LOG_RETENTION_DAYS=${LOG_RETENTION_DAYS:-3650}
       # マルチインスタンス時: 背景ジョブ担当のみ true
       - BOT_BACKGROUND_WORKER=${BOT_BACKGROUND_WORKER:-true}
+      # Bot が使う DB は user_state_audit だけ（設定・利用者の状態・管理画面からの依頼）。相場の DB は Web のもの。
       - POSTGRES_HOST=postgres
       - POSTGRES_PORT=5432
-      - POSTGRES_DB=${POSTGRES_DB:-metal_prices}
       - POSTGRES_USER=${POSTGRES_USER:-metal_user}
       - POSTGRES_PASSWORD_FILE=/shared/postgres_password
       - USER_STATE_POSTGRES_DB=${USER_STATE_POSTGRES_DB:-user_state_audit}
-      - DB_POOL_SIZE=${DB_POOL_SIZE:-5}
-      - DB_MAX_OVERFLOW=${DB_MAX_OVERFLOW:-10}
-      - DB_POOL_TIMEOUT=${DB_POOL_TIMEOUT:-30}
-      - DB_POOL_RECYCLE=${DB_POOL_RECYCLE:-1800}
       - USER_STATE_SYNC_ON_READY=${USER_STATE_SYNC_ON_READY:-true}
       - USER_STATE_SYNC_DELAY_SECONDS=${USER_STATE_SYNC_DELAY_SECONDS:-20}
       - USER_STATE_SYNC_GUILD_PAUSE_SECONDS=${USER_STATE_SYNC_GUILD_PAUSE_SECONDS:-1.0}
@@ -280,8 +267,7 @@ services:
       - DJAUDIO_BASE_URL=${DJAUDIO_BASE_URL:-http://localhost:5001}
       # TTS: macOS TTS API サーバーの URL
       - TTS_BASE_URL=${TTS_BASE_URL:-http://localhost:8080}
-      # 起動のたびにスラッシュコマンドの定義を Discord に登録し直す（Python の Bot はいつもする。Rust の Bot は
-      # この値で決め、手元の確かめでは偽にする）。Python の Bot はこの変数を読まない。
+      # 起動のたびにスラッシュコマンドの定義を Discord に登録し直す（手元の確かめでは偽にする）。
       - BOT_SYNC_COMMANDS=${BOT_SYNC_COMMANDS:-true}
     volumes:
       - app_data:/app/data
@@ -337,21 +323,7 @@ services:
       - TTS_BASE_URL=${TTS_BASE_URL:-http://localhost:8080}
       - FLASK_SECURE_COOKIES=${FLASK_SECURE_COOKIES:-false}
       - ADMIN_ASSET_VERSION=${ADMIN_ASSET_VERSION:-20260509-favicon-seo}
-      # レート制限は Valkey に置く。memory:// だとワーカーごとに数えるので、
-      # ADMIN_WORKERS を2以上にした瞬間に実質2倍通る。
-      #
-      # slowapi 0.1.10 は非同期ストレージに対応していないので、ここで指定した
-      # Redis への読み書きは同期呼び出しになり、そのぶんイベントループが止まる。
-      # ローカルの Valkey なら1回あたり1ミリ秒未満で、ADMIN_TPS_TARGET=50 の
-      # 規模では問題にならない。**外部の Redis を指定すると、往復のぶん全部の
-      # リクエストが遅くなる。** ここは同じホストの中に置くこと。
-      #
-      # クエリの socket_timeout を消さないこと。redis-py はこれを float として
-      # 解釈する。省くと、Valkey が「繋がったまま応答しない」状態になったときに
-      # 全リクエストがそこで止まる（繋がらないより、この状態のほうが危ない）。
-      - ADMIN_LIMITER_STORAGE_URI=${ADMIN_LIMITER_STORAGE_URI:-redis://valkey:6379/1?socket_timeout=0.5&socket_connect_timeout=0.5}
-      # 共有キャッシュとメトリクスは 0 番、レート制限は 1 番を使う。分けているのは
-      # レート制限の状態を消したいときに、キャッシュまで消さずに済むようにするため。
+      # 死活と数（メトリクス）の置き場。回数の制限（ログインの試行など）は、管理画面のプロセスの中で数える。
       - VALKEY_URL=${VALKEY_URL:-redis://valkey:6379/0}
       # Netdata が読む /metrics の設定。
       #
@@ -363,12 +335,6 @@ services:
       # 心拍がこれより古いアプリは sycs_up=0 になる。報告間隔の3倍を目安にする。
       - METRICS_STALE_AFTER_SECONDS=${METRICS_STALE_AFTER_SECONDS:-90}
       - BACKUP_STATUS_FILE=/backups/status.json
-      # メトリクスと監視スレッドはワーカーごとに独立するため、既定は1。
-      # **/metrics はこのプロセスから出るので、ここを2以上にすると Netdata の
-      # スクレイプがワーカー1個にしか当たらなくなる**（Valkey に集めた値は
-      # どのワーカーからでも同じに見えるが、admin_request_tps だけは
-      # そのワーカーぶんになる）。
-      - ADMIN_WORKERS=${ADMIN_WORKERS:-1}
       - ADMIN_TPS_TARGET=${ADMIN_TPS_TARGET:-50}
       - ADMIN_MONITOR_INTERVAL_SECONDS=${ADMIN_MONITOR_INTERVAL_SECONDS:-30}
       - ADMIN_DOWNTIME_GRACE_SECONDS=${ADMIN_DOWNTIME_GRACE_SECONDS:-120}
@@ -376,10 +342,7 @@ services:
       - ADMIN_MEMORY_ALERT_PERCENT=${ADMIN_MEMORY_ALERT_PERCENT:-90}
       - ADMIN_TPS_ALERT_PERCENT=${ADMIN_TPS_ALERT_PERCENT:-100}
       - SETTINGS_DIR=/app/data
-      # Bot と同じ値にすること（理由は Bot 側のコメント）。
-      - SETTINGS_BACKEND=${SETTINGS_BACKEND:-postgres}
       - SETTINGS_LOCK_TIMEOUT_SECONDS=${SETTINGS_LOCK_TIMEOUT_SECONDS:-10}
-      - SETTINGS_LOCK_STALE_SECONDS=${SETTINGS_LOCK_STALE_SECONDS:-30}
       - LOG_RETENTION_DAYS=${LOG_RETENTION_DAYS:-3650}
       # リバースプロキシ経由だと接続元が 127.0.0.1 になる。ここに書いた帯域から
       # 来たときだけ X-Forwarded-For を信じ、本当のアクセス元をログに残す。
@@ -434,7 +397,6 @@ services:
       - TZ=Asia/Tokyo
       - METALPRICE_API_KEY=${METALPRICE_API_KEY}
       - GROQ_API_KEY=${GROQ_API_KEY}
-      - WEB_WORKERS=${WEB_WORKERS:-2}
       - POSTGRES_HOST=postgres
       - POSTGRES_PORT=5432
       - POSTGRES_DB=${POSTGRES_DB:-metal_prices}
@@ -444,11 +406,9 @@ services:
       - DB_MAX_OVERFLOW=${DB_MAX_OVERFLOW:-10}
       - DB_POOL_TIMEOUT=${DB_POOL_TIMEOUT:-30}
       - DB_POOL_RECYCLE=${DB_POOL_RECYCLE:-1800}
-      # WEB_WORKERS が2以上のとき、これが無いとワーカーごとに別のキャッシュを
-      # 持つ（同じ問い合わせに DB クエリと予測計算が2回走る）。
+      # 応答のキャッシュの二段目と、回数の制限の置き場（無くても動く。届かない間はプロセスの中で数える）。
       - VALKEY_URL=${VALKEY_URL:-redis://valkey:6379/0}
-      # ワーカーごとに web-<PID> という名前で報告する。どのワーカーが落ちたかを
-      # 区別できるようにするため（advisory lock とは無関係に全ワーカーが報告する）。
+      # 死活と数を、web-<PID> という名前で報告する（1 プロセスなので、いつも web-1）。
       - METRICS_REPORT_INTERVAL_SECONDS=${METRICS_REPORT_INTERVAL_SECONDS:-30}
       - API_RATE_LIMIT_PER_MINUTE=${API_RATE_LIMIT_PER_MINUTE:-120}
       - API_CALCULATE_RATE_LIMIT_PER_MINUTE=${API_CALCULATE_RATE_LIMIT_PER_MINUTE:-60}
@@ -527,7 +487,7 @@ services:
       # 30 秒ごとに Valkey へ心拍と数を置く（管理画面の /metrics に sycs_up{app="cdn"} が出る）。
       - VALKEY_URL=${VALKEY_URL:-redis://valkey:6379/0}
       - METRICS_REPORT_INTERVAL_SECONDS=${METRICS_REPORT_INTERVAL_SECONDS:-30}
-      # 管理画面と同じ値にすること（真なら、配信の答えにも HSTS を付ける。Python の管理画面と同じ）。
+      # 管理画面と同じ値にすること（真なら、配信の答えにも HSTS を付ける）。
       - FLASK_SECURE_COOKIES=${FLASK_SECURE_COOKIES:-false}
       # nginx のコンテナ（Docker のブリッジ）から来た X-Forwarded-For だけを信じる。管理画面と同じ値にすること。
       - TRUSTED_PROXY_CIDRS=${TRUSTED_PROXY_CIDRS:-127.0.0.1/32,::1/128,172.16.0.0/12}
@@ -565,10 +525,7 @@ services:
       - "${NGINX_WEB_HOST_PORT:-8001}:8000"
     environment:
       - TZ=Asia/Tokyo
-      # 上流。管理画面も Web も、Python でも Rust でも同じ名前のコンテナ（sycs-voldemort-admin・sycs-voldemort-web。
-      # 上の ADMIN_IMAGE・WEB_IMAGE で選ぶ）なので、ここは変えない。配信を Python の管理画面へ戻すなら
-      # NGINX_CDN_UPSTREAM=sycs-voldemort-admin:5001（Python はファイルを自分で送る。**管理画面が Rust のときは使えない**。
-      # Rust の管理画面は /dlaudio/ を持たない）。
+      # 上流（同じ compose のコンテナの名前と、それぞれが待ち受ける口）。ふつうは変えない。
       # Web の上流が受けるのは /api と /health だけ（index.html・sw.js・/static などは nginx が自分で返す）。
       - SYCS_ADMIN_UPSTREAM=${NGINX_ADMIN_UPSTREAM:-sycs-voldemort-admin:5001}
       - SYCS_WEB_UPSTREAM=${NGINX_WEB_UPSTREAM:-sycs-voldemort-web:8000}
