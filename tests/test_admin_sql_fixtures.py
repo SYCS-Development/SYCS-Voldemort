@@ -27,7 +27,7 @@ FIXTURES = ROOT / "rust" / "apps" / "admin" / "tests" / "fixtures"
 SPLIT = FIXTURES / "sql_split"
 API = FIXTURES / "sql_api"
 CELLS = FIXTURES / "sql_cells"
-KNOWN_STEP_KEYS = {"method", "target", "json", "loose", "pick_table"}
+KNOWN_STEP_KEYS = {"method", "target", "json", "loose", "pick_table", "within_seconds"}
 
 
 def _generate(fixture: Path) -> tuple[subprocess.CompletedProcess, str | None]:
@@ -293,6 +293,7 @@ class SqlCellsFixtureTests(unittest.TestCase):
             "live_write_commits_and_rolls_back",
             "live_outside_transaction",
             "live_timeout_is_cut",
+            "live_client_timeout_cancels_the_backend",
             "live_cancel_stops_a_running_query",
         ):
             self.assertIn(want, names)
