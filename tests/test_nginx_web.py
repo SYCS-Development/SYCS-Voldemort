@@ -703,6 +703,11 @@ class NginxConfigTests(unittest.TestCase):
         for name in ("index_root", "index_html", "index_with_query"):
             case = next(case for case in self.shell["cases"] if case["name"] == name)
             self.assertNotIn("nginx", case, name)
+        # 置き場の外を指す URL（/static/%2e%2e/app.py）は、nginx が .. を畳んで /app.py として見る。これも無い URL
+        # （以前は、受け皿に当たって画面を返していた。Python は JSON の 404）。
+        outside = next(case for case in self.static["cases"] if case["name"] == "dot_segments_out_of_the_directory")
+        self.assertEqual(outside["nginx"]["status"], 404)
+        self.assertNotIn("受け皿", json.dumps([case.get("nginx") for case in self.static["cases"]], ensure_ascii=False))
 
     def test_gzip_types_and_vary_exclusions_agree(self):
         """圧縮する型に、焼き込むファイルの型と JSON・text が全部入り、Vary を付けない型が入っていないこと。
