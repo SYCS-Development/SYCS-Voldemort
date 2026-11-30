@@ -141,7 +141,7 @@ MUTS = [
     (
         "配列の型の名前を「中の型[]」の形にしない",
         T,
-        '    format!("{}[]", typname.strip_prefix(\'_\').unwrap_or(typname))',
+        "    format!(\"{}[]\", typname.strip_prefix('_').unwrap_or(typname))",
         "    typname.to_string()",
     ),
     (

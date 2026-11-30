@@ -590,5 +590,8 @@ async fn the_sql_api_answers_like_python() {
         .map(|case| case["steps"].as_array().unwrap().len())
         .sum();
     assert!(planned > 0, "例の文書に要求が無い");
-    assert_eq!(compared, planned, "比べた要求の数が、例の文書の要求の数と違う");
+    assert_eq!(
+        compared, planned,
+        "比べた要求の数が、例の文書の要求の数と違う"
+    );
 }
