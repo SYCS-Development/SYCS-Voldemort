@@ -65,7 +65,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     # rust.yml と同じイメージ（版は rust/rust-toolchain.toml と揃える）。テストは本番の CPU のふりをしない
-    # （QEMU は遅い。変異が捕まるかを見るだけなので、ふつうに動かせば足りる）。
+    # （QEMU は遅い。変異が捕まるかを見るだけなので、ふつうに動かせば足りる）。ただし glibc の数学関数だけは、
+    # 本番の CPU と同じ版を選ばせる（tools/mutate/run.py の GLIBC_TUNABLE。ビットまで比べるテストがあるため）。
     container: rust:1.100.0-slim-bookworm
     services:
       postgres:
