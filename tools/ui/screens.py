@@ -435,6 +435,39 @@ def open_forecast_details(page) -> None:
     page.wait_for_timeout(300)
 
 
+
+
+# 利用者の一覧に並ぶ ID の詳細は、基準に無い（基準の詳細は、一覧に出てこない ID のもの）。詳細を開くときだけ、要求の
+# 行き先を、基準にある詳細（中身がいちばん多い、BAN 中の利用者）へ差し替えて、この道具に答えさせる。一覧の要求
+# （/users/state?…）は、この形に当たらない。
+USER_DETAIL = re.compile(r"/admin/api/users/state/[^/?]+")
+USER_DETAIL_SOURCE = "/admin/api/users/state/555555555555555555"
+
+
+def open_user_detail(page) -> None:
+    """利用者の一覧の最後の行（BAN 中）の「詳細」を押し、開いた詳細の節を窓の上端まで送る。"""
+    page.route(
+        USER_DETAIL,
+        lambda route: route.fallback(url=USER_DETAIL.sub(USER_DETAIL_SOURCE, route.request.url, count=1)),
+    )
+    window = page.locator('#window-layer [data-app-id="user-state"]')
+    window.get_by_role("button", name="詳細", exact=True).last.click()
+    window.get_by_text("履歴（").wait_for(timeout=5000)
+    window.locator("section").last.evaluate("(node) => node.scrollIntoView({ block: 'start' })")
+    page.wait_for_timeout(400)
+
+
+def type_guild_id(page) -> None:
+    """サーバーのデータの窓で、確かめのサーバー ID を打つ（消すボタンが押せる姿になる。押さない）。"""
+    guild_id = page.locator('meta[name="guild-id"]').get_attribute("content") or ""
+    window = page.locator('#window-layer [data-app-id="guild-data"]')
+    window.locator('input[aria-label="確認のためのサーバーID"]').fill(guild_id)
+    button = window.locator("button:enabled", has_text="このサーバーのデータを削除")
+    button.wait_for(timeout=5000)
+    button.scroll_into_view_if_needed()
+    page.wait_for_timeout(400)
+
+
 ACTIONS = {
     "open_first_faq": open_first_faq,
     "calculate_gold": calculate_gold,
@@ -450,6 +483,8 @@ ACTIONS = {
     "show_summary_view": show_summary_view,
     "toggle_theme": toggle_theme,
     "open_forecast_details": open_forecast_details,
+    "open_user_detail": open_user_detail,
+    "type_guild_id": type_guild_id,
 }
 
 # ── 壁紙（利用者ごとに選ぶ。webapp_admin/static/js/wm/wallpaper.js）──────────────────────────────

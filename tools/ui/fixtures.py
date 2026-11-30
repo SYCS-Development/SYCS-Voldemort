@@ -540,6 +540,22 @@ def desktop_scenes(root: Path) -> list[dict]:
                 "each": TABS,
             }
         )
+    # アプリの中で押したあとの姿（利用者 1 人の詳細を開いた・消す前の確かめのサーバー ID を打った）。押すのは、
+    # 書き込みの手前まで（消すボタンは押さない）。
+    for app_id, name, action in (
+        ("user-state", "admin-app-user-state-detail", "open_user_detail"),
+        ("guild-data", "admin-app-guild-data-confirm", "type_guild_id"),
+    ):
+        if app_id in ids:
+            listing.append(
+                {
+                    "name": name,
+                    "url": f"{overview}#{app_id}",
+                    "full_page": False,
+                    "wait_for": WINDOW_READY,
+                    "actions": [action],
+                }
+            )
     return listing
 
 
