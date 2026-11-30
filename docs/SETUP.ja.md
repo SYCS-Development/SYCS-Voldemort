@@ -20,21 +20,20 @@ docker compose up -d
 
 ### プロセス間で共有する状態（Valkey）
 
-`valkey` が、3つのアプリで共有したい状態を持ちます。ホストへポートは出しません。
+`valkey` が、プロセス（Bot・管理画面・Web・配信）をまたいで共有したい状態を持ちます。ホストへポートは出しません。
 
-| 用途 | DB 番号 | 無いとどうなるか |
-|---|---|---|
-| API 応答のキャッシュ | 0 | `WEB_WORKERS` の数だけ同じ DB クエリと同じ予測計算が走る |
-| 公開 API のレート制限 | 0 | `WEB_WORKERS` の数だけ独立して数えるので、上限が実質その倍通る |
-| メトリクス | 0 | 3 プロセスぶんの死活と例外がどこにも集まらない |
-| 管理画面のレート制限 | 1 | `ADMIN_WORKERS` の数だけ独立して数えるので、上限が実質その倍になる |
+| 用途 | 無いとどうなるか |
+|---|---|
+| メトリクス（死活と数） | 4 つのプロセスの死活と例外が、どこにも集まらない（管理画面の `/metrics` に `sycs_up` が出ない） |
+| Web の API 応答のキャッシュ（二段目） | Web を作り直すたびに、キャッシュが空から始まる（一段目は Web のプロセスの中にある） |
+| Web の公開 API のレート制限 | Web のプロセスの中で数える（Web を作り直すと 0 に戻る） |
 
-**無くても動きます。** `VALKEY_URL` を空にすると、今までどおりプロセス内の
-キャッシュとプロセス内の計数で動きます（レート制限が消えるのではなく、ワーカー
-ごとに数える形へ戻るだけです）。Valkey が動作中に落ちた場合も、遮断器が働いて
-同じ状態へ落ちます（`services/shared_cache.py` の冒頭に
-その3つの決まりが書いてあります）。`depends_on` を `service_healthy` に
-していないのも同じ理由です。
+**無くても動きます。** `VALKEY_URL` を空にすると、Web はプロセスの中のキャッシュと計数だけで
+動きます（レート制限が消えるのではありません）。Valkey が動作中に落ちた場合も、遮断器が働いて
+同じ状態へ落ちます（`rust/apps/web/src/shared.rs` の冒頭に、その決まりが書いてあります）。
+`depends_on` を `service_healthy` にしていないのも同じ理由です。ただし、メトリクスは Valkey 経由
+なので、落ちている間は死活が見えなくなります（[MONITORING.ja.md](MONITORING.ja.md)）。
+管理画面のレート制限（ログインの試行など）は、Valkey を使わず、管理画面のプロセスの中で数えます。
 
 | 変数 | 既定 | 意味 |
 |---|---|---|
@@ -42,16 +41,15 @@ docker compose up -d
 | `VALKEY_TIMEOUT_SECONDS` | `0.5` | 1操作の待ち上限。**長くしないこと**（応答しない Valkey を待つのは、無いより悪い） |
 | `VALKEY_BREAKER_COOLDOWN_SECONDS` | `30` | 失敗したあと、次に試すまでの秒数 |
 | `VALKEY_MAXMEMORY` | `256mb` | 上限に当たったら古いものから捨てる（`allkeys-lru`） |
-| `ADMIN_LIMITER_STORAGE_URI` | `redis://valkey:6379/1?socket_timeout=0.5&...` | `memory://` にするとワーカーごとの計数へ戻る |
 
 ### 監視
 
-ホストの Netdata が管理画面の `/metrics`（Prometheus 形式）を読みます。3 プロセス
-ぶんの死活・例外・バックアップの鮮度が 1 つのエンドポイントから出ます。設定と
-読み方は [docs/MONITORING.ja.md](MONITORING.ja.md) にまとめました。
+ホストの Netdata が管理画面の `/metrics`（Prometheus 形式）を読みます（nginx の 5001 を通して）。4 つの
+プロセス（Bot・管理画面・Web・配信）の死活・例外・バックアップの鮮度が 1 つのエンドポイントから
+出ます。設定と読み方は [docs/MONITORING.ja.md](MONITORING.ja.md) にまとめました。
 
-**`ADMIN_WORKERS` は 1 のままにしてください。** `/metrics` は管理画面のプロセスから
-出るので、2 以上にするとスクレイプがワーカー 1 個にしか当たりません。
+管理画面は 1 プロセスで動きます（`ADMIN_WORKERS` を 2 以上にしても、起動のときに警告を 1 行出すだけで、
+1 プロセスのままです）。
 
 ### バックアップ
 
@@ -69,7 +67,7 @@ docker compose up -d
 
 ## 5. 環境変数（最低限）
 
-### 5.1 Discord Bot（`main.py`）
+### 5.1 Discord Bot（`sycs-voldemort`。Rust の `rust/apps/bot`）
 
 | 変数 | 必須 | 説明 |
 |---|---|---|
@@ -77,19 +75,17 @@ docker compose up -d
 | `METALPRICE_API_KEY` | 推奨 | 金属価格 API |
 | `GROQ_API_KEY` | 任意 | AI 会話/モデレーション。metalprice の週次予測AI判定にも使用（`sycs-voldemort-web`にも設定要） |
 | `NEWS_SUMMARY_MODEL` | 任意 | ニュース要約用モデル（既定 `openai/gpt-oss-120b`） |
-| `GROQ_MAX_CONCURRENT_REQUESTS` | 任意 | Groq呼び出しの用途別(会話/モデレーション/ニュース要約/metalprice予測)同時実行数上限（既定 `3`）。`services/groq_client.py`が共通で使用 |
+| `GROQ_MAX_CONCURRENT_REQUESTS` | 任意 | Groq呼び出しの用途別(会話/モデレーション/ニュース要約/metalprice予測)同時実行数上限（既定 `3`）。Bot・管理画面・Web が同じ読み方で使う（`rust/crates/sycs-core/src/groq.rs`） |
 | `GROQ_MIN_REQUEST_INTERVAL_SECONDS` | 任意 | Groq呼び出しの用途別最小間隔秒（既定 `0.25`） |
 | `GROQ_MAX_RETRIES` | 任意 | Groqが429(レート制限)を返した際の最大リトライ回数（既定 `2`） |
 | `GROQ_RETRY_BASE_DELAY_SECONDS` | 任意 | 429リトライの基準待機秒(指数バックオフ、`Retry-After`ヘッダが無い場合に使用、既定 `2.0`) |
 | `GROQ_RETRY_MAX_DELAY_SECONDS` | 任意 | 429リトライ待機秒の上限（既定 `20.0`） |
 | `VIRUSTOTAL_API_KEY` | 任意 | URL/ファイルスキャン |
 | `VT_MAX_DOWNLOAD_BYTES` | 任意 | VTスキャン時の最大ダウンロードサイズ（既定 `20971520` = 20MB） |
-| `SETTINGS_DIR` | 任意 | `settings.json` 保存先 |
-| `SETTINGS_BACKEND` | 任意 | ギルドごとの設定の置き場。`postgres`（`USER_STATE_POSTGRES_DB` の表）か `file`（`settings.json`）。コードの既定は `file`、compose の既定は `postgres`。**Bot と管理画面で同じ値にすること** |
-| `SETTINGS_LOAD_TIMEOUT_SECONDS` | 任意 | `postgres` のとき、最初の読み込みを待つ秒数（既定 `30`）。過ぎても読めなければ設定を読む処理がエラーになる（空の設定では動かない） |
-| `SETTINGS_PG_POLL_SECONDS` | 任意 | `postgres` のとき、版番号を確かめる間隔（既定 `30`）。通常は変更の通知が数十ミリ秒で届き、これは通知を取りこぼしたときの保険 |
+| `SETTINGS_DIR` | 任意 | ログ（`logs/`）と DJAudio の置き場（`djaudio_cache/`）の親。compose では `/app/data`（ボリューム） |
+| `SETTINGS_LOAD_TIMEOUT_SECONDS` | 任意 | 起動のときに、設定の最初の読み込みを待つ秒数（既定 `30`）。過ぎても読めなければ Bot は止まる（空の設定では動かない） |
+| `SETTINGS_PG_POLL_SECONDS` | 任意 | 設定の版番号を確かめる間隔（既定 `30`）。通常は変更の通知が数十ミリ秒で届き、これは通知を取りこぼしたときの保険 |
 | `SETTINGS_LOCK_TIMEOUT_SECONDS` | 任意 | 設定の書き込みの排他を待つ秒数（既定 `10`） |
-| `SETTINGS_LOCK_STALE_SECONDS` | 任意 | 古いロックファイルを破棄する閾値秒数（既定 `30`） |
 | `BOT_BACKGROUND_WORKER` | 任意 | `true/false`。定期ジョブ（ニュース・スティッキー・地震監視・ユーザー状態の同期と定期修復など）の実行ノードかどうか（既定 `true`） |
 | `USER_STATE_POSTGRES_DSN` | 任意 | ユーザー状態監査DB接続先をDSNで直指定 |
 | `USER_STATE_POSTGRES_HOST`/`USER_STATE_POSTGRES_PORT`/`USER_STATE_POSTGRES_DB`/`USER_STATE_POSTGRES_USER` | 任意 | ユーザー状態監査DB接続先（既定DB名: `user_state_audit`） |
@@ -107,14 +103,28 @@ docker compose up -d
 | `USER_STATE_CLEANUP_INTERVAL_SECONDS` | 任意 | 古い履歴削除の実行間隔秒（既定 `21600`） |
 | `GUILD_SETTINGS_ABANDONED_AFTER_DAYS` | 任意 | 放棄されたギルド設定を掃除するまでの日数（既定 `3650` ＝10年）。**Bot がそのサーバーに居ないこと**と併せて両方を満たしたときだけ消す。居るサーバーの設定は何年経っても消えない |
 | `LOG_RETENTION_DAYS` | 任意 | `data/logs/` の保管日数（既定 `3650` ＝10年）。日付で1日1ファイルに回し、回した分は gzip で畳む。減らしても即座には消えず、次に日付が変わったときの掃除で超過分がまとめて消える |
-| `TRUSTED_PROXY_CIDRS` | 任意 | `X-Forwarded-For` を信じてよいプロキシの帯域（既定 `127.0.0.1/32,::1/128,172.16.0.0/12`）。既定に Docker のブリッジ帯域が入っているのは、compose 構成ではプロキシから見た接続元がブリッジゲートウェイ（`172.19.0.1` 等）になるため。**LAN でよく使う `192.168.0.0/16` と `10.0.0.0/8` は入れていません**（ポートを公開するので、同じ LAN から直接叩いて偽装できてしまうため）。その構成なら明示してください。信頼していない相手から `X-Forwarded-For` が来たときは、何を足せばよいかを1回だけ警告に出します。|
+| `BOT_STATUS_INTERVAL_SECONDS` | 任意 | ステータス欄（Ping・CPU・MEM）を書き換える間隔（既定 `20`、下限 `5`）。変わったときだけ送る |
+| `BOT_SYNC_COMMANDS` | 任意 | 起動のたびにスラッシュコマンドの定義を Discord に登録し直すか（既定 `true`） |
+| `METRICS_REPORT_INTERVAL_SECONDS` | 任意 | 死活と数を Valkey へ置く間隔（既定 `30`、下限 `1`。管理画面・Web・配信も同じ変数） |
+| `TRUSTED_PROXY_CIDRS` | 任意 | （管理画面・Web・配信が読む。Bot は読まない）`X-Forwarded-For` を信じてよいプロキシの帯域（既定 `127.0.0.1/32,::1/128,172.16.0.0/12`）。既定に Docker のブリッジ帯域が入っているのは、compose 構成ではプロキシから見た接続元がブリッジゲートウェイ（`172.19.0.1` 等）になるため。**LAN でよく使う `192.168.0.0/16` と `10.0.0.0/8` は入れていません**（ポートを公開するので、同じ LAN から直接叩いて偽装できてしまうため）。その構成なら明示してください。信頼していない相手から `X-Forwarded-For` が来たときは、何を足せばよいかを1回だけ警告に出します。|
 | `DJAUDIO_BASE_URL` | DJAudio時推奨 | MP3 配信 URL ベース。未設定時は `http://localhost:5001` になり配信リンクが外部から開けなくなるため、本番では必ず外部到達可能な URL を設定すること（未設定/localhostのままだと起動時ログと `/djaudio status` に警告が出る） |
-| `DJAUDIO_FFMPEG_PATH` | 任意 | ffmpeg 実行ファイルを明示指定 |
-| `DJAUDIO_AUTO_INSTALL_FFMPEG` | 任意 | `true/false`（既定 `true`） |
+| `DJAUDIO_FFMPEG_PATH` | 任意 | ffmpeg 実行ファイルを明示指定（イメージには apt の ffmpeg が入っているので、ふつうは要らない） |
 | `TTS_BASE_URL` | TTS使用時必須 | macOS TTS API サーバーの URL（既定 `http://localhost:8080`） |
 | `METALPRICE_CACHE_TTL_SECONDS` | 任意 | 金属価格APIの呼び出し結果をキャッシュする秒数（既定 `1800` = 30分）。無料枠APIの呼び出し過多を防ぐ |
 
-### 5.2 管理 UI（`admin_main.py`）
+ギルドごとの設定は、Postgres（`USER_STATE_POSTGRES_DB` の `bot_settings_guild` 表）にあります。表は、Bot か管理画面が
+最初に起動したときに無ければ作ります。`SETTINGS_BACKEND`・`SETTINGS_LOCK_STALE_SECONDS`（設定をファイルに置いていた
+ころの変数）は読まれません。
+
+セキュリティの判定のしきい値（`SECURITY_TIMEOUT_*`・`SPAM_*`・`VC_RAID_*`・`NEW_ACCOUNT_THRESHOLD_DAYS`・
+`VT_ANALYSIS_TIMEOUT_SECONDS`・`GROQ_MAX_RETRY_AFTER_SECONDS`）は、`docker-compose.yml` の `sycs-voldemort` の
+ところに、既定と意味が書いてあります。
+
+本番の Bot のトークンで、手元から 1 つのサーバーだけを相手に確かめるための変数もあります（**本番では設定しない**）:
+`BOT_ONLY_GUILD_ID`（そのサーバーのイベントだけを扱う。ステータス欄も書き換えない）・`BOT_COMMANDS_ENABLED`・
+`BOT_DEV_SIGNALS_ENABLED`・`BOT_PROCESS_NAME`。
+
+### 5.2 管理 UI（`sycs-voldemort-admin`。Rust の `rust/apps/admin`）
 
 | 変数 | 必須 | 説明 |
 |---|---|---|
@@ -124,20 +134,22 @@ docker compose up -d
 | `DISCORD_REDIRECT_URI` | Yes | OAuth リダイレクトURL |
 | `DISCORD_OAUTH_PROMPT` | 任意 | `none` / `consent` を明示したい場合に指定（未指定時はDiscord既定挙動） |
 | `ADMIN_FLASK_SECRET_KEY` | 推奨 | セッション署名キー。未設定時は初回起動時に自動生成し `SETTINGS_DIR/.admin_session_secret` に保存（再起動後も同一キーを継続使用）。複数コンテナ構成では全ノードで同一値を明示設定してください |
-| `ADMIN_PORT` | 任意 | デフォルト `5001` |
-| `ADMIN_LIMITER_STORAGE_URI` | 任意 | レート制限ストレージ（既定 `memory://`、分散時はRedis推奨） |
+| `ADMIN_PORT` | 任意 | デフォルト `5001`（外からは nginx を通して届く。このコンテナはホストに口を出さない） |
+| `FLASK_SECURE_COOKIES` | 推奨 | `true/false`（既定 `false`）。https で公開しているなら `true`（Cookie に Secure が付き、HSTS を出す）。配信と nginx にも同じ値が渡る |
+| `TRUSTED_PROXY_CIDRS` | 任意 | 上の表を参照。nginx のコンテナの帯域が入っていること |
+| `METRICS_ALLOWED_CIDRS` | 任意 | `/metrics` を読める接続元（既定 `127.0.0.1/32,::1/128,172.16.0.0/12`）。[MONITORING.ja.md](MONITORING.ja.md) の 5. |
 | `USER_STATE_POSTGRES_DSN` | 任意 | ユーザー状態監査DB接続先をDSNで直指定 |
 | `USER_STATE_POSTGRES_HOST`/`USER_STATE_POSTGRES_PORT`/`USER_STATE_POSTGRES_DB`/`USER_STATE_POSTGRES_USER` | 任意 | ユーザー状態監査DB接続先（既定DB名: `user_state_audit`） |
 | `USER_STATE_POSTGRES_PASSWORD` or `USER_STATE_POSTGRES_PASSWORD_FILE` | 任意 | ユーザー状態監査DBパスワード |
 | `DEV_USER_ID` | 任意 | 開発者パネル（`/admin/dev`）にアクセスできる Discord ユーザーID。**未設定時はパネル全体が 404 で無効化される** |
 
-### 5.3 Web トラッカー（`web_main.py`）
+### 5.3 Web トラッカー（`sycs-voldemort-web`。Rust の `rust/apps/web`）
 
 | 変数 | 必須 | 説明 |
 |---|---|---|
-| `WEB_PORT` | 任意 | デフォルト `8000` |
+| `WEB_PORT` | 任意 | デフォルト `8000`（外からは nginx を通して届く。このコンテナはホストに口を出さない） |
 | `WEB_SCHEDULER_ENABLED` | 任意 | `true/false`。日次更新/Push通知ジョブを実行するか（既定 `true`） |
-| `WEB_SCHEDULER_LOCK_CHECK_SECONDS` | 任意 | 定期ジョブの担当ロックを見張る間隔（秒、既定 `60`、最小 `5`）。担当の接続が切れたら取り直し、担当が居なくなったら他のワーカーが引き継ぐ |
+| `WEB_SCHEDULER_LOCK_CHECK_SECONDS` | 任意 | 定期ジョブの担当ロックを見張る間隔（秒、既定 `60`、最小 `5`）。担当の接続が切れたら取り直し、担当が居なくなったら、同じ DB につないだ他の Web が引き継ぐ |
 | `METAL_AUTO_REPAIR_ENABLED` | 任意 | `true/false`。metalprice DBの定期自動修復を実行するか（既定 `true`） |
 | `METAL_AUTO_REPAIR_INTERVAL_MINUTES` | 任意 | 自動修復の実行間隔（分、既定 `30`）。delta_from_previous・metal_codeの整合性チェックは外部APIを消費しない純粋なローカル計算のため、範囲を絞らず常に全履歴が対象 |
 | `METAL_AUTO_REPAIR_FORCE_FORECAST_REFRESH` | 任意 | 各修復時に予測キャッシュ再生成を強制（既定 `false`） |
@@ -167,13 +179,15 @@ docker compose up -d
 | `PUSH_ALLOWED_ENDPOINT_SUFFIXES` | 任意 | Push endpoint 許可ドメインサフィックス（カンマ区切り） |
 | `POSTGRES_*` | 通常必要 | DB 接続設定 |
 
-詳細な環境変数は `config.py` と `docker-compose.yml` を参照してください。
+ここに無い環境変数は `docker-compose.yml` を参照してください（サービスごとに、渡しているものと既定が
+書いてあります）。
 
-metalprice 側の定期処理（日次更新/予測更新/自動修復）は `sycs-voldemort-web` コンテナ内の `webapp/app.py` のスケジューラで実行されます。
-`WEB_WORKERS`（既定 `2`）で複数ワーカーを起動している場合でも、PostgreSQLのadvisory lockを取得できた
-ワーカー1つだけが定期ジョブを担当するため、同一コンテナ内での二重実行は自動的に防止されます
-（`webapp/app.py` の `_try_acquire_scheduler_lock`）。これは**別コンテナ/別ホストの複数インスタンス**
-までは排他できないため、その場合は下記の通り `WEB_SCHEDULER_ENABLED` を明示的に1台だけ有効にしてください。
+metalprice 側の定期処理（日次更新/予測更新/自動修復/通知の配信）は、`sycs-voldemort-web` の中の
+スケジューラで動きます。Web は 1 プロセスです。同じ DB につないだ Web を複数起こしても、PostgreSQL の
+advisory lock を取れた 1 つだけが定期の仕事を受け持ちます（担当が止まれば、ほかが
+`WEB_SCHEDULER_LOCK_CHECK_SECONDS` 以内に引き継ぎます）。定期の仕事を持たせたくないインスタンスは、
+`WEB_SCHEDULER_ENABLED=false` にします。相場の表は、Web が最初に起動したときに無ければ作ります
+（`WEB_SCHEDULER_ENABLED` に関係なく）。
 
 ### 5.4 マルチインスタンス運用の推奨
 
@@ -181,16 +195,16 @@ metalprice 側の定期処理（日次更新/予測更新/自動修復）は `sy
   - 定期ジョブ担当 1台だけ `BOT_BACKGROUND_WORKER=true`
   - それ以外は `BOT_BACKGROUND_WORKER=false`
 - Web トラッカーを複数インスタンス（別コンテナ/別ホスト）で動かす場合:
-  - スケジューラ担当 1台だけ `WEB_SCHEDULER_ENABLED=true`
-  - それ以外は `WEB_SCHEDULER_ENABLED=false`
+  - 同じ DB につないでいれば、定期の仕事は advisory lock を取れた 1 つだけが受け持つ（追加の設定は要らない）
+  - 担当にしたくないインスタンスは `WEB_SCHEDULER_ENABLED=false`
 - Reverse Proxy 配下で運用する場合:
   - `TRUSTED_PROXY_CIDRS` にプロキシCIDRを設定
   - Cloudflare 直下構成のみ `TRUST_CF_HEADERS=true` を有効化
   - 公開ドメインを `ALLOWED_HOSTS` に明示設定
-- 管理UIを複数インスタンスで動かす場合:
-  - 同一コンテナ内の複数ワーカーはシークレットキーを自動共有するため追加設定不要
-  - 複数コンテナ（ロードバランサ構成）では全ノードで同じ `ADMIN_FLASK_SECRET_KEY` を明示設定
-  - `ADMIN_LIMITER_STORAGE_URI` に Redis を設定
+- 管理UIは 1 つで動かす前提（1 プロセス。回数の制限と TPS をプロセスの中で数え、`/metrics` もそこから出る）。
+  複数コンテナにするなら:
+  - 全ノードで同じ `ADMIN_FLASK_SECRET_KEY` を明示設定（しないと、ノードごとに別の鍵になりログインが切れる）
+  - 回数の制限は、ノードごとに数えることになる（上限が実質その倍通る）
 - DJAudio-DL を複数ノードで使う場合:
   - `DJAUDIO_CACHE_DIR` を共有ストレージにする（または配信ノードを固定）
 
