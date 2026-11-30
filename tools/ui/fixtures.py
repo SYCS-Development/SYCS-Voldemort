@@ -497,8 +497,12 @@ def wallpaper_scenes() -> list[dict]:
     """
     url = f"{ADMIN_ORIGIN}/admin/overview"
     return [
-        {"name": "admin-shell-wallpaper", "url": url, "full_page": False,
-         "actions": ["seed_broken_wallpaper", "open_wallpaper"]},
+        {
+            "name": "admin-shell-wallpaper",
+            "url": url,
+            "full_page": False,
+            "actions": ["seed_broken_wallpaper", "open_wallpaper"],
+        },
         {"name": "admin-shell-wallpaper-picked", "url": url, "full_page": False, "actions": ["pick_wallpaper"]},
         {"name": "admin-shell-wallpaper-image", "url": url, "full_page": False, "actions": ["pick_wallpaper_image"]},
     ]
