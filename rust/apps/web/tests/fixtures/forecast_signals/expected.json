@@ -1,0 +1,1848 @@
+{
+ "generated_by": "rust/apps/web/tests/fixtures/forecast_signals/generate.py",
+ "now": "2026-11-30T06:05:00.250000+09:00",
+ "fx": [
+  {
+   "name": "rates_in_any_order",
+   "targets": [
+    "/frankfurter/v1/2026-10-15..2026-11-29?from=USD&to=JPY"
+   ],
+   "result": {
+    "available": true,
+    "source": "Frankfurter (ECB)",
+    "latest": {
+     "$float": "153.1235"
+    },
+    "weekly_change_pct": {
+     "$float": "1.085"
+    },
+    "daily_factor": {
+     "$float": "0.0021698662529706916"
+    },
+    "daily_returns": [
+     {
+      "$float": "0.0031995733902145697"
+     },
+     {
+      "$float": "0.0017940199335548853"
+     },
+     {
+      "$float": "0.0017244809975458704"
+     },
+     {
+      "$float": "0.002979540488644565"
+     },
+     {
+      "$float": "0.002772643253234856"
+     },
+     {
+      "$float": "0.002699144173798529"
+     },
+     {
+      "$float": "-0.0013787669883790162"
+     },
+     {
+      "$float": "0.003287310979618672"
+     },
+     {
+      "$float": "0.0034302536041939517"
+     }
+    ],
+    "daily_returns_by_date": {
+     "2026-11-13": {
+      "$float": "0.0031995733902145697"
+     },
+     "2026-11-18": {
+      "$float": "0.0017940199335548853"
+     },
+     "2026-11-19": {
+      "$float": "0.0017244809975458704"
+     },
+     "2026-11-20": {
+      "$float": "0.002979540488644565"
+     },
+     "2026-11-23": {
+      "$float": "0.002772643253234856"
+     },
+     "2026-11-24": {
+      "$float": "0.002699144173798529"
+     },
+     "2026-11-25": {
+      "$float": "-0.0013787669883790162"
+     },
+     "2026-11-26": {
+      "$float": "0.003287310979618672"
+     },
+     "2026-11-27": {
+      "$float": "0.0034302536041939517"
+     }
+    }
+   }
+  },
+  {
+   "name": "fewer_than_six_closes",
+   "targets": [
+    "/frankfurter/v1/2026-10-15..2026-11-29?from=USD&to=JPY"
+   ],
+   "result": {
+    "available": true,
+    "source": "Frankfurter (ECB)",
+    "latest": {
+     "$float": "152.6"
+    },
+    "weekly_change_pct": {
+     "$float": "0.19"
+    },
+    "daily_factor": {
+     "$float": "0.00038080231107608434"
+    },
+    "daily_returns": [
+     {
+      "$float": "-0.0017070448427548481"
+     },
+     {
+      "$float": "0.003617231173955823"
+     }
+    ],
+    "daily_returns_by_date": {
+     "2026-11-25": {
+      "$float": "-0.0017070448427548481"
+     },
+     "2026-11-26": {
+      "$float": "0.003617231173955823"
+     }
+    }
+   }
+  },
+  {
+   "name": "one_close_is_not_enough",
+   "targets": [
+    "/frankfurter/v1/2026-10-15..2026-11-29?from=USD&to=JPY"
+   ],
+   "result": {
+    "available": false,
+    "source": "Frankfurter (ECB)",
+    "latest": null,
+    "weekly_change_pct": {
+     "$float": "0.0"
+    },
+    "daily_factor": {
+     "$float": "0.0"
+    },
+    "daily_returns": [],
+    "daily_returns_by_date": {}
+   }
+  },
+  {
+   "name": "server_error",
+   "targets": [
+    "/frankfurter/v1/2026-10-15..2026-11-29?from=USD&to=JPY"
+   ],
+   "result": {
+    "available": false,
+    "source": "Frankfurter (ECB)",
+    "latest": null,
+    "weekly_change_pct": {
+     "$float": "0.0"
+    },
+    "daily_factor": {
+     "$float": "0.0"
+    },
+    "daily_returns": [],
+    "daily_returns_by_date": {}
+   }
+  },
+  {
+   "name": "not_json",
+   "targets": [
+    "/frankfurter/v1/2026-10-15..2026-11-29?from=USD&to=JPY"
+   ],
+   "result": {
+    "available": false,
+    "source": "Frankfurter (ECB)",
+    "latest": null,
+    "weekly_change_pct": {
+     "$float": "0.0"
+    },
+    "daily_factor": {
+     "$float": "0.0"
+    },
+    "daily_returns": [],
+    "daily_returns_by_date": {}
+   }
+  },
+  {
+   "name": "no_rates",
+   "targets": [
+    "/frankfurter/v1/2026-10-15..2026-11-29?from=USD&to=JPY"
+   ],
+   "result": {
+    "available": false,
+    "source": "Frankfurter (ECB)",
+    "latest": null,
+    "weekly_change_pct": {
+     "$float": "0.0"
+    },
+    "daily_factor": {
+     "$float": "0.0"
+    },
+    "daily_returns": [],
+    "daily_returns_by_date": {}
+   }
+  },
+  {
+   "name": "empty_rates",
+   "targets": [
+    "/frankfurter/v1/2026-10-15..2026-11-29?from=USD&to=JPY"
+   ],
+   "result": {
+    "available": false,
+    "source": "Frankfurter (ECB)",
+    "latest": null,
+    "weekly_change_pct": {
+     "$float": "0.0"
+    },
+    "daily_factor": {
+     "$float": "0.0"
+    },
+    "daily_returns": [],
+    "daily_returns_by_date": {}
+   }
+  },
+  {
+   "name": "list_payload",
+   "targets": [
+    "/frankfurter/v1/2026-10-15..2026-11-29?from=USD&to=JPY"
+   ],
+   "result": {
+    "available": false,
+    "source": "Frankfurter (ECB)",
+    "latest": null,
+    "weekly_change_pct": {
+     "$float": "0.0"
+    },
+    "daily_factor": {
+     "$float": "0.0"
+    },
+    "daily_returns": [],
+    "daily_returns_by_date": {}
+   }
+  },
+  {
+   "name": "nan_and_negative_closes_are_skipped",
+   "targets": [
+    "/frankfurter/v1/2026-10-15..2026-11-29?from=USD&to=JPY"
+   ],
+   "result": {
+    "available": true,
+    "source": "Frankfurter (ECB)",
+    "latest": {
+     "$float": "150.75"
+    },
+    "weekly_change_pct": {
+     "$float": "0.5"
+    },
+    "daily_factor": {
+     "$float": "0.001"
+    },
+    "daily_returns": [
+     {
+      "$float": "0.005"
+     }
+    ],
+    "daily_returns_by_date": {
+     "2026-11-26": {
+      "$float": "0.005"
+     }
+    }
+   }
+  },
+  {
+   "name": "huge_integer_rate_raises",
+   "targets": [
+    "/frankfurter/v1/2026-10-15..2026-11-29?from=USD&to=JPY"
+   ],
+   "result": {
+    "error": {
+     "type": "OverflowError",
+     "message": "int too large to convert to float"
+    }
+   }
+  },
+  {
+   "name": "latin1_charset",
+   "targets": [
+    "/frankfurter/v1/2026-10-15..2026-11-29?from=USD&to=JPY"
+   ],
+   "result": {
+    "available": true,
+    "source": "Frankfurter (ECB)",
+    "latest": {
+     "$float": "153.0"
+    },
+    "weekly_change_pct": {
+     "$float": "0.262"
+    },
+    "daily_factor": {
+     "$float": "0.0005242463958060363"
+    },
+    "daily_returns": [
+     {
+      "$float": "0.0026212319790301815"
+     }
+    ],
+    "daily_returns_by_date": {
+     "2026-11-27": {
+      "$float": "0.0026212319790301815"
+     }
+    }
+   }
+  },
+  {
+   "name": "utf8_bom_is_not_json",
+   "targets": [
+    "/frankfurter/v1/2026-10-15..2026-11-29?from=USD&to=JPY"
+   ],
+   "result": {
+    "available": false,
+    "source": "Frankfurter (ECB)",
+    "latest": null,
+    "weekly_change_pct": {
+     "$float": "0.0"
+    },
+    "daily_factor": {
+     "$float": "0.0"
+    },
+    "daily_returns": [],
+    "daily_returns_by_date": {}
+   }
+  }
+ ],
+ "news": [
+  {
+   "name": "scored_items",
+   "targets": [
+    "/news/rss/search?q=gold+price+xau+bullion+federal+reserve+inflation+usd+jpy&hl=en-US&gl=US&ceid=US:en"
+   ],
+   "result": {
+    "titles": [
+     "Gold prices rise as dollar weakens",
+     "Gold drops; yields rising",
+     "Support and upgrade talk; gains"
+    ],
+    "score": {
+     "$float": "0.2336958171850617"
+    }
+   }
+  },
+  {
+   "name": "only_the_first_eighteen_items",
+   "targets": [
+    "/news/rss/search?q=gold+price+xau+bullion+federal+reserve+inflation+usd+jpy&hl=en-US&gl=US&ceid=US:en"
+   ],
+   "result": {
+    "titles": [
+     "Item 1 down",
+     "Item 2",
+     "Item 3",
+     "Item 4",
+     "Item 5",
+     "Item 6",
+     "Item 7",
+     "Item 8",
+     "Item 9",
+     "Item 10",
+     "Item 11",
+     "Item 12",
+     "Item 13",
+     "Item 14",
+     "Item 15",
+     "Item 16",
+     "Item 17",
+     "Item 18"
+    ],
+    "score": {
+     "$float": "-0.03966172337684608"
+    }
+   }
+  },
+  {
+   "name": "cdata_entities_and_nested_tags",
+   "targets": [
+    "/news/rss/search?q=gold+price+xau+bullion+federal+reserve+inflation+usd+jpy&hl=en-US&gl=US&ceid=US:en"
+   ],
+   "result": {
+    "titles": [
+     "Gold <b>gains</b> & silver",
+     "Platinum loss widens"
+    ],
+    "score": {
+     "$float": "0.34269490696545996"
+    }
+   }
+  },
+  {
+   "name": "two_channels",
+   "targets": [
+    "/news/rss/search?q=gold+price+xau+bullion+federal+reserve+inflation+usd+jpy&hl=en-US&gl=US&ceid=US:en"
+   ],
+   "result": {
+    "titles": [
+     "First rise",
+     "Second fall"
+    ],
+    "score": {
+     "$float": "0.0"
+    }
+   }
+  },
+  {
+   "name": "namespaced_items_do_not_count",
+   "targets": [
+    "/news/rss/search?q=gold+price+xau+bullion+federal+reserve+inflation+usd+jpy&hl=en-US&gl=US&ceid=US:en"
+   ],
+   "result": {
+    "titles": [],
+    "score": {
+     "$float": "0.0"
+    }
+   }
+  },
+  {
+   "name": "no_titles",
+   "targets": [
+    "/news/rss/search?q=gold+price+xau+bullion+federal+reserve+inflation+usd+jpy&hl=en-US&gl=US&ceid=US:en"
+   ],
+   "result": {
+    "titles": [],
+    "score": {
+     "$float": "0.0"
+    }
+   }
+  },
+  {
+   "name": "broken_xml",
+   "targets": [
+    "/news/rss/search?q=gold+price+xau+bullion+federal+reserve+inflation+usd+jpy&hl=en-US&gl=US&ceid=US:en"
+   ],
+   "result": {
+    "titles": [],
+    "score": {
+     "$float": "0.0"
+    }
+   }
+  },
+  {
+   "name": "not_found",
+   "targets": [
+    "/news/rss/search?q=gold+price+xau+bullion+federal+reserve+inflation+usd+jpy&hl=en-US&gl=US&ceid=US:en"
+   ],
+   "result": {
+    "titles": [],
+    "score": {
+     "$float": "0.0"
+    }
+   }
+  },
+  {
+   "name": "silver_query",
+   "targets": [
+    "/news/rss/search?q=silver+price+xag+bullion+industrial+demand+usd+jpy&hl=en-US&gl=US&ceid=US:en"
+   ],
+   "result": {
+    "titles": [
+     "Silver rises"
+    ],
+    "score": {
+     "$float": "0.46211715726000974"
+    }
+   }
+  }
+ ],
+ "news_signals": [
+  {
+   "name": "one_metal_fails_alone",
+   "targets": [
+    "/news/rss/search?q=gold+price+xau+bullion+federal+reserve+inflation+usd+jpy&hl=en-US&gl=US&ceid=US:en",
+    "/news/rss/search?q=platinum+price+xpt+auto+catalyst+industrial+demand+usd+jpy&hl=en-US&gl=US&ceid=US:en",
+    "/news/rss/search?q=silver+price+xag+bullion+industrial+demand+usd+jpy&hl=en-US&gl=US&ceid=US:en"
+   ],
+   "result": {
+    "available": true,
+    "source": "Google News RSS",
+    "sentiment": {
+     "gold": {
+      "$float": "0.1574"
+     },
+     "silver": {
+      "$float": "0.0"
+     },
+     "platinum": {
+      "$float": "0.0"
+     }
+    },
+    "article_counts": {
+     "gold": 9,
+     "silver": 0,
+     "platinum": 0
+    },
+    "sample_headlines": {
+     "gold": [
+      "Gold rises",
+      "Gold gains",
+      "A3",
+      "A4",
+      "A5",
+      "A6",
+      "A7",
+      "A8"
+     ],
+     "silver": [],
+     "platinum": []
+    }
+   }
+  },
+  {
+   "name": "nothing_found",
+   "targets": [
+    "/news/rss/search?q=gold+price+xau+bullion+federal+reserve+inflation+usd+jpy&hl=en-US&gl=US&ceid=US:en",
+    "/news/rss/search?q=platinum+price+xpt+auto+catalyst+industrial+demand+usd+jpy&hl=en-US&gl=US&ceid=US:en",
+    "/news/rss/search?q=silver+price+xag+bullion+industrial+demand+usd+jpy&hl=en-US&gl=US&ceid=US:en"
+   ],
+   "result": {
+    "available": false,
+    "source": "Google News RSS",
+    "sentiment": {
+     "gold": {
+      "$float": "0.0"
+     },
+     "silver": {
+      "$float": "0.0"
+     },
+     "platinum": {
+      "$float": "0.0"
+     }
+    },
+    "article_counts": {
+     "gold": 0,
+     "silver": 0,
+     "platinum": 0
+    },
+    "sample_headlines": {
+     "gold": [],
+     "silver": [],
+     "platinum": []
+    }
+   }
+  }
+ ],
+ "news_score": [
+  {
+   "name": "positive_pair",
+   "result": 2
+  },
+  {
+   "name": "parts_of_words",
+   "result": 0
+  },
+  {
+   "name": "spaces_and_case",
+   "result": 2
+  },
+  {
+   "name": "plural_and_singular",
+   "result": -1
+  },
+  {
+   "name": "underscore_is_a_word_char",
+   "result": 0
+  },
+  {
+   "name": "ideographic_space",
+   "result": 1
+  },
+  {
+   "name": "hyphen_is_not_a_space",
+   "result": -1
+  },
+  {
+   "name": "accented_letters_are_word_chars",
+   "result": -1
+  },
+  {
+   "name": "combining_mark_after_word",
+   "result": -2
+  },
+  {
+   "name": "unicode_lowercase",
+   "result": 1
+  },
+  {
+   "name": "empty",
+   "result": 0
+  }
+ ],
+ "llm": [
+  {
+   "name": "answers_are_clamped_and_filled",
+   "calls": [
+    {
+     "timeout": {
+      "$float": "20.0"
+     },
+     "bucket": "forecast",
+     "model": "openai/gpt-oss-120b",
+     "messages": [
+      {
+       "role": "system",
+       "content": "You are a conservative financial signal analyst for precious metals. Use only provided inputs. Return STRICT JSON only, no markdown. For each metal (gold, silver, platinum), output sentiment score [-1,1], confidence [0,1], and a short rationale. Each metal includes recent_forecast_mean_abs_error_pct: your own forecast's recent average error rate (null if unavailable). If this value is high, be more conservative and lower your confidence; if low and your signal is strong, you may raise confidence accordingly."
+      },
+      {
+       "role": "user",
+       "content": "Inputs JSON:\n{\"fx\":{\"usd_jpy_weekly_change_pct\":0.512,\"usd_jpy_latest\":155.1234,\"available\":true},\"metals\":{\"gold\":{\"latest_price_per_gram\":21230.0,\"trend_14d_pct_per_day\":0.0874,\"volatility_14d_pct\":0.0889,\"news_sentiment\":0.2913,\"news_article_count\":12,\"headlines\":[\"Gold prices rise as dollar weakens\",\"Bullion demand jumps in Asia\",\"金価格が上昇、ドル安を受けて\",\"Headline 4\",\"Headline 5\",\"Headline 6\",\"Headline 7\",\"Headline 8\"],\"recent_forecast_mean_abs_error_pct\":1.235},\"silver\":{\"latest_price_per_gram\":261.25,\"trend_14d_pct_per_day\":0.2879,\"volatility_14d_pct\":0.4,\"news_sentiment\":-0.1,\"news_article_count\":3,\"headlines\":[\"Silver falls on weak industrial demand which is a rather long headline that keeps going and going so that it exceeds the one hundred and fo…\"],\"recent_forecast_mean_abs_error_pct\":4.5},\"platinum\":{\"latest_price_per_gram\":null,\"trend_14d_pct_per_day\":0.0,\"volatility_14d_pct\":0.0,\"news_sentiment\":0.0,\"news_article_count\":0,\"headlines\":[],\"recent_forecast_mean_abs_error_pct\":null}}}\nReturn JSON schema:\n{\"global_comment\":\"...\",\"metals\":{\"gold\":{\"score\":0.0,\"confidence\":0.0,\"rationale\":\"...\"},\"silver\":{\"score\":0.0,\"confidence\":0.0,\"rationale\":\"...\"},\"platinum\":{\"score\":0.0,\"confidence\":0.0,\"rationale\":\"...\"}}}"
+      }
+     ],
+     "temperature": {
+      "$float": "0.15"
+     },
+     "max_completion_tokens": 3000,
+     "reasoning_effort": "low"
+    }
+   ],
+   "result": {
+    "available": true,
+    "source": "Groq",
+    "model": "openai/gpt-oss-120b",
+    "scores": {
+     "gold": {
+      "$float": "1.0"
+     },
+     "silver": {
+      "$float": "0.0"
+     },
+     "platinum": {
+      "$float": "0.0"
+     }
+    },
+    "confidences": {
+     "gold": {
+      "$float": "0.75"
+     },
+     "silver": {
+      "$float": "0.0"
+     },
+     "platinum": {
+      "$float": "0.0"
+     }
+    },
+    "rationales": {
+     "gold": "安全資産への需要が強く、各国の中央銀行による買い入れが続いている。米国の利下げ観測も追い風となっており、短期的には上値を試す展開が見込まれるが、急騰の反動にも注意したい。さらに地政学的な緊張の高まりもあり、資金の逃避先としての需要が膨らんでいる。一方でドル高が進めば上値は重くな…",
+     "silver": "工業需要の弱さ",
+     "platinum": ""
+    },
+    "global_comment": "円安が 続いている"
+   }
+  },
+  {
+   "name": "fenced_answer_is_found",
+   "calls": [
+    {
+     "timeout": {
+      "$float": "20.0"
+     },
+     "bucket": "forecast",
+     "model": "openai/gpt-oss-120b",
+     "messages": [
+      {
+       "role": "system",
+       "content": "You are a conservative financial signal analyst for precious metals. Use only provided inputs. Return STRICT JSON only, no markdown. For each metal (gold, silver, platinum), output sentiment score [-1,1], confidence [0,1], and a short rationale. Each metal includes recent_forecast_mean_abs_error_pct: your own forecast's recent average error rate (null if unavailable). If this value is high, be more conservative and lower your confidence; if low and your signal is strong, you may raise confidence accordingly."
+      },
+      {
+       "role": "user",
+       "content": "Inputs JSON:\n{\"fx\":{\"usd_jpy_weekly_change_pct\":0.512,\"usd_jpy_latest\":155.1234,\"available\":true},\"metals\":{\"gold\":{\"latest_price_per_gram\":21230.0,\"trend_14d_pct_per_day\":0.0874,\"volatility_14d_pct\":0.0889,\"news_sentiment\":0.2913,\"news_article_count\":12,\"headlines\":[\"Gold prices rise as dollar weakens\",\"Bullion demand jumps in Asia\",\"金価格が上昇、ドル安を受けて\",\"Headline 4\",\"Headline 5\",\"Headline 6\",\"Headline 7\",\"Headline 8\"],\"recent_forecast_mean_abs_error_pct\":1.235},\"silver\":{\"latest_price_per_gram\":261.25,\"trend_14d_pct_per_day\":0.2879,\"volatility_14d_pct\":0.4,\"news_sentiment\":-0.1,\"news_article_count\":3,\"headlines\":[\"Silver falls on weak industrial demand which is a rather long headline that keeps going and going so that it exceeds the one hundred and fo…\"],\"recent_forecast_mean_abs_error_pct\":4.5},\"platinum\":{\"latest_price_per_gram\":null,\"trend_14d_pct_per_day\":0.0,\"volatility_14d_pct\":0.0,\"news_sentiment\":0.0,\"news_article_count\":0,\"headlines\":[],\"recent_forecast_mean_abs_error_pct\":null}}}\nReturn JSON schema:\n{\"global_comment\":\"...\",\"metals\":{\"gold\":{\"score\":0.0,\"confidence\":0.0,\"rationale\":\"...\"},\"silver\":{\"score\":0.0,\"confidence\":0.0,\"rationale\":\"...\"},\"platinum\":{\"score\":0.0,\"confidence\":0.0,\"rationale\":\"...\"}}}"
+      }
+     ],
+     "temperature": {
+      "$float": "0.15"
+     },
+     "max_completion_tokens": 3000,
+     "reasoning_effort": "low"
+    }
+   ],
+   "result": {
+    "available": true,
+    "source": "Groq",
+    "model": "openai/gpt-oss-120b",
+    "scores": {
+     "gold": {
+      "$float": "0.0"
+     },
+     "silver": {
+      "$float": "0.0"
+     },
+     "platinum": {
+      "$float": "0.3333"
+     }
+    },
+    "confidences": {
+     "gold": {
+      "$float": "0.0"
+     },
+     "silver": {
+      "$float": "0.0"
+     },
+     "platinum": {
+      "$float": "0.1235"
+     }
+    },
+    "rationales": {
+     "gold": "",
+     "silver": "",
+     "platinum": "材料に乏しい"
+    },
+    "global_comment": "特になし"
+   }
+  },
+  {
+   "name": "nan_infinity_and_duplicate_keys",
+   "calls": [
+    {
+     "timeout": {
+      "$float": "20.0"
+     },
+     "bucket": "forecast",
+     "model": "openai/gpt-oss-120b",
+     "messages": [
+      {
+       "role": "system",
+       "content": "You are a conservative financial signal analyst for precious metals. Use only provided inputs. Return STRICT JSON only, no markdown. For each metal (gold, silver, platinum), output sentiment score [-1,1], confidence [0,1], and a short rationale. Each metal includes recent_forecast_mean_abs_error_pct: your own forecast's recent average error rate (null if unavailable). If this value is high, be more conservative and lower your confidence; if low and your signal is strong, you may raise confidence accordingly."
+      },
+      {
+       "role": "user",
+       "content": "Inputs JSON:\n{\"fx\":{\"usd_jpy_weekly_change_pct\":0.512,\"usd_jpy_latest\":155.1234,\"available\":true},\"metals\":{\"gold\":{\"latest_price_per_gram\":21230.0,\"trend_14d_pct_per_day\":0.0874,\"volatility_14d_pct\":0.0889,\"news_sentiment\":0.2913,\"news_article_count\":12,\"headlines\":[\"Gold prices rise as dollar weakens\",\"Bullion demand jumps in Asia\",\"金価格が上昇、ドル安を受けて\",\"Headline 4\",\"Headline 5\",\"Headline 6\",\"Headline 7\",\"Headline 8\"],\"recent_forecast_mean_abs_error_pct\":1.235},\"silver\":{\"latest_price_per_gram\":261.25,\"trend_14d_pct_per_day\":0.2879,\"volatility_14d_pct\":0.4,\"news_sentiment\":-0.1,\"news_article_count\":3,\"headlines\":[\"Silver falls on weak industrial demand which is a rather long headline that keeps going and going so that it exceeds the one hundred and fo…\"],\"recent_forecast_mean_abs_error_pct\":4.5},\"platinum\":{\"latest_price_per_gram\":null,\"trend_14d_pct_per_day\":0.0,\"volatility_14d_pct\":0.0,\"news_sentiment\":0.0,\"news_article_count\":0,\"headlines\":[],\"recent_forecast_mean_abs_error_pct\":null}}}\nReturn JSON schema:\n{\"global_comment\":\"...\",\"metals\":{\"gold\":{\"score\":0.0,\"confidence\":0.0,\"rationale\":\"...\"},\"silver\":{\"score\":0.0,\"confidence\":0.0,\"rationale\":\"...\"},\"platinum\":{\"score\":0.0,\"confidence\":0.0,\"rationale\":\"...\"}}}"
+      }
+     ],
+     "temperature": {
+      "$float": "0.15"
+     },
+     "max_completion_tokens": 3000,
+     "reasoning_effort": "low"
+    }
+   ],
+   "result": {
+    "available": true,
+    "source": "Groq",
+    "model": "openai/gpt-oss-120b",
+    "scores": {
+     "gold": {
+      "$float": "0.25"
+     },
+     "silver": {
+      "$float": "0.0"
+     },
+     "platinum": {
+      "$float": "0.0"
+     }
+    },
+    "confidences": {
+     "gold": {
+      "$float": "0.5"
+     },
+     "silver": {
+      "$float": "0.0"
+     },
+     "platinum": {
+      "$float": "1.0"
+     }
+    },
+    "rationales": {
+     "gold": "",
+     "silver": "",
+     "platinum": ""
+    },
+    "global_comment": "inf"
+   }
+  },
+  {
+   "name": "huge_integer_raises",
+   "calls": [
+    {
+     "timeout": {
+      "$float": "20.0"
+     },
+     "bucket": "forecast",
+     "model": "openai/gpt-oss-120b",
+     "messages": [
+      {
+       "role": "system",
+       "content": "You are a conservative financial signal analyst for precious metals. Use only provided inputs. Return STRICT JSON only, no markdown. For each metal (gold, silver, platinum), output sentiment score [-1,1], confidence [0,1], and a short rationale. Each metal includes recent_forecast_mean_abs_error_pct: your own forecast's recent average error rate (null if unavailable). If this value is high, be more conservative and lower your confidence; if low and your signal is strong, you may raise confidence accordingly."
+      },
+      {
+       "role": "user",
+       "content": "Inputs JSON:\n{\"fx\":{\"usd_jpy_weekly_change_pct\":0.512,\"usd_jpy_latest\":155.1234,\"available\":true},\"metals\":{\"gold\":{\"latest_price_per_gram\":21230.0,\"trend_14d_pct_per_day\":0.0874,\"volatility_14d_pct\":0.0889,\"news_sentiment\":0.2913,\"news_article_count\":12,\"headlines\":[\"Gold prices rise as dollar weakens\",\"Bullion demand jumps in Asia\",\"金価格が上昇、ドル安を受けて\",\"Headline 4\",\"Headline 5\",\"Headline 6\",\"Headline 7\",\"Headline 8\"],\"recent_forecast_mean_abs_error_pct\":1.235},\"silver\":{\"latest_price_per_gram\":261.25,\"trend_14d_pct_per_day\":0.2879,\"volatility_14d_pct\":0.4,\"news_sentiment\":-0.1,\"news_article_count\":3,\"headlines\":[\"Silver falls on weak industrial demand which is a rather long headline that keeps going and going so that it exceeds the one hundred and fo…\"],\"recent_forecast_mean_abs_error_pct\":4.5},\"platinum\":{\"latest_price_per_gram\":null,\"trend_14d_pct_per_day\":0.0,\"volatility_14d_pct\":0.0,\"news_sentiment\":0.0,\"news_article_count\":0,\"headlines\":[],\"recent_forecast_mean_abs_error_pct\":null}}}\nReturn JSON schema:\n{\"global_comment\":\"...\",\"metals\":{\"gold\":{\"score\":0.0,\"confidence\":0.0,\"rationale\":\"...\"},\"silver\":{\"score\":0.0,\"confidence\":0.0,\"rationale\":\"...\"},\"platinum\":{\"score\":0.0,\"confidence\":0.0,\"rationale\":\"...\"}}}"
+      }
+     ],
+     "temperature": {
+      "$float": "0.15"
+     },
+     "max_completion_tokens": 3000,
+     "reasoning_effort": "low"
+    }
+   ],
+   "result": {
+    "error": {
+     "type": "OverflowError",
+     "message": "int too large to convert to float"
+    }
+   }
+  },
+  {
+   "name": "rationales_of_other_types",
+   "calls": [
+    {
+     "timeout": {
+      "$float": "20.0"
+     },
+     "bucket": "forecast",
+     "model": "openai/gpt-oss-120b",
+     "messages": [
+      {
+       "role": "system",
+       "content": "You are a conservative financial signal analyst for precious metals. Use only provided inputs. Return STRICT JSON only, no markdown. For each metal (gold, silver, platinum), output sentiment score [-1,1], confidence [0,1], and a short rationale. Each metal includes recent_forecast_mean_abs_error_pct: your own forecast's recent average error rate (null if unavailable). If this value is high, be more conservative and lower your confidence; if low and your signal is strong, you may raise confidence accordingly."
+      },
+      {
+       "role": "user",
+       "content": "Inputs JSON:\n{\"fx\":{\"usd_jpy_weekly_change_pct\":0.512,\"usd_jpy_latest\":155.1234,\"available\":true},\"metals\":{\"gold\":{\"latest_price_per_gram\":21230.0,\"trend_14d_pct_per_day\":0.0874,\"volatility_14d_pct\":0.0889,\"news_sentiment\":0.2913,\"news_article_count\":12,\"headlines\":[\"Gold prices rise as dollar weakens\",\"Bullion demand jumps in Asia\",\"金価格が上昇、ドル安を受けて\",\"Headline 4\",\"Headline 5\",\"Headline 6\",\"Headline 7\",\"Headline 8\"],\"recent_forecast_mean_abs_error_pct\":1.235},\"silver\":{\"latest_price_per_gram\":261.25,\"trend_14d_pct_per_day\":0.2879,\"volatility_14d_pct\":0.4,\"news_sentiment\":-0.1,\"news_article_count\":3,\"headlines\":[\"Silver falls on weak industrial demand which is a rather long headline that keeps going and going so that it exceeds the one hundred and fo…\"],\"recent_forecast_mean_abs_error_pct\":4.5},\"platinum\":{\"latest_price_per_gram\":null,\"trend_14d_pct_per_day\":0.0,\"volatility_14d_pct\":0.0,\"news_sentiment\":0.0,\"news_article_count\":0,\"headlines\":[],\"recent_forecast_mean_abs_error_pct\":null}}}\nReturn JSON schema:\n{\"global_comment\":\"...\",\"metals\":{\"gold\":{\"score\":0.0,\"confidence\":0.0,\"rationale\":\"...\"},\"silver\":{\"score\":0.0,\"confidence\":0.0,\"rationale\":\"...\"},\"platinum\":{\"score\":0.0,\"confidence\":0.0,\"rationale\":\"...\"}}}"
+      }
+     ],
+     "temperature": {
+      "$float": "0.15"
+     },
+     "max_completion_tokens": 3000,
+     "reasoning_effort": "low"
+    }
+   ],
+   "result": {
+    "available": true,
+    "source": "Groq",
+    "model": "openai/gpt-oss-120b",
+    "scores": {
+     "gold": {
+      "$float": "0.5"
+     },
+     "silver": {
+      "$float": "1.0"
+     },
+     "platinum": {
+      "$float": "0.0"
+     }
+    },
+    "confidences": {
+     "gold": {
+      "$float": "1.0"
+     },
+     "silver": {
+      "$float": "0.0"
+     },
+     "platinum": {
+      "$float": "0.0"
+     }
+    },
+    "rationales": {
+     "gold": "[1, \"it's\", None, 2.5, {'k': False}]",
+     "silver": "{'a': '\"q\"'}",
+     "platinum": ""
+    },
+    "global_comment": "12345678901234567890123"
+   }
+  },
+  {
+   "name": "unparseable_answer",
+   "calls": [
+    {
+     "timeout": {
+      "$float": "20.0"
+     },
+     "bucket": "forecast",
+     "model": "openai/gpt-oss-120b",
+     "messages": [
+      {
+       "role": "system",
+       "content": "You are a conservative financial signal analyst for precious metals. Use only provided inputs. Return STRICT JSON only, no markdown. For each metal (gold, silver, platinum), output sentiment score [-1,1], confidence [0,1], and a short rationale. Each metal includes recent_forecast_mean_abs_error_pct: your own forecast's recent average error rate (null if unavailable). If this value is high, be more conservative and lower your confidence; if low and your signal is strong, you may raise confidence accordingly."
+      },
+      {
+       "role": "user",
+       "content": "Inputs JSON:\n{\"fx\":{\"usd_jpy_weekly_change_pct\":0.512,\"usd_jpy_latest\":155.1234,\"available\":true},\"metals\":{\"gold\":{\"latest_price_per_gram\":21230.0,\"trend_14d_pct_per_day\":0.0874,\"volatility_14d_pct\":0.0889,\"news_sentiment\":0.2913,\"news_article_count\":12,\"headlines\":[\"Gold prices rise as dollar weakens\",\"Bullion demand jumps in Asia\",\"金価格が上昇、ドル安を受けて\",\"Headline 4\",\"Headline 5\",\"Headline 6\",\"Headline 7\",\"Headline 8\"],\"recent_forecast_mean_abs_error_pct\":1.235},\"silver\":{\"latest_price_per_gram\":261.25,\"trend_14d_pct_per_day\":0.2879,\"volatility_14d_pct\":0.4,\"news_sentiment\":-0.1,\"news_article_count\":3,\"headlines\":[\"Silver falls on weak industrial demand which is a rather long headline that keeps going and going so that it exceeds the one hundred and fo…\"],\"recent_forecast_mean_abs_error_pct\":4.5},\"platinum\":{\"latest_price_per_gram\":null,\"trend_14d_pct_per_day\":0.0,\"volatility_14d_pct\":0.0,\"news_sentiment\":0.0,\"news_article_count\":0,\"headlines\":[],\"recent_forecast_mean_abs_error_pct\":null}}}\nReturn JSON schema:\n{\"global_comment\":\"...\",\"metals\":{\"gold\":{\"score\":0.0,\"confidence\":0.0,\"rationale\":\"...\"},\"silver\":{\"score\":0.0,\"confidence\":0.0,\"rationale\":\"...\"},\"platinum\":{\"score\":0.0,\"confidence\":0.0,\"rationale\":\"...\"}}}"
+      }
+     ],
+     "temperature": {
+      "$float": "0.15"
+     },
+     "max_completion_tokens": 3000,
+     "reasoning_effort": "low"
+    }
+   ],
+   "result": {
+    "available": false,
+    "source": "Groq",
+    "model": "openai/gpt-oss-120b",
+    "scores": {
+     "gold": {
+      "$float": "0.0"
+     },
+     "silver": {
+      "$float": "0.0"
+     },
+     "platinum": {
+      "$float": "0.0"
+     }
+    },
+    "confidences": {
+     "gold": {
+      "$float": "0.0"
+     },
+     "silver": {
+      "$float": "0.0"
+     },
+     "platinum": {
+      "$float": "0.0"
+     }
+    },
+    "rationales": {
+     "gold": "",
+     "silver": "",
+     "platinum": ""
+    },
+    "global_comment": "LLM response not parseable"
+   }
+  },
+  {
+   "name": "array_answer",
+   "calls": [
+    {
+     "timeout": {
+      "$float": "20.0"
+     },
+     "bucket": "forecast",
+     "model": "openai/gpt-oss-120b",
+     "messages": [
+      {
+       "role": "system",
+       "content": "You are a conservative financial signal analyst for precious metals. Use only provided inputs. Return STRICT JSON only, no markdown. For each metal (gold, silver, platinum), output sentiment score [-1,1], confidence [0,1], and a short rationale. Each metal includes recent_forecast_mean_abs_error_pct: your own forecast's recent average error rate (null if unavailable). If this value is high, be more conservative and lower your confidence; if low and your signal is strong, you may raise confidence accordingly."
+      },
+      {
+       "role": "user",
+       "content": "Inputs JSON:\n{\"fx\":{\"usd_jpy_weekly_change_pct\":0.512,\"usd_jpy_latest\":155.1234,\"available\":true},\"metals\":{\"gold\":{\"latest_price_per_gram\":21230.0,\"trend_14d_pct_per_day\":0.0874,\"volatility_14d_pct\":0.0889,\"news_sentiment\":0.2913,\"news_article_count\":12,\"headlines\":[\"Gold prices rise as dollar weakens\",\"Bullion demand jumps in Asia\",\"金価格が上昇、ドル安を受けて\",\"Headline 4\",\"Headline 5\",\"Headline 6\",\"Headline 7\",\"Headline 8\"],\"recent_forecast_mean_abs_error_pct\":1.235},\"silver\":{\"latest_price_per_gram\":261.25,\"trend_14d_pct_per_day\":0.2879,\"volatility_14d_pct\":0.4,\"news_sentiment\":-0.1,\"news_article_count\":3,\"headlines\":[\"Silver falls on weak industrial demand which is a rather long headline that keeps going and going so that it exceeds the one hundred and fo…\"],\"recent_forecast_mean_abs_error_pct\":4.5},\"platinum\":{\"latest_price_per_gram\":null,\"trend_14d_pct_per_day\":0.0,\"volatility_14d_pct\":0.0,\"news_sentiment\":0.0,\"news_article_count\":0,\"headlines\":[],\"recent_forecast_mean_abs_error_pct\":null}}}\nReturn JSON schema:\n{\"global_comment\":\"...\",\"metals\":{\"gold\":{\"score\":0.0,\"confidence\":0.0,\"rationale\":\"...\"},\"silver\":{\"score\":0.0,\"confidence\":0.0,\"rationale\":\"...\"},\"platinum\":{\"score\":0.0,\"confidence\":0.0,\"rationale\":\"...\"}}}"
+      }
+     ],
+     "temperature": {
+      "$float": "0.15"
+     },
+     "max_completion_tokens": 3000,
+     "reasoning_effort": "low"
+    }
+   ],
+   "result": {
+    "available": false,
+    "source": "Groq",
+    "model": "openai/gpt-oss-120b",
+    "scores": {
+     "gold": {
+      "$float": "0.0"
+     },
+     "silver": {
+      "$float": "0.0"
+     },
+     "platinum": {
+      "$float": "0.0"
+     }
+    },
+    "confidences": {
+     "gold": {
+      "$float": "0.0"
+     },
+     "silver": {
+      "$float": "0.0"
+     },
+     "platinum": {
+      "$float": "0.0"
+     }
+    },
+    "rationales": {
+     "gold": "",
+     "silver": "",
+     "platinum": ""
+    },
+    "global_comment": "LLM response not parseable"
+   }
+  },
+  {
+   "name": "empty_object_answer",
+   "calls": [
+    {
+     "timeout": {
+      "$float": "20.0"
+     },
+     "bucket": "forecast",
+     "model": "openai/gpt-oss-120b",
+     "messages": [
+      {
+       "role": "system",
+       "content": "You are a conservative financial signal analyst for precious metals. Use only provided inputs. Return STRICT JSON only, no markdown. For each metal (gold, silver, platinum), output sentiment score [-1,1], confidence [0,1], and a short rationale. Each metal includes recent_forecast_mean_abs_error_pct: your own forecast's recent average error rate (null if unavailable). If this value is high, be more conservative and lower your confidence; if low and your signal is strong, you may raise confidence accordingly."
+      },
+      {
+       "role": "user",
+       "content": "Inputs JSON:\n{\"fx\":{\"usd_jpy_weekly_change_pct\":0.512,\"usd_jpy_latest\":155.1234,\"available\":true},\"metals\":{\"gold\":{\"latest_price_per_gram\":21230.0,\"trend_14d_pct_per_day\":0.0874,\"volatility_14d_pct\":0.0889,\"news_sentiment\":0.2913,\"news_article_count\":12,\"headlines\":[\"Gold prices rise as dollar weakens\",\"Bullion demand jumps in Asia\",\"金価格が上昇、ドル安を受けて\",\"Headline 4\",\"Headline 5\",\"Headline 6\",\"Headline 7\",\"Headline 8\"],\"recent_forecast_mean_abs_error_pct\":1.235},\"silver\":{\"latest_price_per_gram\":261.25,\"trend_14d_pct_per_day\":0.2879,\"volatility_14d_pct\":0.4,\"news_sentiment\":-0.1,\"news_article_count\":3,\"headlines\":[\"Silver falls on weak industrial demand which is a rather long headline that keeps going and going so that it exceeds the one hundred and fo…\"],\"recent_forecast_mean_abs_error_pct\":4.5},\"platinum\":{\"latest_price_per_gram\":null,\"trend_14d_pct_per_day\":0.0,\"volatility_14d_pct\":0.0,\"news_sentiment\":0.0,\"news_article_count\":0,\"headlines\":[],\"recent_forecast_mean_abs_error_pct\":null}}}\nReturn JSON schema:\n{\"global_comment\":\"...\",\"metals\":{\"gold\":{\"score\":0.0,\"confidence\":0.0,\"rationale\":\"...\"},\"silver\":{\"score\":0.0,\"confidence\":0.0,\"rationale\":\"...\"},\"platinum\":{\"score\":0.0,\"confidence\":0.0,\"rationale\":\"...\"}}}"
+      }
+     ],
+     "temperature": {
+      "$float": "0.15"
+     },
+     "max_completion_tokens": 3000,
+     "reasoning_effort": "low"
+    }
+   ],
+   "result": {
+    "available": false,
+    "source": "Groq",
+    "model": "openai/gpt-oss-120b",
+    "scores": {
+     "gold": {
+      "$float": "0.0"
+     },
+     "silver": {
+      "$float": "0.0"
+     },
+     "platinum": {
+      "$float": "0.0"
+     }
+    },
+    "confidences": {
+     "gold": {
+      "$float": "0.0"
+     },
+     "silver": {
+      "$float": "0.0"
+     },
+     "platinum": {
+      "$float": "0.0"
+     }
+    },
+    "rationales": {
+     "gold": "",
+     "silver": "",
+     "platinum": ""
+    },
+    "global_comment": "LLM response not parseable"
+   }
+  },
+  {
+   "name": "call_fails",
+   "calls": [
+    {
+     "timeout": {
+      "$float": "20.0"
+     },
+     "bucket": "forecast",
+     "model": "openai/gpt-oss-120b",
+     "messages": [
+      {
+       "role": "system",
+       "content": "You are a conservative financial signal analyst for precious metals. Use only provided inputs. Return STRICT JSON only, no markdown. For each metal (gold, silver, platinum), output sentiment score [-1,1], confidence [0,1], and a short rationale. Each metal includes recent_forecast_mean_abs_error_pct: your own forecast's recent average error rate (null if unavailable). If this value is high, be more conservative and lower your confidence; if low and your signal is strong, you may raise confidence accordingly."
+      },
+      {
+       "role": "user",
+       "content": "Inputs JSON:\n{\"fx\":{\"usd_jpy_weekly_change_pct\":0.512,\"usd_jpy_latest\":155.1234,\"available\":true},\"metals\":{\"gold\":{\"latest_price_per_gram\":21230.0,\"trend_14d_pct_per_day\":0.0874,\"volatility_14d_pct\":0.0889,\"news_sentiment\":0.2913,\"news_article_count\":12,\"headlines\":[\"Gold prices rise as dollar weakens\",\"Bullion demand jumps in Asia\",\"金価格が上昇、ドル安を受けて\",\"Headline 4\",\"Headline 5\",\"Headline 6\",\"Headline 7\",\"Headline 8\"],\"recent_forecast_mean_abs_error_pct\":1.235},\"silver\":{\"latest_price_per_gram\":261.25,\"trend_14d_pct_per_day\":0.2879,\"volatility_14d_pct\":0.4,\"news_sentiment\":-0.1,\"news_article_count\":3,\"headlines\":[\"Silver falls on weak industrial demand which is a rather long headline that keeps going and going so that it exceeds the one hundred and fo…\"],\"recent_forecast_mean_abs_error_pct\":4.5},\"platinum\":{\"latest_price_per_gram\":null,\"trend_14d_pct_per_day\":0.0,\"volatility_14d_pct\":0.0,\"news_sentiment\":0.0,\"news_article_count\":0,\"headlines\":[],\"recent_forecast_mean_abs_error_pct\":null}}}\nReturn JSON schema:\n{\"global_comment\":\"...\",\"metals\":{\"gold\":{\"score\":0.0,\"confidence\":0.0,\"rationale\":\"...\"},\"silver\":{\"score\":0.0,\"confidence\":0.0,\"rationale\":\"...\"},\"platinum\":{\"score\":0.0,\"confidence\":0.0,\"rationale\":\"...\"}}}"
+      }
+     ],
+     "temperature": {
+      "$float": "0.15"
+     },
+     "max_completion_tokens": 3000,
+     "reasoning_effort": "low"
+    }
+   ],
+   "result": {
+    "available": false,
+    "source": "Groq",
+    "model": "openai/gpt-oss-120b",
+    "scores": {
+     "gold": {
+      "$float": "0.0"
+     },
+     "silver": {
+      "$float": "0.0"
+     },
+     "platinum": {
+      "$float": "0.0"
+     }
+    },
+    "confidences": {
+     "gold": {
+      "$float": "0.0"
+     },
+     "silver": {
+      "$float": "0.0"
+     },
+     "platinum": {
+      "$float": "0.0"
+     }
+    },
+    "rationales": {
+     "gold": "",
+     "silver": "",
+     "platinum": ""
+    },
+    "global_comment": "LLM call failed"
+   }
+  },
+  {
+   "name": "disabled",
+   "calls": [],
+   "result": {
+    "available": false,
+    "source": "Groq",
+    "model": "openai/gpt-oss-120b",
+    "scores": {
+     "gold": {
+      "$float": "0.0"
+     },
+     "silver": {
+      "$float": "0.0"
+     },
+     "platinum": {
+      "$float": "0.0"
+     }
+    },
+    "confidences": {
+     "gold": {
+      "$float": "0.0"
+     },
+     "silver": {
+      "$float": "0.0"
+     },
+     "platinum": {
+      "$float": "0.0"
+     }
+    },
+    "rationales": {
+     "gold": "",
+     "silver": "",
+     "platinum": ""
+    },
+    "global_comment": "FORECAST_LLM_ENABLED=false"
+   }
+  },
+  {
+   "name": "no_key",
+   "calls": [],
+   "result": {
+    "available": false,
+    "source": "Groq",
+    "model": "openai/gpt-oss-120b",
+    "scores": {
+     "gold": {
+      "$float": "0.0"
+     },
+     "silver": {
+      "$float": "0.0"
+     },
+     "platinum": {
+      "$float": "0.0"
+     }
+    },
+    "confidences": {
+     "gold": {
+      "$float": "0.0"
+     },
+     "silver": {
+      "$float": "0.0"
+     },
+     "platinum": {
+      "$float": "0.0"
+     }
+    },
+    "rationales": {
+     "gold": "",
+     "silver": "",
+     "platinum": ""
+    },
+    "global_comment": "GROQ_API_KEY not configured"
+   }
+  },
+  {
+   "name": "settings_are_passed_through",
+   "calls": [
+    {
+     "timeout": {
+      "$float": "30.0"
+     },
+     "bucket": "forecast",
+     "model": "custom/model",
+     "messages": [
+      {
+       "role": "system",
+       "content": "You are a conservative financial signal analyst for precious metals. Use only provided inputs. Return STRICT JSON only, no markdown. For each metal (gold, silver, platinum), output sentiment score [-1,1], confidence [0,1], and a short rationale. Each metal includes recent_forecast_mean_abs_error_pct: your own forecast's recent average error rate (null if unavailable). If this value is high, be more conservative and lower your confidence; if low and your signal is strong, you may raise confidence accordingly."
+      },
+      {
+       "role": "user",
+       "content": "Inputs JSON:\n{\"fx\":{\"usd_jpy_weekly_change_pct\":0.0,\"usd_jpy_latest\":null,\"available\":false},\"metals\":{\"gold\":{\"latest_price_per_gram\":21230.0,\"trend_14d_pct_per_day\":0.0917,\"volatility_14d_pct\":0.4,\"news_sentiment\":0.0,\"news_article_count\":0,\"headlines\":[],\"recent_forecast_mean_abs_error_pct\":null},\"silver\":{\"latest_price_per_gram\":null,\"trend_14d_pct_per_day\":0.0,\"volatility_14d_pct\":0.0,\"news_sentiment\":0.0,\"news_article_count\":0,\"headlines\":[],\"recent_forecast_mean_abs_error_pct\":null},\"platinum\":{\"latest_price_per_gram\":null,\"trend_14d_pct_per_day\":0.0,\"volatility_14d_pct\":0.0,\"news_sentiment\":0.0,\"news_article_count\":0,\"headlines\":[],\"recent_forecast_mean_abs_error_pct\":null}}}\nReturn JSON schema:\n{\"global_comment\":\"...\",\"metals\":{\"gold\":{\"score\":0.0,\"confidence\":0.0,\"rationale\":\"...\"},\"silver\":{\"score\":0.0,\"confidence\":0.0,\"rationale\":\"...\"},\"platinum\":{\"score\":0.0,\"confidence\":0.0,\"rationale\":\"...\"}}}"
+      }
+     ],
+     "temperature": {
+      "$float": "0.15"
+     },
+     "max_completion_tokens": 600,
+     "reasoning_effort": null
+    }
+   ],
+   "result": {
+    "available": true,
+    "source": "Groq",
+    "model": "custom/model",
+    "scores": {
+     "gold": {
+      "$float": "-0.4"
+     },
+     "silver": {
+      "$float": "0.0"
+     },
+     "platinum": {
+      "$float": "0.0"
+     }
+    },
+    "confidences": {
+     "gold": {
+      "$float": "0.9"
+     },
+     "silver": {
+      "$float": "0.0"
+     },
+     "platinum": {
+      "$float": "0.0"
+     }
+    },
+    "rationales": {
+     "gold": "弱い",
+     "silver": "",
+     "platinum": ""
+    },
+    "global_comment": ""
+   }
+  }
+ ],
+ "summaries": [
+  {
+   "name": "contradiction_is_dropped",
+   "calls": [
+    {
+     "timeout": {
+      "$float": "20.0"
+     },
+     "bucket": "forecast",
+     "model": "openai/gpt-oss-120b",
+     "messages": [
+      {
+       "role": "system",
+       "content": "You are a friendly Japanese financial writer explaining a precious-metal price forecast to everyday retail users with no finance background.\nThe forecast is a RANGE, not a single predicted price. For each metal write ONE short paragraph in natural Japanese (roughly 60-100 characters), plain language, no jargon and no model names.\nCRITICAL RULES:\n1. `conclusion` is the authoritative forecast result. Describe the RANGE (`range_low_pct_over_next_7_days` to `range_high_pct_over_next_7_days`, which are TOTAL percent changes over the next 7 days, never per-day figures).\n2. Respect `conclusion.direction`:\n   up = the whole range is above zero; 値上がり方向と述べてよい。\n   down = the whole range is below zero; 値下がり方向と述べてよい。\n   flat = the range is tight around zero; 横ばいと述べる。\n   unclear = the range straddles zero; 上がるとも下がるとも断定してはいけない。「上下どちらもあり得ます」のように幅で表現する。\n3. `supporting_notes` are internal model details and may point the opposite way from `conclusion`. They must NOT override it. Use them only for brief background.\n4. Never quote per-day numbers from `supporting_notes`. Mentioning no number is fine.\nReturn STRICT JSON only, no markdown."
+      },
+      {
+       "role": "user",
+       "content": "Inputs JSON:\n{\"metals\":{\"gold\":{\"conclusion\":{\"range_low_pct_over_next_7_days\":-3.0,\"range_high_pct_over_next_7_days\":-1.0,\"interval_probability\":0.8,\"direction\":\"down\",\"confidence_0_to_1\":0.5},\"supporting_notes\":[\"現在価格(レンジの中心): (理由)\",\"USD/JPY感応: +0.010%/日 (β=0.300(既定値。推定に必要なデータが不足))\"]},\"silver\":{\"conclusion\":{\"range_low_pct_over_next_7_days\":-0.1,\"range_high_pct_over_next_7_days\":0.3,\"interval_probability\":0.8,\"direction\":\"flat\",\"confidence_0_to_1\":0.62},\"supporting_notes\":[\"理由\"]}}}\nReturn JSON schema:\n{\"summaries\":{\"gold\":\"...\",\"silver\":\"...\",\"platinum\":\"...\"}}\nOmit keys for metals not present in the input."
+      }
+     ],
+     "temperature": {
+      "$float": "0.3"
+     },
+     "max_completion_tokens": 3000,
+     "reasoning_effort": "low"
+    }
+   ],
+   "result": {
+    "gold": "",
+    "silver": "小幅な値動きに とどまりそうです。",
+    "platinum": "ありません"
+   }
+  },
+  {
+   "name": "both_directions_are_kept",
+   "calls": [
+    {
+     "timeout": {
+      "$float": "20.0"
+     },
+     "bucket": "forecast",
+     "model": "openai/gpt-oss-120b",
+     "messages": [
+      {
+       "role": "system",
+       "content": "You are a friendly Japanese financial writer explaining a precious-metal price forecast to everyday retail users with no finance background.\nThe forecast is a RANGE, not a single predicted price. For each metal write ONE short paragraph in natural Japanese (roughly 60-100 characters), plain language, no jargon and no model names.\nCRITICAL RULES:\n1. `conclusion` is the authoritative forecast result. Describe the RANGE (`range_low_pct_over_next_7_days` to `range_high_pct_over_next_7_days`, which are TOTAL percent changes over the next 7 days, never per-day figures).\n2. Respect `conclusion.direction`:\n   up = the whole range is above zero; 値上がり方向と述べてよい。\n   down = the whole range is below zero; 値下がり方向と述べてよい。\n   flat = the range is tight around zero; 横ばいと述べる。\n   unclear = the range straddles zero; 上がるとも下がるとも断定してはいけない。「上下どちらもあり得ます」のように幅で表現する。\n3. `supporting_notes` are internal model details and may point the opposite way from `conclusion`. They must NOT override it. Use them only for brief background.\n4. Never quote per-day numbers from `supporting_notes`. Mentioning no number is fine.\nReturn STRICT JSON only, no markdown."
+      },
+      {
+       "role": "user",
+       "content": "Inputs JSON:\n{\"metals\":{\"gold\":{\"conclusion\":{\"range_low_pct_over_next_7_days\":-3.0,\"range_high_pct_over_next_7_days\":-1.0,\"interval_probability\":0.8,\"direction\":\"down\",\"confidence_0_to_1\":0.5},\"supporting_notes\":[\"現在価格(レンジの中心): (理由)\",\"USD/JPY感応: +0.010%/日 (β=0.300(既定値。推定に必要なデータが不足))\"]},\"silver\":{\"conclusion\":{\"range_low_pct_over_next_7_days\":0.31,\"range_high_pct_over_next_7_days\":4.0,\"interval_probability\":0.8,\"direction\":\"up\",\"confidence_0_to_1\":0.7},\"supporting_notes\":[\"理由\"]}}}\nReturn JSON schema:\n{\"summaries\":{\"gold\":\"...\",\"silver\":\"...\",\"platinum\":\"...\"}}\nOmit keys for metals not present in the input."
+      }
+     ],
+     "temperature": {
+      "$float": "0.3"
+     },
+     "max_completion_tokens": 3000,
+     "reasoning_effort": "low"
+    }
+   ],
+   "result": {
+    "gold": "直近は上向きでしたが、今後は値下がりしやすい見通しです。",
+    "silver": "",
+    "platinum": ""
+   }
+  },
+  {
+   "name": "unclear_ranges_must_not_choose",
+   "calls": [
+    {
+     "timeout": {
+      "$float": "20.0"
+     },
+     "bucket": "forecast",
+     "model": "openai/gpt-oss-120b",
+     "messages": [
+      {
+       "role": "system",
+       "content": "You are a friendly Japanese financial writer explaining a precious-metal price forecast to everyday retail users with no finance background.\nThe forecast is a RANGE, not a single predicted price. For each metal write ONE short paragraph in natural Japanese (roughly 60-100 characters), plain language, no jargon and no model names.\nCRITICAL RULES:\n1. `conclusion` is the authoritative forecast result. Describe the RANGE (`range_low_pct_over_next_7_days` to `range_high_pct_over_next_7_days`, which are TOTAL percent changes over the next 7 days, never per-day figures).\n2. Respect `conclusion.direction`:\n   up = the whole range is above zero; 値上がり方向と述べてよい。\n   down = the whole range is below zero; 値下がり方向と述べてよい。\n   flat = the range is tight around zero; 横ばいと述べる。\n   unclear = the range straddles zero; 上がるとも下がるとも断定してはいけない。「上下どちらもあり得ます」のように幅で表現する。\n3. `supporting_notes` are internal model details and may point the opposite way from `conclusion`. They must NOT override it. Use them only for brief background.\n4. Never quote per-day numbers from `supporting_notes`. Mentioning no number is fine.\nReturn STRICT JSON only, no markdown."
+      },
+      {
+       "role": "user",
+       "content": "Inputs JSON:\n{\"metals\":{\"gold\":{\"conclusion\":{\"range_low_pct_over_next_7_days\":-2.35,\"range_high_pct_over_next_7_days\":2.12,\"interval_probability\":0.8,\"direction\":\"unclear\",\"confidence_0_to_1\":0.4},\"supporting_notes\":[\"理由\"]},\"platinum\":{\"conclusion\":{\"range_low_pct_over_next_7_days\":-2.35,\"range_high_pct_over_next_7_days\":2.12,\"interval_probability\":0.8,\"direction\":\"unclear\",\"confidence_0_to_1\":0.4},\"supporting_notes\":[\"理由\"]}}}\nReturn JSON schema:\n{\"summaries\":{\"gold\":\"...\",\"silver\":\"...\",\"platinum\":\"...\"}}\nOmit keys for metals not present in the input."
+      }
+     ],
+     "temperature": {
+      "$float": "0.3"
+     },
+     "max_completion_tokens": 3000,
+     "reasoning_effort": "low"
+    }
+   ],
+   "result": {
+    "gold": "",
+    "silver": "",
+    "platinum": "上下どちらもあり得ます。"
+   }
+  },
+  {
+   "name": "long_summaries_are_clipped",
+   "calls": [
+    {
+     "timeout": {
+      "$float": "20.0"
+     },
+     "bucket": "forecast",
+     "model": "openai/gpt-oss-120b",
+     "messages": [
+      {
+       "role": "system",
+       "content": "You are a friendly Japanese financial writer explaining a precious-metal price forecast to everyday retail users with no finance background.\nThe forecast is a RANGE, not a single predicted price. For each metal write ONE short paragraph in natural Japanese (roughly 60-100 characters), plain language, no jargon and no model names.\nCRITICAL RULES:\n1. `conclusion` is the authoritative forecast result. Describe the RANGE (`range_low_pct_over_next_7_days` to `range_high_pct_over_next_7_days`, which are TOTAL percent changes over the next 7 days, never per-day figures).\n2. Respect `conclusion.direction`:\n   up = the whole range is above zero; 値上がり方向と述べてよい。\n   down = the whole range is below zero; 値下がり方向と述べてよい。\n   flat = the range is tight around zero; 横ばいと述べる。\n   unclear = the range straddles zero; 上がるとも下がるとも断定してはいけない。「上下どちらもあり得ます」のように幅で表現する。\n3. `supporting_notes` are internal model details and may point the opposite way from `conclusion`. They must NOT override it. Use them only for brief background.\n4. Never quote per-day numbers from `supporting_notes`. Mentioning no number is fine.\nReturn STRICT JSON only, no markdown."
+      },
+      {
+       "role": "user",
+       "content": "Inputs JSON:\n{\"metals\":{\"gold\":{\"conclusion\":{\"range_low_pct_over_next_7_days\":-0.1,\"range_high_pct_over_next_7_days\":0.3,\"interval_probability\":0.8,\"direction\":\"flat\",\"confidence_0_to_1\":0.62},\"supporting_notes\":[\"理由\"]}}}\nReturn JSON schema:\n{\"summaries\":{\"gold\":\"...\",\"silver\":\"...\",\"platinum\":\"...\"}}\nOmit keys for metals not present in the input."
+      }
+     ],
+     "temperature": {
+      "$float": "0.3"
+     },
+     "max_completion_tokens": 3000,
+     "reasoning_effort": "low"
+    }
+   ],
+   "result": {
+    "gold": "この一週間の金の値段は、ほとんど動かない見込みです。為替もニュースも大きな材料にはなっておらず、落ち着いた値動きが続きそうです。急に動くこともありますが、予測の幅は小さめです。買い時を急いで判断する必要はなく、少しずつ様子を見るのがよさそうです。長い目で見れば、資産の一部として持ち続ける考え方もあります。ただし、短い期間で売り買いを繰り返すと手数料がかさむので気をつけましょう。値段の変化が気にな…",
+    "silver": "",
+    "platinum": ""
+   }
+  },
+  {
+   "name": "non_string_summaries",
+   "calls": [
+    {
+     "timeout": {
+      "$float": "20.0"
+     },
+     "bucket": "forecast",
+     "model": "openai/gpt-oss-120b",
+     "messages": [
+      {
+       "role": "system",
+       "content": "You are a friendly Japanese financial writer explaining a precious-metal price forecast to everyday retail users with no finance background.\nThe forecast is a RANGE, not a single predicted price. For each metal write ONE short paragraph in natural Japanese (roughly 60-100 characters), plain language, no jargon and no model names.\nCRITICAL RULES:\n1. `conclusion` is the authoritative forecast result. Describe the RANGE (`range_low_pct_over_next_7_days` to `range_high_pct_over_next_7_days`, which are TOTAL percent changes over the next 7 days, never per-day figures).\n2. Respect `conclusion.direction`:\n   up = the whole range is above zero; 値上がり方向と述べてよい。\n   down = the whole range is below zero; 値下がり方向と述べてよい。\n   flat = the range is tight around zero; 横ばいと述べる。\n   unclear = the range straddles zero; 上がるとも下がるとも断定してはいけない。「上下どちらもあり得ます」のように幅で表現する。\n3. `supporting_notes` are internal model details and may point the opposite way from `conclusion`. They must NOT override it. Use them only for brief background.\n4. Never quote per-day numbers from `supporting_notes`. Mentioning no number is fine.\nReturn STRICT JSON only, no markdown."
+      },
+      {
+       "role": "user",
+       "content": "Inputs JSON:\n{\"metals\":{\"gold\":{\"conclusion\":{\"range_low_pct_over_next_7_days\":-0.1,\"range_high_pct_over_next_7_days\":0.3,\"interval_probability\":0.8,\"direction\":\"flat\",\"confidence_0_to_1\":0.62},\"supporting_notes\":[\"理由\"]},\"silver\":{\"conclusion\":{\"range_low_pct_over_next_7_days\":-0.1,\"range_high_pct_over_next_7_days\":0.3,\"interval_probability\":0.8,\"direction\":\"flat\",\"confidence_0_to_1\":0.62},\"supporting_notes\":[\"理由\"]},\"platinum\":{\"conclusion\":{\"range_low_pct_over_next_7_days\":-0.1,\"range_high_pct_over_next_7_days\":0.3,\"interval_probability\":0.8,\"direction\":\"flat\",\"confidence_0_to_1\":0.62},\"supporting_notes\":[\"理由\"]}}}\nReturn JSON schema:\n{\"summaries\":{\"gold\":\"...\",\"silver\":\"...\",\"platinum\":\"...\"}}\nOmit keys for metals not present in the input."
+      }
+     ],
+     "temperature": {
+      "$float": "0.3"
+     },
+     "max_completion_tokens": 3000,
+     "reasoning_effort": "low"
+    }
+   ],
+   "result": {
+    "gold": "None",
+    "silver": "12",
+    "platinum": "['上昇']"
+   }
+  },
+  {
+   "name": "summaries_not_a_dict",
+   "calls": [
+    {
+     "timeout": {
+      "$float": "20.0"
+     },
+     "bucket": "forecast",
+     "model": "openai/gpt-oss-120b",
+     "messages": [
+      {
+       "role": "system",
+       "content": "You are a friendly Japanese financial writer explaining a precious-metal price forecast to everyday retail users with no finance background.\nThe forecast is a RANGE, not a single predicted price. For each metal write ONE short paragraph in natural Japanese (roughly 60-100 characters), plain language, no jargon and no model names.\nCRITICAL RULES:\n1. `conclusion` is the authoritative forecast result. Describe the RANGE (`range_low_pct_over_next_7_days` to `range_high_pct_over_next_7_days`, which are TOTAL percent changes over the next 7 days, never per-day figures).\n2. Respect `conclusion.direction`:\n   up = the whole range is above zero; 値上がり方向と述べてよい。\n   down = the whole range is below zero; 値下がり方向と述べてよい。\n   flat = the range is tight around zero; 横ばいと述べる。\n   unclear = the range straddles zero; 上がるとも下がるとも断定してはいけない。「上下どちらもあり得ます」のように幅で表現する。\n3. `supporting_notes` are internal model details and may point the opposite way from `conclusion`. They must NOT override it. Use them only for brief background.\n4. Never quote per-day numbers from `supporting_notes`. Mentioning no number is fine.\nReturn STRICT JSON only, no markdown."
+      },
+      {
+       "role": "user",
+       "content": "Inputs JSON:\n{\"metals\":{\"gold\":{\"conclusion\":{\"range_low_pct_over_next_7_days\":-0.1,\"range_high_pct_over_next_7_days\":0.3,\"interval_probability\":0.8,\"direction\":\"flat\",\"confidence_0_to_1\":0.62},\"supporting_notes\":[\"理由\"]}}}\nReturn JSON schema:\n{\"summaries\":{\"gold\":\"...\",\"silver\":\"...\",\"platinum\":\"...\"}}\nOmit keys for metals not present in the input."
+      }
+     ],
+     "temperature": {
+      "$float": "0.3"
+     },
+     "max_completion_tokens": 3000,
+     "reasoning_effort": "low"
+    }
+   ],
+   "result": {
+    "gold": "",
+    "silver": "",
+    "platinum": ""
+   }
+  },
+  {
+   "name": "inputs_are_chosen",
+   "calls": [
+    {
+     "timeout": {
+      "$float": "20.0"
+     },
+     "bucket": "forecast",
+     "model": "openai/gpt-oss-120b",
+     "messages": [
+      {
+       "role": "system",
+       "content": "You are a friendly Japanese financial writer explaining a precious-metal price forecast to everyday retail users with no finance background.\nThe forecast is a RANGE, not a single predicted price. For each metal write ONE short paragraph in natural Japanese (roughly 60-100 characters), plain language, no jargon and no model names.\nCRITICAL RULES:\n1. `conclusion` is the authoritative forecast result. Describe the RANGE (`range_low_pct_over_next_7_days` to `range_high_pct_over_next_7_days`, which are TOTAL percent changes over the next 7 days, never per-day figures).\n2. Respect `conclusion.direction`:\n   up = the whole range is above zero; 値上がり方向と述べてよい。\n   down = the whole range is below zero; 値下がり方向と述べてよい。\n   flat = the range is tight around zero; 横ばいと述べる。\n   unclear = the range straddles zero; 上がるとも下がるとも断定してはいけない。「上下どちらもあり得ます」のように幅で表現する。\n3. `supporting_notes` are internal model details and may point the opposite way from `conclusion`. They must NOT override it. Use them only for brief background.\n4. Never quote per-day numbers from `supporting_notes`. Mentioning no number is fine.\nReturn STRICT JSON only, no markdown."
+      },
+      {
+       "role": "user",
+       "content": "Inputs JSON:\n{\"metals\":{\"gold\":{\"conclusion\":{\"range_low_pct_over_next_7_days\":0.31,\"range_high_pct_over_next_7_days\":4.0,\"interval_probability\":null,\"direction\":\"up\",\"confidence_0_to_1\":0.5},\"supporting_notes\":[\"a\",\"b\"]}}}\nReturn JSON schema:\n{\"summaries\":{\"gold\":\"...\",\"silver\":\"...\",\"platinum\":\"...\"}}\nOmit keys for metals not present in the input."
+      }
+     ],
+     "temperature": {
+      "$float": "0.3"
+     },
+     "max_completion_tokens": 3000,
+     "reasoning_effort": "low"
+    }
+   ],
+   "result": {
+    "gold": "上がりそうです。",
+    "silver": "",
+    "platinum": ""
+   }
+  },
+  {
+   "name": "nothing_to_ask",
+   "calls": [],
+   "result": {
+    "gold": "",
+    "silver": "",
+    "platinum": ""
+   }
+  },
+  {
+   "name": "call_fails",
+   "calls": [
+    {
+     "timeout": {
+      "$float": "20.0"
+     },
+     "bucket": "forecast",
+     "model": "openai/gpt-oss-120b",
+     "messages": [
+      {
+       "role": "system",
+       "content": "You are a friendly Japanese financial writer explaining a precious-metal price forecast to everyday retail users with no finance background.\nThe forecast is a RANGE, not a single predicted price. For each metal write ONE short paragraph in natural Japanese (roughly 60-100 characters), plain language, no jargon and no model names.\nCRITICAL RULES:\n1. `conclusion` is the authoritative forecast result. Describe the RANGE (`range_low_pct_over_next_7_days` to `range_high_pct_over_next_7_days`, which are TOTAL percent changes over the next 7 days, never per-day figures).\n2. Respect `conclusion.direction`:\n   up = the whole range is above zero; 値上がり方向と述べてよい。\n   down = the whole range is below zero; 値下がり方向と述べてよい。\n   flat = the range is tight around zero; 横ばいと述べる。\n   unclear = the range straddles zero; 上がるとも下がるとも断定してはいけない。「上下どちらもあり得ます」のように幅で表現する。\n3. `supporting_notes` are internal model details and may point the opposite way from `conclusion`. They must NOT override it. Use them only for brief background.\n4. Never quote per-day numbers from `supporting_notes`. Mentioning no number is fine.\nReturn STRICT JSON only, no markdown."
+      },
+      {
+       "role": "user",
+       "content": "Inputs JSON:\n{\"metals\":{\"gold\":{\"conclusion\":{\"range_low_pct_over_next_7_days\":-3.0,\"range_high_pct_over_next_7_days\":-1.0,\"interval_probability\":0.8,\"direction\":\"down\",\"confidence_0_to_1\":0.5},\"supporting_notes\":[\"現在価格(レンジの中心): (理由)\",\"USD/JPY感応: +0.010%/日 (β=0.300(既定値。推定に必要なデータが不足))\"]}}}\nReturn JSON schema:\n{\"summaries\":{\"gold\":\"...\",\"silver\":\"...\",\"platinum\":\"...\"}}\nOmit keys for metals not present in the input."
+      }
+     ],
+     "temperature": {
+      "$float": "0.3"
+     },
+     "max_completion_tokens": 3000,
+     "reasoning_effort": "low"
+    }
+   ],
+   "result": {
+    "gold": "",
+    "silver": "",
+    "platinum": ""
+   }
+  },
+  {
+   "name": "unparseable_answer",
+   "calls": [
+    {
+     "timeout": {
+      "$float": "20.0"
+     },
+     "bucket": "forecast",
+     "model": "openai/gpt-oss-120b",
+     "messages": [
+      {
+       "role": "system",
+       "content": "You are a friendly Japanese financial writer explaining a precious-metal price forecast to everyday retail users with no finance background.\nThe forecast is a RANGE, not a single predicted price. For each metal write ONE short paragraph in natural Japanese (roughly 60-100 characters), plain language, no jargon and no model names.\nCRITICAL RULES:\n1. `conclusion` is the authoritative forecast result. Describe the RANGE (`range_low_pct_over_next_7_days` to `range_high_pct_over_next_7_days`, which are TOTAL percent changes over the next 7 days, never per-day figures).\n2. Respect `conclusion.direction`:\n   up = the whole range is above zero; 値上がり方向と述べてよい。\n   down = the whole range is below zero; 値下がり方向と述べてよい。\n   flat = the range is tight around zero; 横ばいと述べる。\n   unclear = the range straddles zero; 上がるとも下がるとも断定してはいけない。「上下どちらもあり得ます」のように幅で表現する。\n3. `supporting_notes` are internal model details and may point the opposite way from `conclusion`. They must NOT override it. Use them only for brief background.\n4. Never quote per-day numbers from `supporting_notes`. Mentioning no number is fine.\nReturn STRICT JSON only, no markdown."
+      },
+      {
+       "role": "user",
+       "content": "Inputs JSON:\n{\"metals\":{\"gold\":{\"conclusion\":{\"range_low_pct_over_next_7_days\":-3.0,\"range_high_pct_over_next_7_days\":-1.0,\"interval_probability\":0.8,\"direction\":\"down\",\"confidence_0_to_1\":0.5},\"supporting_notes\":[\"現在価格(レンジの中心): (理由)\",\"USD/JPY感応: +0.010%/日 (β=0.300(既定値。推定に必要なデータが不足))\"]}}}\nReturn JSON schema:\n{\"summaries\":{\"gold\":\"...\",\"silver\":\"...\",\"platinum\":\"...\"}}\nOmit keys for metals not present in the input."
+      }
+     ],
+     "temperature": {
+      "$float": "0.3"
+     },
+     "max_completion_tokens": 3000,
+     "reasoning_effort": "low"
+    }
+   ],
+   "result": {
+    "gold": "",
+    "silver": "",
+    "platinum": ""
+   }
+  },
+  {
+   "name": "disabled",
+   "calls": [],
+   "result": {
+    "gold": "",
+    "silver": "",
+    "platinum": ""
+   }
+  },
+  {
+   "name": "settings_are_passed_through",
+   "calls": [
+    {
+     "timeout": {
+      "$float": "45.0"
+     },
+     "bucket": "forecast",
+     "model": "other/model",
+     "messages": [
+      {
+       "role": "system",
+       "content": "You are a friendly Japanese financial writer explaining a precious-metal price forecast to everyday retail users with no finance background.\nThe forecast is a RANGE, not a single predicted price. For each metal write ONE short paragraph in natural Japanese (roughly 60-100 characters), plain language, no jargon and no model names.\nCRITICAL RULES:\n1. `conclusion` is the authoritative forecast result. Describe the RANGE (`range_low_pct_over_next_7_days` to `range_high_pct_over_next_7_days`, which are TOTAL percent changes over the next 7 days, never per-day figures).\n2. Respect `conclusion.direction`:\n   up = the whole range is above zero; 値上がり方向と述べてよい。\n   down = the whole range is below zero; 値下がり方向と述べてよい。\n   flat = the range is tight around zero; 横ばいと述べる。\n   unclear = the range straddles zero; 上がるとも下がるとも断定してはいけない。「上下どちらもあり得ます」のように幅で表現する。\n3. `supporting_notes` are internal model details and may point the opposite way from `conclusion`. They must NOT override it. Use them only for brief background.\n4. Never quote per-day numbers from `supporting_notes`. Mentioning no number is fine.\nReturn STRICT JSON only, no markdown."
+      },
+      {
+       "role": "user",
+       "content": "Inputs JSON:\n{\"metals\":{\"gold\":{\"conclusion\":{\"range_low_pct_over_next_7_days\":-3.0,\"range_high_pct_over_next_7_days\":-1.0,\"interval_probability\":0.8,\"direction\":\"down\",\"confidence_0_to_1\":0.5},\"supporting_notes\":[\"現在価格(レンジの中心): (理由)\",\"USD/JPY感応: +0.010%/日 (β=0.300(既定値。推定に必要なデータが不足))\"]}}}\nReturn JSON schema:\n{\"summaries\":{\"gold\":\"...\",\"silver\":\"...\",\"platinum\":\"...\"}}\nOmit keys for metals not present in the input."
+      }
+     ],
+     "temperature": {
+      "$float": "0.3"
+     },
+     "max_completion_tokens": 700,
+     "reasoning_effort": "low"
+    }
+   ],
+   "result": {
+    "gold": "値下がりしやすい見通しです。",
+    "silver": "",
+    "platinum": ""
+   }
+  }
+ ],
+ "extract": [
+  {
+   "name": "plain_object",
+   "result": {
+    "a": 1,
+    "b": [
+     true,
+     null
+    ]
+   }
+  },
+  {
+   "name": "prose_around",
+   "result": {
+    "a": {
+     "b": 2
+    }
+   }
+  },
+  {
+   "name": "fenced",
+   "result": {
+    "a": 1
+   }
+  },
+  {
+   "name": "array_only",
+   "result": null
+  },
+  {
+   "name": "number_only",
+   "result": null
+  },
+  {
+   "name": "blank",
+   "result": null
+  },
+  {
+   "name": "braces_reversed",
+   "result": null
+  },
+  {
+   "name": "broken_inside",
+   "result": null
+  },
+  {
+   "name": "array_inside_braces",
+   "result": {
+    "a": [
+     1,
+     2
+    ]
+   }
+  },
+  {
+   "name": "two_objects",
+   "result": null
+  },
+  {
+   "name": "nan_and_infinity",
+   "result": {
+    "a": {
+     "$float": "nan"
+    },
+    "b": {
+     "$float": "-inf"
+    },
+    "c": {
+     "$float": "inf"
+    },
+    "d": {
+     "$float": "-0.0"
+    },
+    "e": 0
+   }
+  },
+  {
+   "name": "duplicate_keys",
+   "result": {
+    "a": 3,
+    "b": 2
+   }
+  },
+  {
+   "name": "big_integer",
+   "result": {
+    "a": {
+     "$int": "123456789012345678901234567890"
+    },
+    "b": {
+     "$int": "-9223372036854775809"
+    },
+    "c": {
+     "$int": "18446744073709551615"
+    }
+   }
+  },
+  {
+   "name": "escapes",
+   "result": {
+    "s": "A😀\n/\\",
+    "t": "日本語"
+   }
+  },
+  {
+   "name": "control_character",
+   "result": null
+  },
+  {
+   "name": "leading_zero",
+   "result": null
+  },
+  {
+   "name": "trailing_comma",
+   "result": null
+  },
+  {
+   "name": "single_quotes",
+   "result": null
+  },
+  {
+   "name": "too_many_digits",
+   "result": {
+    "error": {
+     "type": "ValueError",
+     "message": "Exceeds the limit (4300 digits) for integer string conversion: value has 5000 digits; use sys.set_int_max_str_digits() to increase the limit"
+    }
+   }
+  }
+ ],
+ "json_loads": [
+  {
+   "name": "none_is_default",
+   "result": {}
+  },
+  {
+   "name": "empty_is_default",
+   "result": []
+  },
+  {
+   "name": "broken_is_default",
+   "result": {
+    "x": 1
+   }
+  },
+  {
+   "name": "nan_is_read",
+   "result": {
+    "$float": "nan"
+   }
+  },
+  {
+   "name": "duplicate_keys",
+   "result": {
+    "a": {
+     "$float": "2.5"
+    }
+   }
+  },
+  {
+   "name": "list",
+   "result": [
+    1,
+    "x",
+    null
+   ]
+  }
+ ],
+ "json_dumps": [
+  {
+   "name": "python_shapes",
+   "result": "{\"s\":\"金\\\"\\\\\\n\\u0001\",\"f\":1e-05,\"whole\":10.0,\"nan\":NaN,\"inf\":-Infinity,\"big\":123456789012345678901234567890,\"l\":[1,2.5,null,true,false,[],{}]}"
+  },
+  {
+   "name": "empty_dict",
+   "result": "{}"
+  },
+  {
+   "name": "plain_string",
+   "result": "\"a b\""
+  }
+ ],
+ "as_decimal": [
+  {
+   "name": "rounds_half_up",
+   "result": {
+    "$decimal": "151.0001"
+   }
+  },
+  {
+   "name": "many_digits",
+   "result": {
+    "$decimal": "10123.4568"
+   }
+  },
+  {
+   "name": "negative_zero",
+   "result": {
+    "$decimal": "-0.0000"
+   }
+  },
+  {
+   "name": "small_negative_keeps_its_sign",
+   "result": {
+    "$decimal": "-0.0000"
+   }
+  },
+  {
+   "name": "negative_half",
+   "result": {
+    "$decimal": "-2.0001"
+   }
+  },
+  {
+   "name": "pct_scale",
+   "result": {
+    "$decimal": "0.000001"
+   }
+  },
+  {
+   "name": "exponent_form",
+   "result": {
+    "$decimal": "100000000000000000000.000000"
+   }
+  },
+  {
+   "name": "too_many_digits",
+   "result": {
+    "error": {
+     "type": "InvalidOperation",
+     "message": "[<class 'decimal.InvalidOperation'>]"
+    }
+   }
+  },
+  {
+   "name": "string_value",
+   "result": {
+    "$decimal": "12.5000"
+   }
+  },
+  {
+   "name": "nan_string",
+   "result": null
+  },
+  {
+   "name": "none",
+   "result": null
+  },
+  {
+   "name": "bool",
+   "result": {
+    "$decimal": "1.0000"
+   }
+  },
+  {
+   "name": "list",
+   "result": null
+  },
+  {
+   "name": "big_integer",
+   "result": {
+    "error": {
+     "type": "InvalidOperation",
+     "message": "[<class 'decimal.InvalidOperation'>]"
+    }
+   }
+  },
+  {
+   "name": "tiny",
+   "result": {
+    "$decimal": "0.000000"
+   }
+  }
+ ]
+}

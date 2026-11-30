@@ -1,7 +1,8 @@
 //! 値段の置き場の口（Python の `webapp/snapshot_service.py` の読む関数）。本物（Postgres の `metal_price_daily`）は
 //! [`crate::store_pg`]（W3-3）。テストは偽物を差す。どれも差していないときは、まだつながっていない口（[`Unconfigured`]）。
 //!
-//! W3-1 のあとに足した読み方（`load_history`・`load_earliest_snapshot_date`）は、既定の実装（[`not_connected`] を返す）
+//! W3-1 のあとに足した読み方（`load_history`・`load_earliest_snapshot_date`、W3-6 の予測の
+//! `load_stored_weekly_forecast`）は、既定の実装（[`not_connected`] を返す）
 //! つきで足した。値段の計算しか使わないテストの偽物を書き直さずに済む。
 
 use std::collections::BTreeMap;
@@ -9,6 +10,7 @@ use std::future::Future;
 use std::pin::Pin;
 
 use chrono::NaiveDate;
+use serde_json::Value;
 
 use crate::errors::Crash;
 
@@ -59,6 +61,12 @@ pub trait PriceStore: Send + Sync {
     fn load_earliest_snapshot_date(&self) -> StoreFuture<'_, Option<NaiveDate>> {
         Box::pin(async { Err(not_connected()) })
     }
+
+    /// `load_stored_weekly_forecast(session, days=days)`（保存済みの予測を days 日で切ったもの。無ければ `None`。
+    /// W3-6。本物は `crate::forecast::store::load_stored_json`）。
+    fn load_stored_weekly_forecast(&self, _days: i64) -> StoreFuture<'_, Option<Value>> {
+        Box::pin(async { Err(not_connected()) })
+    }
 }
 
 /// まだつながっていないときの誤り（呼ばれたら 500。Python なら DB に届かない例外）。
@@ -90,6 +98,10 @@ mod tests {
         let day = NaiveDate::from_ymd_opt(2026, 11, 28).unwrap();
         assert_eq!(store.load_latest_rows().await, Err(not_connected()));
         assert_eq!(store.load_history(365, day).await, Err(not_connected()));
+        assert_eq!(
+            store.load_stored_weekly_forecast(7).await,
+            Err(not_connected())
+        );
         let earliest = store.load_earliest_snapshot_date().await;
         assert_eq!(earliest, Err(not_connected()));
     }

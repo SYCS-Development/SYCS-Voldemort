@@ -16,18 +16,28 @@
 //! こちらの再試行が掛け算になり、回数制限が続くと 1 回で 9 回送っていた。`retry-after` にも上限が無く、
 //! 極端な値が来ると枠を持ったまま待ち続けた（rust-09 の (g)）。待っている間も同時に送る数の枠は持ったまま
 //! （Python と同じ）。
+//!
+//! もとは Bot の中にあった（`sycs_bot::groq`。Bot と管理画面は同じ名前のまま使う）。Web の相場の予測（W3-6）も
+//! 使うので、共有の土台へ移した。そのとき、JSON の答えを求める呼び方（[`Groq::json_chat_completion`]。Python の
+//! `create_json_chat_completion`。400 で断られたら JSON の求め方を外して送り直す）と、送り手の名前を決めて作る
+//! 道（[`Groq::with_user_agent`]）を足した。どちらも Web だけが使う（Bot と管理画面の道は移す前と同じ）。
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
-use serde_json::Value;
-use sycs_core::env::Env;
+use serde_json::{Map, Value, json};
 use tokio::sync::Semaphore;
 use tracing::{debug, warn};
 
+use crate::env::Env;
+use crate::python_repr::python_str;
+
 /// 本番の API の場所（groq SDK の既定）。
 pub const DEFAULT_BASE_URL: &str = "https://api.groq.com";
+
+/// Bot と管理画面が送る送り手の名前（[`Groq::new`]）。
+pub const BOT_USER_AGENT: &str = "sycs-bot (groq)";
 
 /// 設定。環境変数の名前・既定・下限は Python と同じ。
 #[derive(Clone)]
@@ -142,6 +152,110 @@ impl GroqError {
     }
 }
 
+/// JSON の答えを求める呼び出しの中身（Python の `create_json_chat_completion` の引数）。
+#[derive(Clone, Debug, PartialEq)]
+pub struct JsonChatRequest {
+    /// `model`。
+    pub model: String,
+    /// `messages`（役割と中身の組。Python の `[{"role": …, "content": …}]`）。
+    pub messages: Vec<(String, String)>,
+    /// `max_completion_tokens`（推論のぶんも見込んだ枠。逃げ道でも外さない）。
+    pub max_completion_tokens: i64,
+    /// `temperature`（無ければ送らない）。
+    pub temperature: Option<f64>,
+    /// `reasoning_effort`（無い・空なら送らない。Python の `if reasoning_effort:`）。
+    pub reasoning_effort: Option<String>,
+}
+
+impl JsonChatRequest {
+    /// `messages` の JSON。
+    fn messages_json(&self) -> Value {
+        Value::Array(
+            self.messages
+                .iter()
+                .map(|(role, content)| json!({"role": role, "content": content}))
+                .collect(),
+        )
+    }
+
+    /// 逃げ道の本文（Python の `base_kwargs`）。鍵の並びは groq SDK が本文を組む順（messages・model のあとは
+    /// 名前の順）。
+    pub fn base_body(&self) -> Value {
+        let mut body = Map::new();
+        body.insert("messages".into(), self.messages_json());
+        body.insert("model".into(), Value::String(self.model.clone()));
+        body.insert(
+            "max_completion_tokens".into(),
+            Value::from(self.max_completion_tokens),
+        );
+        if let Some(temperature) = self.temperature {
+            body.insert("temperature".into(), json!(temperature));
+        }
+        Value::Object(body)
+    }
+
+    /// 求める本文（Python の `preferred_kwargs`。JSON で答えさせ、推論の文を答えに混ぜない）。
+    pub fn preferred_body(&self) -> Value {
+        let mut body = Map::new();
+        body.insert("messages".into(), self.messages_json());
+        body.insert("model".into(), Value::String(self.model.clone()));
+        body.insert(
+            "max_completion_tokens".into(),
+            Value::from(self.max_completion_tokens),
+        );
+        if let Some(effort) = self.reasoning_effort.as_deref().filter(|e| !e.is_empty()) {
+            body.insert("reasoning_effort".into(), Value::String(effort.to_string()));
+        }
+        body.insert("reasoning_format".into(), Value::String("hidden".into()));
+        body.insert("response_format".into(), json!({"type": "json_object"}));
+        if let Some(temperature) = self.temperature {
+            body.insert("temperature".into(), json!(temperature));
+        }
+        Value::Object(body)
+    }
+}
+
+/// Python の真偽（`None`・`False`・0・空の文字・空の並び・空の辞書は偽）。
+fn truthy(value: &Value) -> bool {
+    match value {
+        Value::Null => false,
+        Value::Bool(flag) => *flag,
+        Value::Number(number) => number.as_f64().is_some_and(|x| x != 0.0),
+        Value::String(text) => !text.is_empty(),
+        Value::Array(items) => !items.is_empty(),
+        Value::Object(map) => !map.is_empty(),
+    }
+}
+
+/// 補完の答えから `(content, finish_reason)` を取り出す（Python の `create_json_chat_completion` の後半）。
+///
+/// `choices` が空か null なら答えは空の文字（Python の `response.choices[0] if response.choices else None`）。
+/// `choices` そのものが無い・並びでないなら読めない答え（Python は属性や位置を引けずに例外になる）。content が
+/// 偽（null・空）なら空の文字、文字でなければ Python の `str()`。
+pub fn completion_text(response: &Value) -> Result<(String, Option<String>), GroqError> {
+    let Some(choices) = response.get("choices") else {
+        return Err(GroqError::Decode("応答に choices が無い".into()));
+    };
+    let choice = match choices {
+        Value::Array(items) => items.first(),
+        other if !truthy(other) => None,
+        _ => return Err(GroqError::Decode("応答の choices が並びでない".into())),
+    };
+    let content = choice
+        .and_then(|choice| choice.get("message"))
+        .and_then(|message| message.get("content"));
+    let text = match content {
+        Some(Value::String(text)) => text.clone(),
+        Some(other) if truthy(other) => python_str(other),
+        _ => String::new(),
+    };
+    let finish_reason = choice
+        .and_then(|choice| choice.get("finish_reason"))
+        .filter(|reason| !reason.is_null())
+        .map(python_str);
+    Ok((text, finish_reason))
+}
+
 /// 用途ごとの枠と、最後に送った時刻。
 struct Bucket {
     gate: Semaphore,
@@ -156,10 +270,15 @@ pub struct Groq {
 }
 
 impl Groq {
-    /// 作る。
+    /// 作る（送り手の名前は [`BOT_USER_AGENT`]。Bot と管理画面が使う形）。
     pub fn new(config: GroqConfig) -> Self {
+        Self::with_user_agent(config, BOT_USER_AGENT)
+    }
+
+    /// 送り手の名前を決めて作る（Web の予測が使う）。
+    pub fn with_user_agent(config: GroqConfig, user_agent: &str) -> Self {
         let http = reqwest::Client::builder()
-            .user_agent("sycs-bot (groq)")
+            .user_agent(user_agent)
             .build()
             .unwrap_or_default();
         Self {
@@ -236,6 +355,32 @@ impl Groq {
             tokio::time::sleep(seconds(delay)).await;
             attempt += 1;
         }
+    }
+
+    /// JSON の答えを求めて呼ぶ。Python の `create_json_chat_completion`（答えは `(content, finish_reason)`）。
+    ///
+    /// `response_format`（JSON で答える）・`reasoning_format`（推論の文を混ぜない）・`reasoning_effort` を付けて
+    /// 送り、400 で断られたら（設定したモデルがそれを解さない）、外して送り直す（`max_completion_tokens` は残す）。
+    /// 再試行の決まりは [`Groq::chat_completion`] のまま（400 は、`x-should-retry` が true でなければ再試行しない）。
+    pub async fn json_chat_completion(
+        &self,
+        bucket: &str,
+        timeout: Duration,
+        request: &JsonChatRequest,
+    ) -> Result<(String, Option<String>), GroqError> {
+        let preferred = request.preferred_body();
+        let response = match self.chat_completion(bucket, timeout, &preferred).await {
+            Err(error @ GroqError::Status { status: 400, .. }) => {
+                warn!(
+                    "GroqのJSONモード指定が拒否されたため最小構成で再試行する bucket={bucket} model={} err={error}",
+                    request.model
+                );
+                self.chat_completion(bucket, timeout, &request.base_body())
+                    .await?
+            }
+            other => other?,
+        };
+        completion_text(&response)
     }
 
     /// 前に送ってから間隔の下限が経つまで待つ。Python の `_respect_min_interval`。
@@ -626,5 +771,94 @@ mod tests {
         assert_eq!(seconds(f64::INFINITY), Duration::MAX);
         assert_eq!(seconds(-1.0), Duration::ZERO);
         assert_eq!(seconds(0.25), Duration::from_millis(250));
+    }
+
+    fn request(effort: Option<&str>, temperature: Option<f64>) -> JsonChatRequest {
+        JsonChatRequest {
+            model: "openai/gpt-oss-120b".into(),
+            messages: vec![("system".into(), "s".into()), ("user".into(), "u".into())],
+            max_completion_tokens: 3000,
+            temperature,
+            reasoning_effort: effort.map(str::to_string),
+        }
+    }
+
+    /// JSON を求める本文と逃げ道の本文: 鍵の並びは SDK の順、逃げ道は 3 つ（JSON・推論の形・推論の深さ）を外して
+    /// 枠は残す。推論の深さは空なら送らない。
+    #[test]
+    fn json_bodies_follow_create_json_chat_completion() {
+        let preferred = request(Some("low"), Some(0.15)).preferred_body();
+        let keys: Vec<&str> = preferred
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(
+            keys,
+            [
+                "messages",
+                "model",
+                "max_completion_tokens",
+                "reasoning_effort",
+                "reasoning_format",
+                "response_format",
+                "temperature"
+            ]
+        );
+        assert_eq!(preferred["response_format"], json!({"type": "json_object"}));
+        assert_eq!(preferred["reasoning_format"], "hidden");
+        assert_eq!(
+            preferred["messages"][1],
+            json!({"role": "user", "content": "u"})
+        );
+        let base = request(Some("low"), Some(0.15)).base_body();
+        let keys: Vec<&str> = base
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(
+            keys,
+            ["messages", "model", "max_completion_tokens", "temperature"]
+        );
+        let bare = request(Some(""), None).preferred_body();
+        assert!(bare.get("reasoning_effort").is_none());
+        assert!(bare.get("temperature").is_none());
+        let python = include_str!("../../../../services/groq_client.py");
+        for line in [
+            "preferred_kwargs[\"response_format\"] = JSON_RESPONSE_FORMAT",
+            "preferred_kwargs[\"reasoning_format\"] = \"hidden\"",
+            "    if reasoning_effort:",
+            "    except BadRequestError as exc:",
+            "content = getattr(message, \"content\", None) or \"\"",
+        ] {
+            assert!(python.contains(line), "{line}");
+        }
+    }
+
+    /// 答えの取り出し: 空の choices は空の文字、content が無い・null は空、文字でなければ str()。
+    /// choices が無い・並びでなければ読めない答え。
+    #[test]
+    fn completion_text_follows_the_sdk_objects() {
+        let answer =
+            json!({"choices": [{"message": {"content": "{\"a\":1}"}, "finish_reason": "stop"}]});
+        assert_eq!(
+            completion_text(&answer).unwrap(),
+            ("{\"a\":1}".to_string(), Some("stop".to_string()))
+        );
+        let empty = json!({"choices": []});
+        assert_eq!(completion_text(&empty).unwrap(), (String::new(), None));
+        let no_content =
+            json!({"choices": [{"message": {"content": null}, "finish_reason": "length"}]});
+        assert_eq!(
+            completion_text(&no_content).unwrap(),
+            (String::new(), Some("length".to_string()))
+        );
+        let number = json!({"choices": [{"message": {"content": 12}}]});
+        assert_eq!(completion_text(&number).unwrap().0, "12");
+        assert!(completion_text(&json!({"id": "x"})).is_err());
+        assert!(completion_text(&json!({"choices": {"0": 1}})).is_err());
     }
 }

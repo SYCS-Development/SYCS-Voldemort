@@ -84,6 +84,12 @@ GENERATORS = [
     # （本物の APScheduler と webapp/app.py の _build_scheduler）。どちらも道具が自分の隣に書き出す。
     ("core_metalprice", ".", ["rust/crates/sycs-core/tests/fixtures/metalprice/generate.py"], None, False),
     ("web_scheduler", ".", ["rust/apps/web/tests/fixtures/scheduler/generate.py"], None, False),
+    # W3-6: 予測の材料の読み方とプロンプト（偽の Frankfurter・Google News と差し替えた Groq）・予測の API（偽物の
+    # 置き場）・保存と答え合わせ（空の Postgres）・通し（空の Postgres と偽物）。道具が自分の隣に書き出す。
+    ("web_forecast_signals", ".", ["rust/apps/web/tests/fixtures/forecast_signals/generate.py"], None, False),
+    ("web_forecast_weekly_api", ".", ["rust/apps/web/tests/fixtures/forecast_weekly_api/generate.py"], None, False),
+    ("web_forecast_store_pg", ".", ["rust/apps/web/tests/fixtures/forecast_store_pg/generate.py"], None, True),
+    ("web_forecast_e2e", ".", ["rust/apps/web/tests/fixtures/forecast_e2e/generate.py"], None, True),
     # W3-8: Web Push の送り方（偽物の Push サービスに本物の pywebpush を当てる。テスト用の鍵と決めた乱数）と、
     # 日次の配信と起動時のテスト（空の Postgres と偽物の Push サービス）。どちらも道具が自分の隣に書き出す。
     ("web_webpush", ".", ["rust/apps/web/tests/fixtures/webpush/generate.py"], None, False),

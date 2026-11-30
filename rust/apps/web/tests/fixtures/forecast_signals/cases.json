@@ -1,0 +1,496 @@
+{
+ "note": "予測の材料（為替・ニュース・AI の判定と要約）の読み方と、プロンプトの文字。値の印は ../forecast_harness.py の説明のとおり。now は為替の『今日』（UTC の日付 2026-11-29）に使う",
+ "now": "2026-11-30T06:05:00.250000+09:00",
+ "library": {
+  "history": {
+   "gold": [
+    {"date": "2026-11-15", "price_per_gram": 21000.0, "delta_from_previous": null},
+    {"date": "2026-11-16", "price_per_gram": 21010.5, "delta_from_previous": 10.5},
+    {"date": "2026-11-17", "price_per_gram": 20990.25, "delta_from_previous": -20.25},
+    {"date": "2026-11-18", "price_per_gram": 21030.0, "delta_from_previous": 39.75},
+    {"date": "2026-11-19", "price_per_gram": 21055.75, "delta_from_previous": 25.75},
+    {"date": "2026-11-20", "price_per_gram": 21040.0, "delta_from_previous": -15.75},
+    {"date": "2026-11-21", "price_per_gram": 21080.5, "delta_from_previous": 40.5},
+    {"date": "2026-11-22", "price_per_gram": 21100.0, "delta_from_previous": 19.5},
+    {"date": "2026-11-23", "price_per_gram": 21090.25, "delta_from_previous": -9.75},
+    {"date": "2026-11-24", "price_per_gram": 21120.0, "delta_from_previous": 29.75},
+    {"date": "2026-11-25", "price_per_gram": 21150.5, "delta_from_previous": 30.5},
+    {"date": "2026-11-26", "price_per_gram": 21135.0, "delta_from_previous": -15.5},
+    {"date": "2026-11-27", "price_per_gram": 21160.25, "delta_from_previous": 25.25},
+    {"date": "2026-11-28", "price_per_gram": 21190.0, "delta_from_previous": 29.75},
+    {"date": "2026-11-29", "price_per_gram": 21210.5, "delta_from_previous": 20.5},
+    {"date": "2026-11-30", "price_per_gram": 21230.0, "delta_from_previous": 19.5}
+   ],
+   "silver": [
+    {"date": "2026-11-28", "price_per_gram": 260.5, "delta_from_previous": null},
+    {"date": "2026-11-29", "price_per_gram": 0.0, "delta_from_previous": null},
+    {"date": "2026-11-30", "price_per_gram": 261.25, "delta_from_previous": 0.75}
+   ],
+   "platinum": []
+  },
+  "fx_ok": {
+   "available": true,
+   "source": "Frankfurter (ECB)",
+   "latest": 155.1234,
+   "weekly_change_pct": 0.512,
+   "daily_factor": 0.001024,
+   "daily_returns": [],
+   "daily_returns_by_date": {}
+  },
+  "news_ok": {
+   "available": true,
+   "source": "Google News RSS",
+   "sentiment": {"gold": 0.2913, "silver": -0.1, "platinum": 0.0},
+   "article_counts": {"gold": 12, "silver": 3, "platinum": 0},
+   "sample_headlines": {
+    "gold": [
+     "Gold prices rise as dollar weakens",
+     "  Bullion   demand\tjumps in Asia  ",
+     "金価格が上昇、ドル安を受けて",
+     "Headline 4", "Headline 5", "Headline 6", "Headline 7", "Headline 8", "Headline 9 is beyond the sample"
+    ],
+    "silver": ["Silver falls on weak industrial demand which is a rather long headline that keeps going and going so that it exceeds the one hundred and forty character limit for prompts"],
+    "platinum": []
+   }
+  },
+  "llm_inputs": {
+   "history_by_metal": {"$ref": "history"},
+   "fx_signal": {"$ref": "fx_ok"},
+   "news_signal": {"$ref": "news_ok"},
+   "recent_accuracy": {"gold": 1.23456, "silver": 4.5}
+  },
+  "item_down": {
+   "drivers": ["現在価格(レンジの中心): (理由)", "  ", "USD/JPY感応: +0.010%/日 (β=0.300(既定値。推定に必要なデータが不足))"],
+   "projected_lower_change_pct": -3.0,
+   "projected_upper_change_pct": -1.0,
+   "interval_prob": 0.8,
+   "confidence": 0.5
+  },
+  "item_flat": {
+   "drivers": ["理由"],
+   "projected_lower_change_pct": -0.1,
+   "projected_upper_change_pct": 0.3,
+   "interval_prob": 0.8,
+   "confidence": 0.62
+  },
+  "item_unclear": {
+   "drivers": ["理由"],
+   "projected_lower_change_pct": -2.345,
+   "projected_upper_change_pct": 2.125,
+   "interval_prob": 0.8,
+   "confidence": 0.4
+  },
+  "item_up": {
+   "drivers": ["理由"],
+   "projected_lower_change_pct": 0.31,
+   "projected_upper_change_pct": 4.0,
+   "interval_prob": 0.8,
+   "confidence": 0.7
+  }
+ },
+ "fx": [
+  {
+   "name": "rates_in_any_order",
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": "{\"amount\":1.0,\"base\":\"USD\",\"rates\":{\"2026-11-20\":{\"JPY\":151.48},\"2026-11-12\":{\"JPY\":150.02},\"2026-11-13\":{\"JPY\":\"150.5\"},\"2026-11-16\":{\"JPY\":0},\"2026-11-17\":[150.9],\"2026-11-18\":{\"JPY\":150.77},\"2026-11-19\":{\"JPY\":151.03},\"2026-11-23\":{\"JPY\":151.9},\"2026-11-24\":{\"JPY\":152.31},\"2026-11-25\":{\"JPY\":152.05},\"2026-11-26\":{\"JPY\":152.6},\"2026-11-27\":{\"JPY\":153.1234567},\"2026-11-25\":{\"JPY\":152.1}}}"
+   }
+  },
+  {
+   "name": "fewer_than_six_closes",
+   "response": {
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "body": "{\"rates\":{\"2026-11-24\":{\"JPY\":152.31},\"2026-11-25\":{\"JPY\":152.05},\"2026-11-26\":{\"JPY\":152.6}}}"
+   }
+  },
+  {
+   "name": "one_close_is_not_enough",
+   "response": {"status": 200, "content_type": "application/json", "body": "{\"rates\":{\"2026-11-24\":{\"JPY\":152.31}}}"}
+  },
+  {
+   "name": "server_error",
+   "response": {"status": 500, "content_type": "application/json", "body": "{\"rates\":{\"2026-11-24\":{\"JPY\":152.31},\"2026-11-25\":{\"JPY\":152.05}}}"}
+  },
+  {
+   "name": "not_json",
+   "response": {"status": 200, "content_type": "text/html", "body": "<html>maintenance</html>"}
+  },
+  {
+   "name": "no_rates",
+   "response": {"status": 200, "content_type": "application/json", "body": "{\"amount\":1.0,\"base\":\"USD\"}"}
+  },
+  {
+   "name": "empty_rates",
+   "response": {"status": 200, "content_type": "application/json", "body": "{\"rates\":{}}"}
+  },
+  {
+   "name": "list_payload",
+   "response": {"status": 200, "content_type": "application/json", "body": "[{\"rates\":{}}]"}
+  },
+  {
+   "name": "nan_and_negative_closes_are_skipped",
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": "{\"rates\":{\"2026-11-20\":{\"JPY\":NaN},\"2026-11-23\":{\"JPY\":150},\"2026-11-24\":{\"JPY\":-151},\"2026-11-25\":{\"JPY\":Infinity},\"2026-11-26\":{\"JPY\":150.75}}}"
+   }
+  },
+  {
+   "name": "huge_integer_rate_raises",
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": "{\"rates\":{\"2026-11-23\":{\"JPY\":150},\"2026-11-24\":{\"JPY\":1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000}}}"
+   }
+  },
+  {
+   "name": "latin1_charset",
+   "response": {
+    "status": 200,
+    "content_type": "application/json; charset=ISO-8859-1",
+    "body": "{\"rates\":{\"2026-11-26\":{\"JPY\":152.6},\"2026-11-27\":{\"JPY\":153.0}}}"
+   }
+  },
+  {
+   "name": "utf8_bom_is_not_json",
+   "response": {
+    "status": 200,
+    "content_type": "application/json",
+    "body": "﻿{\"rates\":{\"2026-11-26\":{\"JPY\":152.6},\"2026-11-27\":{\"JPY\":153.0}}}"
+   }
+  }
+ ],
+ "news": [
+  {
+   "name": "scored_items",
+   "response": {
+    "status": 200,
+    "content_type": "application/rss+xml; charset=UTF-8",
+    "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><rss version=\"2.0\"><channel><title>feed</title><item><title> Gold prices rise as dollar weakens </title><description>Safe haven demand grows</description></item><item><title></title><description>surge</description></item><item><title>Gold drops; yields rising</title><description>bearish   outlook, Rate\n Hike fears</description></item><item><title>Support and upgrade talk; gains</title><description>breakdown</description></item></channel></rss>"
+   }
+  },
+  {
+   "name": "only_the_first_eighteen_items",
+   "response": {
+    "status": 200,
+    "content_type": "application/rss+xml",
+    "body": "<rss><channel><item><title>Item 1 down</title></item><item><title>Item 2</title></item><item><title>Item 3</title></item><item><title>Item 4</title></item><item><title>Item 5</title></item><item><title>Item 6</title></item><item><title>Item 7</title></item><item><title>Item 8</title></item><item><title>Item 9</title></item><item><title>Item 10</title></item><item><title>Item 11</title></item><item><title>Item 12</title></item><item><title>Item 13</title></item><item><title>Item 14</title></item><item><title>Item 15</title></item><item><title>Item 16</title></item><item><title>Item 17</title></item><item><title>Item 18</title></item><item><title>Item 19 surge</title></item><item><title>Item 20 surge</title></item></channel></rss>"
+   }
+  },
+  {
+   "name": "cdata_entities_and_nested_tags",
+   "response": {
+    "status": 200,
+    "content_type": "application/rss+xml",
+    "body": "<rss><channel><item><title><![CDATA[Gold <b>gains</b>]]> &amp; silver</title><description>&lt;a&gt;record high&lt;/a&gt;</description></item><item><title>Platinum loss<!-- note --> widens<b>ignored</b> tail</title></item></channel></rss>"
+   }
+  },
+  {
+   "name": "two_channels",
+   "response": {
+    "status": 200,
+    "content_type": "application/rss+xml",
+    "body": "<rss><channel><item><title>First rise</title></item></channel><channel><item><title>Second fall</title></item></channel><item><title>Not under a channel</title></item></rss>"
+   }
+  },
+  {
+   "name": "namespaced_items_do_not_count",
+   "response": {
+    "status": 200,
+    "content_type": "application/rss+xml",
+    "body": "<rss xmlns=\"http://example.com/ns\"><channel><item><title>Gold surge</title></item></channel></rss>"
+   }
+  },
+  {
+   "name": "no_titles",
+   "response": {
+    "status": 200,
+    "content_type": "application/rss+xml",
+    "body": "<rss><channel><item><description>surge</description></item><item><title>   </title></item></channel></rss>"
+   }
+  },
+  {
+   "name": "broken_xml",
+   "response": {"status": 200, "content_type": "application/rss+xml", "body": "<rss><channel><item><title>Gold</title></channel>"}
+  },
+  {
+   "name": "not_found",
+   "response": {"status": 404, "content_type": "text/plain", "body": "<rss><channel><item><title>Gold</title></item></channel></rss>"}
+  },
+  {
+   "name": "silver_query",
+   "metal": "silver",
+   "response": {"status": 200, "content_type": "application/rss+xml", "body": "<rss><channel><item><title>Silver rises</title></item></channel></rss>"}
+  }
+ ],
+ "news_signals": [
+  {
+   "name": "one_metal_fails_alone",
+   "responses": {
+    "gold": {
+     "status": 200,
+     "content_type": "application/rss+xml",
+     "body": "<rss><channel><item><title>Gold rises</title></item><item><title>Gold gains</title></item><item><title>A3</title></item><item><title>A4</title></item><item><title>A5</title></item><item><title>A6</title></item><item><title>A7</title></item><item><title>A8</title></item><item><title>A9</title></item></channel></rss>"
+    },
+    "silver": {"status": 200, "content_type": "application/rss+xml", "body": "<rss><channel>"},
+    "platinum": {"status": 503, "content_type": "text/plain", "body": "busy"}
+   }
+  },
+  {
+   "name": "nothing_found",
+   "responses": {
+    "gold": {"status": 200, "content_type": "application/rss+xml", "body": "<rss><channel></channel></rss>"},
+    "silver": {"status": 200, "content_type": "application/rss+xml", "body": "<rss><channel></channel></rss>"},
+    "platinum": {"status": 200, "content_type": "application/rss+xml", "body": "<rss><channel></channel></rss>"}
+   }
+  }
+ ],
+ "news_score": [
+  {"name": "positive_pair", "text": "Gold prices rise as dollar weakens"},
+  {"name": "parts_of_words", "text": "support for upgrade breakdown"},
+  {"name": "spaces_and_case", "text": "Rate\t\n Cuts loom; up up UP"},
+  {"name": "plural_and_singular", "text": "gains, losses and a selloff"},
+  {"name": "underscore_is_a_word_char", "text": "rate_cut"},
+  {"name": "ideographic_space", "text": "dollar　weakens"},
+  {"name": "hyphen_is_not_a_space", "text": "strong dollar-strengthens"},
+  {"name": "accented_letters_are_word_chars", "text": "upé ésurge Fall"},
+  {"name": "combining_mark_after_word", "text": "droṕ down"},
+  {"name": "unicode_lowercase", "text": "BULLİSH RECORD HIGH"},
+  {"name": "empty", "text": ""}
+ ],
+ "llm": [
+  {
+   "name": "answers_are_clamped_and_filled",
+   "inputs": {"$ref": "llm_inputs"},
+   "answer": {
+    "content": "{\"global_comment\": \"  円安が\\n続いている  \", \"metals\": {\"gold\": {\"score\": 5.0, \"confidence\": \"0.75\", \"rationale\": \"安全資産への需要が強く、各国の中央銀行による買い入れが続いている。米国の利下げ観測も追い風となっており、短期的には上値を試す展開が見込まれるが、急騰の反動にも注意したい。さらに地政学的な緊張の高まりもあり、資金の逃避先としての需要が膨らんでいる。一方でドル高が進めば上値は重くなる。\"}, \"silver\": {\"score\": -0.0, \"confidence\": -3, \"rationale\": \"  工業需要の弱さ  \"}}}",
+    "finish_reason": "stop"
+   }
+  },
+  {
+   "name": "fenced_answer_is_found",
+   "inputs": {"$ref": "llm_inputs"},
+   "answer": {
+    "content": "以下が判定です。\n```json\n{\"metals\": {\"platinum\": {\"score\": 0.333333, \"confidence\": 0.123456789, \"rationale\": \"材料に乏しい\"}}, \"global_comment\": \"特になし\"}\n```\n以上。",
+    "finish_reason": "stop"
+   }
+  },
+  {
+   "name": "nan_infinity_and_duplicate_keys",
+   "inputs": {"$ref": "llm_inputs"},
+   "answer": {
+    "content": "{\"metals\": {\"gold\": {\"score\": NaN, \"confidence\": 0.5, \"score\": 0.25}, \"silver\": {\"score\": -Infinity, \"confidence\": Infinity}, \"platinum\": {\"score\": 1e400, \"confidence\": 100000000000000000000000}}, \"global_comment\": Infinity}",
+    "finish_reason": "stop"
+   }
+  },
+  {
+   "name": "huge_integer_raises",
+   "inputs": {"$ref": "llm_inputs"},
+   "answer": {
+    "content": "{\"metals\": {\"gold\": {\"score\": 0.1, \"confidence\": 1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000}}}",
+    "finish_reason": "stop"
+   }
+  },
+  {
+   "name": "rationales_of_other_types",
+   "inputs": {"$ref": "llm_inputs"},
+   "answer": {
+    "content": "{\"metals\": {\"gold\": {\"score\": \" 0.5 \", \"confidence\": true, \"rationale\": [1, \"it's\", null, 2.50, {\"k\": false}]}, \"silver\": {\"score\": \"1_0\", \"confidence\": \"x\", \"rationale\": {\"a\": \"\\\"q\\\"\"}}, \"platinum\": [1, 2]}, \"global_comment\": 12345678901234567890123}",
+    "finish_reason": "stop"
+   }
+  },
+  {
+   "name": "unparseable_answer",
+   "inputs": {"$ref": "llm_inputs"},
+   "answer": {"content": "これはJSONではない", "finish_reason": "length"}
+  },
+  {
+   "name": "array_answer",
+   "inputs": {"$ref": "llm_inputs"},
+   "answer": {"content": "[{\"metals\": {}}]", "finish_reason": null}
+  },
+  {
+   "name": "empty_object_answer",
+   "inputs": {"$ref": "llm_inputs"},
+   "answer": {"content": " {} ", "finish_reason": "stop"}
+  },
+  {
+   "name": "call_fails",
+   "inputs": {"$ref": "llm_inputs"},
+   "answer": {"raise": "落ちた"}
+  },
+  {
+   "name": "disabled",
+   "inputs": {"$ref": "llm_inputs"},
+   "settings": {"FORECAST_LLM_ENABLED": false},
+   "answer": {"content": "{\"metals\": {}}", "finish_reason": "stop"}
+  },
+  {
+   "name": "no_key",
+   "inputs": {"$ref": "llm_inputs"},
+   "has_key": false,
+   "answer": {"content": "{\"metals\": {}}", "finish_reason": "stop"}
+  },
+  {
+   "name": "settings_are_passed_through",
+   "inputs": {
+    "history_by_metal": {"gold": [{"date": "2026-11-29", "price_per_gram": 21210.555, "delta_from_previous": null}, {"date": "2026-11-30", "price_per_gram": 21230.0, "delta_from_previous": 19.445}]},
+    "fx_signal": {"available": false, "source": "Frankfurter (ECB)", "latest": null, "weekly_change_pct": 0.0, "daily_factor": 0.0, "daily_returns": [], "daily_returns_by_date": {}},
+    "news_signal": {"available": false, "source": "Google News RSS", "sentiment": {}, "article_counts": {}, "sample_headlines": {}},
+    "recent_accuracy": null
+   },
+   "settings": {
+    "FORECAST_LLM_MODEL": "custom/model",
+    "FORECAST_LLM_REASONING_EFFORT": "",
+    "FORECAST_LLM_TIMEOUT_SECONDS": 30,
+    "FORECAST_LLM_MAX_COMPLETION_TOKENS": 600
+   },
+   "answer": {"content": "{\"metals\": {\"gold\": {\"score\": -0.4, \"confidence\": 0.9, \"rationale\": \"弱い\"}}}", "finish_reason": "stop"}
+  }
+ ],
+ "summaries": [
+  {
+   "name": "contradiction_is_dropped",
+   "forecast": {"gold": {"$ref": "item_down"}, "silver": {"$ref": "item_flat"}, "platinum": {"$ref": "item_down", "with": {"drivers": []}}},
+   "answer": {
+    "content": "{\"summaries\": {\"gold\": \"今後1週間は上昇が期待できます。\", \"silver\": \"  小幅な値動きに\\nとどまりそうです。 \", \"platinum\": \"ありません\"}}",
+    "finish_reason": "stop"
+   }
+  },
+  {
+   "name": "both_directions_are_kept",
+   "forecast": {"gold": {"$ref": "item_down"}, "silver": {"$ref": "item_up"}},
+   "answer": {
+    "content": "{\"summaries\": {\"gold\": \"直近は上向きでしたが、今後は値下がりしやすい見通しです。\", \"silver\": \"値下がりの心配は小さそうです。\"}}",
+    "finish_reason": "stop"
+   }
+  },
+  {
+   "name": "unclear_ranges_must_not_choose",
+   "forecast": {"gold": {"$ref": "item_unclear"}, "platinum": {"$ref": "item_unclear"}},
+   "answer": {
+    "content": "{\"summaries\": {\"gold\": \"値上がりしそうです。\", \"platinum\": \"上下どちらもあり得ます。\"}}",
+    "finish_reason": "stop"
+   }
+  },
+  {
+   "name": "long_summaries_are_clipped",
+   "forecast": {"gold": {"$ref": "item_flat"}},
+   "answer": {
+    "content": "{\"summaries\": {\"gold\": \"この一週間の金の値段は、ほとんど動かない見込みです。為替もニュースも大きな材料にはなっておらず、落ち着いた値動きが続きそうです。急に動くこともありますが、予測の幅は小さめです。買い時を急いで判断する必要はなく、少しずつ様子を見るのがよさそうです。長い目で見れば、資産の一部として持ち続ける考え方もあります。ただし、短い期間で売り買いを繰り返すと手数料がかさむので気をつけましょう。値段の変化が気になる場合は、毎日の終わりに一度だけ確かめるくらいがちょうどよいでしょう。\"}}",
+    "finish_reason": "stop"
+   }
+  },
+  {
+   "name": "non_string_summaries",
+   "forecast": {"gold": {"$ref": "item_flat"}, "silver": {"$ref": "item_flat"}, "platinum": {"$ref": "item_flat"}},
+   "answer": {"content": "{\"summaries\": {\"gold\": null, \"silver\": 12, \"platinum\": [\"上昇\"]}}", "finish_reason": "stop"}
+  },
+  {
+   "name": "summaries_not_a_dict",
+   "forecast": {"gold": {"$ref": "item_flat"}},
+   "answer": {"content": "{\"summaries\": [\"x\"]}", "finish_reason": "stop"}
+  },
+  {
+   "name": "inputs_are_chosen",
+   "forecast": {
+    "gold": {"$ref": "item_up", "with": {"drivers": "ab", "interval_prob": null, "confidence": " 0.5 "}},
+    "silver": {"$ref": "item_flat", "with": {"projected_lower_change_pct": "nan"}},
+    "platinum": [1, 2],
+    "copper": {"$ref": "item_up"}
+   },
+   "answer": {"content": "{\"summaries\": {\"gold\": \"上がりそうです。\", \"copper\": \"x\"}}", "finish_reason": "stop"}
+  },
+  {
+   "name": "nothing_to_ask",
+   "forecast": {"gold": {"$ref": "item_down", "with": {"drivers": ["  "]}}, "silver": {"$ref": "item_flat", "with": {"projected_upper_change_pct": null}}},
+   "answer": {"content": "{\"summaries\": {}}", "finish_reason": "stop"}
+  },
+  {
+   "name": "call_fails",
+   "forecast": {"gold": {"$ref": "item_down"}},
+   "answer": {"raise": "落ちた"}
+  },
+  {
+   "name": "unparseable_answer",
+   "forecast": {"gold": {"$ref": "item_down"}},
+   "answer": {"content": "要約できませんでした", "finish_reason": "length"}
+  },
+  {
+   "name": "disabled",
+   "forecast": {"gold": {"$ref": "item_down"}},
+   "settings": {"FORECAST_SUMMARY_ENABLED": false},
+   "answer": {"content": "{\"summaries\": {\"gold\": \"x\"}}", "finish_reason": "stop"}
+  },
+  {
+   "name": "settings_are_passed_through",
+   "forecast": {"gold": {"$ref": "item_down"}},
+   "settings": {"FORECAST_SUMMARY_TIMEOUT_SECONDS": 45, "FORECAST_SUMMARY_MAX_COMPLETION_TOKENS": 700, "FORECAST_LLM_MODEL": "other/model"},
+   "answer": {"content": "{\"summaries\": {\"gold\": \"値下がりしやすい見通しです。\"}}", "finish_reason": "stop"}
+  }
+ ],
+ "extract": [
+  {"name": "plain_object", "text": "{\"a\": 1, \"b\": [true, null]}"},
+  {"name": "prose_around", "text": "答え: {\"a\": {\"b\": 2}} 以上"},
+  {"name": "fenced", "text": "```json\n{\"a\": 1}\n```"},
+  {"name": "array_only", "text": "[1, 2]"},
+  {"name": "number_only", "text": "42"},
+  {"name": "blank", "text": " \t　\n"},
+  {"name": "braces_reversed", "text": "} x {"},
+  {"name": "broken_inside", "text": "x {\"a\": } y"},
+  {"name": "array_inside_braces", "text": "pre {\"a\": [1, 2]} mid [3] post"},
+  {"name": "two_objects", "text": "{\"a\": 1} and {\"b\": 2}"},
+  {"name": "nan_and_infinity", "text": "{\"a\": NaN, \"b\": -Infinity, \"c\": 1e999, \"d\": -0.0, \"e\": -0}"},
+  {"name": "duplicate_keys", "text": "{\"a\": 1, \"b\": 2, \"a\": 3}"},
+  {"name": "big_integer", "text": "{\"a\": 123456789012345678901234567890, \"b\": -9223372036854775809, \"c\": 18446744073709551615}"},
+  {"name": "escapes", "text": "{\"s\": \"\\u0041\\ud83d\\ude00\\n\\/\\\\\", \"t\": \"日本語\"}"},
+  {"name": "control_character", "text": "{\"s\": \"a\tb\"}"},
+  {"name": "leading_zero", "text": "{\"a\": 01}"},
+  {"name": "trailing_comma", "text": "{\"a\": 1,}"},
+  {"name": "single_quotes", "text": "{'a': 1}"},
+  {"name": "too_many_digits", "text": {"$repeat": ["{\"a\": ", "9", 5000, "}"]}}
+ ],
+ "json_loads": [
+  {"name": "none_is_default", "text": null, "default": {}},
+  {"name": "empty_is_default", "text": "", "default": []},
+  {"name": "broken_is_default", "text": "{not json", "default": {"x": 1}},
+  {"name": "nan_is_read", "text": "NaN", "default": null},
+  {"name": "duplicate_keys", "text": "{\"a\": 1, \"a\": 2.5}", "default": {}},
+  {"name": "list", "text": " [1, \"x\", null] ", "default": {}}
+ ],
+ "json_dumps": [
+  {
+   "name": "python_shapes",
+   "value": {
+    "s": "金\"\\\n\u0001\u007f",
+    "f": 1e-05,
+    "whole": 10.0,
+    "nan": {"$float": "nan"},
+    "inf": {"$float": "-inf"},
+    "big": {"$int": "123456789012345678901234567890"},
+    "l": [1, 2.5, null, true, false, [], {}]
+   }
+  },
+  {"name": "empty_dict", "value": {}},
+  {"name": "plain_string", "value": "a b"}
+ ],
+ "as_decimal": [
+  {"name": "rounds_half_up", "value": 151.00005, "scale": "0.0001"},
+  {"name": "many_digits", "value": 10123.45678, "scale": "0.0001"},
+  {"name": "negative_zero", "value": -0.0, "scale": "0.0001"},
+  {"name": "small_negative_keeps_its_sign", "value": -0.00004, "scale": "0.0001"},
+  {"name": "negative_half", "value": -2.00005, "scale": "0.0001"},
+  {"name": "pct_scale", "value": 5e-07, "scale": "0.000001"},
+  {"name": "exponent_form", "value": 1e+20, "scale": "0.000001"},
+  {"name": "too_many_digits", "value": 1e+23, "scale": "0.000001"},
+  {"name": "string_value", "value": " 12.5 ", "scale": "0.0001"},
+  {"name": "nan_string", "value": "nan", "scale": "0.0001"},
+  {"name": "none", "value": null, "scale": "0.0001"},
+  {"name": "bool", "value": true, "scale": "0.0001"},
+  {"name": "list", "value": [1], "scale": "0.0001"},
+  {"name": "big_integer", "value": {"$int": "100000000000000000000000000000"}, "scale": "0.0001"},
+  {"name": "tiny", "value": 5e-324, "scale": "0.000001"}
+ ]
+}

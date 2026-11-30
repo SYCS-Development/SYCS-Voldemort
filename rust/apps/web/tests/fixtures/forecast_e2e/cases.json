@@ -1,0 +1,98 @@
+{
+ "note": "予測の作り直しの通し（偽の Frankfurter・Google News・Groq と空の Postgres）。now は JST の 2026-11-30 06:05（為替の今日は UTC の 2026-11-29）。値段は 140 日ぶん（プラチナは 30 日おきに欠ける）、答え合わせの実績は金と銀だけ、前回の予測（as_of 2026-11-29）が残っているところから作り直す",
+ "now": "2026-11-30T06:05:00.250000+09:00",
+ "seed": [
+  {"$ref": "seed_prices"},
+  {"$ref": "seed_accuracy"},
+  {"$ref": "seed_old_meta"},
+  {"$ref": "seed_old_daily"}
+ ],
+ "library": {
+  "seed_prices": "INSERT INTO metal_price_daily (metal_key, metal_code, snapshot_date, price_per_gram, delta_from_previous) SELECT m.metal_key, m.metal_code, DATE '2026-07-14' + n, round((m.base * (1 + 0.04 * sin(n / 9.0) + 0.0007 * n + 0.003 * cos(n * 1.7)))::numeric, 4), NULL FROM (VALUES ('gold', 'XAU', 21000.0, 0), ('silver', 'XAG', 260.0, 1), ('platinum', 'XPT', 7100.0, 2)) AS m(metal_key, metal_code, base, k) CROSS JOIN generate_series(0, 139) AS n WHERE NOT (m.k = 2 AND n % 30 = 11) ORDER BY n, m.k",
+  "seed_accuracy": "INSERT INTO forecast_accuracy_log (metal_key, as_of_date, forecast_date, horizon_offset_days, predicted_price_per_gram, model_variant, actual_price_per_gram, error_pct, baseline_error_pct, within_interval, lower_price_per_gram, upper_price_per_gram, baseline_price_per_gram, tilt_pct_per_day) SELECT m.metal_key, DATE '2026-11-19', DATE '2026-11-20' + n, n + 1, 100.0, 'interval_rw_v1', 101.0, round((0.4 + 0.3 * n + m.k)::numeric, 6), round((0.5 + 0.25 * n + m.k)::numeric, 6), (n + m.k) % 3 <> 0, 95.0, 105.0, 100.0, 0.01 FROM (VALUES ('gold', 0), ('silver', 1)) AS m(metal_key, k) CROSS JOIN generate_series(0, 6) AS n ORDER BY m.k, n",
+  "seed_old_meta": "INSERT INTO weekly_forecast_meta (as_of_date, generated_at, horizon_days, model_name, model_description, usd_jpy_available, usd_jpy_source, usd_jpy_latest, usd_jpy_weekly_change_pct, news_available, news_source, news_sentiment_json, news_article_counts_json, news_headlines_json) VALUES ('2026-11-29', '2026-11-29T06:05:00+09:00', 7, 'interval_rw_v1', '前回', true, 'Frankfurter (ECB)', 155.5, 0.25, true, 'Google News RSS', '{}', '{}', '{}'), ('2026-11-28', '2026-11-28T06:05:00+09:00', 7, 'interval_rw_v1', 'さらに前', false, 'Stooq', NULL, NULL, false, 'Google News RSS', '{}', '{}', '{}')",
+  "seed_old_daily": "INSERT INTO weekly_forecast_daily (metal_key, as_of_date, forecast_date, start_price_per_gram, projected_price_per_gram, price_per_gram, delta_from_previous, projected_change_pct_7d, confidence, implied_daily_return_pct, drivers_json, lower_price_per_gram, upper_price_per_gram) SELECT m.metal_key, DATE '2026-11-29', DATE '2026-11-29' + n, 100.0, 101.0, 100.5, 0.5, 1.0, 0.5, 0.01, '[]', 99.0, 102.0 FROM (VALUES ('gold', 0), ('silver', 1), ('platinum', 2)) AS m(metal_key, k) CROSS JOIN generate_series(1, 7) AS n ORDER BY m.k, n",
+  "fx_ok": {
+   "status": 200,
+   "content_type": "application/json",
+   "body": "{\"amount\":1.0,\"base\":\"USD\",\"start_date\":\"2026-11-12\",\"end_date\":\"2026-11-27\",\"rates\":{\"2026-11-12\":{\"JPY\":150.02},\"2026-11-13\":{\"JPY\":150.5},\"2026-11-16\":{\"JPY\":150.61},\"2026-11-17\":{\"JPY\":150.9},\"2026-11-18\":{\"JPY\":150.77},\"2026-11-19\":{\"JPY\":151.03},\"2026-11-20\":{\"JPY\":151.48},\"2026-11-23\":{\"JPY\":151.9},\"2026-11-24\":{\"JPY\":152.31},\"2026-11-25\":{\"JPY\":152.05},\"2026-11-26\":{\"JPY\":152.6},\"2026-11-27\":{\"JPY\":153.12}}}"
+  },
+  "rss_gold": {
+   "status": 200,
+   "content_type": "application/rss+xml; charset=UTF-8",
+   "body": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><rss version=\"2.0\"><channel><item><title>Gold prices rise as dollar weakens</title><description>Safe haven demand grows</description></item><item><title>Gold steady ahead of Fed decision</title><description>Traders await rate cut signals</description></item><item><title>Bullion slips as yields rise</title><description>strong dollar weighs</description></item></channel></rss>"
+  },
+  "rss_silver": {
+   "status": 200,
+   "content_type": "application/rss+xml",
+   "body": "<rss><channel><item><title>Silver falls on weak demand</title><description>industrial demand slows</description></item></channel></rss>"
+  },
+  "rss_platinum": {
+   "status": 200,
+   "content_type": "application/rss+xml",
+   "body": "<rss><channel><item><title>Platinum A1 surge</title></item><item><title>Platinum A2</title></item><item><title>Platinum A3</title></item><item><title>Platinum A4</title></item><item><title>Platinum A5</title></item><item><title>Platinum A6</title></item><item><title>Platinum A7</title></item><item><title>Platinum A8 &amp; autos</title></item><item><title>Platinum A9</title></item></channel></rss>"
+  },
+  "signal_ok": {
+   "content": "{\"global_comment\": \"円安とドル安の綱引き\", \"metals\": {\"gold\": {\"score\": 0.4, \"confidence\": 0.6, \"rationale\": \"安全資産への需要\"}, \"silver\": {\"score\": -0.2, \"confidence\": 0.3, \"rationale\": \"工業需要の弱さ\"}, \"platinum\": {\"score\": 0.0, \"confidence\": 0.1, \"rationale\": \"材料に乏しい\"}}}",
+   "finish_reason": "stop"
+  },
+  "summary_ok": {
+   "content": "{\"summaries\": {\"gold\": \"1週間の値動きは小さそうです。\", \"silver\": \"大きな変化はなさそうです。\", \"platinum\": \"上昇が期待できます。\"}}",
+   "finish_reason": "stop"
+  },
+  "script_ok": {
+   "fx": {"$ref": "fx_ok"},
+   "news": {"gold": {"$ref": "rss_gold"}, "silver": {"$ref": "rss_silver"}, "platinum": {"$ref": "rss_platinum"}},
+   "groq": {"signal": {"$ref": "signal_ok"}, "summary": {"$ref": "summary_ok"}}
+  }
+ },
+ "cases": [
+  {
+   "name": "everything_answers",
+   "note": "全部が答える。前回の予測を置き換え（重なる日は書き換え・最終日は足す・今日の日は消す）、meta は古い方を使い回して残りを消す。答え合わせの控えを 21 行足す",
+   "script": {"$ref": "script_ok"}
+  },
+  {
+   "name": "json_mode_refused",
+   "note": "Groq が JSON の求め方を 400 で断る。JSON の求め方と推論の指定を外して送り直す（判定と要約の両方）",
+   "script": {
+    "$ref": "script_ok",
+    "with": {"groq": {"signal": {"$ref": "signal_ok"}, "summary": {"$ref": "summary_ok"}, "reject_json_mode": true}}
+   }
+  },
+  {
+   "name": "sources_fail",
+   "note": "為替は 500、金のニュースは 404、銀は壊れた XML、プラチナは記事なし、AI の判定は読めない答え。予測は統計だけで作る",
+   "script": {
+    "fx": {"status": 500, "content_type": "application/json", "body": "{}"},
+    "news": {
+     "silver": {"status": 200, "content_type": "application/rss+xml", "body": "<rss><channel><item>"},
+     "platinum": {"status": 200, "content_type": "application/rss+xml", "body": "<rss><channel></channel></rss>"}
+    },
+    "groq": {"signal": {"content": "考え中です", "finish_reason": "length"}, "summary": {"$ref": "summary_ok"}}
+   }
+  },
+  {
+   "name": "no_groq_key",
+   "note": "GROQ_API_KEY が無い。Groq には何も送らない",
+   "has_key": false,
+   "script": {"$ref": "script_ok"}
+  },
+  {
+   "name": "llm_disabled_summary_refused",
+   "note": "AI の判定を止め、要約は 401 で断られる（要約は空のまま）",
+   "settings": {"FORECAST_LLM_ENABLED": false},
+   "script": {
+    "$ref": "script_ok",
+    "with": {"groq": {"summary": {"status": 401, "content_type": "application/json", "body": "{\"error\": {\"message\": \"Invalid API Key\"}}"}}}
+   }
+  },
+  {
+   "name": "no_price_history",
+   "note": "値段の行が無い。材料は集めるが、予測を 1 つも作れずに RuntimeError（表は前回のまま）",
+   "seed_base": false,
+   "seed": [{"$ref": "seed_old_meta"}, {"$ref": "seed_old_daily"}],
+   "script": {"$ref": "script_ok"}
+  }
+ ]
+}

@@ -4256,6 +4256,7 @@ dependencies = [
  "p256",
  "redis",
  "reqwest",
+ "roxmltree",
  "rustix",
  "serde_json",
  "sha2 0.10.9",

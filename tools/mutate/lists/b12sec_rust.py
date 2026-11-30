@@ -4,7 +4,7 @@ KIND = "rust"
 MUTS = [
     (
         "変異なし（通るはず）",
-        "rust/apps/bot/src/groq.rs",
+        "rust/crates/sycs-core/src/groq.rs",
         "after.min(max_retry_after)",
         "after.min(max_retry_after)",
     ),
@@ -22,7 +22,7 @@ MUTS = [
     ),
     (
         "retry-after に上限を付けない",
-        "rust/apps/bot/src/groq.rs",
+        "rust/crates/sycs-core/src/groq.rs",
         "after.min(max_retry_after)",
         "after",
     ),

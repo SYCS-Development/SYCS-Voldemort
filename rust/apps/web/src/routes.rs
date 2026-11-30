@@ -17,6 +17,7 @@ use tracing::debug;
 
 use crate::app::{Handler, Req, WebApp, handler};
 use crate::errors::{Failure, HttpError};
+use crate::forecast;
 use crate::history;
 use crate::prices;
 use crate::push::api as push;
@@ -41,7 +42,11 @@ pub fn default_routes() -> Vec<Route<Handler>> {
         // `/`・`/index.html`・`/sw.js`・`/manifest.webmanifest` は nginx（W3-2）。
         Route::new("/health", &get, handler(health)),
         Route::new("/api/prices/history", &get, handler(history::price_history)),
-        // W3-6: `GET /api/prices/forecast-weekly`。
+        Route::new(
+            "/api/prices/forecast-weekly",
+            &get,
+            handler(forecast::api::weekly_forecast),
+        ),
         Route::new("/api/purity/options", &get, handler(prices::purity_options)),
         Route::new("/api/push/public-key", &get, handler(push::public_key)),
         Route::new("/api/push/subscribe", &post, handler(push::subscribe)),
@@ -102,6 +107,7 @@ mod tests {
             [
                 "/health",
                 "/api/prices/history",
+                "/api/prices/forecast-weekly",
                 "/api/purity/options",
                 "/api/push/public-key",
                 "/api/push/subscribe",
