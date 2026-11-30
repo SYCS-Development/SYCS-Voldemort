@@ -19,8 +19,9 @@
 //!   （答えは同じ。読めなければどの欄も同じ文の誤り）
 //! - 公開トップのサーバー数のフォールバック（設定のあるサーバーの数）は待たない（[`SettingsStore::try_snapshot`]。
 //!   Python はイベントループを止めて待つ）。起動の直後だけ、Python なら数が出るところで 0 になりうる
-//! - 表は作らない・`settings.json` から取り込まない（Bot の Rust と同じ。表は Python が先に作っている）。
-//!   `SETTINGS_BACKEND` が `postgres` でなくても Postgres を読む（Rust はファイルの置き場を持たない）
+//! - `settings.json` から取り込まない（Bot の Rust と同じ）。表が無ければ作り、版の行が無ければ空の設定（版 1）から
+//!   始めるのは、Bot と同じ `SettingsCache` の始め（`sycs_core::settings::ensure_tables`。Python の `_bootstrap_forever`
+//!   と同じ順）。`SETTINGS_BACKEND` が `postgres` でなくても Postgres を読む（Rust はファイルの置き場を持たない）
 //! - 書き込みの待ちの上限（`SETTINGS_LOCK_TIMEOUT_SECONDS`）は、Python は書き込み全体に、Rust は排他を取るまでに掛かる
 //!   （`SettingsCache` の `lock_timeout`）。切れたときの文は Python と同じにする（[`write_crash`]）
 //!

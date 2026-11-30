@@ -25,28 +25,17 @@ use sycs_webapp::app::WebApp;
 use sycs_webapp::background::{Background, Duty, SCHEDULER_ADVISORY_LOCK_KEY, SchedulerFactory};
 use sycs_webapp::clock::{self, FixedClock};
 use sycs_webapp::config::Config;
+use sycs_webapp::db::{self, SchemaCheck};
 use sycs_webapp::ingest::{PriceFuture, PriceSource};
 use sycs_webapp::jobs::{Duties, DutyFuture, Forecasts, JobError, JobFuture, Jobs, JobsConfig};
 use sycs_webapp::scheduler::Scheduler;
+use sycs_webapp::schema::{self, Setup};
 use sycs_webapp::shared::SharedCache;
 
 static COUNTER: AtomicU32 = AtomicU32::new(0);
 /// advisory lock の鍵を使うテストを 1 つずつ回す。
 static SERIAL: LazyLock<tokio::sync::Mutex<()>> = LazyLock::new(|| tokio::sync::Mutex::new(()));
 
-/// テストの表（store_pg_golden.rs と同じ。0001 の移行の `metal_price_daily`）と、表の版（0005）。
-const DDL: [&str; 5] = [
-    "CREATE TABLE metal_price_daily (id SERIAL NOT NULL, \
-     metal_key VARCHAR(32) NOT NULL, metal_code VARCHAR(16) NOT NULL, snapshot_date DATE NOT NULL, \
-     price_per_gram NUMERIC(18, 4) NOT NULL, delta_from_previous NUMERIC(18, 4), \
-     created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, PRIMARY KEY (id), \
-     CONSTRAINT uq_metal_price_daily_key_date UNIQUE (metal_key, snapshot_date))",
-    "CREATE INDEX ix_metal_price_daily_snapshot_date ON metal_price_daily (snapshot_date)",
-    "CREATE INDEX ix_metal_price_daily_metal_key_date ON metal_price_daily (metal_key, snapshot_date)",
-    "CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL, \
-     CONSTRAINT alembic_version_pkc PRIMARY KEY (version_num))",
-    "INSERT INTO alembic_version (version_num) VALUES ('0005')",
-];
 /// この鍵を持っている Postgres の接続（同じデータベースの中で）。
 const HOLDER_SQL: &str = "SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND granted \
     AND classid = 0 AND objid = 721045501 AND objsubid = 1 \
@@ -57,8 +46,15 @@ fn url() -> String {
         .expect("SYCS_TEST_DATABASE_URL が無い（CI では必須。手元では Postgres を立てて渡す）")
 }
 
-/// テスト 1 本ぶんの、空のスキーマ（表と版を作ったもの）につないだ接続の束。
+/// テスト 1 本ぶんの、表と版（0005）のあるスキーマにつないだ接続の束（表は、本番の Web と同じ口で作る）。
 async fn isolated_pool(name: &str) -> PgPool {
+    let pool = empty_pool(name).await;
+    assert_eq!(schema::ensure(&pool).await.unwrap(), Setup::Created);
+    pool
+}
+
+/// テスト 1 本ぶんの、表の 1 つも無いスキーマにつないだ接続の束。
+async fn empty_pool(name: &str) -> PgPool {
     let url = url();
     let schema = format!(
         "t_webbg_{}_{}_{}",
@@ -80,15 +76,11 @@ async fn isolated_pool(name: &str) -> PgPool {
         .unwrap()
         .options([("search_path", schema.as_str())])
         .application_name(&schema);
-    let pool = PgPoolOptions::new()
+    PgPoolOptions::new()
         .max_connections(4)
         .connect_with(options)
         .await
-        .unwrap();
-    for ddl in DDL {
-        sqlx::query(ddl).execute(&pool).await.unwrap();
-    }
-    pool
+        .unwrap()
 }
 
 /// 何も登録しないスケジューラを作るもの（動いているかだけを見る）。
@@ -279,6 +271,49 @@ async fn the_background_starts_once_and_hands_over() {
         holders(&watcher).await.is_empty(),
         "止めたのにロックが残っている"
     );
+}
+
+/// 定期の仕事を持たないプロセス（WEB_SCHEDULER_ENABLED=false）でも、空の DB に表を作ること。ロックは取りに行かず、
+/// 仕事も走らせないこと。
+///
+/// Python の lifespan は、WEB_SCHEDULER_ENABLED に関係なく `init_db()` を呼ぶ。Rust が定期の仕事を持つプロセスでしか
+/// 表を揃えないと、定期の仕事を止めた 1 台だけの構成で、空の DB に表ができず、相場の API が全部 500 になる。
+#[tokio::test]
+#[ignore = "本物の Postgres が要る（SYCS_TEST_DATABASE_URL）"]
+async fn a_web_without_the_scheduler_still_makes_the_tables() {
+    let _serial = SERIAL.lock().await;
+    let pool = empty_pool("bg_off").await;
+    let watcher = PgPool::connect(&url()).await.unwrap();
+    assert_eq!(
+        db::check_schema(&pool).await.unwrap(),
+        SchemaCheck::Missing,
+        "始める前から表がある"
+    );
+    let config = JobsConfig {
+        scheduler_enabled: false,
+        lock_check_seconds: 1,
+        ..JobsConfig::from_lookup(|_| None).unwrap()
+    };
+    let recorder = Arc::new(Recorder::default());
+    let background = Background::start(pool.clone(), recorder.clone(), config, clock::system());
+    assert!(
+        eventually(30, || async {
+            matches!(db::check_schema(&pool).await, Ok(SchemaCheck::Current))
+        })
+        .await,
+        "定期の仕事を止めたプロセスが、空の DB に表を作らない"
+    );
+    assert_eq!(background.status().await, (false, false));
+    assert!(
+        holders(&watcher).await.is_empty(),
+        "定期の仕事を止めたのに、ロックを取りに行った"
+    );
+    let order = recorder.order();
+    assert!(
+        order.is_empty(),
+        "定期の仕事を止めたのに、仕事を走らせた: {order:?}"
+    );
+    background.shutdown().await;
 }
 
 /// 決めた値段を返し、呼ばれた回数を数える偽物の値段の API。

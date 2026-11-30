@@ -8,9 +8,10 @@
 //!
 //! 起動（[`Background::start`]。要求は待たずに受ける。11. の 6）:
 //!
-//! 1. `WEB_SCHEDULER_ENABLED` が偽なら、何もしない（ロックも取りに行かない）
-//! 2. 表の版を確かめる（[`crate::db::startup_schema_check`]。`0005` でなければ、見張りの間隔で確かめ直す。W3-3 の
-//!    申し送り。Python は移行が流せなければ起動しない）
+//! 1. `WEB_SCHEDULER_ENABLED` が偽なら、表を揃える（下の 2.）だけ。定期の仕事は持たず、ロックも取りに行かない
+//!    （Python の lifespan も、`init_db()` は `WEB_SCHEDULER_ENABLED` に関係なく呼ぶ）
+//! 2. 表を揃える（[`crate::db::startup_schema_check`]。空の DB なら `0005` の形の表を作る。`0005` でなく、作ることも
+//!    できなければ、見張りの間隔で確かめ直す。Python は移行が流せなければ起動しない）
 //! 3. ロックを取りに行く。取れたら起動時の仕事（[`crate::jobs::run_startup_jobs`]）を走らせてからスケジューラを
 //!    動かす。取れなければ何もしない
 //! 4. 見張り（`WEB_SCHEDULER_LOCK_CHECK_SECONDS` ごと。[`Duty::check`]）: 持っているなら接続が生きているか
@@ -256,11 +257,14 @@ impl Background {
             })
         };
         let duty = Arc::new(Mutex::new(Duty::new(pool.clone(), build)));
+        let interval = Duration::from_secs(config.lock_check_seconds);
         let task = if config.scheduler_enabled {
             Some(tokio::spawn(run(pool, Arc::clone(&duty), duties, config)))
         } else {
             info!("WEB_SCHEDULER_ENABLED=false: startup jobs and scheduler are disabled");
-            None
+            // 定期の仕事を持たないプロセスでも、表は揃える（Python の lifespan は、WEB_SCHEDULER_ENABLED に関係なく
+            // `init_db()` を呼ぶ）。揃えないと、定期の仕事を止めた 1 台だけの構成で、空の DB に表ができない。
+            Some(tokio::spawn(wait_for_schema(pool, interval)))
         };
         Self { duty, task }
     }
@@ -283,13 +287,19 @@ impl Background {
     }
 }
 
-/// 起動から見張りまで（Python の lifespan の前半と `_watch_scheduler_lock`）。
-async fn run(pool: PgPool, duty: Arc<Mutex<Duty>>, duties: Arc<dyn Duties>, config: JobsConfig) {
-    let interval = Duration::from_secs(config.lock_check_seconds);
-    // 表の版を確かめてから（違う・読めない間は、見張りの間隔で確かめ直す）。
+/// 表が揃うまで待つ（[`db::startup_schema_check`]。空の DB なら作る。版が違う・読めない間は、`interval` ごとに確かめ
+/// 直す）。Python の lifespan の `await init_db()`（定期の仕事を持つかに関係なく、どのプロセスも起動のときに通る）。
+async fn wait_for_schema(pool: PgPool, interval: Duration) {
     while !db::startup_schema_check(&pool).await {
         tokio::time::sleep(interval).await;
     }
+}
+
+/// 起動から見張りまで（Python の lifespan の前半と `_watch_scheduler_lock`）。
+async fn run(pool: PgPool, duty: Arc<Mutex<Duty>>, duties: Arc<dyn Duties>, config: JobsConfig) {
+    let interval = Duration::from_secs(config.lock_check_seconds);
+    // 表を揃えてから（空の DB なら作る。版が違う・読めない間は、見張りの間隔で確かめ直す）。
+    wait_for_schema(pool, interval).await;
     let acquired = {
         let mut duty = duty.lock().await;
         match duty.try_acquire().await {

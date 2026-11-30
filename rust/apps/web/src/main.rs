@@ -11,8 +11,9 @@
 //! 鍵のファイルが読めなければ起動しない（Python と同じ）。
 //!
 //! 値段の置き場は Postgres の `metal_prices`（`POSTGRES_DSN` か `POSTGRES_*`。[`sycs_webapp::db`]）。つなぐのは最初に
-//! 読むとき。背景の処理（[`sycs_webapp::background`]。W3-5）は、待ち受けられてから裏で始める: 表の版（Alembic の
-//! `0005`）を確かめ、advisory lock を取れたら起動時の仕事を走らせてから定期の仕事を動かす。止めるときは、見張り →
+//! 読むとき。背景の処理（[`sycs_webapp::background`]。W3-5）は、待ち受けられてから裏で始める: 表を揃え（版が Alembic の
+//! `0005` なら読むだけ。空の DB なら作る。[`sycs_webapp::schema`]）、advisory lock を取れたら起動時の仕事を走らせてから
+//! 定期の仕事を動かす。止めるときは、見張り →
 //! スケジューラ → ロックの順に止める。本番に出すのは W3-9。
 //! 予測の作り直し（為替・ニュース・Groq から材料を集めて計算し、保存する。[`sycs_webapp::forecast`]。W3-6）と、
 //! 日次の Web Push の配信と起動時のテスト（`STARTUP_TEST_*`。[`sycs_webapp::webpush`]。W3-8）は、背景の処理の口に差す。
@@ -117,7 +118,7 @@ async fn main() -> ExitCode {
         }
     };
     // 背景の処理（W3-5）。待ち受けられてから始める（待ち受けられずに終わるときに、起動時の仕事を走らせかけない）。
-    // 表の版の確かめは Python の lifespan の init_db の代わり（Rust は移行をしない。計画 11. の 3）。要求は待たずに
+    // 表を揃えるのは Python の lifespan の init_db の代わり（空の DB にだけ作る。sycs_webapp::schema）。要求は待たずに
     // 受ける（計画 11. の 6）。
     let metal = Arc::new(MetalPrices::new(MetalConfig::from_env(&env)));
     // Web Push の日次の配信と起動時のテスト（W3-8）。送るときの時間切れは Python と同じく付けない（計画 11. の 7）。

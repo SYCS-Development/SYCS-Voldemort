@@ -16,8 +16,8 @@
 //!   前なら何もしない）→ 起動時のテスト。並べ替えないこと（Python の注のとおり、取り込みより先に配信すると、その日の
 //!   ぶんが無い状態で送る）
 //! - **DB の誤りでの 1 回の再試行**（[`retry_once`]）: 仕事が DB の誤りで落ち、それが「自己修復で直る見込みのある」
-//!   誤りなら、表の版を確かめ直して（Python は `init_db()`〔移行〕。Rust は移行をしないので [`crate::db::check_schema`]）
-//!   `0005` なら 1 回だけやり直す。直らなければその回は諦めてログに残す（次の回に任せる）
+//!   誤りなら、表を揃え直して（Python の `init_db()` と同じく [`crate::schema::ensure`]。`0005` なら読むだけで、空の DB
+//!   なら作る）定期の仕事を動かせる版なら 1 回だけやり直す。直らなければその回は諦めてログに残す（次の回に任せる）
 //! - **予測を作り直す口**（[`Forecasts`]。W3-6 が差す）と **Web Push を配る口**（[`PushJobs`]。W3-8 が差す）。差して
 //!   いないあいだは、その仕事は「まだ無い」とログに出して何もしない
 //!
@@ -38,13 +38,13 @@ use tracing::{error, info, warn};
 
 use crate::app::WebApp;
 use crate::dates::iso;
-use crate::db::{self, SchemaCheck};
 use crate::errors::Crash;
 use crate::ingest::{self, PriceSource};
 use crate::repair::Repairer;
 use crate::scheduler::{
     CronError, CronTrigger, IntervalTrigger, JobFn, JobSpec, Jst, RunFuture, Trigger,
 };
+use crate::schema;
 
 /// 定期の仕事の失敗（Python の例外の型の名前と `str(exc)`、DB の自己修復で直る見込みがあるか）。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -496,14 +496,15 @@ impl Jobs {
         &self.config
     }
 
-    /// Python の `_try_db_self_heal`。直る見込みのある DB の誤りなら、表の版を確かめ直し、`0005` ならやり直してよい。
+    /// Python の `_try_db_self_heal`。直る見込みのある DB の誤りなら、表を揃え直し（Python の `init_db()` と同じく
+    /// [`schema::ensure`]。`0005` なら読むだけ）、定期の仕事を動かせる版ならやり直してよい。
     async fn self_heal(&self, context: &str, error: &JobError) -> bool {
         if !error.repairable {
             return false;
         }
         warn!("[WEB] {context} failed with DB error. trying self-heal: {error}");
-        match db::check_schema(&self.pool).await {
-            Ok(SchemaCheck::Current) => true,
+        match schema::ensure(&self.pool).await {
+            Ok(setup) if setup.allows_jobs() => true,
             Ok(other) => {
                 error!("[WEB] DB self-heal failed at {context}（表の版: {other:?}）");
                 false

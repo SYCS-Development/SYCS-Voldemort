@@ -2,8 +2,9 @@
 //!
 //! - 値の書き方（`$float`・`$int`・`$ref`/`with`。長い文字は `$repeat`）。基準と Rust の答えは、Python の
 //!   `json.dumps` と同じ書き方の文字（鍵の並びまで）で比べる
-//! - 空のスキーマに、Alembic の移行と同じ形の表（列・制約・索引。[`DDL`]）。形が同じことを基準の `columns`・`indexes`
-//!   と比べてから使う（`ORDER BY` の無い読み方の並びを Python と同じにするため、索引まで揃える）
+//! - 空のスキーマに、本番の Web と同じ表の文（`sycs_webapp::schema::DDL`。Alembic の移行と同じ形の列・制約・索引）で
+//!   表を作る。形が同じことを基準の `columns`・`indexes` と比べてから使う（`ORDER BY` の無い読み方の並びを Python と
+//!   同じにするため、索引まで揃える）
 //! - 表の中身は、Python と同じ文（`json_build_array` で 1 行を 1 つの JSON の並びにする）で読む
 //! - 偽の為替・ニュース・Groq（[`FakeRemote`]。1 つの HTTP の受け口がパスで兼ねる。控えは役の順）
 #![allow(dead_code)]
@@ -22,6 +23,7 @@ use sycs_core::python_json::{COMPACT, dumps};
 use sycs_core::python_repr::repr_float;
 use sycs_webapp::forecast::pyjson::{self, PyJson};
 use sycs_webapp::forecast::signals::{NEWS_QUERY_BY_METAL, SignalsConfig};
+use sycs_webapp::schema;
 
 static COUNTER: AtomicU32 = AtomicU32::new(0);
 
@@ -185,47 +187,6 @@ pub fn apply_settings(config: &mut SignalsConfig, settings: &Value) {
     }
 }
 
-/// テストの表（`migrations/versions/` の 0001・0003・0004・0005 を流したあとと同じ列・制約・索引。足した列は後ろ）。
-pub const DDL: [&str; 11] = [
-    "CREATE TABLE metal_price_daily (id SERIAL NOT NULL, metal_key VARCHAR(32) NOT NULL, \
-     metal_code VARCHAR(16) NOT NULL, snapshot_date DATE NOT NULL, price_per_gram NUMERIC(18, 4) NOT NULL, \
-     delta_from_previous NUMERIC(18, 4), created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, \
-     PRIMARY KEY (id), CONSTRAINT uq_metal_price_daily_key_date UNIQUE (metal_key, snapshot_date))",
-    "CREATE INDEX ix_metal_price_daily_snapshot_date ON metal_price_daily (snapshot_date)",
-    "CREATE INDEX ix_metal_price_daily_metal_key_date ON metal_price_daily (metal_key, snapshot_date)",
-    "CREATE TABLE weekly_forecast_meta (id SERIAL NOT NULL, as_of_date DATE NOT NULL, \
-     generated_at TIMESTAMP WITH TIME ZONE NOT NULL, horizon_days INTEGER NOT NULL, \
-     model_name VARCHAR(64) NOT NULL, model_description VARCHAR(255) NOT NULL, \
-     usd_jpy_available BOOLEAN NOT NULL, usd_jpy_source VARCHAR(64) NOT NULL, usd_jpy_latest NUMERIC(18, 6), \
-     usd_jpy_weekly_change_pct NUMERIC(18, 6), news_available BOOLEAN NOT NULL, news_source VARCHAR(64) NOT NULL, \
-     news_sentiment_json TEXT NOT NULL, news_article_counts_json TEXT NOT NULL, news_headlines_json TEXT NOT NULL, \
-     created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, \
-     updated_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, PRIMARY KEY (id))",
-    "CREATE INDEX ix_weekly_forecast_meta_as_of_date ON weekly_forecast_meta (as_of_date)",
-    "CREATE TABLE weekly_forecast_daily (id SERIAL NOT NULL, metal_key VARCHAR(32) NOT NULL, \
-     as_of_date DATE NOT NULL, forecast_date DATE NOT NULL, start_price_per_gram NUMERIC(18, 4) NOT NULL, \
-     projected_price_per_gram NUMERIC(18, 4) NOT NULL, price_per_gram NUMERIC(18, 4) NOT NULL, \
-     delta_from_previous NUMERIC(18, 4), projected_change_pct_7d NUMERIC(12, 6) NOT NULL, \
-     confidence NUMERIC(12, 6) NOT NULL, implied_daily_return_pct NUMERIC(12, 6) NOT NULL, \
-     drivers_json TEXT NOT NULL, created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, \
-     updated_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, lower_price_per_gram NUMERIC(18, 4), \
-     upper_price_per_gram NUMERIC(18, 4), PRIMARY KEY (id), \
-     CONSTRAINT uq_weekly_forecast_daily_key_date UNIQUE (metal_key, forecast_date))",
-    "CREATE INDEX ix_weekly_forecast_daily_as_of_date ON weekly_forecast_daily (as_of_date)",
-    "CREATE INDEX ix_weekly_forecast_daily_forecast_date ON weekly_forecast_daily (forecast_date)",
-    "CREATE TABLE forecast_accuracy_log (id SERIAL NOT NULL, metal_key VARCHAR(32) NOT NULL, \
-     as_of_date DATE NOT NULL, forecast_date DATE NOT NULL, horizon_offset_days INTEGER NOT NULL, \
-     predicted_price_per_gram NUMERIC(18, 4) NOT NULL, model_variant VARCHAR(32) NOT NULL, \
-     actual_price_per_gram NUMERIC(18, 4), error_pct NUMERIC(12, 6), \
-     created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, \
-     updated_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, lower_price_per_gram NUMERIC(18, 4), \
-     upper_price_per_gram NUMERIC(18, 4), within_interval BOOLEAN, baseline_price_per_gram NUMERIC(18, 4), \
-     tilt_pct_per_day NUMERIC(12, 6), baseline_error_pct NUMERIC(12, 6), PRIMARY KEY (id), \
-     CONSTRAINT uq_forecast_accuracy_key_asof_date UNIQUE (metal_key, as_of_date, forecast_date))",
-    "CREATE INDEX ix_forecast_accuracy_forecast_date ON forecast_accuracy_log (forecast_date)",
-    "CREATE INDEX ix_forecast_accuracy_metal_forecast_date ON forecast_accuracy_log (metal_key, forecast_date)",
-];
-
 /// 表の形（`forecast_harness.COLUMNS_SQL` と同じ文）。
 const COLUMNS_SQL: &str = "SELECT table_name::text, column_name::text, data_type::text, \
     character_maximum_length::int, numeric_precision::int, numeric_scale::int, is_nullable::text \
@@ -311,10 +272,10 @@ pub async fn isolated_pool(name: &str) -> PgPool {
         .unwrap()
 }
 
-/// 表を作り、形（列と索引）を基準と同じ書き方で返す。
+/// 表を作り（本番の Web と同じ文。予測の表のほかの表もできる）、形（列と索引）を基準と同じ書き方で返す。
 pub async fn create_tables(pool: &PgPool) -> (Value, Value) {
-    for ddl in DDL {
-        sqlx::query(ddl).execute(pool).await.unwrap();
+    for ddl in schema::DDL {
+        sqlx::query(*ddl).execute(pool).await.unwrap();
     }
     let columns: Vec<Column> = sqlx::query_as(COLUMNS_SQL).fetch_all(pool).await.unwrap();
     let columns = columns

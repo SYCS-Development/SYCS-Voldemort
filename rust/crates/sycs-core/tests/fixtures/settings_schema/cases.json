@@ -1,0 +1,21 @@
+{
+ "note": "ギルドごとの設定の 2 つの表（bot_settings_guild・bot_settings_state）の形と、空から始めたときの行と読み書き（R2-schema）。generate.py が、空の Postgres に本物の settings_store の置き場を立て（表を作る → settings.json が無いので空から始める → 読む）、queries と rows を流し、write を本物の update_guild_settings で書いて rows を流した答えを expected.json に書く。Rust のテスト（rust/crates/sycs-core/tests/settings_schema_golden.rs）は、同じ順を SettingsCache で回して、同じ文で比べる。どの文も、どの列も ::text にする。queries は 1 列目を表の名前にする。ギルドの行は、押される「最後に触られた時刻」（_updated_at）を除いて比べ、押されたかどうかだけを比べる。文に % と ? を書かない（ドライバが置き換えの印に読みうる）。",
+ "queries": {
+  "tables": "SELECT c.relname::text, c.relkind::text FROM pg_catalog.pg_class c WHERE c.relnamespace = current_schema()::regnamespace AND c.relkind IN ('r', 'p', 'v', 'm', 'f') ORDER BY c.relname",
+  "columns": "SELECT table_name::text, ordinal_position::text, column_name::text, data_type::text, character_maximum_length::text, numeric_precision::text, numeric_scale::text, datetime_precision::text, is_nullable::text, column_default::text FROM information_schema.columns WHERE table_schema = current_schema() ORDER BY table_name, ordinal_position",
+  "indexes": "SELECT tablename::text, indexname::text, replace(indexdef, schemaname || '.', '')::text FROM pg_catalog.pg_indexes WHERE schemaname = current_schema() ORDER BY tablename, indexname",
+  "constraints": "SELECT rel.relname::text, con.conname::text, con.contype::text, pg_catalog.pg_get_constraintdef(con.oid)::text FROM pg_catalog.pg_constraint con JOIN pg_catalog.pg_class rel ON rel.oid = con.conrelid WHERE rel.relnamespace = current_schema()::regnamespace AND con.contype IN ('p', 'u', 'f', 'c', 'x') ORDER BY rel.relname, con.conname",
+  "sequences": "SELECT tab.relname::text, att.attname::text, seq.relname::text, dep.deptype::text, pg_catalog.format_type(s.seqtypid, NULL)::text, s.seqstart::text, s.seqincrement::text, s.seqmin::text, s.seqmax::text, s.seqcache::text, s.seqcycle::text FROM pg_catalog.pg_sequence s JOIN pg_catalog.pg_class seq ON seq.oid = s.seqrelid LEFT JOIN pg_catalog.pg_depend dep ON dep.classid = 'pg_catalog.pg_class'::regclass AND dep.objid = seq.oid AND dep.refclassid = 'pg_catalog.pg_class'::regclass AND dep.deptype IN ('a', 'i') LEFT JOIN pg_catalog.pg_class tab ON tab.oid = dep.refobjid LEFT JOIN pg_catalog.pg_attribute att ON att.attrelid = dep.refobjid AND att.attnum = dep.refobjsubid WHERE seq.relnamespace = current_schema()::regnamespace ORDER BY seq.relname"
+ },
+ "rows": {
+  "state": "SELECT id::text, version::text, root::text, (imported_from IS NOT NULL)::text, (imported_at IS NOT NULL)::text, (updated_at IS NOT NULL)::text FROM bot_settings_state ORDER BY id",
+  "guilds": "SELECT guild_key::text, (data - '_updated_at')::text, jsonb_exists(data, '_updated_at')::text FROM bot_settings_guild ORDER BY guild_key COLLATE \"C\""
+ },
+ "write": {
+  "guild_id": "900000000000000001",
+  "updates": {
+   "log_level": "INFO",
+   "welcome": {"channel_id": 123456789012345678, "message": "ようこそ、{user} さん"}
+  }
+ }
+}

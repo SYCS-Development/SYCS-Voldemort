@@ -27,7 +27,7 @@ static COUNTER: AtomicU32 = AtomicU32::new(0);
 
 const GUILD: &str = "900000000000000001";
 
-/// テスト 1 本ぶんの、空のスキーマにつないだ接続の束（設定の 2 つの表を Python と同じ形で作る）。
+/// テスト 1 本ぶんの、空のスキーマにつないだ接続の束（設定の 2 つの表を、本番と同じ文 `sycs_core::settings::DDL` で作る）。
 async fn isolated_pool(name: &str) -> PgPool {
     let url = std::env::var("SYCS_TEST_DATABASE_URL")
         .expect("SYCS_TEST_DATABASE_URL が無い（CI では必須。手元では Postgres を立てて渡す）");
@@ -56,11 +56,8 @@ async fn isolated_pool(name: &str) -> PgPool {
         .connect_with(options)
         .await
         .unwrap();
-    for ddl in [
-        "CREATE TABLE bot_settings_guild (guild_key text PRIMARY KEY, data jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())",
-        "CREATE TABLE bot_settings_state (id smallint PRIMARY KEY, version bigint NOT NULL, root jsonb NOT NULL, imported_from text, imported_at timestamptz, updated_at timestamptz NOT NULL DEFAULT now())",
-    ] {
-        sqlx::query(ddl).execute(&pool).await.unwrap();
+    for ddl in sycs_core::settings::DDL {
+        sqlx::query(*ddl).execute(&pool).await.unwrap();
     }
     pool
 }

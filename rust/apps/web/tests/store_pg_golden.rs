@@ -4,8 +4,8 @@
 //!
 //! 基準は `fixtures/store_pg/expected.json`（generate.py が、空の Postgres に本物の `init_db` で Alembic の移行を
 //! 流して表を作り、cases.json の行を入れて、読む 3 つ〔W3-3〕と `store_snapshot`・`repair_metalprice_integrity`
-//! 〔W3-5〕を呼んだ答え）。ここでは、空のスキーマに同じ形の表（0001 の移行と同じ列。[`DDL`]）を作り、**列の形が
-//! Alembic の作ったものと同じことを先に確かめてから**、同じ行を同じ文で入れ、同じ順に呼んで、答えを同じ書き方
+//! 〔W3-5〕を呼んだ答え）。ここでは、空のスキーマに本番の Web と同じ表の文（`sycs_webapp::schema::DDL`）で表を作り、
+//! **列の形が Alembic の作ったものと同じことを先に確かめてから**、同じ行を同じ文で入れ、同じ順に呼んで、答えを同じ書き方
 //! （Python の `json.dumps`。鍵の並びと小数の書き方まで）で比べる。書く 2 つは、偽物に届いた呼び出しと、呼んだ
 //! あとの表（id の順）も比べる（値段の API・保存済みの予測・作り直しは例の step が決める偽物。時計は step の now）。
 //!
@@ -27,6 +27,7 @@ use sycs_webapp::db::{EXPECTED_REVISION, SchemaCheck, check_schema, startup_sche
 use sycs_webapp::ingest::{PriceFuture, PriceSource, SnapshotRow, store_snapshot};
 use sycs_webapp::jobs::{Forecasts, JobError, JobFuture};
 use sycs_webapp::repair::Repairer;
+use sycs_webapp::schema;
 use sycs_webapp::store::{History, LatestRows, PriceStore};
 use sycs_webapp::store_pg::PgPriceStore;
 
@@ -34,16 +35,6 @@ static COUNTER: AtomicU32 = AtomicU32::new(0);
 
 const DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/store_pg");
 
-/// テストの表（`migrations/versions/0001_initial_schema.py` の `metal_price_daily` と同じ列・制約・索引）。
-const DDL: [&str; 3] = [
-    "CREATE TABLE metal_price_daily (id SERIAL NOT NULL, \
-     metal_key VARCHAR(32) NOT NULL, metal_code VARCHAR(16) NOT NULL, snapshot_date DATE NOT NULL, \
-     price_per_gram NUMERIC(18, 4) NOT NULL, delta_from_previous NUMERIC(18, 4), \
-     created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, PRIMARY KEY (id), \
-     CONSTRAINT uq_metal_price_daily_key_date UNIQUE (metal_key, snapshot_date))",
-    "CREATE INDEX ix_metal_price_daily_snapshot_date ON metal_price_daily (snapshot_date)",
-    "CREATE INDEX ix_metal_price_daily_metal_key_date ON metal_price_daily (metal_key, snapshot_date)",
-];
 /// generate.py の `COLUMNS_SQL` と同じ文（表の形）。
 const COLUMNS_SQL: &str = "SELECT column_name::text, data_type::text, \
     character_maximum_length::int, numeric_precision::int, numeric_scale::int, is_nullable::text \
@@ -109,10 +100,11 @@ async fn isolated_pool(name: &str) -> PgPool {
         .unwrap()
 }
 
-/// 表を作り、形（information_schema）を JSON の並び（generate.py と同じ形）で返す。
+/// 表を作り（本番の Web と同じ文。ほかの表もできる）、`metal_price_daily` の形（information_schema）を JSON の並び
+/// （generate.py と同じ形）で返す。
 async fn create_table(pool: &PgPool) -> Value {
-    for ddl in DDL {
-        sqlx::query(ddl).execute(pool).await.unwrap();
+    for ddl in schema::DDL {
+        sqlx::query(*ddl).execute(pool).await.unwrap();
     }
     let columns: Vec<Column> = sqlx::query_as(COLUMNS_SQL).fetch_all(pool).await.unwrap();
     let rows: Vec<Value> = columns
@@ -410,8 +402,9 @@ async fn run(pool: &PgPool, sql: &'static str) {
     sqlx::query(sql).execute(pool).await.unwrap();
 }
 
-/// 表の版の確かめ: 表が無い・空・古い版・知っている版・2 行、を読み分け、知っている版のときだけ定期の仕事を許すこと。
-/// 基準（Alembic の移行を head まで流した DB）の版が [`EXPECTED_REVISION`] であることも確かめる。
+/// 表の版の確かめ: 表が無い・空・古い版・知っている版・2 行、を読み分け、知っている版のときだけ定期の仕事を許すこと
+/// （版の表があれば、版が違っても表は作らない）。基準（Alembic の移行を head まで流した DB）の版が
+/// [`EXPECTED_REVISION`] であることも確かめる。表が無い DB で起動したとき（作る）は `schema_golden.rs` が確かめる。
 #[tokio::test]
 #[ignore = "本物の Postgres が要る（SYCS_TEST_DATABASE_URL）"]
 async fn the_schema_check_reads_alembic_version() {
@@ -423,13 +416,7 @@ async fn the_schema_check_reads_alembic_version() {
     );
     let pool = isolated_pool("schema").await;
     assert_eq!(check_schema(&pool).await.unwrap(), SchemaCheck::Missing);
-    assert!(!startup_schema_check(&pool).await);
-    run(
-        &pool,
-        "CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL, \
-         CONSTRAINT alembic_version_pkc PRIMARY KEY (version_num))",
-    )
-    .await;
+    run(&pool, schema::VERSION_TABLE_DDL).await;
     assert_eq!(
         check_schema(&pool).await.unwrap(),
         SchemaCheck::Other(Vec::new())

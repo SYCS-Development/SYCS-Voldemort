@@ -24,6 +24,7 @@
 //! - [`store`] 値段の置き場の口（本物は [`store_pg`]。テストは偽物）
 //! - [`store_pg`] Postgres の `metal_price_daily` の読み方（Python の `webapp/snapshot_service.py`）
 //! - [`db`] Postgres への接続の束（`POSTGRES_*`）と、表の版（Alembic の `0005`）の確かめ
+//! - [`schema`] 相場の DB の表の形と、空の DB に作る口（Python の `init_db`・Alembic の `0001〜0005` の形。R2-schema）
 //! - [`prices`] `/api/purity/options`・`/api/prices/calculate` と最新の値段（`_get_latest_prices`）
 //! - [`history`] `/api/prices/history`（範囲の計算・date の検証）
 //! - [`push`] VAPID の鍵と `/api/push/*`（購読の表・本文の JSON の読み方・送り先の確かめ。W3-7）
@@ -57,6 +58,7 @@ pub mod ratelimit;
 pub mod repair;
 pub mod routes;
 pub mod scheduler;
+pub mod schema;
 pub mod security;
 pub mod shared;
 pub mod store;
