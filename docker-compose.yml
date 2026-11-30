@@ -269,6 +269,9 @@ services:
       - TTS_BASE_URL=${TTS_BASE_URL:-http://localhost:8080}
       # 起動のたびにスラッシュコマンドの定義を Discord に登録し直す（手元の確かめでは偽にする）。
       - BOT_SYNC_COMMANDS=${BOT_SYNC_COMMANDS:-true}
+      # ステータス欄（Ping・CPU・MEM）を書き換える間隔（秒。下限 5）。変わったときだけ送る。Discord のステータスの
+      # 書き換えは 20 秒あたり 5 回までなので、短くしすぎないこと。
+      - BOT_STATUS_INTERVAL_SECONDS=${BOT_STATUS_INTERVAL_SECONDS:-20}
     volumes:
       - app_data:/app/data
       - shared_secrets:/shared:ro
