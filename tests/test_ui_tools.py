@@ -278,25 +278,19 @@ class WiringTests(unittest.TestCase):
 
     def test_the_workflow_compares_this_tree_with_main(self):
         workflow = read(".github/workflows/ui.yml")
-        self.assertIn("screens.py --root . --out ui-out/head > ui-out/head.log 2>&1 &
-", workflow)
-        self.assertIn("screens.py --root .ui-base --out ui-out/base > ui-out/base.log 2>&1 &
-", workflow)
+        self.assertIn("screens.py --root . --out ui-out/head > ui-out/head.log 2>&1 &\n", workflow)
+        self.assertIn("screens.py --root .ui-base --out ui-out/base > ui-out/base.log 2>&1 &\n", workflow)
         # 同時に撮るので、どちらの失敗も拾って、両方が終わってから落とす。
-        self.assertIn('wait "$head" || status=1
-', workflow)
-        self.assertIn('wait "$base" || status=1
-', workflow)
-        self.assertIn('exit "$status"
-', workflow)
+        self.assertIn('wait "$head" || status=1\n', workflow)
+        self.assertIn('wait "$base" || status=1\n', workflow)
+        self.assertIn('exit "$status"\n', workflow)
         self.assertIn("compare.py --base ui-out/base --head ui-out/head --out ui-out/diff", workflow)
         self.assertIn("          ref: main\n          path: .ui-base\n", workflow)
 
     def test_the_stylesheets_are_rebuilt_before_the_screenshots(self):
         """撮る前に、この木の class から CSS を作り直す（入っている CSS が古くても、正しく撮れるように）。"""
         workflow = read(".github/workflows/ui.yml")
-        build = workflow.index("run: python3 tools/tailwind/build.py --root .
-")
+        build = workflow.index("run: python3 tools/tailwind/build.py --root .\n")
         self.assertLess(build, workflow.index("screens.py --root . --out ui-out/head"))
 
     def test_dependabot_watches_the_requirements(self):
