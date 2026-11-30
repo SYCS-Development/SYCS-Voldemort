@@ -56,9 +56,7 @@ class CdnPageAssetTests(unittest.TestCase):
     def test_the_page_reads_exactly_the_two_files_under_dlaudio(self):
         page = read(PAGE)
         self.assertEqual(re.findall(r'<link rel="stylesheet" href="([^"]+)">', page), ["/dlaudio/static/app.css"] * 2)
-        self.assertEqual(
-            re.findall(r'<script src="([^"]+)"></script>', page), ["/dlaudio/static/browser-check.js"] * 2
-        )
+        self.assertEqual(re.findall(r'<script src="([^"]+)"></script>', page), ["/dlaudio/static/browser-check.js"] * 2)
         # 管理画面の /static/ は、配信のリンクのホストには通っていないことがある。そこから読ませない。
         self.assertNotIn('"/static/', page)
 

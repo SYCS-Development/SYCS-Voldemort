@@ -7,8 +7,8 @@
 mod support;
 
 use serde_json::{Value, json};
-use sycs_admin::app::Reply;
 use support::{compare_reply, without_styling};
+use sycs_admin::app::Reply;
 
 /// Python のころのページ（スタイルシートは 4 本）。
 const PYTHON_PAGE: &str = concat!(
@@ -181,7 +181,9 @@ fn stylesheet_links_go_with_their_lines() {
     );
     // 1 本でも、行ごと（Python のころの 4 本と、いまの 1 本が同じ形になる）。
     assert_eq!(
-        without_styling("<head>\n  <link rel=\"stylesheet\" href=\"/static/css/app.css\">\n</head>"),
+        without_styling(
+            "<head>\n  <link rel=\"stylesheet\" href=\"/static/css/app.css\">\n</head>"
+        ),
         "<head>\n</head>"
     );
     // rel の語の 1 つが stylesheet なら同じ。大文字でも同じ。
@@ -231,11 +233,20 @@ fn ui_extra_lines_go_whole() {
 fn other_differences_survive() {
     let want = without_styling(PYTHON_PAGE);
     for (label, changed) in [
-        ("文", TAILWIND_PAGE.replace("<h1>SYCS Voldemort</h1>", "<h1>SYCS</h1>")),
+        (
+            "文",
+            TAILWIND_PAGE.replace("<h1>SYCS Voldemort</h1>", "<h1>SYCS</h1>"),
+        ),
         ("属性", TAILWIND_PAGE.replace("data-specular", "data-other")),
-        ("要素", TAILWIND_PAGE.replace("</main>", "  <p>x</p>\n  </main>")),
+        (
+            "要素",
+            TAILWIND_PAGE.replace("</main>", "  <p>x</p>\n  </main>"),
+        ),
         ("空白", TAILWIND_PAGE.replace("  <main", "    <main")),
-        ("ほかの link", TAILWIND_PAGE.replace("favicon.png", "favicon.webp")),
+        (
+            "ほかの link",
+            TAILWIND_PAGE.replace("favicon.png", "favicon.webp"),
+        ),
     ] {
         assert_ne!(without_styling(&changed), want, "{label}");
     }
@@ -256,7 +267,9 @@ fn html_want(body: &str, length: usize) -> Value {
 
 fn html_reply(body: &str) -> Reply {
     let mut reply = Reply::html(200, body.to_string());
-    reply.headers.push(("x-frame-options".to_string(), "DENY".to_string()));
+    reply
+        .headers
+        .push(("x-frame-options".to_string(), "DENY".to_string()));
     reply
 }
 
@@ -274,7 +287,9 @@ fn html_replies_are_compared_without_styling() {
     assert_eq!(wrong.len(), 1, "{wrong:?}");
     assert!(wrong[0].starts_with("本文"), "{wrong:?}");
     let mut other_header = html_reply(TAILWIND_PAGE);
-    other_header.headers.retain(|(name, _)| name != "x-frame-options");
+    other_header
+        .headers
+        .retain(|(name, _)| name != "x-frame-options");
     let wrong = compare_reply(&want, &other_header, false);
     assert_eq!(wrong.len(), 1, "{wrong:?}");
     assert!(wrong[0].starts_with("見出し"), "{wrong:?}");
