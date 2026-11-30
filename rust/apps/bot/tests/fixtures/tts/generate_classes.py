@@ -1,4 +1,4 @@
-"""Python の `re` が文字の種類をどう見るかの表（`src/python_char_classes.tsv`）を作る。
+"""Python の `re` が文字の種類をどう見るかの表（`rust/crates/sycs-core/src/python_char_classes.tsv`）を作る。
 
 読み上げる文の整え方（`services/tts_service.py` の `_clean_text`）は、`re` の `\\w`（語の文字）・`\\d`（数字）・
 `\\S`（空白でない文字）を使う。Rust の正規表現の同じ記号とは、含む文字が少し違う（結合文字・つなぎの記号・

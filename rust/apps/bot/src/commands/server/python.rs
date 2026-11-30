@@ -308,4 +308,15 @@ mod tests {
         }
         assert_eq!(first_chars("あいう😀x", 4), "あいう😀");
     }
+
+    /// 空白の判定（`str.isspace` の写し）が、Python 3.13 に答えさせた文字の種類の表（`\s`。`sycs_core::python_chars`）と
+    /// 同じこと。もとは Bot の `python_chars` のテストにあった（表を共有の土台へ移したので、こちらへ移した。W3-1）。
+    #[test]
+    fn is_space_matches_the_python_table() {
+        use crate::python_chars::{self, Class};
+        for code in 0..0x3100 {
+            let c = char::from_u32(code).unwrap();
+            assert_eq!(is_space(c), python_chars::is(Class::Space, c), "{c:?}");
+        }
+    }
 }

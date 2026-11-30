@@ -16,6 +16,10 @@ workspace = true
 axum = { workspace = true, features = ["http1", "tokio"] }
 # URL のパスの %XX を戻す（uvicorn と同じ戻し方）。sycs-core が既に使っている版。
 percent-encoding = { workspace = true }
+# 経路の形を Starlette の正規表現と同じにする（routing。管理画面と同じ版）。
+regex = { workspace = true }
+# JSON の答え（reply。鍵の並びを入れた順のまま。sycs-core と同じ features）。
+serde_json = { workspace = true, features = ["preserve_order"] }
 sycs-core = { workspace = true }
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "signal", "time"] }
 tracing = { workspace = true }

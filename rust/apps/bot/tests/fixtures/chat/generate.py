@@ -16,7 +16,7 @@
     python generate.py cases.json > expected.jsonl
 
 もう 1 つ、Python の `repr()` が「印字できない」として書き換える文字の表を作る（Groq の誤りの文に、応答の中身の
-`repr()` が入るため。`src/python_nonprintable.tsv`）:
+`repr()` が入るため。`rust/crates/sycs-core/src/python_nonprintable.tsv`。共有の土台）:
 
     python generate.py nonprintable > python_nonprintable.tsv
 """

@@ -1,0 +1,181 @@
+{
+ "now": "2026-11-28T10:00:00+09:00",
+ "library": {},
+ "cases": [
+  {
+   "name": "options",
+   "note": "金属ごとの表示名と純度の並び（config.METAL_COMMANDS。割合は float）。Cache-Control は PURITY_OPTIONS_CACHE_SECONDS（3600）",
+   "requests": [{"method": "GET", "target": "/api/purity/options", "expect_status": 200}]
+  },
+  {
+   "name": "options_query_is_ignored",
+   "requests": [{"method": "GET", "target": "/api/purity/options?metal=gold&x=", "expect_status": 200}]
+  },
+  {
+   "name": "options_percent_encoded_path",
+   "note": "経路は % を戻したパスで引く",
+   "requests": [{"method": "GET", "target": "/api/purity/%6Fptions", "expect_status": 200}]
+  },
+  {
+   "name": "options_trailing_newline",
+   "note": "Starlette の経路の正規表現は Python の $ で終わるので、末尾の改行 1 つ（%0A）の前でも当たる見立て",
+   "requests": [{"method": "GET", "target": "/api/purity/options%0A"}]
+  },
+  {
+   "name": "options_trailing_slash_is_not_found",
+   "note": "SPA の受け皿に当たり、先頭が api なので 404（/ を外す付け替えはしない）",
+   "requests": [{"method": "GET", "target": "/api/purity/options/", "expect_status": 404}]
+  },
+  {
+   "name": "options_post_is_not_allowed",
+   "requests": [{"method": "POST", "target": "/api/purity/options", "expect_status": 405}]
+  },
+  {
+   "name": "options_head_is_not_allowed",
+   "note": "FastAPI の GET の経路は HEAD を足さない",
+   "requests": [{"method": "HEAD", "target": "/api/purity/options", "expect_status": 405}]
+  },
+  {
+   "name": "options_method_is_not_allowed",
+   "note": "CORS の確かめ（OPTIONS）も受けない（CORS のミドルウェアは無い）見立て",
+   "requests": [{"method": "OPTIONS", "target": "/api/purity/options"}]
+  },
+  {
+   "name": "options_default_limit",
+   "note": "既定の枠は 8 回／60 秒（基準の env）。9 回目は 429 と Retry-After: 60",
+   "requests": [
+    {"method": "GET", "target": "/api/purity/options", "repeat": 8, "expect_status": 200},
+    {"method": "GET", "target": "/api/purity/options", "expect_status": 429}
+   ]
+  },
+  {
+   "name": "health",
+   "note": "DB にもキャッシュにも触らない固定の答え。/api/ ではないのでレート制限に数えない",
+   "requests": [{"method": "GET", "target": "/health", "expect_status": 200}]
+  },
+  {
+   "name": "health_is_not_rate_limited",
+   "requests": [{"method": "GET", "target": "/health", "repeat": 9, "expect_status": 200}]
+  },
+  {
+   "name": "health_head_is_not_allowed",
+   "requests": [{"method": "HEAD", "target": "/health", "expect_status": 405}]
+  },
+  {
+   "name": "health_trailing_slash_is_not_found",
+   "requests": [{"method": "GET", "target": "/health/", "expect_status": 404}]
+  },
+  {
+   "name": "health_checks_the_host",
+   "note": "許すホストの確かめは /health にも効く",
+   "requests": [{"method": "GET", "target": "/health", "headers": {"host": "evil.example"}, "expect_status": 400}]
+  },
+  {
+   "name": "api_root_is_not_rate_limited",
+   "note": "/api は /api/ で始まらないのでレート制限に数えず、受け皿の予約の先頭で 404",
+   "requests": [{"method": "GET", "target": "/api", "repeat": 9, "expect_status": 404}]
+  },
+  {
+   "name": "unknown_api_post",
+   "note": "知らないパスへの POST は、受け皿（GET だけ）にパスだけ当たって 405",
+   "requests": [{"method": "POST", "target": "/api/nope", "expect_status": 405}]
+  },
+  {
+   "name": "get_on_a_post_only_path",
+   "note": "POST だけの経路（/api/push/subscribe）を GET で引くと、受け皿に当たって 404（405 ではない）",
+   "requests": [{"method": "GET", "target": "/api/push/subscribe", "expect_status": 404}]
+  },
+  {
+   "name": "wildcard_host",
+   "note": "許すホストの *.wild.example（基準の env）は .wild.example で終わる Host を通す",
+   "requests": [{"method": "GET", "target": "/api/purity/options", "headers": {"host": "a.wild.example"}, "expect_status": 200}]
+  },
+  {
+   "name": "wildcard_needs_a_subdomain",
+   "requests": [{"method": "GET", "target": "/api/purity/options", "headers": {"host": "wild.example"}, "expect_status": 400}]
+  },
+  {
+   "name": "wildcard_is_matched_by_labels",
+   "requests": [{"method": "GET", "target": "/api/purity/options", "headers": {"host": "xwild.example"}, "expect_status": 400}]
+  },
+  {
+   "name": "www_redirect",
+   "note": "許すホストに www.example.com があり Host が example.com なら、www. を付けた URL へ 307（TrustedHostMiddleware の www_redirect）",
+   "requests": [{"method": "GET", "target": "/api/purity/options?a=1", "headers": {"host": "example.com"}, "expect_status": 307}]
+  },
+  {
+   "name": "www_redirect_keeps_the_port",
+   "requests": [{"method": "GET", "target": "/api/purity/options", "headers": {"host": "example.com:8000"}, "expect_status": 307}]
+  },
+  {
+   "name": "www_host_is_allowed",
+   "requests": [{"method": "GET", "target": "/api/purity/options", "headers": {"host": "www.example.com"}, "expect_status": 200}]
+  },
+  {
+   "name": "ipv6_host_is_refused",
+   "note": "Host の : より前で比べるので、IPv6 の Host は読めない（ALLOWED_HOSTS の ::1 は効いていない）",
+   "requests": [{"method": "GET", "target": "/api/purity/options", "headers": {"host": "[::1]:8000"}, "expect_status": 400}]
+  },
+  {
+   "name": "host_is_case_sensitive",
+   "note": "Host の大文字小文字はそのまま比べる見立て",
+   "requests": [{"method": "GET", "target": "/api/purity/options", "headers": {"host": "TESTSERVER"}}]
+  },
+  {
+   "name": "cf_connecting_ip_from_a_trusted_proxy",
+   "note": "TRUST_CF_HEADERS=true（基準の env）で、接続元が信頼するプロキシの帯域なら CF-Connecting-IP で数える",
+   "requests": [
+    {"method": "GET", "target": "/api/purity/options", "client": "172.18.0.2", "headers": {"cf-connecting-ip": "203.0.113.9"}, "repeat": 8, "expect_status": 200},
+    {"method": "GET", "target": "/api/purity/options", "client": "172.18.0.2", "headers": {"cf-connecting-ip": "203.0.113.9"}, "expect_status": 429},
+    {"method": "GET", "target": "/api/purity/options", "client": "172.18.0.2", "headers": {"cf-connecting-ip": "203.0.113.10"}, "expect_status": 200}
+   ]
+  },
+  {
+   "name": "cf_connecting_ip_beats_x_real_ip",
+   "requests": [
+    {"method": "GET", "target": "/api/purity/options", "client": "172.18.0.2", "headers": {"cf-connecting-ip": "203.0.113.30", "x-real-ip": "203.0.113.31"}, "repeat": 8, "expect_status": 200},
+    {"method": "GET", "target": "/api/purity/options", "client": "172.18.0.2", "headers": {"x-real-ip": "203.0.113.31"}, "expect_status": 200},
+    {"method": "GET", "target": "/api/purity/options", "client": "172.18.0.2", "headers": {"cf-connecting-ip": "203.0.113.30"}, "expect_status": 429}
+   ]
+  },
+  {
+   "name": "cf_connecting_ip_from_outside_is_ignored",
+   "note": "信頼するプロキシの帯域の外からの CF-Connecting-IP は見ない（接続元で数える）",
+   "requests": [
+    {"method": "GET", "target": "/api/purity/options", "headers": {"cf-connecting-ip": "203.0.113.40"}, "repeat": 8, "expect_status": 200},
+    {"method": "GET", "target": "/api/purity/options", "headers": {"cf-connecting-ip": "203.0.113.41"}, "expect_status": 429}
+   ]
+  },
+  {
+   "name": "x_real_ip_forms",
+   "note": "角括弧とポートを外し、IPv6 は小文字の短い書き方に揃えてから数える",
+   "requests": [
+    {"method": "GET", "target": "/api/purity/options", "client": "172.18.0.2", "headers": {"x-real-ip": "[2001:db8::1]:443"}, "repeat": 8, "expect_status": 200},
+    {"method": "GET", "target": "/api/purity/options", "client": "172.18.0.2", "headers": {"x-real-ip": "2001:DB8:0:0::1"}, "expect_status": 429}
+   ]
+  },
+  {
+   "name": "unparsable_x_real_ip_falls_back_to_forwarded_for",
+   "requests": [
+    {"method": "GET", "target": "/api/purity/options", "client": "172.18.0.2", "headers": {"x-real-ip": "garbage", "x-forwarded-for": "203.0.113.60"}, "repeat": 8, "expect_status": 200},
+    {"method": "GET", "target": "/api/purity/options", "client": "172.18.0.2", "headers": {"x-forwarded-for": "203.0.113.60"}, "expect_status": 429}
+   ]
+  },
+  {
+   "name": "forwarded_for_port_must_be_digits",
+   "note": "IPv4 のポートが数字でなければ外さず、IP として読めないので接続元で数える",
+   "requests": [
+    {"method": "GET", "target": "/api/purity/options", "client": "172.18.0.2", "headers": {"x-forwarded-for": "203.0.113.80:http"}, "repeat": 8, "expect_status": 200},
+    {"method": "GET", "target": "/api/purity/options", "client": "172.18.0.2", "expect_status": 429}
+   ]
+  },
+  {
+   "name": "unparsable_clients_share_one_bucket",
+   "note": "接続元が IP として読めなければ unknown として数える（読めない接続元はみな同じ枠）",
+   "requests": [
+    {"method": "GET", "target": "/api/purity/options", "client": "testclient", "repeat": 8, "expect_status": 200},
+    {"method": "GET", "target": "/api/purity/options", "client": "other-name", "expect_status": 429}
+   ]
+  }
+ ]
+}

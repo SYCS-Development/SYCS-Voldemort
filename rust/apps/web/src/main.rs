@@ -1,0 +1,152 @@
+//! 貴金属の公開サイトの API の Rust 版の入口。Python の `web_main.py`（uvicorn → `webapp.app:app`）を置き換える。
+//!
+//! - 待ち受け: `WEB_HOST`（既定 0.0.0.0）・`WEB_PORT`（既定 8000。Python の `web_main.py` と同じ）。1 プロセス
+//!   （Python の `WEB_WORKERS` は読まない。tokio のスレッドで足りる。計画の 1.1）
+//! - ログ: `<SETTINGS_DIR>/logs/web.log` と `web.jsonl`（Python と同じ名前。切り替えの間に Python の Web と同じ置き場を
+//!   共有するなら、W3-9 で名前を分けるか片方を止める）
+//! - 死活と数: Valkey へ（`VALKEY_URL`。報告の名前は `web-<pid>`、ゲージは一次キャッシュの件数 4 つ。Python と同じ）
+//! - 信頼するプロキシ: `TRUSTED_PROXY_CIDRS`（Python と同じ 2 通りの読み方。[`sycs_webapp::config`]）
+//!
+//! 値段の置き場（Postgres）はまだつながない（W3-3）。いまは `/api/prices/calculate` が値段を読みに行くと 500 になる
+//! （本番に出すのは W3-9）。
+//!
+//! `--self-check` を付けると、127.0.0.1 の空いた口で待ち受けて、自分の `/health` に 1 回尋ね、答えを読めたら 0 で終わる
+//! （イメージの `cpu-check` の段が、本番の CPU のふりでこれを通す。W3-9）。
+
+use std::process::ExitCode;
+use std::sync::Arc;
+
+use sycs_core::env::Env;
+use sycs_core::metrics::Reporter;
+use sycs_web::serve::{self, Listen};
+use tracing::{error, info};
+
+use sycs_webapp::app::{self, WebApp};
+use sycs_webapp::clock;
+use sycs_webapp::config::Config;
+use sycs_webapp::shared::SharedCache;
+use sycs_webapp::{APP_NAME, metrics_name};
+
+/// 待ち受けのポートの既定（Python の `WEB_PORT` と同じ）。
+const DEFAULT_PORT: u16 = 8000;
+
+#[tokio::main]
+async fn main() -> ExitCode {
+    if std::env::args().nth(1).as_deref() == Some("--self-check") {
+        return self_check().await;
+    }
+    let env = Env::from_process();
+    let log_dir = sycs_web::log_dir(&env);
+    if let Err(e) = sycs_core::log::init(&log_dir, APP_NAME) {
+        eprintln!("ログの置き場を開けません（{}）: {e}", log_dir.display());
+        return ExitCode::FAILURE;
+    }
+    let config = match Config::from_process() {
+        Ok(config) => config,
+        Err(e) => {
+            error!("Web を起動できません: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let listen = Listen::from_env(&env, "WEB_HOST", "WEB_PORT", DEFAULT_PORT);
+    info!(
+        "Web を起動します: {}:{} 信頼するプロキシ: {}（X-Forwarded-For をここからだけ受け取る） 許すホスト: {}",
+        listen.host,
+        listen.port,
+        config.trusted.setting(),
+        config.allowed_hosts.patterns().join(",")
+    );
+    let shared = Arc::new(SharedCache::from_env(&env));
+    let app = Arc::new(WebApp::new(config, clock::system(), shared));
+    let reporter = Arc::new(Reporter::from_env(&metrics_name(), &env));
+    let interval = sycs_web::metrics::report_interval(&env);
+    let gauges = Arc::clone(&app);
+    tokio::spawn(async move {
+        reporter
+            .report_forever(interval, move || gauges.gauges())
+            .await;
+    });
+    let listener = match listen.bind().await {
+        Ok(listener) => listener,
+        Err(e) => {
+            error!("{}:{} で待ち受けられません: {e}", listen.host, listen.port);
+            return ExitCode::FAILURE;
+        }
+    };
+    match serve::serve(listener, app::router(app), serve::shutdown_signal()).await {
+        Ok(()) => {
+            info!("Web を止めました");
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            error!("Web の待ち受けが終わりました: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// 待ち受けて、自分に 1 回尋ねて、答えを読む（ログは書かない。設定は既定のまま、Valkey にはつながない）。
+async fn self_check() -> ExitCode {
+    let config = match Config::from_lookup(|_| None) {
+        Ok(config) => config,
+        Err(e) => {
+            eprintln!("Web の確かめ: 既定の設定が読めません: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let app = Arc::new(WebApp::new(
+        config,
+        clock::system(),
+        Arc::new(SharedCache::disabled()),
+    ));
+    let listener = match tokio::net::TcpListener::bind(("127.0.0.1", 0)).await {
+        Ok(listener) => listener,
+        Err(e) => {
+            eprintln!("Web の確かめ: 待ち受けられません: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let addr = match listener.local_addr() {
+        Ok(addr) => addr,
+        Err(e) => {
+            eprintln!("Web の確かめ: 待ち受けの口が分かりません: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let server = serve::serve(listener, app::router(app), async move {
+        let _ = stopped.await;
+    });
+    let client = async move {
+        let answer = sycs_web::probe::request(addr, "GET", sycs_web::health::PATH, &[]).await;
+        let _ = stop.send(());
+        answer
+    };
+    let (served, answer) = tokio::join!(server, client);
+    if let Err(e) = served {
+        eprintln!("Web の確かめ: 待ち受けが失敗しました: {e}");
+        return ExitCode::FAILURE;
+    }
+    match answer {
+        Ok(answer) if answer.status == 200 && answer.body == sycs_web::health::BODY.as_bytes() => {
+            println!(
+                "Web の確かめ: 応答を受け取りました（{} {}）",
+                answer.status,
+                String::from_utf8_lossy(&answer.body)
+            );
+            ExitCode::SUCCESS
+        }
+        Ok(answer) => {
+            eprintln!(
+                "Web の確かめ: 思っていた答えではありません（{} {}）",
+                answer.status,
+                String::from_utf8_lossy(&answer.body)
+            );
+            ExitCode::FAILURE
+        }
+        Err(e) => {
+            eprintln!("Web の確かめ: 尋ねられませんでした: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}

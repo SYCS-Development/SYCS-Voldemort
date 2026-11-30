@@ -6,13 +6,17 @@
 //!
 //! Python と違いうるのは、Rust の JSON の読み方が Python と違うところだけ: 64 ビットに収まらない整数
 //! （Python は桁を全部持つ。こちらは小数として読む）と、`NaN`・`Infinity`（Python は読む。こちらは読めない）。
+//!
+//! もとは Bot の中にあった（`sycs_bot::python_repr`。Bot は同じ名前のまま使う）。Web（`apps/web`）の JSON の小数の
+//! 書き方（[`repr_float`]。[`crate::python_json`] が使う）と、キャッシュの鍵の `str()` にも使うので、共有の土台へ
+//! 移した（W3-1）。
 
 use std::sync::OnceLock;
 
 use serde_json::Value;
 
 /// Python が「印字できない」とみなす文字の範囲（`str.isprintable()` が偽になるもの。サロゲートを除く）。
-/// Python 3.13（Unicode 15.1）から作った（`tests/fixtures/chat/generate.py nonprintable`）。
+/// Python 3.13（Unicode 15.1）から作った（`rust/apps/bot/tests/fixtures/chat/generate.py nonprintable`）。
 const NONPRINTABLE_TSV: &str = include_str!("python_nonprintable.tsv");
 
 /// 印字できない文字の範囲を、始めの順に並べたもの。

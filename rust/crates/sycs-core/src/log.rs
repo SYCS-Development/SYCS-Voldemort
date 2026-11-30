@@ -56,6 +56,8 @@ pub const CATEGORY_RULES: &[(&str, &str)] = &[
     ("sycs_core::ttl_cache", "system"),
     // 利用者の状態の表の形（Python の services.user_state と同じ棚）。
     ("sycs_core::user_state", "userstate"),
+    // Python の値と文字の写し（python_repr・python_chars・python_json）。ログは書かないが、棚は system にしておく。
+    ("sycs_core::python_", "system"),
     ("sycs_bot", "bot"),
     // Bot の部品は、Python の対応するモジュールと同じ棚（services.welcome_service → welcome など）。
     ("sycs_bot::welcome", "welcome"),
@@ -98,6 +100,8 @@ pub const CATEGORY_RULES: &[(&str, &str)] = &[
     ("sycs_bot::commands::djaudio", "djaudio"),
     // Rust の web の土台（待ち受け・信頼するプロキシ・メトリクス）は、Python の uvicorn・starlette と同じ棚。
     ("sycs_web", "http"),
+    // 貴金属の公開サイト（Rust の apps/web）は Python の webapp（web）と同じ棚。土台の sycs_web（http）より長いので勝つ。
+    ("sycs_webapp", "web"),
     ("axum", "http"),
     // 配信は Python の services.djaudio_cdn・cdn_main と同じ棚。置き場を読むところは、Python の
     // services.djaudio_cache（djaudio）と同じ棚。
@@ -667,6 +671,11 @@ mod tests {
             ("sycs_cdn::cache", "djaudio"),
             ("sycs_web::serve", "http"),
             ("sycs_web::proxy", "http"),
+            // 公開サイト（Rust の apps/web。crate は sycs_webapp）は web。名前の頭が同じ土台（sycs_web）は http のまま。
+            ("sycs_webapp::app", "web"),
+            ("sycs_webapp::shared", "web"),
+            ("sycs_web::routing", "http"),
+            ("sycs_core::python_json", "system"),
             // 管理画面（Rust の apps/admin）は admin、数とインシデントは metrics。
             ("sycs_admin::app", "admin"),
             ("sycs_admin::session", "admin"),

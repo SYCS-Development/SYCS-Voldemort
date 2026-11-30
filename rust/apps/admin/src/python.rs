@@ -21,8 +21,8 @@ use serde_json::{Map, Number, Value};
 
 pub use sycs_web::proxy::{latin1, python_strip as strip};
 
-/// 文字の種類ごとの範囲（Bot と配信が使っている Python 3.13 の表。`d` が `str.isdecimal()`）。
-const CLASSES_TSV: &str = include_str!("../../bot/src/python_char_classes.tsv");
+/// 文字の種類ごとの範囲（Bot と配信が使っている Python 3.13 の表。`d` が `str.isdecimal()`。共有の土台に置いてある）。
+const CLASSES_TSV: &str = include_str!("../../../crates/sycs-core/src/python_char_classes.tsv");
 
 /// `json.dumps` の書き方。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

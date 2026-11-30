@@ -62,6 +62,8 @@ GENERATORS = [
     ("cdn_dlaudio", ".", ["rust/apps/cdn/tests/fixtures/dlaudio/generate.py"], None, False),
     # Web（rust/apps/web）: API の基準（expected.json）。道具が自分の隣に書き出す（W3 の下ごしらえ）。
     ("web_prices_calculate", ".", ["rust/apps/web/tests/fixtures/prices_calculate/generate.py"], None, False),
+    # Web の純度の一覧と /health、それを通して見る層（経路・許すホスト・レート制限の数える相手。W3-1）。
+    ("web_purity_options", ".", ["rust/apps/web/tests/fixtures/purity_options/generate.py"], None, False),
     # 管理画面のテンプレート（minijinja が Jinja2・markupsafe と同じ HTML を書くか。A2）。道具が自分の隣に書き出す。
     ("admin_templates", ".", ["rust/apps/admin/tests/fixtures/templates/generate.py"], None, False),
     # 管理画面の利用者の状態の読み出し（A4）。空の Postgres に行を入れて作る。道具が自分の隣に書き出す。

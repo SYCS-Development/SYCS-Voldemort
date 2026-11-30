@@ -10,6 +10,9 @@
 //! - [`metrics`] リクエストの数え方（Python の `webapp_admin/metrics.py` と同じ名前の数を Valkey へ）
 //! - [`health`] `/health`
 //! - [`probe`] 自分に 1 回だけ HTTP で尋ねる小さな道具（本番の CPU で起動できるかの確かめと、テスト）
+//! - [`routing`] Starlette の経路の引き方（係の型は使う側が決める。公開サイトの `apps/web` が使う）
+//! - [`query`] starlette の問い合わせの読み方（`request.query_params`）
+//! - [`reply`] starlette の答えの見出しの付け方（`Response`・`JSONResponse` など）
 //!
 //! ログは `sycs_core::log`（Python と同じ `<アプリ>.log`・`<アプリ>.jsonl`）。置き場は [`log_dir`]。
 
@@ -22,6 +25,9 @@ pub mod metrics;
 pub mod path;
 pub mod probe;
 pub mod proxy;
+pub mod query;
+pub mod reply;
+pub mod routing;
 pub mod serve;
 
 /// ログの置き場（`<SETTINGS_DIR>/logs`。既定は `/app/data/logs`）。Python の `cdn_main.py`・`web_main.py` と同じ。
