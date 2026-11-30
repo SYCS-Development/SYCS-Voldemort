@@ -15,7 +15,7 @@ async fn history_answers_like_python() {
     assert_eq!(
         support::case_names(&data),
         support::document_names("prices_history"),
-        "基準が例の文書（cases.json）と違う。CI の「基準」で作り直したものを取ってくること"
+        "基準が例の文書（cases.json）と違う。どちらも固定してあるので、手で直したときに片方だけを変えていないかを見ること（docs/CI.ja.md の 3.）"
     );
     let (wrong, cases, steps) = support::run_document(&data).await;
     assert_eq!((cases, steps), support::counts(&data));

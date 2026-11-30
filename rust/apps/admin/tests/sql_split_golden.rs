@@ -25,7 +25,9 @@ const DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/sql_split
 fn read(name: &str) -> Value {
     let path = format!("{DIR}/{name}");
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| {
-        panic!("{path} が読めません: {e}。CI の「基準」が作ったものを取ってきてコミットすること")
+        panic!(
+            "{path} が読めません: {e}。基準はリポジトリに固定してある（作り直す道具は無い。docs/CI.ja.md の 3.）"
+        )
     });
     serde_json::from_str(&text).unwrap()
 }
@@ -45,7 +47,7 @@ fn finish(wrong: &[String]) {
     );
 }
 
-/// 基準が例の文書と同じ数だけ書かれていること（例を足して基準を作り直し忘れると、比べない例が出る）。
+/// 基準が例の文書と同じ数だけ書かれていること（例を足して基準に足し忘れると、比べない例が出る）。
 #[test]
 fn the_golden_covers_every_case() {
     let data = read("expected.json");
@@ -67,7 +69,7 @@ fn the_golden_covers_every_case() {
         assert_eq!(
             rows(&data, key).len(),
             rows(&document, key).len(),
-            "{key}: 基準が例の文書と食い違う（cases.json を変えたら、CI の「基準」が作り直した expected.json をコミットする）"
+            "{key}: 基準が例の文書と食い違う。どちらも固定してあるので、手で直したときに片方だけを変えていないかを見ること（docs/CI.ja.md の 3.）"
         );
     }
 }

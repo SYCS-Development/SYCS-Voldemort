@@ -28,18 +28,20 @@ const TMP: &str = "$tmp";
 fn read(name: &str) -> Value {
     let path = format!("{DIR}/{name}");
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| {
-        panic!("{path} が読めません: {e}。CI の「基準」が作ったものを取ってきてコミットすること")
+        panic!(
+            "{path} が読めません: {e}。基準はリポジトリに固定してある（作り直す道具は無い。docs/CI.ja.md の 3.）"
+        )
     });
     serde_json::from_str(&text).unwrap()
 }
 
-/// 基準の節と、例の文書の同じ節の数が同じこと（基準が例の文書から作り直されていること）。
+/// 基準の節と、例の文書の同じ節の数が同じこと（どちらも固定なので、片方だけを手で直していないこと）。
 fn same_count(data: &Value, document: &Value, section: &str) -> usize {
     let got = data[section].as_array().map_or(0, Vec::len);
     let want = document[section].as_array().map_or(0, Vec::len);
     assert_eq!(
         got, want,
-        "基準の {section} が例の文書（cases.json）と違う。CI の「基準」で作り直したものを取ってくること"
+        "基準の {section} が例の文書（cases.json）と違う。どちらも固定してあるので、手で直したときに片方だけを変えていないかを見ること（docs/CI.ja.md の 3.）"
     );
     assert!(got > 0, "基準の {section} に例が無い");
     got

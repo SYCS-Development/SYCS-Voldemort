@@ -309,7 +309,7 @@ mod tests {
         split_statements(script)
     }
 
-    /// Python のテスト（tests/test_admin_sql.py の SplitStatementsTests）と同じ答え。
+    /// Python のテスト（2026-11-30 に消した tests/test_admin_sql.py の SplitStatementsTests）と同じ答え。
     #[test]
     fn statements_are_split_like_python() {
         assert_eq!(split("SELECT 1; SELECT 2"), ["SELECT 1", "SELECT 2"]);

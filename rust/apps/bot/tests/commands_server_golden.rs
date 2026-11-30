@@ -334,7 +334,7 @@ fn server_commands_answer_write_and_suggest_like_python() {
         wrong.len(),
         wrong.join("\n")
     );
-    // 例が黙って減っていないこと（基準を作り直したときに、どちらかが空になっていないか）。
+    // 例が黙って減っていないこと（基準を手で直したときに、どちらかが空になっていないか）。
     assert!(
         commands >= 200 && completions >= 60,
         "{commands} {completions}"

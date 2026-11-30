@@ -1,6 +1,29 @@
-//! SQL エディタの基準のテストが共通に使う道具: 基準の値の印（`fixtures/sql_values.py`）を [`PyValue`] にする。
+//! SQL エディタの基準のテストが共通に使う道具: 基準の値の印を [`PyValue`] にする。
 //!
-//! 印の意味は `sql_values.py` の先頭の説明。ここでは、Python が作る値と同じ `str()`・`isoformat()` の文字にして
+//! 基準（`sql_split`・`sql_api`）は、asyncpg が返す Python の値を、JSON の印で書いてある。下は印の読み方
+//! （基準を作った道具 `fixtures/sql_values.py` の先頭にあった説明。道具は Python と一緒に消したので、ここへ移した。
+//! 読むのは `py_value`）:
+//!
+//! ```text
+//! null・真偽・整数・小数・文字・並び   そのまま（並びは list）
+//! {"$int": "123…"}                    64 ビットに収まらない整数
+//! {"$float": "nan"}                   float("nan")・"inf"・"-inf" など
+//! {"$decimal": "1.50"}                Decimal("1.50")
+//! {"$dt": [年, 月, 日, 時, 分, 秒, μ秒, 時差の分か null]}   datetime（時差が null なら時差なし）
+//! {"$date": [年, 月, 日]}             date
+//! {"$time": [時, 分, 秒, μ秒, 時差の分か null]}             time
+//! {"$td": [日, 秒, μ秒]}              timedelta
+//! {"$uuid": "…"}                      UUID
+//! {"$bytes": "00ff"}                  bytes（16 進）
+//! {"$bytes_repeat": ["00", 2001]}     bytes（16 進をくり返したもの）
+//! {"$repeat": ["x", 5000]}            文字をくり返したもの
+//! {"$tuple": [...]}                   tuple
+//! {"$dict": [[鍵, 値], ...]}          dict（鍵も印で書ける）
+//! {"$object": "文字"}                 str() がその文字になる、ほかの型の値
+//! {"$ip": "192.168.0.1/24"}           ipaddress.ip_interface など（"/" が無ければ ip_address）
+//! ```
+//!
+//! ここでは、Python が作る値と同じ `str()`・`isoformat()` の文字にして
 //! [`PyValue::Text`] に入れる（`_cell` は、これらを切らずにそのまま出す）。
 //!
 //! 使わない道具があるテストもあるので、未使用の警告は止めてある。

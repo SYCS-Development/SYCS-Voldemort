@@ -1,4 +1,4 @@
-//! 定期の仕事の時計。Python の Web が使う APScheduler 3.11.3（`requirements.txt` の版。`AsyncIOScheduler`・
+//! 定期の仕事の時計。Python の Web が使う APScheduler 3.11.3（`requirements.txt` にあった版。`AsyncIOScheduler`・
 //! `CronTrigger`・`IntervalTrigger`・`Job._get_run_times`・`run_coroutine_job`）のうち、Web が使うところの写し。
 //! 計画の 1.1 と 5.1・6.3（時刻）。突き合わせは基準 `scheduler`（本物の APScheduler の答え）。
 //!

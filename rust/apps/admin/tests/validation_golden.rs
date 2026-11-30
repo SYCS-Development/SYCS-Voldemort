@@ -21,7 +21,7 @@ fn expected() -> Value {
     );
     let text = std::fs::read_to_string(path).unwrap_or_else(|e| {
         panic!(
-            "基準が読めません（{path}）: {e}。CI の「基準」が作ったものを取ってきてコミットすること"
+            "基準が読めません（{path}）: {e}。基準はリポジトリに固定してある（作り直す道具は無い。docs/CI.ja.md の 3.）"
         )
     });
     serde_json::from_str(&text).unwrap()
@@ -168,7 +168,8 @@ fn extra_fields_answer_like_python() {
     );
 }
 
-/// 基準の入力欄が、宣言の入力欄（パネルの直下と一覧）をちょうど全部含むこと（宣言に入力欄が増えたら作り直す）。
+/// 基準の入力欄が、宣言の入力欄（パネルの直下と一覧）をちょうど全部含むこと（宣言に入力欄を足したら、基準にも
+/// 手で足す。作り直す道具は無い）。
 #[test]
 fn the_fixture_covers_every_field() {
     let data = expected();

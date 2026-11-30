@@ -280,7 +280,7 @@ pub fn uuid_text(bytes: &[u8; 16]) -> String {
 mod tests {
     use super::*;
 
-    /// Python のテスト（tests/test_admin_sql.py の CellConversionTests）と同じ答え。
+    /// Python のテスト（2026-11-30 に消した tests/test_admin_sql.py の CellConversionTests）と同じ答え。
     #[test]
     fn cells_follow_python() {
         assert_eq!(cell(&PyValue::None), Value::Null);

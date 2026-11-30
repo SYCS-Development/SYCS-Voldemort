@@ -20,7 +20,7 @@ fn expected() -> Value {
     );
     let text = std::fs::read_to_string(path).unwrap_or_else(|e| {
         panic!(
-            "基準が読めません（{path}）: {e}。CI の「基準」が作ったものを取ってきてコミットすること"
+            "基準が読めません（{path}）: {e}。基準はリポジトリに固定してある（作り直す道具は無い。docs/CI.ja.md の 3.）"
         )
     });
     serde_json::from_str(&text).unwrap()
@@ -129,7 +129,7 @@ fn to_json_value_answers_like_python() {
     );
 }
 
-/// 基準が扱う関数の名前が、Rust の表の名前とちょうど同じであること（基準を作り直したのに Rust の表が古い、を落とす）。
+/// 基準が扱う関数の名前が、Rust の表の名前とちょうど同じであること（基準を直したのに Rust の表が古い、を落とす）。
 #[test]
 fn the_fixture_covers_every_rust_getter() {
     let data = expected();

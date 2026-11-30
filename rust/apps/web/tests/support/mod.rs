@@ -43,7 +43,7 @@ pub fn expected(name: &str) -> Value {
     );
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| {
         panic!(
-            "基準が読めません（{path}）: {e}。CI の「基準」が作ったものを取ってきてコミットすること"
+            "基準が読めません（{path}）: {e}。基準はリポジトリに固定してある（作り直す道具は無い。docs/CI.ja.md の 3.）"
         )
     });
     serde_json::from_str(&text).unwrap()
@@ -221,7 +221,7 @@ pub fn request_body(request: &Value) -> Bytes {
     if request.get("json").is_some() {
         let sent = request["body"]
             .as_str()
-            .expect("json の要求には、送った本文（body）が要る（web_harness.py の _step が書く）");
+            .expect("json の要求には、送った本文（body）が要る（基準を作った道具が書いた）");
         return Bytes::from(sent.as_bytes().to_vec());
     }
     if let Some(text) = request["content"].as_str() {
@@ -400,7 +400,8 @@ pub fn case_names(data: &Value) -> Vec<String> {
         .collect()
 }
 
-/// 例の文書（cases.json）の例の名前（並び）。基準が例の文書から作り直されていることを確かめる。
+/// 例の文書（cases.json）の例の名前（並び）。基準と例の文書が同じ例を持つこと（どちらも固定なので、片方だけを
+/// 手で直していないか）を確かめる。
 pub fn document_names(name: &str) -> Vec<String> {
     let path = format!(
         "{}/tests/fixtures/{name}/cases.json",

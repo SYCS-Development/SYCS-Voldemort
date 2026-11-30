@@ -71,7 +71,9 @@ fn url() -> String {
 fn read(name: &str) -> Value {
     let path = format!("{DIR}/{name}");
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| {
-        panic!("{path} が読めません: {e}。CI の「基準」が作ったものを取ってきてコミットすること")
+        panic!(
+            "{path} が読めません: {e}。基準はリポジトリに固定してある（作り直す道具は無い。docs/CI.ja.md の 3.）"
+        )
     });
     serde_json::from_str(&text).unwrap()
 }
@@ -181,7 +183,7 @@ async fn an_empty_database_gets_the_alembic_tables() {
     for key in ["queries", "version_query"] {
         assert_eq!(
             expected[key], cases[key],
-            "基準が例の文書と違う（{key}）。CI の「基準」で作り直したものを取ってくること"
+            "基準が例の文書と違う（{key}）。どちらも固定してあるので、手で直したときに片方だけを変えていないかを見ること（docs/CI.ja.md の 3.）"
         );
     }
     // 外した表は、Rust が作らないと決めた表。Alembic が作った表は、版の印・作る表・作らない表で全部。

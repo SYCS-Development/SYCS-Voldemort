@@ -367,7 +367,7 @@ fn judge_spam(
 }
 
 /// Python の `str.casefold()` が `str.lower()` と違う文字の表（`tests/fixtures/message_security/generate_casefold.py`
-/// が Python 3.13 から作る。1 行に 1 つ、f・元・先〔空白区切り〕。16 進）。
+/// が Python 3.13 から作った。道具は Python と一緒に消し、いまは固定。1 行に 1 つ、f・元・先〔空白区切り〕。16 進）。
 const CASEFOLD_TSV: &str = include_str!("security_casefold.tsv");
 
 fn casefold_table() -> &'static HashMap<char, String> {

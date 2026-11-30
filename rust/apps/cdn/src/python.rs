@@ -8,7 +8,8 @@
 //!
 //! 英数字・10 進の数字・空白の表は、Bot が読み上げで使っている Python 3.13（Unicode 15.1）の表をそのまま読む
 //! （`crates/sycs-core/src/python_char_classes.tsv`。`w` は `str.isalnum()` か `_`、`d` は `str.isdecimal()`、`s` は
-//! `str.isspace()`。作り方は Bot の `tests/fixtures/tts/generate_classes.py`）。`str.isdigit()` は `d` に
+//! `str.isspace()`。Bot の `tests/fixtures/tts/generate_classes.py` で作った。道具は Python と一緒に消し、いまは
+//! 固定）。`str.isdigit()` は `d` に
 //! [`DIGIT_NOT_DECIMAL`] を足したもの。どちらも、Python の答えと同じかを基準（`tests/fixtures/dlaudio/expected.json`
 //! の `chars`）で全部の文字について確かめる。
 

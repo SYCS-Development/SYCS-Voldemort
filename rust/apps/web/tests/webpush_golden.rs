@@ -78,7 +78,7 @@ fn same_names(cases: &Value, data: &Value, part: &str) {
     assert_eq!(
         names(data),
         names(cases),
-        "基準の {part} が例の文書と違う。CI の「基準」で作り直したものを取ってくること"
+        "基準の {part} が例の文書と違う。どちらも固定してあるので、手で直したときに片方だけを変えていないかを見ること（docs/CI.ja.md の 3.）"
     );
 }
 

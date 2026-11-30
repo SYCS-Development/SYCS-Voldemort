@@ -12,7 +12,8 @@
 //!
 //! フォントは Python と同じファイル（Debian の `fonts-noto-cjk` の `NotoSansCJK-Regular.ttc`・`-Bold.ttc`、
 //! 面の番号は 0）。段ごとに本物の Pillow・FreeType と突き合わせてあり、基準は `tests/fixtures/expected.json`
-//! （`tests/fixtures/generate.py` が本物の Python から作る）、確かめるテストは `tests/golden.rs`（フォントが要る）。
+//! （Python のアプリを消す前に `tests/fixtures/generate.py` が本物の Python から作った。いまは固定）、確かめるテストは
+//! `tests/golden.rs`（フォントが要る）。
 //!
 //! この文字を使う小さな絵（震度の札）も、ここに置く（[`badge`]）。
 //!

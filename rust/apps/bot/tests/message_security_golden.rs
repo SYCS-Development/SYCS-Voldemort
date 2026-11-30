@@ -3,7 +3,23 @@
 //! 基準（`fixtures/message_security/expected.jsonl`）は、本物の Python の `handle_security_for_message` を
 //! 同じ偽物（Discord・VirusTotal・Groq を記録するだけ）に差し替えて回したもの（`generate.py`）。
 //! Discord への書き込み（送る・書き換える・消す・タイムアウト・剥がす・ログ）と Groq に渡したものを、順に比べる。
-//! 例の書き方（前の投稿・VC への参加・権限・失敗のさせ方）は `generate.py` の先頭の説明のとおり。
+//!
+//! 例（`fixtures/message_security/cases.json`）の書き方。基準を作った道具（`generate.py`）の先頭にあった説明で、
+//! 道具は Python と一緒に消したので、ここへ移した（読むのは下の `post`・`record_prior_posts`・`judges` など）:
+//!
+//! - `prior_posts`: 前の投稿（スパムの記録に入れる）。数なら秒（この投稿と同じ本文・添付・チャンネル）、
+//!   `{"dt", "content", "channel", "attachments"}` なら中身を変えられる。メッセージの ID は 100 から順に振る
+//! - `prior_joins`: 前の VC への参加（入って間もない人として記録に入れる）。`[秒, ユーザー ID か "self"]`
+//! - `attachments`: URL（ファイル名は URL の最後、大きさは 0）か `[URL, ファイル名, 大きさ]`
+//! - `account_days_ago`: アカウントを作ってからの日数（発言した人の ID を、その日時の snowflake にする）
+//! - `can_timeout`: Bot にタイムアウトの権限があるか（既定は真）。`admin`: 発言した人が管理者か
+//! - `settings`: サーバーの設定。タイムアウトを使うのは `{"security_timeout_enabled": true}` の例だけ（設定の既定は
+//!   無効。無効なら権限があっても、危険なものはロールを外し、スパムは消すだけ）
+//! - `timeout_fail`: `"forbidden"`（権限不足）か `"error"`（ほかの失敗）でタイムアウトを断る
+//! - `delete_fails`・`delete_gone`: この投稿の削除を失敗させる（ほかの失敗・既に消えていた）。
+//!   `delete_fail_ids`・`delete_gone_ids`: 前の投稿のうち、その ID の削除を同じく失敗させる
+//! - `settings_error`: Python の側で、設定を読むと失敗するようにした例（管理者は設定を読む前に飛ばすことを見ていた）。
+//!   Rust は設定をメモリから引くので失敗せず、この鍵は読まない（答えは同じ）
 //!
 //! 走査が落ちたときの理由の名前だけは言語で違う（Python は例外の型、Rust は panic）ので、比べる前に
 //! そろえる。

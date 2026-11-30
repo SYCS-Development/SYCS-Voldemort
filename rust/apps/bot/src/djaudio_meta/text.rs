@@ -5,15 +5,25 @@
 //!   `regex` は最長一致の規則も `\w`・`\d`・`\s` の中身も `IGNORECASE` の比べ方も違う）。`\w`・`\d`・`\s` は
 //!   [`crate::python_chars`] の表、`IGNORECASE` の英字は Python が当てる文字の表（`ſ`・`K`・`İ`・`ı` を含む）を使う。
 //! - `unicodedata.normalize("NFKD")` のあとに結合文字を除いたもの・`str.lower()`（語末の `Σ` を含む）は、
-//!   Python 3.13（Unicode 15.1）から作った表（`python_text.tsv`。作り方は
-//!   `tests/fixtures/djaudio_meta/generate_tables.py`）で引く。
+//!   Python 3.13（Unicode 15.1）から作った表（`python_text.tsv`。作った道具
+//!   `tests/fixtures/djaudio_meta/generate_tables.py` は Python と一緒に消した。いまは固定）で引く。
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
 use crate::python_chars::{self, Class};
 
-/// Python から作った文字の表（L・N・C・I・E の行。説明は生成スクリプトの冒頭）。
+/// Python から作った文字の表。1 行 1 項目・タブ区切り・値は 16 進（文字が複数なら空白で並べる）。読むのは下の
+/// `tables`。行の形（表を作った道具の先頭にあった説明。道具は Python と一緒に消したので、ここへ移した）:
+///
+/// ```text
+/// L  文字  小文字    str.lower() の 1 文字ずつの結果（Σ の語末の扱いは、下の C・I で Rust が決める）
+/// N  文字  残り      NFKD に分けて結合文字（combining が 0 でないもの）を除いた残り（空なら消える）。
+///                    ハングルの音節は表に入れず、計算で出す
+/// C  始め  終わり    「大文字小文字のある文字」の範囲（語末の Σ の判定）
+/// I  始め  終わり    case-ignorable の範囲（語末の Σ の判定で飛ばす文字）
+/// E  文字  当たる字  IGNORECASE でその文字に当たる文字（パターンに出る英字だけ）
+/// ```
 const TEXT_TSV: &str = include_str!("python_text.tsv");
 
 /// 表を読んだもの。

@@ -39,7 +39,7 @@ fn expected() -> Value {
     );
     let text = std::fs::read_to_string(path).unwrap_or_else(|e| {
         panic!(
-            "基準が読めません（{path}）: {e}。CI の「基準」が作ったものを取ってきてコミットすること"
+            "基準が読めません（{path}）: {e}。基準はリポジトリに固定してある（作り直す道具は無い。docs/CI.ja.md の 3.）"
         )
     });
     serde_json::from_str(&text).unwrap()

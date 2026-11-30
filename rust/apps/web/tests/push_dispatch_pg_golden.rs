@@ -390,7 +390,7 @@ async fn dispatches_match_python_in_postgres() {
     assert_eq!(
         names(&data),
         names(&cases),
-        "基準が例の文書（cases.json）と違う。CI の「基準」で作り直したものを取ってくること"
+        "基準が例の文書（cases.json）と違う。どちらも固定してあるので、手で直したときに片方だけを変えていないかを見ること（docs/CI.ja.md の 3.）"
     );
     let pool = isolated_pool("dispatch").await;
     let columns = create_tables(&pool).await;

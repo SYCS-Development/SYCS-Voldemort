@@ -63,7 +63,9 @@ type Row = (i64, String, String, String, Option<String>, bool);
 fn read(name: &str) -> Value {
     let path = format!("{DIR}/{name}");
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| {
-        panic!("{path} が読めません: {e}。CI の「基準」が作ったものを取ってきてコミットすること")
+        panic!(
+            "{path} が読めません: {e}。基準はリポジトリに固定してある（作り直す道具は無い。docs/CI.ja.md の 3.）"
+        )
     });
     serde_json::from_str(&text).unwrap()
 }
@@ -239,7 +241,7 @@ async fn subscriptions_match_python_in_postgres() {
     assert_eq!(
         names(&data),
         names(&cases),
-        "基準が例の文書（cases.json）と違う。CI の「基準」で作り直したものを取ってくること"
+        "基準が例の文書（cases.json）と違う。どちらも固定してあるので、手で直したときに片方だけを変えていないかを見ること（docs/CI.ja.md の 3.）"
     );
     let pool = isolated_pool("push").await;
     let columns = create_table(&pool).await;

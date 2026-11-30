@@ -68,7 +68,9 @@ fn url() -> String {
 fn read(name: &str) -> Value {
     let path = format!("{DIR}/{name}");
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| {
-        panic!("{path} が読めません: {e}。CI の「基準」が作ったものを取ってきてコミットすること")
+        panic!(
+            "{path} が読めません: {e}。基準はリポジトリに固定してある（作り直す道具は無い。docs/CI.ja.md の 3.）"
+        )
     });
     serde_json::from_str(&text).unwrap()
 }
@@ -200,7 +202,7 @@ async fn an_empty_database_starts_like_python() {
     for key in ["queries", "rows", "write"] {
         assert_eq!(
             expected[key], cases[key],
-            "基準が例の文書と違う（{key}）。CI の「基準」で作り直したものを取ってくること"
+            "基準が例の文書と違う（{key}）。どちらも固定してあるので、手で直したときに片方だけを変えていないかを見ること（docs/CI.ja.md の 3.）"
         );
     }
     let pool = schema_pool(&fresh_schema("start").await).await;
