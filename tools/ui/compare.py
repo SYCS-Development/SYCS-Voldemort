@@ -5,7 +5,8 @@
 
 base は main の画面、head はこの木の画面（どちらも tools/ui/screens.py が、同じ撮り方で撮ったもの）。同じ名前の絵を
 1 枚ずつ比べて、違う画素の割合を出す。違いのある絵は、「前・後・違うところを赤く塗ったもの」を横に並べた絵を
---out に置く。まとめは summary.md（と summary.json）。CI では、ジョブのまとめ（GITHUB_STEP_SUMMARY）にも書く。
+--out に置く（<名前>.png が全体、<名前>.zoom.png が違う所のまわりを切り出して拡大したもの）。まとめは summary.md
+（と summary.json）。CI では、ジョブのまとめ（GITHUB_STEP_SUMMARY）にも書く。
 
 ■ 違いの数え方
 
@@ -31,6 +32,10 @@ TOLERANCE = 8
 # まとめの表に載せる数（違いの大きい順）。
 LISTED = 40
 PAD = (255, 0, 255)
+# 拡大した絵で、違う所のまわりに付ける余白（画素）と、拡大の上限・拡大したあとの長い辺の目安。
+ZOOM_MARGIN = 12
+ZOOM_MAX = 8
+ZOOM_EDGE = 640
 
 
 def pair_names(base: Path, head: Path) -> tuple[list[str], list[str], list[str]]:
@@ -60,18 +65,40 @@ def difference(before, after):
     return strongest.point(lambda value: 255 if value > TOLERANCE else 0)
 
 
-def side_by_side(before, after, mask):
-    """前・後・違うところを赤く塗ったもの、を横に並べた絵。"""
+def marked(after, mask):
+    """後の絵を薄くして、違う所を赤く塗ったもの。"""
     from PIL import Image
 
-    width, height = after.size
     faded = Image.blend(after, Image.new("RGB", after.size, (255, 255, 255)), 0.6)
-    marked = Image.composite(Image.new("RGB", after.size, (230, 0, 0)), faded, mask)
-    sheet = Image.new("RGB", (width * 3 + 32, height), (40, 40, 40))
-    sheet.paste(before, (0, 0))
-    sheet.paste(after, (width + 16, 0))
-    sheet.paste(marked, (width * 2 + 32, 0))
+    return Image.composite(Image.new("RGB", after.size, (230, 0, 0)), faded, mask)
+
+
+def side_by_side(images: list):
+    """同じ大きさの絵を、すき間を空けて横に並べた絵。"""
+    from PIL import Image
+
+    width, height = images[0].size
+    sheet = Image.new("RGB", (width * len(images) + 16 * (len(images) - 1), height), (40, 40, 40))
+    for index, image in enumerate(images):
+        sheet.paste(image, (index * (width + 16), 0))
     return sheet
+
+
+def close_up(images: list, box: tuple[int, int, int, int]):
+    """違う所のまわりを切り出して拡大し、横に並べた絵（数画素の違いを目で見るため）。"""
+    from PIL import Image
+
+    width, height = images[0].size
+    area = (
+        max(box[0] - ZOOM_MARGIN, 0),
+        max(box[1] - ZOOM_MARGIN, 0),
+        min(box[2] + ZOOM_MARGIN, width),
+        min(box[3] + ZOOM_MARGIN, height),
+    )
+    size = (area[2] - area[0], area[3] - area[1])
+    scale = max(1, min(ZOOM_MAX, ZOOM_EDGE // max(size)))
+    larger = (size[0] * scale, size[1] * scale)
+    return side_by_side([image.crop(area).resize(larger, Image.Resampling.NEAREST) for image in images])
 
 
 def compare_one(name: str, base: Path, head: Path, out: Path) -> dict:
@@ -82,12 +109,15 @@ def compare_one(name: str, base: Path, head: Path, out: Path) -> dict:
         before, after = first.convert("RGB"), second.convert("RGB")
     size = (max(before.width, after.width), max(before.height, after.height))
     row = {"name": name, "base_size": list(before.size), "head_size": list(after.size), "ratio": 0.0, "box": None}
-    mask = difference(on_canvas(before, size), on_canvas(after, size))
+    before, after = on_canvas(before, size), on_canvas(after, size)
+    mask = difference(before, after)
     changed = mask.histogram()[255]
     if changed:
         row["ratio"] = changed / (size[0] * size[1])
         row["box"] = list(mask.getbbox())
-        side_by_side(on_canvas(before, size), on_canvas(after, size), mask).save(out / name)
+        images = [before, after, marked(after, mask)]
+        side_by_side(images).save(out / name)
+        close_up(images, mask.getbbox()).save(out / name.replace(".png", ".zoom.png"))
     return row
 
 

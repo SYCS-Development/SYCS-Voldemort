@@ -280,7 +280,15 @@ SCROLL_THROUGH = """async () => {
     await new Promise((resolve) => setTimeout(resolve, 80));
   }
   window.scrollTo(0, 0);
+  return true;
+}"""
+
+# 撮る直前に、文字の形と画像が出そろい、そのあとの描き直しが 2 回済むのを待つ（待たないと、同じ画面でも、画像の
+# 読み込みや描き直しの途中が写って、数画素ずつ違う絵になる）。
+SETTLE = """async () => {
   await document.fonts.ready;
+  await Promise.all(Array.from(document.images, (image) => image.decode().catch(() => undefined)));
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   return true;
 }"""
 
@@ -308,6 +316,7 @@ def visit(page, scene: dict, path: Path) -> list[str]:
     if scene["full_page"]:
         page.evaluate(SCROLL_THROUGH)
     page.wait_for_timeout(500)
+    page.evaluate(SETTLE)
     page.screenshot(path=str(path), full_page=scene["full_page"], animations="disabled", caret="hide")
     return notes
 
