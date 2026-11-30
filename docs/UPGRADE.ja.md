@@ -22,6 +22,7 @@
 | 変わること | 本番への影響 | 手を動かすこと |
 |---|---|---|
 | Python の `starlette`（fastapi が連れてくる web の土台）を `requirements.txt` で 1.10.0 に固定した。これまでは固定が無く、イメージを作った日の最新が入っていた | 管理画面と Web（Python）のイメージが作り直され、starlette が 1.10.0 になる。**いま入っている版が 1.10.0 より古ければ、`Host` の見出しの読み方が変わる**（形の違う `Host` は 400、大文字小文字は問わない）。Cloudflare 経由のふつうの要求の答えは変わらない。いまが 1.10.0 なら、何も変わらない | なし。いまの版は `docker exec sycs-voldemort-web pip show starlette` で見られる |
+| 管理画面のサービス（compose の `sycs-voldemort-admin`）を、Bot と同じ「環境変数でイメージを選ぶ」形にした（Rust の管理画面に切り替えられるようにするため。7.）。**既定は Python のまま** | 何も足さなければ、これまでどおり Python の管理画面がこのサーバーで作られて動く。変わるのは、作ったイメージの名前だけ（`sycs-voldemort-admin:local`。再デプロイのたびに作り直すのは Bot と同じ） | なし。古い名前のイメージが 1 つ残る（`docker image prune` で消してよい） |
 | Python の間接の依存（`requirements.txt` に書いたものが連れてくる pydantic・anyio など）の版を、全部 `constraints.txt` に固定した。これまでは固定が無く、イメージを作った日の最新が入っていた。`Dockerfile` は `constraints.txt` も写して `pip install` する | 管理画面と Web（Python）のイメージを作り直すと、間接の依存が `constraints.txt` の版で入る。固定したのは 2026-11-30 に CI が選んだ版（その日の最新）で、いまのイメージを作った日のあとに出た版があれば、その分だけ新しくなる。CI は、この版でテストと基準を全部通している。以後は、同じ commit なら何度作り直しても同じ中身になる | なし（ビルドの手順は変わらない）。スタックはリポジトリから取り直すこと（2. の手順 2.。`constraints.txt` が無いと `pip install` が止まる）。入っている版は `docker exec sycs-voldemort-web pip freeze` で見られる |
 
 ## 2. 手順
@@ -181,9 +182,82 @@ nginx がすること:
   消して再デプロイし、残った nginx と配信のコンテナを消す（`docker rm -f sycs-voldemort-nginx sycs-voldemort-cdn`）。Python の管理画面と
   Web がホストの 5001・8001 に戻る
 - **配信だけ Python に戻す**（nginx は使い続ける）: `NGINX_CDN_UPSTREAM=sycs-voldemort-admin:5001` を足して再デプロイする
-  （Python の管理画面がファイルを自分で送る。Rust の配信のコンテナは止めてよい）
+  （Python の管理画面がファイルを自分で送る。Rust の配信のコンテナは止めてよい）。**管理画面を Rust にしている間は
+  使えない**（7.。先に管理画面を Python に戻す）
 - 版を 1 つ前に戻すだけなら、`NGINX_IMAGE`・`CDN_IMAGE` を `:sha-<ひとつ前のコミット>` にして再デプロイする
 - 配信のリンクは、どちらで出したものも、どちらでも開ける（置き場は Bot と同じボリュームで、形も同じ）
+
+## 7. Rust の管理画面に切り替える（まだ。本人がする）
+
+管理画面（`sycs-voldemort-admin` のコンテナ）だけを、Python から Rust に入れ替えます。Bot のときと同じ形で、
+**足すのは管理画面の実装を選ぶ環境変数 3 つだけ**です。同じ名前のコンテナを入れ替えるので、nginx の設定も
+Cloudflare のトンネルも変えません。
+
+答えは Python と同じです（画面の HTML・JSON・見出し・Cookie・エラーの文まで、Python に答えさせた基準と突き合わせて
+あります）。**ログインは切れません**（同じ秘密鍵〔`ADMIN_FLASK_SECRET_KEY` か、同じボリュームの鍵のファイル〕で、
+同じ形の Cookie を読み書きします）。
+
+**切り替える前に満たしていること。**
+
+- **6.（nginx と Rust の配信）が済んでいる。** Rust の管理画面は `/static/`（CSS・JS・アイコン）と `/dlaudio/` を自分では
+  返しません。nginx が居ないと、画面が崩れ、配信のリンクが開けません
+- 本番が今の `main` の Python の管理画面で動いていて、上の 1.〜3. が済んでいる（ほかの変更と同時に入れない）
+- GHCR のイメージがログインなしで取れる。本番のサーバーで
+  `docker pull ghcr.io/sukun-inu/sycs-voldemort-admin-rs:main` が通ること（**初めて置かれたパッケージは非公開のことが
+  ある**。通らなければ GitHub のパッケージの設定で公開にする。Bot のイメージと同じ）
+- `SETTINGS_BACKEND` が `postgres`（既定）。Rust の管理画面は Postgres の設定だけを読みます（`file` にしていても
+  Postgres を読み、起動のログに警告を出します）
+- `TRUSTED_PROXY_CIDRS` を既定から狭めていないこと（6. と同じ。nginx のコンテナの帯域が入っていること）
+
+**手順。**
+
+1. Portainer のスタックの環境変数に 3 つ足す。ほかは変えない。
+   - `ADMIN_IMAGE=ghcr.io/sukun-inu/sycs-voldemort-admin-rs:main`（版を決め打ちにするなら `:sha-<コミット>`）
+   - `ADMIN_PULL_POLICY=always`（作らずに取ってくる）
+   - `ADMIN_DOCKERFILE=docker/admin-rs.Dockerfile`（Portainer で「作り直す」を選んでも、Rust の管理画面を作るように。
+     作ることになると、このサーバーでコンパイルするので時間がかかる）
+2. スタックを再デプロイする（イメージを取り直す設定で）。同じ名前のコンテナを作り直すので、Python の管理画面と
+   同時には動かない。新しい `main` の版に上げるときも、同じく再デプロイするだけ（`:main` を取り直す）
+3. 下の表を確かめる
+
+| 確かめること | どう確かめるか | 何がまずいと失敗するか |
+|---|---|---|
+| 起動した | 管理画面のログ（`/app/data/logs/admin.log`）に `管理画面を起動します` が出て、`/metrics` の `sycs_up{app="admin"}` が 1 | 起動しない・すぐ落ちるなら、`docker logs sycs-voldemort-admin` と `admin.log` の最後の ERROR |
+| ログインが続いている | 切り替える前に開いていた管理画面を、そのまま読み込み直す。ログインし直さずに開く | ログイン画面に戻るなら、秘密鍵が変わっている（`ADMIN_FLASK_SECRET_KEY` を消していないか） |
+| 見た目 | 画面が崩れていない（CSS・JS・アイコンは nginx が返す） | 崩れるなら 6. が済んでいない（nginx を通っていない） |
+| 設定パネル | パネルを 1 つ開いて、値を変えて保存し、読み込み直して残っている。Bot がその設定で動く（例: 読み上げの声） | 保存できないなら、`admin.log` の ERROR（Postgres に届いているか） |
+| 利用者の状態 | 「利用者の状態」の一覧が出て、1 人を開いて履歴が出る | |
+| 監視 | 監視の画面に CPU・メモリ・インシデントが出る。Netdata のグラフ（`sycs_up` など）が途切れていない | `/metrics` が 403 なら `METRICS_ALLOWED_CIDRS`（6. のあとは変わらないはず） |
+| 開発者パネル | ログが読める・キャッシュの一覧が出る・「地震リプレイ」で Bot に 1 件流れる | Bot に流れないなら、Bot と管理画面が同じ `USER_STATE_POSTGRES_DB` を見ているか |
+| SQL エディタ | `SELECT 1` が返る。書き込みを選ばずに `CREATE TABLE …` を流すと、読み取り専用の誤りで断られる | |
+| ログが続いている | `admin.log`・`admin.jsonl` に、Python の行のあとから Rust の行が続く（同じファイル名） | |
+
+**切り替えると変わること**（Python のときとの違い。ふつうに使う分には、答えそのものは変わらない）:
+
+- 回数の制限（ログインの試行など）を、Valkey ではなく管理画面のプロセスの中で数える（管理画面を再起動すると 0 に戻る）。
+  `ADMIN_LIMITER_STORAGE_URI` は読まない
+- `ADMIN_WORKERS` は読まない（1 プロセスで動く。2 以上にしていると、起動のログに警告が出るだけ）。
+  `SETTINGS_LOCK_STALE_SECONDS` も読まない（ファイルの設定のためのもの）
+- Postgres が落ちていて設定を読めないとき、Python は入力欄 1 つごとに最長 30 秒待ち、その間は管理画面の全部が止まって
+  いた。Rust は 1 回の要求で 1 回だけ待ち、ほかの要求は止めない（出る誤りの文は同じ）
+- `/health` が 200 を返す（Python は 404）
+- ホストの `127.0.0.1:15001`（nginx を通さない口）から開くと、`/static/` が 404 になって画面が崩れる（Python は自分で
+  返していた）。確かめるときは、いつもの URL（nginx を通る）で開く
+- 開発者パネルで外へ出られなかったとき（P2P地震情報・ニュース・Discord）の理由の文の後ろ半分が、Python のものと違う
+  （前置きの「接続できません（…」は同じ）
+- SQL エディタで、複合型・範囲型・幾何の型・`bit` の列は、Postgres が書く文字のまま出る（Python は別の書き方だった）。
+  数・文字・日付・JSON・配列などは同じ
+- Discord・Groq などへ名乗る名前（User-Agent）が変わる（相手には害が無い）
+- **6. の「配信だけ Python に戻す」は使えなくなる**（Rust の管理画面は `/dlaudio/` を持たない）。配信を Python に
+  戻したいときは、先に管理画面を Python に戻す
+
+**戻し方。** 足した 3 つの環境変数を消して再デプロイします（このサーバーで Python の管理画面を作る）。Rust の
+ひとつ前の版に戻したいだけなら、`ADMIN_IMAGE` を `:sha-<ひとつ前のコミット>` にして再デプロイします。
+
+- 設定・利用者の状態・依頼（開発者パネルから Bot へ）・インシデント・心拍・ログは、Python と Rust で同じ置き場を
+  同じ形で使っているので、戻しても失いません
+- セッションの Cookie も同じ形なので、戻してもログインは切れません
+- Python に戻すと、回数の制限はまた Valkey で数えます（Rust が数えていた分は引き継がれません）
 
 ---
 

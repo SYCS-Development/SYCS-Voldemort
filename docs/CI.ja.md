@@ -49,6 +49,7 @@ push / pull request
 | `Rust / test (as the production CPU, i/3)` | `rust.yml` | Rust のテスト全部を、本番の CPU（Sandy Bridge）のふりで。runner 3 台に分担 | 1 台 4〜5 分 |
 | `Rust / image: bot` | `rust.yml` | Bot のイメージを作り、本番の CPU のふりで起動する | 5 分 |
 | `Rust / image: cdn + nginx` | `rust.yml` | 配信と nginx のイメージを作り、つないで確かめる。nginx が自分で返す Web の答えは、Python から作った基準（`static_files`・`web_shell`）と突き合わせる | 2 分 |
+| `Rust / image: admin` | `rust.yml` | 管理画面（Rust）のイメージを作り、本番の CPU のふりで起動し、本番の compose と同じ付け方（読み取り専用・`command` は Python のもののまま）で起こして、ログイン画面が返ることを確かめる | 2 分半 |
 | `Rust / publish to GHCR (…)` | `rust.yml` | main への push のときだけ。Rust の検査が全部通ってから、イメージを GHCR に置く | 1 分 |
 | `Mutation / rust (<一覧> i/n)`・`Mutation / python (<一覧> i/n)` | `mutate.yml` | 変異テスト（コードをわざと壊して、テストが落ちること）。一覧を分担に割る | Rust は 1 台 3〜4 分、Python は 1 台 6〜9 分 |
 | `Merge gate` | `ci.yml` | 上が全部通ったか。**main に入れてよいかは、これ 1 つを見る** | 数秒 |
@@ -105,7 +106,7 @@ Rust のテストは、1 台の中で組を並べても速くなりません（�
 **依存のビルドを使い回す。** Rust の依存（serenity など）のビルドは main で作ったものを取っておき、
 プルリクエストとその変異テストでは取り出すだけにします。
 
-**イメージを GHCR に置く。** main に入ると、Bot・配信・nginx のイメージが
+**イメージを GHCR に置く。** main に入ると、Bot・配信・nginx・管理画面（Rust）のイメージが
 `ghcr.io/<持ち主>/sycs-voldemort-*` に `:main` と `:sha-<コミット>` の名札で置かれます
 （Rust の lint とテストが通ってから）。本番はこれを取ってくるだけです（`docs/UPGRADE.ja.md`）。
 

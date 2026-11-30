@@ -309,10 +309,27 @@ services:
     mem_limit: 1g
 
   sycs-voldemort-admin:
+    # 管理画面の実装を選ぶ。**既定は Python**（このサーバーで Dockerfile から作る）。Rust の管理画面は CI が作って
+    # GHCR に置いたイメージを取ってくる（このサーバーでは Rust をコンパイルしない）。切り替えるときは 3 つ（Bot と同じ形）:
+    #   ADMIN_IMAGE=ghcr.io/sukun-inu/sycs-voldemort-admin-rs:main   取ってくるイメージ
+    #   ADMIN_PULL_POLICY=always                                     作らずに取ってくる
+    #   ADMIN_DOCKERFILE=docker/admin-rs.Dockerfile                  「作り直す」を選んでも Rust の管理画面を作るように
+    # 環境変数の名前と意味は Python と同じなので、ほかは変えなくてよい（Rust が読まないものは UPGRADE の 7. に書いた）。
+    # 同じ名前のコンテナを入れ替えるので、Python と Rust が同時には動かない（監視の巡回とレート制限が二重にならない）。
+    #
+    # **Rust の管理画面は /static と /dlaudio を自分で返さない。先に nginx と Rust の配信に切り替えてあること**
+    # （下の profile nginx。docs/UPGRADE.ja.md の 6.）。切り替え・確かめ方・戻し方は docs/UPGRADE.ja.md の 7.。
+    #
+    # 既定の pull_policy は build（Bot と同じ。立ち上げのたびにこのサーバーで作る。missing にしない理由も Bot と同じ）。
+    image: ${ADMIN_IMAGE:-sycs-voldemort-admin:local}
+    pull_policy: ${ADMIN_PULL_POLICY:-build}
     build:
       context: .
+      dockerfile: ${ADMIN_DOCKERFILE:-Dockerfile}
     container_name: sycs-voldemort-admin
     restart: unless-stopped
+    # Python のイメージのための command。Rust のイメージでは sycs-admin の引数として渡り、読まれない
+    # （docker/admin-rs.Dockerfile の先頭。CI がこの command を付けて起こして確かめている）。変えなくてよい。
     command: python admin_main.py
     depends_on:
       postgres:
@@ -592,8 +609,10 @@ services:
       - "${NGINX_WEB_HOST_PORT:-8001}:8000"
     environment:
       - TZ=Asia/Tokyo
-      # 上流。Rust の管理画面・Web ができたら、ここを切り替える。配信を Python の管理画面へ戻すなら
-      # NGINX_CDN_UPSTREAM=sycs-voldemort-admin:5001（Python はファイルを自分で送る）。
+      # 上流。管理画面は、Python でも Rust でも同じ名前のコンテナ（sycs-voldemort-admin。上の ADMIN_IMAGE で選ぶ）なので、
+      # ここは変えない。Web は、Rust の Web ができたら切り替える。配信を Python の管理画面へ戻すなら
+      # NGINX_CDN_UPSTREAM=sycs-voldemort-admin:5001（Python はファイルを自分で送る。**管理画面が Rust のときは使えない**。
+      # Rust の管理画面は /dlaudio/ を持たない）。
       # Web の上流が受けるのは /api と /health だけ（index.html・sw.js・/static などは nginx が自分で返す）。
       - SYCS_ADMIN_UPSTREAM=${NGINX_ADMIN_UPSTREAM:-sycs-voldemort-admin:5001}
       - SYCS_WEB_UPSTREAM=${NGINX_WEB_UPSTREAM:-sycs-voldemort-web:8000}
