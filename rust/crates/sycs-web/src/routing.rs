@@ -149,7 +149,9 @@ impl<H> std::fmt::Debug for Found<'_, H> {
                 .field(route)
                 .field(params)
                 .finish(),
-            Self::MethodNotAllowed(route) => f.debug_tuple("MethodNotAllowed").field(route).finish(),
+            Self::MethodNotAllowed(route) => {
+                f.debug_tuple("MethodNotAllowed").field(route).finish()
+            }
             Self::Redirect(to) => f.debug_tuple("Redirect").field(to).finish(),
             Self::NotFound => f.write_str("NotFound"),
         }
@@ -231,10 +233,7 @@ mod tests {
             kind(&find(&routes, &get, "/api/push/subscribe")),
             "ok fallback [(\"page_path\", \"api/push/subscribe\")]"
         );
-        assert_eq!(
-            kind(&find(&routes, &Method::POST, "/api/nope")),
-            "405 GET"
-        );
+        assert_eq!(kind(&find(&routes, &Method::POST, "/api/nope")), "405 GET");
         assert_eq!(
             kind(&find(&routes, &Method::DELETE, "/static/a.css")),
             "ok static [(\"path\", \"a.css\")]"

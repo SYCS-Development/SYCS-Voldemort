@@ -159,7 +159,13 @@ pub async fn calculate(app: Arc<WebApp>, req: Req) -> Result<Reply, Failure> {
         le: Some(Num::Int(100_000)),
         ..FloatBounds::default()
     };
-    let grams = params::float_value(&mut errors, Field::query("grams"), query.get("grams"), None, bounds);
+    let grams = params::float_value(
+        &mut errors,
+        Field::query("grams"),
+        query.get("grams"),
+        None,
+        bounds,
+    );
     let (Some(metal), Some(grams)) = (metal, grams) else {
         return Err(Failure::Validation(errors));
     };
@@ -199,7 +205,9 @@ pub async fn calculate(app: Arc<WebApp>, req: Req) -> Result<Reply, Failure> {
     let mut by_purity = Map::new();
     for (grade, ratio) in spec.purity {
         // Python は `price_per_gram * grams_decimal * Decimal(str(ratio))`（左から順に掛け、掛けるたびに丸める）。
-        let value = product.multiply(Decimal::parse(&repr_float(*ratio))?)?.trunc_int()?;
+        let value = product
+            .multiply(Decimal::parse(&repr_float(*ratio))?)?
+            .trunc_int()?;
         by_purity.insert((*grade).to_string(), int_json(value)?);
     }
     // Python の `float(price_per_gram)`・受けた float・`int(…)`。
@@ -238,8 +246,13 @@ mod tests {
             ),
             "{text}"
         );
-        assert!(text.contains(r#""platinum":{"display_name":"プラチナ","purity":[{"grade":"Pt1000","ratio":1.0}"#));
-        assert!(text.ends_with(r#"{"grade":"Pt850","ratio":0.85}]}}}"#), "{text}");
+        assert!(text.contains(
+            r#""platinum":{"display_name":"プラチナ","purity":[{"grade":"Pt1000","ratio":1.0}"#
+        ));
+        assert!(
+            text.ends_with(r#"{"grade":"Pt850","ratio":0.85}]}}}"#),
+            "{text}"
+        );
     }
 
     /// 数を JSON にするときの境目（i64 を超えても u64 なら書け、NaN は 500 にすること）。
@@ -250,7 +263,10 @@ mod tests {
         assert!(int_json(i128::from(u64::MAX) + 1).is_err());
         assert_eq!(float_json(10.0).unwrap(), json!(10.0));
         assert_eq!(float_json(f64::NAN).unwrap_err().kind, "ValueError");
-        assert_eq!(decimal_of(&json!("21345.6789")).unwrap().to_string(), "21345.6789");
+        assert_eq!(
+            decimal_of(&json!("21345.6789")).unwrap().to_string(),
+            "21345.6789"
+        );
         assert_eq!(decimal_of(&json!(7)).unwrap().to_string(), "7");
         assert_eq!(decimal_of(&json!(1.5)).unwrap_err().kind, "TypeError");
     }

@@ -185,7 +185,10 @@ mod tests {
         );
         assert_eq!(reply.body, br#"{"detail":"Method Not Allowed"}"#);
         let plain = Reply::plain(400, "Invalid host header");
-        assert_eq!(plain.header("content-type"), Some("text/plain; charset=utf-8"));
+        assert_eq!(
+            plain.header("content-type"),
+            Some("text/plain; charset=utf-8")
+        );
         assert_eq!(plain.header("content-length"), Some("19"));
         assert_eq!(Reply::new(204, None, Vec::new()).headers, Vec::new());
         let redirect = Reply::redirect(307, "http://www.example.com/a b?x=1");

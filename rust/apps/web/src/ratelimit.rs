@@ -160,7 +160,8 @@ impl RateLimiter {
         if let Some(ip) = parse_ip_token(first_header(headers, "x-real-ip").as_deref()) {
             return (ip, false);
         }
-        if let Some(forwarded) = first_header(headers, "x-forwarded-for").filter(|v| !v.is_empty()) {
+        if let Some(forwarded) = first_header(headers, "x-forwarded-for").filter(|v| !v.is_empty())
+        {
             let first_hop = forwarded.split(',').next().unwrap_or_default();
             if let Some(ip) = parse_ip_token(Some(first_hop)) {
                 return (ip, false);
@@ -308,12 +309,18 @@ mod tests {
             ("cf-connecting-ip", "203.0.113.9"),
             ("x-real-ip", "203.0.113.10"),
         ]);
-        assert_eq!(limiter.client_ip(proxy, &cf), ("203.0.113.9".to_string(), true));
+        assert_eq!(
+            limiter.client_ip(proxy, &cf),
+            ("203.0.113.9".to_string(), true)
+        );
         let real = headers(&[
             ("x-real-ip", "garbage"),
             ("x-forwarded-for", "203.0.113.50, 172.18.0.2"),
         ]);
-        assert_eq!(limiter.client_ip(proxy, &real), ("203.0.113.50".to_string(), false));
+        assert_eq!(
+            limiter.client_ip(proxy, &real),
+            ("203.0.113.50".to_string(), false)
+        );
         let outside = Some("198.51.100.7");
         assert_eq!(
             limiter.client_ip(outside, &cf),
@@ -324,7 +331,10 @@ mod tests {
             ("unknown".to_string(), false)
         );
         let no_cf = RateLimiter::new(config(false), 0.0);
-        assert_eq!(no_cf.client_ip(proxy, &cf), ("203.0.113.10".to_string(), false));
+        assert_eq!(
+            no_cf.client_ip(proxy, &cf),
+            ("203.0.113.10".to_string(), false)
+        );
     }
 
     /// プロセス内の窓: 上限で断り、断った回は積まず、60 秒を過ぎたものは数えず、相手ごとに別に数えること。

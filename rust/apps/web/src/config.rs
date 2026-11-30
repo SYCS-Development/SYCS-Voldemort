@@ -222,7 +222,13 @@ mod tests {
         assert!(empty.rate_limit.trusted_networks.is_empty());
         assert!(empty.trusted.contains(Some("127.0.0.1")));
         let defaults = config(&[]).unwrap();
-        assert!(defaults.rate_limit.trusted_networks.iter().any(|n| n.contains(ip("172.18.0.2"))));
+        assert!(
+            defaults
+                .rate_limit
+                .trusted_networks
+                .iter()
+                .any(|n| n.contains(ip("172.18.0.2")))
+        );
         let mixed = rate_limit_networks(Some(" 10.0.0.1/8 , nonsense, ,::1 "));
         assert_eq!(mixed.len(), 2);
         assert!(mixed[0].contains(ip("10.9.9.9")));

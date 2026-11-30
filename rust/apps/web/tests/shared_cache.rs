@@ -241,30 +241,53 @@ async fn calculate_uses_the_shared_cache_like_python() {
     let url = fake_valkey(Arc::clone(&store)).await;
     let (app, prices) = app(&url, &rows());
     let reply = app.respond(calculate("metal=gold&grams=10")).await;
-    assert_eq!(reply.status, 200, "{}", String::from_utf8_lossy(&reply.body));
+    assert_eq!(
+        reply.status,
+        200,
+        "{}",
+        String::from_utf8_lossy(&reply.body)
+    );
     assert_eq!(prices.take(), ["load_latest_rows"]);
     let sent = commands(&store);
     let names: Vec<&str> = sent.iter().map(|args| args[0].as_str()).collect();
     assert_eq!(
         names,
-        ["ZREMRANGEBYSCORE", "ZCARD", "ZADD", "EXPIRE", "GET", "SET", "GET", "SET"]
+        [
+            "ZREMRANGEBYSCORE",
+            "ZCARD",
+            "ZADD",
+            "EXPIRE",
+            "GET",
+            "SET",
+            "GET",
+            "SET"
+        ]
     );
     // レート制限: 窓の外（いま − 60 秒）を落とし、数え、自分を足し、窓＋1 秒の期限。score は Python の repr。
     let cutoff = sycs_core::python_repr::repr_float(MONOTONIC - 60.0);
     let now = sycs_core::python_repr::repr_float(MONOTONIC);
-    assert_eq!(sent[0], [
-        "ZREMRANGEBYSCORE".to_string(),
-        BUCKET.to_string(),
-        "-inf".to_string(),
-        cutoff
-    ]);
+    assert_eq!(
+        sent[0],
+        [
+            "ZREMRANGEBYSCORE".to_string(),
+            BUCKET.to_string(),
+            "-inf".to_string(),
+            cutoff
+        ]
+    );
     assert_eq!(sent[1], ["ZCARD".to_string(), BUCKET.to_string()]);
     assert_eq!(sent[2][1..3], [BUCKET.to_string(), now.clone()]);
     let member = &sent[2][3];
     let (at, id) = member.split_once(':').unwrap();
     assert_eq!(at, now);
-    assert!(id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()), "{member}");
-    assert_eq!(sent[3], ["EXPIRE".to_string(), BUCKET.to_string(), "61".to_string()]);
+    assert!(
+        id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()),
+        "{member}"
+    );
+    assert_eq!(
+        sent[3],
+        ["EXPIRE".to_string(), BUCKET.to_string(), "61".to_string()]
+    );
     // 最新の値段: 値段は文字のまま、無い金属は null、鍵は JST の今日。
     assert_eq!(sent[4], ["GET".to_string(), LATEST_KEY.to_string()]);
     assert_eq!(sent[5][1], LATEST_KEY);
@@ -303,7 +326,12 @@ async fn values_written_by_python_are_read() {
     let url = fake_valkey(Arc::clone(&store)).await;
     let (app, prices) = app(&url, &json!({}));
     let reply = app.respond(calculate("metal=gold&grams=2")).await;
-    assert_eq!(reply.status, 200, "{}", String::from_utf8_lossy(&reply.body));
+    assert_eq!(
+        reply.status,
+        200,
+        "{}",
+        String::from_utf8_lossy(&reply.body)
+    );
     let body: Value = serde_json::from_slice(&reply.body).unwrap();
     assert_eq!(body["price_per_gram"], json!(100.0));
     assert_eq!(body["pure_value"], json!(200));
@@ -312,7 +340,10 @@ async fn values_written_by_python_are_read() {
     assert_eq!(cached.body, br#"{"metal":"gold","from":"python"}"#);
     let missing = app.respond(calculate("metal=silver&grams=1")).await;
     assert_eq!(missing.status, 503);
-    assert!(prices.take().is_empty(), "共有キャッシュに値があるのに置き場を読んだ");
+    assert!(
+        prices.take().is_empty(),
+        "共有キャッシュに値があるのに置き場を読んだ"
+    );
 }
 
 /// 窓が上限に達していたら 429 にして足した 1 件を ZREM で消し、窓の外の古い印は数えないこと。
@@ -321,7 +352,9 @@ async fn the_shared_window_refuses_and_takes_back_its_mark() {
     let store: Shared = Arc::default();
     {
         let mut store = store.lock().unwrap();
-        let inside: Vec<(f64, String)> = (0..5).map(|i| (MONOTONIC - 10.0, format!("in{i}"))).collect();
+        let inside: Vec<(f64, String)> = (0..5)
+            .map(|i| (MONOTONIC - 10.0, format!("in{i}")))
+            .collect();
         store.zsets.insert(BUCKET.to_string(), inside);
     }
     let url = fake_valkey(Arc::clone(&store)).await;
@@ -337,7 +370,9 @@ async fn the_shared_window_refuses_and_takes_back_its_mark() {
     // 窓の外（60 秒より前）の印だけなら、落としてから数えるので通る。
     {
         let mut store = store.lock().unwrap();
-        let old: Vec<(f64, String)> = (0..5).map(|i| (MONOTONIC - 61.0, format!("old{i}"))).collect();
+        let old: Vec<(f64, String)> = (0..5)
+            .map(|i| (MONOTONIC - 61.0, format!("old{i}")))
+            .collect();
         store.zsets.insert(BUCKET.to_string(), old);
     }
     let allowed = app.respond(calculate("metal=gold&grams=1")).await;

@@ -159,7 +159,13 @@ impl Caches {
         clock: &Arc<dyn Clock>,
     ) -> Self {
         let cache = |namespace, ttl, max_items| {
-            TtlCache::new(namespace, ttl, max_items, Arc::clone(shared), Arc::clone(clock))
+            TtlCache::new(
+                namespace,
+                ttl,
+                max_items,
+                Arc::clone(shared),
+                Arc::clone(clock),
+            )
         };
         Self {
             history: cache("web:history", response_ttl, 64),
@@ -214,7 +220,10 @@ mod tests {
         let clock = Arc::new(Ticking(AtomicU64::new(100)));
         let dyn_clock: Arc<dyn Clock> = clock.clone();
         let shared = Arc::new(SharedCache::disabled());
-        (TtlCache::new("web:test", 20, max_items, shared, dyn_clock), clock)
+        (
+            TtlCache::new("web:test", 20, max_items, shared, dyn_clock),
+            clock,
+        )
     }
 
     /// 期限ちょうどで切れ、読んだときに取り除くこと（書いただけでは掃除しない）。
@@ -247,7 +256,11 @@ mod tests {
         assert_eq!(cache.get("b").await, None, "最近使っていない b が残った");
         cache.set("a", json!(10), None).await;
         cache.set("d", json!(4), None).await;
-        assert_eq!(cache.get("c").await, None, "上書きした a より古い c が残った");
+        assert_eq!(
+            cache.get("c").await,
+            None,
+            "上書きした a より古い c が残った"
+        );
         assert_eq!(cache.get("a").await, Some(json!(10)));
         assert!(!cache.is_empty());
         cache.clear().await;
@@ -281,7 +294,10 @@ mod tests {
         }
         let names: Vec<&str> = caches.gauges().iter().map(|(name, _)| *name).collect();
         for name in names {
-            assert!(python.contains(&format!("\"{name}\": float(len(")), "{name}");
+            assert!(
+                python.contains(&format!("\"{name}\": float(len(")),
+                "{name}"
+            );
         }
     }
 }

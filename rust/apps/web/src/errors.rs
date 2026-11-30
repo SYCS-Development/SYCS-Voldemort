@@ -69,7 +69,8 @@ impl HttpError {
 
     /// 見出しを足す。
     pub fn header(mut self, name: &str, value: &str) -> Self {
-        self.headers.push((name.to_ascii_lowercase(), value.to_string()));
+        self.headers
+            .push((name.to_ascii_lowercase(), value.to_string()));
         self
     }
 
@@ -170,7 +171,10 @@ mod tests {
         assert_eq!(validation_detail(&[]), INVALID_INPUT);
         let reply = validation_reply(&errors);
         assert_eq!(reply.status, 422);
-        assert_eq!(reply.body, "{\"detail\":\"metal: Field required\"}".as_bytes());
+        assert_eq!(
+            reply.body,
+            "{\"detail\":\"metal: Field required\"}".as_bytes()
+        );
     }
 
     /// HTTPException の答えは {"detail": …} と、渡した見出しが先（405 の Allow）。

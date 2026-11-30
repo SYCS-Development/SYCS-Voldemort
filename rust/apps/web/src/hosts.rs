@@ -44,7 +44,10 @@ impl AllowedHosts {
             .map(str::to_string)
             .collect();
         if patterns.is_empty() {
-            patterns = DEFAULT_ALLOWED_HOSTS.iter().map(|h| h.to_string()).collect();
+            patterns = DEFAULT_ALLOWED_HOSTS
+                .iter()
+                .map(|h| h.to_string())
+                .collect();
         }
         Self::new(patterns)
     }
@@ -53,7 +56,8 @@ impl AllowedHosts {
     pub fn new(patterns: Vec<String>) -> Result<Self, String> {
         for pattern in &patterns {
             let wildcard_inside = pattern.chars().skip(1).any(|c| c == '*');
-            let bad_prefix = pattern.starts_with('*') && pattern != "*" && !pattern.starts_with("*.");
+            let bad_prefix =
+                pattern.starts_with('*') && pattern != "*" && !pattern.starts_with("*.");
             if wildcard_inside || bad_prefix {
                 return Err(format!("{ENFORCE_DOMAIN_WILDCARD}（{pattern}）"));
             }
@@ -109,7 +113,10 @@ mod tests {
     /// 一覧の読み方（空白・空の項目・未設定）と、`*` の書き方の確かめ。
     #[test]
     fn settings_are_read_like_load_allowed_hosts() {
-        assert_eq!(hosts(" a.example , ,b.example ").patterns(), ["a.example", "b.example"]);
+        assert_eq!(
+            hosts(" a.example , ,b.example ").patterns(),
+            ["a.example", "b.example"]
+        );
         assert_eq!(hosts(" , ").patterns(), DEFAULT_ALLOWED_HOSTS);
         assert_eq!(
             AllowedHosts::from_setting(None).unwrap().patterns(),

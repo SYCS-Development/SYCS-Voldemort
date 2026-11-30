@@ -163,7 +163,8 @@ mod tests {
     /// 小数は Python の repr（`1e-05`・`10.0`・`0.30000000000000004`）、整数は桁のまま、鍵は入れた順に書くこと。
     #[test]
     fn numbers_and_key_order_follow_python() {
-        let value = json!({"z": 1e-05, "a": 10.0, "m": 0.30000000000000004, "big": u64::MAX, "neg": -7});
+        let value =
+            json!({"z": 1e-05, "a": 10.0, "m": 0.30000000000000004, "big": u64::MAX, "neg": -7});
         assert_eq!(
             dumps(&value, COMPACT),
             r#"{"z":1e-05,"a":10.0,"m":0.30000000000000004,"big":18446744073709551615,"neg":-7}"#

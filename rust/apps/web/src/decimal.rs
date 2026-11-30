@@ -83,7 +83,8 @@ impl Decimal {
         };
         let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
         let all_digits = |part: &str| part.bytes().all(|b| b.is_ascii_digit());
-        if (whole.is_empty() && fraction.is_empty()) || !all_digits(whole) || !all_digits(fraction) {
+        if (whole.is_empty() && fraction.is_empty()) || !all_digits(whole) || !all_digits(fraction)
+        {
             return Err(invalid());
         }
         let mut exponent: i64 = match exponent_text {
@@ -220,11 +221,20 @@ impl fmt::Display for Decimal {
         let dot = if exponent <= 0 && left > -6 { left } else { 1 };
         let at = |n: i64| usize::try_from(n).unwrap_or(0);
         let (whole, fraction) = if dot <= 0 {
-            ("0".to_string(), format!(".{}{digits}", "0".repeat(at(-dot))))
+            (
+                "0".to_string(),
+                format!(".{}{digits}", "0".repeat(at(-dot))),
+            )
         } else if dot >= count {
-            (format!("{digits}{}", "0".repeat(at(dot - count))), String::new())
+            (
+                format!("{digits}{}", "0".repeat(at(dot - count))),
+                String::new(),
+            )
         } else {
-            (digits[..at(dot)].to_string(), format!(".{}", &digits[at(dot)..]))
+            (
+                digits[..at(dot)].to_string(),
+                format!(".{}", &digits[at(dot)..]),
+            )
         };
         let sign = if self.negative { "-" } else { "" };
         if left == dot {
@@ -265,7 +275,9 @@ mod tests {
         ] {
             assert_eq!(d(text).to_string(), want, "{text}");
         }
-        for bad in ["", ".", "abc", "1e", "1_000", "nan", "Infinity", "--1", "1.2.3", "0x10"] {
+        for bad in [
+            "", ".", "abc", "1e", "1_000", "nan", "Infinity", "--1", "1.2.3", "0x10",
+        ] {
             assert!(Decimal::parse(bad).is_err(), "{bad}");
         }
     }
@@ -279,11 +291,24 @@ mod tests {
         // 正確な値は 99999999999.9999999999999999999（30 桁）。28 桁へ丸めると繰り上がる。
         assert_eq!(product.to_string(), "100000000000.0000000000000000");
         assert_eq!(product.trunc_int().unwrap(), 100_000_000_000);
-        assert_eq!(product.multiply(d("0.9167")).unwrap().trunc_int().unwrap(), 91_670_000_000);
+        assert_eq!(
+            product.multiply(d("0.9167")).unwrap().trunc_int().unwrap(),
+            91_670_000_000
+        );
         let gold = d("21345.6789").multiply(d("10.0")).unwrap();
         assert_eq!(gold.trunc_int().unwrap(), 213_456);
-        assert_eq!(gold.multiply(d("0.75")).unwrap().trunc_int().unwrap(), 160_092);
-        assert_eq!(d("33.3333").multiply(d("3.0")).unwrap().trunc_int().unwrap(), 99);
+        assert_eq!(
+            gold.multiply(d("0.75")).unwrap().trunc_int().unwrap(),
+            160_092
+        );
+        assert_eq!(
+            d("33.3333")
+                .multiply(d("3.0"))
+                .unwrap()
+                .trunc_int()
+                .unwrap(),
+            99
+        );
         assert_eq!(d("-2.5").trunc_int().unwrap(), -2);
         assert_eq!(d("1E+3").trunc_int().unwrap(), 1000);
         assert_eq!(d("0.0000").trunc_int().unwrap(), 0);

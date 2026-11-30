@@ -14,7 +14,8 @@ use serde_json::{Map, Value, json};
 use sycs_core::python_repr::repr_float;
 
 /// `float_parsing` の文。
-pub const FLOAT_PARSING: &str = "Input should be a valid number, unable to parse string as a number";
+pub const FLOAT_PARSING: &str =
+    "Input should be a valid number, unable to parse string as a number";
 /// `missing` の文。
 pub const FIELD_REQUIRED: &str = "Field required";
 
@@ -80,10 +81,22 @@ pub struct FloatBounds {
 }
 
 /// float の制約の 1 つ（制約の数・誤りの type・文の言い回し・ctx の鍵・満たすかの比べ方）。
-type Check = (Option<Num>, &'static str, &'static str, &'static str, fn(f64, f64) -> bool);
+type Check = (
+    Option<Num>,
+    &'static str,
+    &'static str,
+    &'static str,
+    fn(f64, f64) -> bool,
+);
 
 /// pydantic の誤りの 1 件（`{"type", "loc", "msg", "input"(, "ctx")}`）。
-pub fn error(kind: &str, field: Field<'_>, msg: String, input: Value, ctx: Option<(&str, Value)>) -> Value {
+pub fn error(
+    kind: &str,
+    field: Field<'_>,
+    msg: String,
+    input: Value,
+    ctx: Option<(&str, Value)>,
+) -> Value {
     let mut map = Map::new();
     map.insert("type".to_string(), Value::String(kind.to_string()));
     map.insert("loc".to_string(), json!([field.loc, field.name]));
@@ -98,7 +111,13 @@ pub fn error(kind: &str, field: Field<'_>, msg: String, input: Value, ctx: Optio
 }
 
 fn missing(errors: &mut Vec<Value>, field: Field<'_>) {
-    errors.push(error("missing", field, FIELD_REQUIRED.to_string(), Value::Null, None));
+    errors.push(error(
+        "missing",
+        field,
+        FIELD_REQUIRED.to_string(),
+        Value::Null,
+        None,
+    ));
 }
 
 /// str の引数（`Query(…, min_length=…, max_length=…)`）。長さは文字（符号位置）の数。
@@ -144,7 +163,11 @@ pub fn parse_float(text: &str) -> Option<f64> {
     if let Ok(value) = trimmed.parse::<f64>() {
         return Some(value);
     }
-    if trimmed.starts_with('_') || trimmed.ends_with('_') || trimmed.contains("__") || !trimmed.contains('_') {
+    if trimmed.starts_with('_')
+        || trimmed.ends_with('_')
+        || trimmed.contains("__")
+        || !trimmed.contains('_')
+    {
         return None;
     }
     trimmed.replace('_', "").parse::<f64>().ok()
@@ -166,15 +189,35 @@ pub fn float_value(
     };
     let input = || Value::String(raw.to_string());
     let Some(value) = parse_float(raw) else {
-        errors.push(error("float_parsing", field, FLOAT_PARSING.to_string(), input(), None));
+        errors.push(error(
+            "float_parsing",
+            field,
+            FLOAT_PARSING.to_string(),
+            input(),
+            None,
+        ));
         return None;
     };
     // pydantic-core の ConstrainedFloatValidator の順（le → lt → ge → gt）。比べ方は「満たさない」（NaN はどれも満たさない）。
     let checks: [Check; 4] = [
-        (bounds.le, "less_than_equal", "less than or equal to", "le", |x, b| x <= b),
+        (
+            bounds.le,
+            "less_than_equal",
+            "less than or equal to",
+            "le",
+            |x, b| x <= b,
+        ),
         (bounds.lt, "less_than", "less than", "lt", |x, b| x < b),
-        (bounds.ge, "greater_than_equal", "greater than or equal to", "ge", |x, b| x >= b),
-        (bounds.gt, "greater_than", "greater than", "gt", |x, b| x > b),
+        (
+            bounds.ge,
+            "greater_than_equal",
+            "greater than or equal to",
+            "ge",
+            |x, b| x >= b,
+        ),
+        (bounds.gt, "greater_than", "greater than", "gt", |x, b| {
+            x > b
+        }),
     ];
     for (bound, kind, words, key, holds) in checks {
         let Some(bound) = bound else {
@@ -228,7 +271,11 @@ mod tests {
         };
         let mut errors = Vec::new();
         for raw in ["0", "-1", "100000.0001", "nan", "inf", "abc"] {
-            assert_eq!(float_value(&mut errors, grams, Some(raw), None, bounds), None, "{raw}");
+            assert_eq!(
+                float_value(&mut errors, grams, Some(raw), None, bounds),
+                None,
+                "{raw}"
+            );
         }
         assert_eq!(float_value(&mut errors, grams, None, None, bounds), None);
         let msgs: Vec<&str> = errors.iter().map(|e| e["msg"].as_str().unwrap()).collect();
@@ -250,15 +297,27 @@ mod tests {
                    "input": "0", "ctx": {"gt": 0}})
         );
         let mut fine = Vec::new();
-        assert_eq!(float_value(&mut fine, grams, Some("100000"), None, bounds), Some(100_000.0));
-        assert_eq!(float_value(&mut fine, grams, None, Some(1.5), bounds), Some(1.5));
+        assert_eq!(
+            float_value(&mut fine, grams, Some("100000"), None, bounds),
+            Some(100_000.0)
+        );
+        assert_eq!(
+            float_value(&mut fine, grams, None, Some(1.5), bounds),
+            Some(1.5)
+        );
         assert!(fine.is_empty());
         let half = FloatBounds {
             ge: Some(Num::Float(0.5)),
             ..FloatBounds::default()
         };
-        assert_eq!(float_value(&mut fine, grams, Some("0.25"), None, half), None);
-        assert_eq!(fine[0]["msg"], "Input should be greater than or equal to 0.5");
+        assert_eq!(
+            float_value(&mut fine, grams, Some("0.25"), None, half),
+            None
+        );
+        assert_eq!(
+            fine[0]["msg"],
+            "Input should be greater than or equal to 0.5"
+        );
     }
 
     /// str の長さ（空白も 1 文字に数える）と、無い欄・空の欄の違い。
@@ -266,9 +325,18 @@ mod tests {
     fn strings_are_checked_like_pydantic() {
         let metal = Field::query("metal");
         let mut errors = Vec::new();
-        assert_eq!(str_value(&mut errors, metal, Some(""), None, Some(1), None), None);
-        assert_eq!(str_value(&mut errors, metal, None, None, Some(1), None), None);
-        assert_eq!(str_value(&mut errors, metal, Some("ab"), None, None, Some(1)), None);
+        assert_eq!(
+            str_value(&mut errors, metal, Some(""), None, Some(1), None),
+            None
+        );
+        assert_eq!(
+            str_value(&mut errors, metal, None, None, Some(1), None),
+            None
+        );
+        assert_eq!(
+            str_value(&mut errors, metal, Some("ab"), None, None, Some(1)),
+            None
+        );
         assert_eq!(
             str_value(&mut errors, metal, Some("  "), None, Some(1), None).as_deref(),
             Some("  ")

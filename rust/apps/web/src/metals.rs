@@ -87,7 +87,9 @@ mod tests {
             let mut last = 0;
             for (grade, ratio) in metal.purity {
                 let line = format!("    \"{grade}\": {},\n", repr_float(*ratio));
-                let at = config.find(&line).unwrap_or_else(|| panic!("{line:?} が無い"));
+                let at = config
+                    .find(&line)
+                    .unwrap_or_else(|| panic!("{line:?} が無い"));
                 assert!(at > last, "{grade} の並びが config.py と違う");
                 last = at;
             }

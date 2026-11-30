@@ -85,7 +85,10 @@ impl FakePrices {
     /// 呼ばれたときに止める印の誤り）。
     pub fn from_service(service: &Value) -> Self {
         let rows = match service.get("load_latest_rows") {
-            None => Err(Crash::new("NotInTheCase", "例に書いていない load_latest_rows")),
+            None => Err(Crash::new(
+                "NotInTheCase",
+                "例に書いていない load_latest_rows",
+            )),
             Some(spec) if spec.get("$raise").is_some() => Err(Crash::new(
                 spec["$raise"].as_str().unwrap(),
                 spec["message"].as_str().unwrap_or_default(),

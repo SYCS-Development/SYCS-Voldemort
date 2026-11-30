@@ -27,7 +27,10 @@ impl QueryParams {
                 continue;
             }
             let (name, value) = field.split_once('=').unwrap_or((field, ""));
-            pairs.push((unquote_plus(name.as_bytes()), unquote_plus(value.as_bytes())));
+            pairs.push((
+                unquote_plus(name.as_bytes()),
+                unquote_plus(value.as_bytes()),
+            ));
         }
         Self { pairs }
     }
