@@ -31,7 +31,16 @@ FROM debian:bookworm-slim AS runtime
 # fonts-noto-cjk は地震の震度の札の文字（NotoSansCJK-Bold.ttc）。Python の本番のイメージの apt と
 # 同じファイル（bookworm と trixie で同じハッシュ。crates/sycs-text の tests/golden.rs が確かめる）。
 # ffmpeg は DJAudio（yt-dlp が MP3 に変換し、カバー画像とメタデータを埋め込む）。Python のイメージと同じく apt のもの。
-RUN apt-get update \
+#
+# **この層は大きい（圧縮して 240 MiB。ほとんどが fonts-noto-cjk と ffmpeg）。** CI は、前に GHCR に置いたイメージの
+# 層を使い回す（.github/workflows/rust.yml の image。使い回せば層の印〔digest〕が変わらないので、本番は再デプロイで
+# この層を取り直さずに済む。作り直すと、中身が同じでも印が変わり、本番は 240 MiB を取り直す）。使い回している間は
+# apt の更新が入らないので、CI が週ごとに変わる印（APT_REFRESH。例 2026-W49）を渡して、週に 1 回は作り直させる。
+# 印を渡さなければ（本番の compose が BOT_DOCKERFILE でここから作るとき）、既定の値のまま、その場で作る。
+# 土台（debian:bookworm-slim）が新しくなったときも、使い回さずに作り直しになる。
+ARG APT_REFRESH=unset
+RUN echo "apt layer stamp: ${APT_REFRESH}" \
+    && apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates tzdata fonts-noto-cjk libopus0 ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 # yt-dlp は DJAudio が URL を落とすのに使う。Python のイメージと同じく、イメージを作るときの最新の GitHub の
