@@ -72,8 +72,10 @@ sudo -u netdata /usr/libexec/netdata/plugins.d/go.d.plugin -d -m prometheus
 | `sycs_bot_gateway_latency_seconds` | gauge | Discord ゲートウェイまでの往復（秒） |
 | `sycs_web_cache_items_*` | gauge | ワーカーごとの一次キャッシュ件数 |
 
-`app` に入る値は `bot`、`admin`、`web-<PID>` です。web はワーカーごとに別系列に
-なるので、どのワーカーが落ちたかが分かります。
+`app` に入る値は `bot`、`admin`、`cdn`（Rust の配信）、`web-<PID>` です。Python の web はワーカーごとに
+別系列になるので、どのワーカーが落ちたかが分かります。Rust の Web は 1 プロセスで、いつも `web-1` です
+（Python と Rust を入れ替えたときは、止めた側の名前が 0 のまま残ります。消し方は
+[UPGRADE.ja.md](UPGRADE.ja.md) の 8. の「古い心拍を消す」）。
 
 ### 生存を「消える」ではなく 0 で表している理由
 

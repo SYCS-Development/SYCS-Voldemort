@@ -548,9 +548,16 @@ DB の接続先は使われない番地・見出しは名前の順。
 
 ---
 
-## 10. 切り替えと戻し方（考え方。手順は W3-9 で UPGRADE に書く）
+## 10. 切り替えと戻し方（考え方。手順は `docs/UPGRADE.ja.md` の 8.）
 
-- compose の既定は Python のまま。Rust の Web は profile の中のサービス（`sycs-voldemort-web-rs`）、nginx の Web の
+**W3-9 で形を変えた。** 下は計画の段の案（Rust の Web を別のサービスにして、nginx の上流を切り替える）。作ったのは、
+Bot・管理画面と同じ「同じ名前のコンテナ（`sycs-voldemort-web`）のイメージを、環境変数 3 つ（`WEB_IMAGE`・
+`WEB_PULL_POLICY`・`WEB_DOCKERFILE`）で入れ替える」形。本人が Bot と管理画面で同じ操作をしていて、足すものが少なく、
+nginx を触らずに済むため。Python と Rust は同時には動かない（作り直す数秒のあいだ `/api` が 502 になる）。
+下の「両方が同時に動いても」は、いまの形では起きないが、同じ DB・同じ lock を使う作りはそのまま（Web を
+複数にするときに効く）。
+
+- （案）compose の既定は Python のまま。Rust の Web は profile の中のサービス（`sycs-voldemort-web-rs`）、nginx の Web の
   上流は環境変数で `sycs-voldemort-web:8000` ↔ `sycs-voldemort-web-rs:8000` を切り替える（w01 の形）
 - 同じ DB・同じ表・同じ Valkey の鍵・同じ VAPID のファイル・同じ advisory lock なので、**両方が同時に動いても
   定期の仕事は片方だけ**、キャッシュは互いに読める、購読はそのまま届く
