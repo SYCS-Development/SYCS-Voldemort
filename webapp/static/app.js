@@ -838,7 +838,7 @@ function renderForecastReasonBox(noteEl, metalKey, item) {
       details.className = "group/details mt-1";
       const detailsLabel = document.createElement("summary");
       detailsLabel.className =
-        "inline-flex cursor-pointer list-none items-center gap-1 rounded-field py-1 pe-2 text-xs font-semibold text-primary focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden";
+        "inline-flex min-h-10 cursor-pointer list-none items-center gap-1 rounded-field py-1 pe-2 text-xs font-semibold text-primary focus-visible:outline-2 focus-visible:outline-primary sm:min-h-0 [&::-webkit-details-marker]:hidden";
       const detailsIcon = document.createElement("i");
       detailsIcon.className =
         "bi bi-chevron-right transition-transform group-open/details:rotate-90 motion-reduce:transition-none";

@@ -103,11 +103,11 @@
             </summary>
             <div id="rangeDropdownMenu" class="dropdown-content mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-box border border-base-300 bg-base-100 p-4 text-base-content shadow-lg">
               <div class="flex flex-wrap gap-2" role="group" aria-label="表示期間プリセット">
-                <button type="button" class="btn btn-sm rounded-full aria-pressed:btn-secondary" data-range-days="30" aria-pressed="false">30日</button>
-                <button type="button" class="btn btn-sm rounded-full aria-pressed:btn-secondary" data-range-days="90" aria-pressed="false">90日</button>
-                <button type="button" class="btn btn-sm rounded-full aria-pressed:btn-secondary" data-range-days="180" aria-pressed="false">180日</button>
-                <button type="button" class="btn btn-sm rounded-full aria-pressed:btn-secondary" data-range-days="365" aria-pressed="false">365日</button>
-                <button type="button" class="btn btn-sm rounded-full aria-pressed:btn-secondary" data-range-days="all" aria-pressed="true">全期間</button>
+                <button type="button" class="btn rounded-full sm:btn-sm aria-pressed:btn-secondary" data-range-days="30" aria-pressed="false">30日</button>
+                <button type="button" class="btn rounded-full sm:btn-sm aria-pressed:btn-secondary" data-range-days="90" aria-pressed="false">90日</button>
+                <button type="button" class="btn rounded-full sm:btn-sm aria-pressed:btn-secondary" data-range-days="180" aria-pressed="false">180日</button>
+                <button type="button" class="btn rounded-full sm:btn-sm aria-pressed:btn-secondary" data-range-days="365" aria-pressed="false">365日</button>
+                <button type="button" class="btn rounded-full sm:btn-sm aria-pressed:btn-secondary" data-range-days="all" aria-pressed="true">全期間</button>
               </div>
               <hr class="my-4 border-base-300" />
               <p class="mb-2 text-sm text-base-content/70">期間を指定</p>
@@ -145,7 +145,7 @@
                 <button id="pushButton" type="button" class="btn btn-primary btn-block">Push通知を有効化</button>
               </div>
             </details>
-            <button id="themeToggle" type="button" class="btn btn-ghost btn-circle" aria-label="ダークモード切り替え" aria-pressed="false" title="ダークモード切り替え">
+            <button id="themeToggle" type="button" class="btn btn-ghost btn-circle aria-pressed:border-transparent aria-pressed:bg-transparent aria-pressed:shadow-none aria-pressed:hover:bg-base-200" aria-label="ダークモード切り替え" aria-pressed="false" title="ダークモード切り替え">
               <i class="bi bi-moon-stars text-lg" aria-hidden="true"></i>
             </button>
           </div>
@@ -168,7 +168,7 @@
       <div id="appAlert" class="alert alert-error alert-soft alert-horizontal mb-4" role="alert" hidden>
         <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
         <span id="appAlertText" class="min-w-0"></span>
-        <button type="button" id="appAlertClose" class="btn btn-ghost btn-circle btn-sm" aria-label="閉じる">
+        <button type="button" id="appAlertClose" class="btn btn-ghost btn-circle sm:btn-sm" aria-label="閉じる">
           <i class="bi bi-x-lg" aria-hidden="true"></i>
         </button>
       </div>
