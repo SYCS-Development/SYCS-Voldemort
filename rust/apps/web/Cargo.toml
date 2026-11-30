@@ -1,7 +1,7 @@
 [package]
 name = "sycs-webapp"
 version = "0.1.0"
-description = "貴金属の公開サイト（rust-05）の API。Python の webapp を置き換える（W3-1: 骨組み・ミドルウェア・純度の一覧・値段の計算）"
+description = "貴金属の公開サイト（rust-05）の API。Python の webapp を置き換える（W3-1: 骨組み・ミドルウェア・純度の一覧・値段の計算、W3-3: 相場の読み方と履歴）"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -23,6 +23,8 @@ indexmap = { workspace = true }
 redis = { workspace = true, features = ["tokio-comp", "connection-manager"] }
 # 答えの JSON を、入れた鍵の順のまま読み書きする（Python の dict と同じ順）。
 serde_json = { workspace = true, features = ["preserve_order"] }
+# 値段の置き場（Postgres の metal_price_daily と alembic_version。W3-3）。Bot・管理画面と同じ版・同じ features。
+sqlx = { workspace = true, features = ["runtime-tokio", "postgres"] }
 sycs-core = { workspace = true }
 sycs-web = { workspace = true }
 tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
@@ -33,5 +35,7 @@ tracing = { workspace = true }
 rustix = { workspace = true, features = ["time"] }
 
 [dev-dependencies]
+# Postgres の接続先の組み立てのテストで、パスワードのファイルを置く（sycs-core のテストと同じ）。
+tempfile = { workspace = true }
 # 偽物の Valkey（RESP を話す小さな受け口）を読み書きする。
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }

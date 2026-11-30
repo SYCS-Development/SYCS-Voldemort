@@ -7,8 +7,9 @@
 //! - 死活と数: Valkey へ（`VALKEY_URL`。報告の名前は `web-<pid>`、ゲージは一次キャッシュの件数 4 つ。Python と同じ）
 //! - 信頼するプロキシ: `TRUSTED_PROXY_CIDRS`（Python と同じ 2 通りの読み方。[`sycs_webapp::config`]）
 //!
-//! 値段の置き場（Postgres）はまだつながない（W3-3）。いまは `/api/prices/calculate` が値段を読みに行くと 500 になる
-//! （本番に出すのは W3-9）。
+//! 値段の置き場は Postgres の `metal_prices`（`POSTGRES_DSN` か `POSTGRES_*`。[`sycs_webapp::db`]）。つなぐのは最初に
+//! 読むとき。起動のときに表の版（Alembic の `0005`）を確かめてログに残す（違えば定期の仕事を動かさない。定期の仕事は
+//! W3-5 が足す）。本番に出すのは W3-9。
 //!
 //! `--self-check` を付けると、127.0.0.1 の空いた口で待ち受けて、自分の `/health` に 1 回尋ね、答えを読めたら 0 で終わる
 //! （イメージの `cpu-check` の段が、本番の CPU のふりでこれを通す。W3-9）。
@@ -24,7 +25,9 @@ use tracing::{error, info};
 use sycs_webapp::app::{self, WebApp};
 use sycs_webapp::clock;
 use sycs_webapp::config::Config;
+use sycs_webapp::db;
 use sycs_webapp::shared::SharedCache;
+use sycs_webapp::store_pg::PgPriceStore;
 use sycs_webapp::{APP_NAME, metrics_name};
 
 /// 待ち受けのポートの既定（Python の `WEB_PORT` と同じ）。
@@ -57,7 +60,21 @@ async fn main() -> ExitCode {
         config.allowed_hosts.patterns().join(",")
     );
     let shared = Arc::new(SharedCache::from_env(&env));
-    let app = Arc::new(WebApp::new(config, clock::system(), shared));
+    let pool = match db::connect_lazy(&env) {
+        Ok(pool) => pool,
+        Err(e) => {
+            error!("Postgres の接続先が読めません（POSTGRES_DSN か POSTGRES_*）: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let app = WebApp::new(config, clock::system(), shared)
+        .with_prices(Arc::new(PgPriceStore::new(pool.clone())));
+    let app = Arc::new(app);
+    // 表の版の確かめ（Python の lifespan の init_db の代わり。Rust は移行をしない。計画 11. の 3）。要求は待たずに受ける。
+    // 定期の仕事（W3-5）は、この答えが真のときだけ始める。
+    tokio::spawn(async move {
+        db::startup_schema_check(&pool).await;
+    });
     let reporter = Arc::new(Reporter::from_env(&metrics_name(), &env));
     let interval = sycs_web::metrics::report_interval(&env);
     let gauges = Arc::clone(&app);

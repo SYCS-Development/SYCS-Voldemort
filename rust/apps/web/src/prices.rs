@@ -1,9 +1,10 @@
 //! 値段の API。Python の `webapp/app.py` の `purity_options`・`calculate_by_purity` と、最新の値段
-//! （`_get_latest_prices`）。計画の 2. と 4.4。
+//! （`_get_latest_prices`・`_latest_prices_public`）。計画の 2. と 4.4。
 //!
 //! - 最新の値段は、金属ごとに `{"date", "price_per_gram", "delta_from_previous"}`（**値段は文字のまま**。Decimal に戻して
 //!   計算するので float にしない）。鍵 `latest:<JST の今日>` で 20 秒覚える（二次は `sycs:web:latest:…`。Python と同じ形
-//!   なので、切り替えの間は互いが書いたものを読む）
+//!   なので、切り替えの間は互いが書いたものを読む）。履歴の API（[`crate::history`]）は、これを float にして答えに入れる
+//!   （[`public_latest`]）
 //! - 計算は `int(値段 × グラム)`・`int(値段 × グラム × 純度)`（Decimal。[`crate::decimal`]）。鍵
 //!   `calculate:<行の日付>:<金属>:<Decimal(str(grams)) の .4f>` で 20 秒覚える。鍵はグラムを 4 桁に丸めるので、
 //!   `grams=10` のあとの `grams=10.00004` は 1 回目の答え（grams は 10.0）をそのまま返す（Python のまま。計画の 12.）
@@ -89,6 +90,54 @@ pub async fn latest_prices(app: &WebApp) -> Result<Value, Crash> {
         .set(&cache_key, snapshot.clone(), None)
         .await;
     Ok(snapshot)
+}
+
+/// 答え用の最新の値段（Python の `_latest_prices_public`）。金属の並びは [`METALS`]、値段と前日差は float か null、
+/// 日付はそのまま。中身はキャッシュから戻ったものでもよい（Python と同じく、辞書でなければ `AttributeError`）。
+pub fn public_latest(snapshot: &Value) -> Result<Value, Crash> {
+    let Value::Object(snapshot) = snapshot else {
+        return Err(no_get("latest_snapshot"));
+    };
+    let mut latest = Map::new();
+    for metal in METALS {
+        // Python の `snapshot.get(metal_key, {})`。
+        let item = snapshot
+            .get(metal.key)
+            .cloned()
+            .unwrap_or_else(|| json!({}));
+        let Value::Object(item) = item else {
+            return Err(no_get("item"));
+        };
+        let date = item.get("date").cloned().unwrap_or(Value::Null);
+        let price = python_float(item.get("price_per_gram"))?;
+        let delta = python_float(item.get("delta_from_previous"))?;
+        let entry = json!({"date": date, "price_per_gram": price, "delta_from_previous": delta});
+        latest.insert(metal.key.to_string(), entry);
+    }
+    Ok(Value::Object(latest))
+}
+
+/// `float(x) if x is not None else None`（文字は前後の空白を落として 10 進から最も近い float に。数はそのまま。
+/// NaN・無限大は JSON にできないので 500）。
+fn python_float(value: Option<&Value>) -> Result<Value, Crash> {
+    let number = match value {
+        None | Some(Value::Null) => return Ok(Value::Null),
+        Some(Value::String(text)) => text.trim().parse::<f64>().map_err(|_| {
+            Crash::new(
+                "ValueError",
+                format!("could not convert string to float: {text:?}"),
+            )
+        })?,
+        Some(Value::Number(number)) => number.as_f64().unwrap_or(f64::NAN),
+        Some(Value::Bool(flag)) => f64::from(u8::from(*flag)),
+        Some(_) => {
+            return Err(Crash::new(
+                "TypeError",
+                "float() argument must be a string or a real number",
+            ));
+        }
+    };
+    float_json(number)
 }
 
 /// `Decimal(value)`（キャッシュから戻した値段。文字か整数。Python は小数も読むが、Python と Rust が書くのはいつも文字）。
@@ -269,5 +318,36 @@ mod tests {
         );
         assert_eq!(decimal_of(&json!(7)).unwrap().to_string(), "7");
         assert_eq!(decimal_of(&json!(1.5)).unwrap_err().kind, "TypeError");
+    }
+
+    /// 答え用の最新の値段（文字は float に、無い金属は全部 null、辞書でなければ・NaN なら 500）。
+    #[test]
+    fn latest_prices_become_floats() {
+        let snapshot = json!({
+            "gold": {"date": "2026-11-27", "price_per_gram": "21345.6789", "delta_from_previous": "-123.4500"},
+            "platinum": {"date": "2026-11-26", "price_per_gram": "7123.0000", "delta_from_previous": null},
+        });
+        let text = dumps(&public_latest(&snapshot).unwrap(), COMPACT);
+        assert_eq!(
+            text,
+            concat!(
+                r#"{"gold":{"date":"2026-11-27","price_per_gram":21345.6789,"delta_from_previous":-123.45},"#,
+                r#""silver":{"date":null,"price_per_gram":null,"delta_from_previous":null},"#,
+                r#""platinum":{"date":"2026-11-26","price_per_gram":7123.0,"delta_from_previous":null}}"#
+            )
+        );
+        let numbers = json!({"silver": {"date": "x", "price_per_gram": 265, "delta_from_previous": true}});
+        let silver = &public_latest(&numbers).unwrap()["silver"];
+        assert_eq!(
+            dumps(silver, COMPACT),
+            r#"{"date":"x","price_per_gram":265.0,"delta_from_previous":1.0}"#
+        );
+        assert_eq!(public_latest(&json!([])).unwrap_err().kind, "AttributeError");
+        let not_a_row = json!({"gold": "21345.6789"});
+        assert_eq!(public_latest(&not_a_row).unwrap_err().kind, "AttributeError");
+        let nan = json!({"gold": {"price_per_gram": "NaN"}});
+        assert_eq!(public_latest(&nan).unwrap_err().kind, "ValueError");
+        let list = json!({"gold": {"price_per_gram": []}});
+        assert_eq!(public_latest(&list).unwrap_err().kind, "TypeError");
     }
 }

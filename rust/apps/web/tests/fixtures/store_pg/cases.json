@@ -1,0 +1,40 @@
+{
+ "note": "表は空から始める。行は日付の順と違う順に入れる（並びは id ではなく日付で決まることを見る）。表にだけある金属（copper・zinc）は、どの期間でも同じ日に初めて出てこないようにしてある（Python では同じ日の中の並びが決まっていないため）",
+ "steps": [
+  {"name": "latest_on_empty", "fn": "load_latest_rows"},
+  {"name": "history_on_empty", "fn": "load_history", "days": 365, "end_date": "2026-11-28"},
+  {"name": "earliest_on_empty", "fn": "load_earliest_snapshot_date"},
+  {
+   "name": "insert_rows",
+   "insert": [
+    {"metal_key": "gold", "metal_code": "XAU", "snapshot_date": "2026-11-27", "price_per_gram": "21345.6789", "delta_from_previous": "-123.4500"},
+    {"metal_key": "silver", "metal_code": "XAG", "snapshot_date": "2026-11-27", "price_per_gram": "265.4321", "delta_from_previous": "0.4321"},
+    {"metal_key": "gold", "metal_code": "XAU", "snapshot_date": "2016-12-01", "price_per_gram": "20001.5000", "delta_from_previous": "1.5000"},
+    {"metal_key": "platinum", "metal_code": "XPT", "snapshot_date": "2026-11-26", "price_per_gram": "7123.0000", "delta_from_previous": "23.0000"},
+    {"metal_key": "gold", "metal_code": "XAU", "snapshot_date": "2026-11-28", "price_per_gram": "99999999999999.9999", "delta_from_previous": "0.0000"},
+    {"metal_key": "copper", "metal_code": "XCU", "snapshot_date": "2026-11-26", "price_per_gram": "0.0001", "delta_from_previous": "-1.2344"},
+    {"metal_key": "gold", "metal_code": "XAU", "snapshot_date": "2026-11-20", "price_per_gram": "21000.1234", "delta_from_previous": "-0.0001"},
+    {"metal_key": "zinc", "metal_code": "XZN", "snapshot_date": "2026-11-24", "price_per_gram": "0.5000", "delta_from_previous": null},
+    {"metal_key": "gold", "metal_code": "XAU", "snapshot_date": "2016-11-30", "price_per_gram": "20000.0000", "delta_from_previous": null},
+    {"metal_key": "platinum", "metal_code": "XPT", "snapshot_date": "2026-11-24", "price_per_gram": "7100.0000", "delta_from_previous": null},
+    {"metal_key": "gold", "metal_code": "XAU", "snapshot_date": "2026-11-26", "price_per_gram": "21469.1289", "delta_from_previous": "69.1289"},
+    {"metal_key": "copper", "metal_code": "XCU", "snapshot_date": "2026-11-22", "price_per_gram": "1.2345", "delta_from_previous": null},
+    {"metal_key": "gold", "metal_code": "XAU", "snapshot_date": "2026-11-25", "price_per_gram": "21400.0000", "delta_from_previous": "300.0000"},
+    {"metal_key": "silver", "metal_code": "XAG", "snapshot_date": "2026-11-21", "price_per_gram": "265.0000", "delta_from_previous": null},
+    {"metal_key": "gold", "metal_code": "XAU", "snapshot_date": "2026-11-22", "price_per_gram": "21100.0000", "delta_from_previous": "99.8766"}
+   ]
+  },
+  {"name": "latest_rows", "fn": "load_latest_rows"},
+  {"name": "history_last_week", "fn": "load_history", "days": 7, "end_date": "2026-11-28"},
+  {"name": "history_one_day", "fn": "load_history", "days": 1, "end_date": "2026-11-27"},
+  {"name": "history_ten_years", "fn": "load_history", "days": 3650, "end_date": "2026-11-28"},
+  {"name": "history_in_the_past", "fn": "load_history", "days": 3, "end_date": "2026-11-26"},
+  {"name": "history_zero_days", "fn": "load_history", "days": 0, "end_date": "2026-11-27"},
+  {"name": "earliest", "fn": "load_earliest_snapshot_date"},
+  {"name": "delete_latest_gold", "sql": "DELETE FROM metal_price_daily WHERE metal_key = 'gold' AND snapshot_date >= '2026-11-27'"},
+  {"name": "latest_after_delete", "fn": "load_latest_rows"},
+  {"name": "delete_old_rows", "sql": "DELETE FROM metal_price_daily WHERE snapshot_date < '2016-12-01'"},
+  {"name": "earliest_after_delete", "fn": "load_earliest_snapshot_date"},
+  {"name": "history_ten_years_after_delete", "fn": "load_history", "days": 3650, "end_date": "2026-11-28"}
+ ]
+}

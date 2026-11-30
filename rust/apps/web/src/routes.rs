@@ -17,6 +17,7 @@ use tracing::debug;
 
 use crate::app::{Handler, Req, WebApp, handler};
 use crate::errors::{Failure, HttpError};
+use crate::history;
 use crate::prices;
 
 /// SPA の受け皿が index.html にしない、予約の先頭（Python の `RESERVED_TOP_LEVEL_PATHS`）。
@@ -37,7 +38,7 @@ pub fn default_routes() -> Vec<Route<Handler>> {
     vec![
         // `/`・`/index.html`・`/sw.js`・`/manifest.webmanifest` は nginx（W3-2）。
         Route::new("/health", &get, handler(health)),
-        // W3-3: `GET /api/prices/history`。
+        Route::new("/api/prices/history", &get, handler(history::price_history)),
         // W3-6: `GET /api/prices/forecast-weekly`。
         Route::new("/api/purity/options", &get, handler(prices::purity_options)),
         // W3-7: `GET /api/push/public-key`・`POST /api/push/subscribe`・`POST /api/push/unsubscribe`。
@@ -83,7 +84,7 @@ mod tests {
         assert_eq!(count, RESERVED_TOP_LEVEL_PATHS.len());
     }
 
-    /// 表の最後が受け皿で、Python の登録の順（health → purity → calculate）であること。
+    /// 表の最後が受け皿で、Python の登録の順（health → history → purity → calculate）であること。
     #[test]
     fn the_table_keeps_the_python_order() {
         let templates: Vec<String> = default_routes()
@@ -94,6 +95,7 @@ mod tests {
             templates,
             [
                 "/health",
+                "/api/prices/history",
                 "/api/purity/options",
                 "/api/prices/calculate",
                 "/{page_path:path}",

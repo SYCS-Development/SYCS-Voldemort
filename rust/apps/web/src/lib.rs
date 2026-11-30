@@ -17,18 +17,25 @@
 //! - [`clock`] 時計（JST の今日と、Python の `time.monotonic()` と同じ時計）
 //! - [`shared`] 共有キャッシュ（Valkey。Python の `services/shared_cache.py`。遮断器つき）
 //! - [`cache`] 応答のキャッシュ（一次＝プロセス内・二次＝Valkey。Python の `webapp/cache.py`）
-//! - [`params`] FastAPI の `Query` の読み方と pydantic の検証の言葉（str・float）
+//! - [`params`] FastAPI の `Query` の読み方と pydantic の検証の言葉（str・float・int・bool・date）
+//! - [`dates`] pydantic の date の読み方（speedate の写し）と、Python の `date` の範囲・書き方
 //! - [`decimal`] Python の `Decimal`（28 桁の文脈・偶数への丸め・`int()`・`.4f`）
 //! - [`metals`] 金属と純度の表（Python の `config.METAL_COMMANDS`）
-//! - [`store`] 値段の置き場の口（Postgres は W3-3。テストは偽物）
+//! - [`store`] 値段の置き場の口（本物は [`store_pg`]。テストは偽物）
+//! - [`store_pg`] Postgres の `metal_price_daily` の読み方（Python の `webapp/snapshot_service.py`）
+//! - [`db`] Postgres への接続の束（`POSTGRES_*`）と、表の版（Alembic の `0005`）の確かめ
 //! - [`prices`] `/api/purity/options`・`/api/prices/calculate` と最新の値段（`_get_latest_prices`）
+//! - [`history`] `/api/prices/history`（範囲の計算・date の検証）
 
 pub mod app;
 pub mod cache;
 pub mod clock;
 pub mod config;
+pub mod dates;
+pub mod db;
 pub mod decimal;
 pub mod errors;
+pub mod history;
 pub mod hosts;
 pub mod metals;
 pub mod params;
@@ -38,6 +45,7 @@ pub mod routes;
 pub mod security;
 pub mod shared;
 pub mod store;
+pub mod store_pg;
 
 /// ログの名前（`web.log`・`web.jsonl`。Python の `web_main.py` と同じ）。
 pub const APP_NAME: &str = "web";

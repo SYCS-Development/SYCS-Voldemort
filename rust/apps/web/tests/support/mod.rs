@@ -2,7 +2,7 @@
 //! starlette の TestClient で叩いて作った）と、Rust の答えを突き合わせる道具。
 //!
 //! 例ごとに新しい app（キャッシュとレート制限が空。Valkey は使わない）を作り、要求を 1 つずつ [`WebApp::respond`] に
-//! 渡して、状態・見出し・本文と、偽物の置き場に届いた呼び出しを比べる（計画の 8.1）:
+//! 渡して、状態・見出し・本文と、偽物の置き場に届いた呼び出し（関数の名前と引数）を比べる（計画の 8.1）:
 //!
 //! - 設定は基準の `env` から組む。時計は基準の `now` に止める（単調な時計も止める。1 つの例は窓の 60 秒より十分短い）
 //! - 要求: method・target（パスと問い合わせ。Python が実際に送ったもの）・見出し（`host` が無ければ TestClient と同じ
@@ -11,6 +11,8 @@
 //!   （HEAD は比べない。hyper も本文を送らない）
 //! - **圧縮は nginx に任せる**（計画 11. の 4）ので、Python が gzip で返した例は、圧縮しないときの見出し
 //!   （`content-encoding` を除き、本文の長さの `content-length` を足したもの）と比べる
+//! - 置き場への呼び出しは、Python の道具と同じ形（`{"fn", "args", "kwargs"}`。DB のセッションは `{"$session": true}`）
+//!   で控えて比べる
 //!
 //! 使わない道具があるテストもあるので、未使用の警告は止めてある。
 #![allow(dead_code)]
@@ -21,14 +23,14 @@ use std::sync::{Arc, Mutex, PoisonError};
 use axum::body::Bytes;
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Method};
 use chrono::{DateTime, NaiveDate, Utc};
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 use sycs_web::reply::Reply;
 use sycs_webapp::app::{Incoming, WebApp};
 use sycs_webapp::clock::FixedClock;
 use sycs_webapp::config::Config;
 use sycs_webapp::errors::Crash;
 use sycs_webapp::shared::SharedCache;
-use sycs_webapp::store::{LatestRow, LatestRows, PriceStore, StoreFuture};
+use sycs_webapp::store::{History, HistoryPoint, LatestRow, LatestRows, PriceStore, StoreFuture};
 
 /// 例の単調な時計（どの値でもよい。止めておく）。
 pub const MONOTONIC: f64 = 1000.5;
@@ -74,61 +76,125 @@ fn marked(value: &Value, mark: &str) -> Option<String> {
     value.get(mark).and_then(Value::as_str).map(str::to_string)
 }
 
-/// 偽物の値段の置き場。例の service の `load_latest_rows` を返し、呼ばれた関数の名前を控える。
+/// `YYYY-MM-DD` の日付。
+fn day(text: &str) -> NaiveDate {
+    NaiveDate::parse_from_str(text, "%Y-%m-%d").unwrap()
+}
+
+/// 例の service の 1 つの関数の答え（書いていなければ、呼ばれたときに止める印の誤り。`{"$raise": 型, "message": 文}`
+/// ならその例外。ほかは `read` で読む）。
+fn answer<T>(service: &Value, name: &str, read: impl Fn(&Value) -> T) -> Result<T, Crash> {
+    match service.get(name) {
+        None => Err(Crash::new("NotInTheCase", format!("例に書いていない {name}"))),
+        Some(spec) if spec.get("$raise").is_some() => Err(Crash::new(
+            spec["$raise"].as_str().unwrap(),
+            spec["message"].as_str().unwrap_or_default(),
+        )),
+        Some(spec) => Ok(read(spec)),
+    }
+}
+
+/// 偽物の値段の置き場。例の service の `load_latest_rows`・`load_history`・`load_earliest_snapshot_date` を返し、
+/// 呼ばれた関数と引数を控える。
 pub struct FakePrices {
     rows: Result<LatestRows, Crash>,
-    calls: Mutex<Vec<String>>,
+    history: Result<History, Crash>,
+    earliest: Result<Option<NaiveDate>, Crash>,
+    calls: Mutex<Vec<Value>>,
 }
 
 impl FakePrices {
-    /// 例の service から作る（`{"金属": {"$row": {...}}}` か `{"$raise": 型, "message": 文}`。書いていなければ
-    /// 呼ばれたときに止める印の誤り）。
+    /// 例の service から作る（`load_latest_rows` は `{"金属": {"$row": {...}}}`、`load_history` は
+    /// `{"金属": [{"date", "price_per_gram", "delta_from_previous"}]}`、`load_earliest_snapshot_date` は
+    /// `{"$date": …}` か null）。
     pub fn from_service(service: &Value) -> Self {
-        let rows = match service.get("load_latest_rows") {
-            None => Err(Crash::new(
-                "NotInTheCase",
-                "例に書いていない load_latest_rows",
-            )),
-            Some(spec) if spec.get("$raise").is_some() => Err(Crash::new(
-                spec["$raise"].as_str().unwrap(),
-                spec["message"].as_str().unwrap_or_default(),
-            )),
-            Some(spec) => Ok(spec
-                .as_object()
+        let rows: Result<LatestRows, Crash> = answer(service, "load_latest_rows", |spec| {
+            spec.as_object()
                 .unwrap()
                 .iter()
                 .map(|(metal, row)| (metal.clone(), latest_row(&row["$row"])))
-                .collect()),
-        };
+                .collect()
+        });
+        let history = answer(service, "load_history", history_of);
+        let earliest = answer(service, "load_earliest_snapshot_date", |spec| {
+            marked(spec, "$date").map(|date| day(&date))
+        });
         Self {
             rows,
+            history,
+            earliest,
             calls: Mutex::new(Vec::new()),
         }
     }
 
-    /// 控えた呼び出しを取り出す。
-    pub fn take(&self) -> Vec<String> {
+    /// 控えた呼び出しを、Python の道具と同じ形で取り出す。
+    pub fn take_calls(&self) -> Vec<Value> {
         std::mem::take(&mut *self.calls.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// 控えた呼び出しの、関数の名前だけを取り出す。
+    pub fn take(&self) -> Vec<String> {
+        self.take_calls()
+            .iter()
+            .map(|call| call["fn"].as_str().unwrap().to_string())
+            .collect()
+    }
+
+    /// 呼び出しを控える（1 つ目の引数は DB のセッション）。
+    fn record(&self, name: &str, mut args: Vec<Value>, kwargs: Value) {
+        args.insert(0, json!({"$session": true}));
+        let call = json!({"fn": name, "args": args, "kwargs": kwargs});
+        self.calls
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(call);
     }
 }
 
 fn latest_row(row: &Value) -> LatestRow {
     let date = marked(&row["snapshot_date"], "$date").unwrap();
     LatestRow {
-        snapshot_date: NaiveDate::parse_from_str(&date, "%Y-%m-%d").unwrap(),
+        snapshot_date: day(&date),
         price_per_gram: marked(&row["price_per_gram"], "$decimal").unwrap(),
         delta_from_previous: marked(&row["delta_from_previous"], "$decimal"),
     }
 }
 
+/// 例の `load_history`（金属ごとの日次。値段は小数点つきの数で書く。本物の `load_history` も float を返す）。
+fn history_of(spec: &Value) -> History {
+    let read_point = |point: &Value| HistoryPoint {
+        date: day(point["date"].as_str().unwrap()),
+        price_per_gram: point["price_per_gram"].as_f64().unwrap(),
+        delta_from_previous: point["delta_from_previous"].as_f64(),
+    };
+    spec.as_object()
+        .unwrap()
+        .iter()
+        .map(|(metal, points)| {
+            let points = points.as_array().unwrap().iter().map(read_point).collect();
+            (metal.clone(), points)
+        })
+        .collect()
+}
+
 impl PriceStore for FakePrices {
     fn load_latest_rows(&self) -> StoreFuture<'_, LatestRows> {
-        self.calls
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push("load_latest_rows".to_string());
+        self.record("load_latest_rows", Vec::new(), json!({}));
         let rows = self.rows.clone();
         Box::pin(async move { rows })
+    }
+
+    fn load_history(&self, days: i64, end_date: NaiveDate) -> StoreFuture<'_, History> {
+        let end = json!({"$date": end_date.format("%Y-%m-%d").to_string()});
+        self.record("load_history", vec![json!(days)], json!({"end_date": end}));
+        let history = self.history.clone();
+        Box::pin(async move { history })
+    }
+
+    fn load_earliest_snapshot_date(&self) -> StoreFuture<'_, Option<NaiveDate>> {
+        self.record("load_earliest_snapshot_date", Vec::new(), json!({}));
+        let earliest = self.earliest.clone();
+        Box::pin(async move { earliest })
     }
 }
 
@@ -262,16 +328,11 @@ pub async fn run_document(data: &Value) -> (Vec<String>, usize, usize) {
             let head = request["method"] == "HEAD";
             let reply = app.respond(incoming(data, request)).await;
             let mut problems = compare_reply(&step["response"], &reply, head);
-            let want_calls: Vec<&str> = step["calls"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|call| call["fn"].as_str().unwrap())
-                .collect();
-            let got_calls = prices.take();
+            let want_calls = Value::Array(step["calls"].as_array().unwrap().clone());
+            let got_calls = Value::Array(prices.take_calls());
             if got_calls != want_calls {
                 problems.push(format!(
-                    "置き場への呼び出し: Python {want_calls:?} / Rust {got_calls:?}"
+                    "置き場への呼び出し:\n    Python {want_calls}\n    Rust   {got_calls}"
                 ));
             }
             for problem in problems {

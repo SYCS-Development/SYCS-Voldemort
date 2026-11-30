@@ -1,0 +1,411 @@
+{
+ "now": "2026-11-28T00:30:00+09:00",
+ "library": {
+  "gold_row": {"$row": {"snapshot_date": {"$date": "2026-11-27"}, "price_per_gram": {"$decimal": "21345.6789"}, "delta_from_previous": {"$decimal": "-123.4500"}}},
+  "silver_row": {"$row": {"snapshot_date": {"$date": "2026-11-27"}, "price_per_gram": {"$decimal": "265.4321"}, "delta_from_previous": {"$decimal": "1.2300"}}},
+  "platinum_row": {"$row": {"snapshot_date": {"$date": "2026-11-26"}, "price_per_gram": {"$decimal": "7123.0000"}, "delta_from_previous": null}},
+  "rows": {"gold": {"$ref": "gold_row"}, "silver": {"$ref": "silver_row"}, "platinum": {"$ref": "platinum_row"}},
+  "history": {
+   "gold": [
+    {"date": "2026-11-25", "price_per_gram": 21400.0, "delta_from_previous": null},
+    {"date": "2026-11-26", "price_per_gram": 21469.1289, "delta_from_previous": 69.1289},
+    {"date": "2026-11-27", "price_per_gram": 21345.6789, "delta_from_previous": -123.45}
+   ],
+   "silver": [{"date": "2026-11-27", "price_per_gram": 265.4321, "delta_from_previous": 1.23}],
+   "platinum": [{"date": "2026-11-26", "price_per_gram": 7123.0, "delta_from_previous": null}]
+  },
+  "empty_history": {"gold": [], "silver": [], "platinum": []}
+ },
+ "cases": [
+  {
+   "name": "default_range",
+   "note": "引数なし。今日（JST。now は UTC では前の日）までの 365 日。履歴 → 最新の値段の順に読み、最新の値段は float にして latest に入れる",
+   "service": {"load_history": {"$ref": "history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": null},
+   "requests": [{"method": "GET", "target": "/api/prices/history", "expect_status": 200}]
+  },
+  {
+   "name": "cached_within_a_case",
+   "note": "同じ問い合わせの 2 回目は history のキャッシュから返す（置き場を読まない）",
+   "service": {"load_history": {"$ref": "history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": null},
+   "requests": [{"method": "GET", "target": "/api/prices/history?days=90", "repeat": 2, "expect_status": 200}]
+  },
+  {
+   "name": "preset_days",
+   "service": {"load_history": {"$ref": "history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": null},
+   "requests": [{"method": "GET", "target": "/api/prices/history?days=30", "expect_status": 200}]
+  },
+  {
+   "name": "days_bounds",
+   "note": "days は 7 以上 3650 以下（ge・le）。範囲の外は 422",
+   "service": {"load_history": {"$ref": "history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": null},
+   "requests": [
+    {"method": "GET", "target": "/api/prices/history?days=7", "expect_status": 200},
+    {"method": "GET", "target": "/api/prices/history?days=3650", "expect_status": 200},
+    {"method": "GET", "target": "/api/prices/history?days=6", "expect_status": 422},
+    {"method": "GET", "target": "/api/prices/history?days=3651", "expect_status": 422}
+   ]
+  },
+  {
+   "name": "days_refused",
+   "note": "int として読めない（字・空・0 でない小数）は int_parsing。とても大きい数は読めて、le で落ちる。負の数は ge で落ちる",
+   "service": {"load_history": {"$ref": "history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": null},
+   "requests": [
+    {"method": "GET", "target": "/api/prices/history?days=abc", "expect_status": 422},
+    {"method": "GET", "target": "/api/prices/history?days="},
+    {"method": "GET", "target": "/api/prices/history?days=30.5"},
+    {"method": "GET", "target": "/api/prices/history?days=99999999999999999999999999999999999999999"},
+    {"method": "GET", "target": "/api/prices/history?days=-7"}
+   ]
+  },
+  {
+   "name": "days_accepted_forms",
+   "note": "pydantic は小数点のあとが 0 だけの数・+・前後の空白・1 つずつ挟んだ _・前の 0 も int として読む（管理画面の基準で確かめた読み方）。どれも 30 日なので、2 回目からはキャッシュ",
+   "service": {"load_history": {"$ref": "history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": null},
+   "requests": [
+    {"method": "GET", "target": "/api/prices/history?days=30.0"},
+    {"method": "GET", "target": "/api/prices/history?days=%2B30"},
+    {"method": "GET", "target": "/api/prices/history?days=%2030%20"},
+    {"method": "GET", "target": "/api/prices/history?days=3_0"},
+    {"method": "GET", "target": "/api/prices/history?days=030"}
+   ]
+  },
+  {
+   "name": "repeated_days",
+   "note": "同じ名前が 2 つあれば、後ろの値（starlette の QueryParams）",
+   "service": {"load_history": {"$ref": "history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": null},
+   "requests": [{"method": "GET", "target": "/api/prices/history?days=30&days=60"}]
+  },
+  {
+   "name": "all_time_from_earliest",
+   "note": "all=true なら、キャッシュを見る前に最古の日を読み、日数を（今日 − 最古の日 + 1）にする。キャッシュの鍵は all",
+   "service": {"load_history": {"$ref": "history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": {"$date": "2024-01-15"}},
+   "requests": [{"method": "GET", "target": "/api/prices/history?all=true", "expect_status": 200}]
+  },
+  {
+   "name": "all_time_clamped_low",
+   "note": "最古の日が近くても 7 日より短くしない",
+   "service": {"load_history": {"$ref": "history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": {"$date": "2026-11-25"}},
+   "requests": [{"method": "GET", "target": "/api/prices/history?all=true"}]
+  },
+  {
+   "name": "all_time_earliest_in_future",
+   "note": "最古の日が今日より後（時計が戻った DB など）でも 7 日",
+   "service": {"load_history": {"$ref": "history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": {"$date": "2026-12-05"}},
+   "requests": [{"method": "GET", "target": "/api/prices/history?all=true"}]
+  },
+  {
+   "name": "all_time_clamped_high",
+   "note": "最古の日が遠くても 3650 日より長くしない",
+   "service": {"load_history": {"$ref": "history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": {"$date": "2000-01-01"}},
+   "requests": [{"method": "GET", "target": "/api/prices/history?all=true"}]
+  },
+  {
+   "name": "all_time_without_rows",
+   "note": "行が 1 つも無ければ（最古の日が None）、days のまま（既定の 365）",
+   "service": {"load_history": {"$ref": "empty_history"}, "load_latest_rows": {}, "load_earliest_snapshot_date": null},
+   "requests": [{"method": "GET", "target": "/api/prices/history?all=true"}]
+  },
+  {
+   "name": "all_time_key_ignores_days",
+   "note": "all のキャッシュの鍵は日数を含まない。最古の日が無いときの all=true&days=30 のあとの all=true は、1 回目の答え（days は 30）を返す（Python のまま）",
+   "service": {"load_history": {"$ref": "history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": null},
+   "requests": [
+    {"method": "GET", "target": "/api/prices/history?all=true&days=30"},
+    {"method": "GET", "target": "/api/prices/history?all=true"}
+   ]
+  },
+  {
+   "name": "all_time_reads_earliest_every_time",
+   "note": "最古の日はキャッシュを見る前に読むので、2 回目（キャッシュから返す）も読む",
+   "service": {"load_history": {"$ref": "history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": {"$date": "2024-01-15"}},
+   "requests": [{"method": "GET", "target": "/api/prices/history?all=true", "repeat": 2}]
+  },
+  {
+   "name": "all_words_true",
+   "note": "pydantic の bool の読み方（真）: 1・t・y・on・yes・true（大文字小文字は問わない）。どれも最古の日を読む（真に読んだ印）。2 回目からは all の鍵のキャッシュ",
+   "service": {"load_history": {"$ref": "history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": null},
+   "requests": [
+    {"method": "GET", "target": "/api/prices/history?all=1"},
+    {"method": "GET", "target": "/api/prices/history?all=yes"},
+    {"method": "GET", "target": "/api/prices/history?all=On"},
+    {"method": "GET", "target": "/api/prices/history?all=TRUE"},
+    {"method": "GET", "target": "/api/prices/history?all=t"},
+    {"method": "GET", "target": "/api/prices/history?all=Y"}
+   ]
+  },
+  {
+   "name": "all_words_false",
+   "note": "pydantic の bool の読み方（偽）: 0・f・n・no・off・false。どれも最古の日を読まない。2 回目からは 365 の鍵のキャッシュ",
+   "service": {"load_history": {"$ref": "history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": {"$date": "2024-01-15"}},
+   "requests": [
+    {"method": "GET", "target": "/api/prices/history?all=0"},
+    {"method": "GET", "target": "/api/prices/history?all=false"},
+    {"method": "GET", "target": "/api/prices/history?all=OFF"},
+    {"method": "GET", "target": "/api/prices/history?all=No"},
+    {"method": "GET", "target": "/api/prices/history?all=f"},
+    {"method": "GET", "target": "/api/prices/history?all=N"}
+   ]
+  },
+  {
+   "name": "all_words_refused",
+   "note": "決まった語のほかは bool_parsing（空・2・前に空白のある true〔見立て: 空白は落とさない〕・truee・null）",
+   "service": {"load_history": {"$ref": "history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": null},
+   "requests": [
+    {"method": "GET", "target": "/api/prices/history?all=2"},
+    {"method": "GET", "target": "/api/prices/history?all="},
+    {"method": "GET", "target": "/api/prices/history?all=%20true"},
+    {"method": "GET", "target": "/api/prices/history?all=truee"},
+    {"method": "GET", "target": "/api/prices/history?all=null"}
+   ]
+  },
+  {
+   "name": "custom_start_and_end",
+   "note": "start か end があれば任意の範囲（custom_range は true。日数は始めから終わりまで）",
+   "service": {"load_history": {"$ref": "history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": null},
+   "requests": [{"method": "GET", "target": "/api/prices/history?start=2026-11-01&end=2026-11-20", "expect_status": 200}]
+  },
+  {
+   "name": "custom_start_only",
+   "note": "終わりが無ければ今日",
+   "service": {"load_history": {"$ref": "history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": null},
+   "requests": [{"method": "GET", "target": "/api/prices/history?start=2026-10-01"}]
+  },
+  {
+   "name": "custom_end_only",
+   "note": "始めが無ければ、終わりの 364 日前",
+   "service": {"load_history": {"$ref": "history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": null},
+   "requests": [{"method": "GET", "target": "/api/prices/history?end=2026-06-30"}]
+  },
+  {
+   "name": "custom_future_end",
+   "note": "未来の終わりは今日にする",
+   "service": {"load_history": {"$ref": "history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": null},
+   "requests": [{"method": "GET", "target": "/api/prices/history?start=2026-11-01&end=2027-01-01"}]
+  },
+  {
+   "name": "custom_reversed",
+   "note": "始めが終わりより後なら入れ替える",
+   "service": {"load_history": {"$ref": "history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": null},
+   "requests": [{"method": "GET", "target": "/api/prices/history?start=2026-11-20&end=2026-11-01"}]
+  },
+  {
+   "name": "custom_reversed_past_today",
+   "note": "入れ替えたあとの終わり（もとの始め）が未来なら、もう一度今日にする",
+   "service": {"load_history": {"$ref": "history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": null},
+   "requests": [{"method": "GET", "target": "/api/prices/history?start=2027-02-01&end=2026-11-01"}]
+  },
+  {
+   "name": "custom_both_future",
+   "note": "どちらも未来なら、今日の 1 日だけ",
+   "service": {"load_history": {"$ref": "history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": null},
+   "requests": [{"method": "GET", "target": "/api/prices/history?start=2027-01-01&end=2027-02-01"}]
+  },
+  {
+   "name": "custom_span_clamped",
+   "note": "始めは終わりの 3649 日前より前にしない（3650 日まで）",
+   "service": {"load_history": {"$ref": "history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": null},
+   "requests": [{"method": "GET", "target": "/api/prices/history?start=2000-01-01&end=2026-11-28"}]
+  },
+  {
+   "name": "custom_span_at_the_limit",
+   "note": "ちょうど 3650 日なら詰めない",
+   "service": {"load_history": {"$ref": "history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": null},
+   "requests": [{"method": "GET", "target": "/api/prices/history?start=2016-12-01"}]
+  },
+  {
+   "name": "custom_ignores_days_and_all",
+   "note": "任意の範囲では days と all は範囲に効かない（最古の日も読まない）。答えの all_time は送った値",
+   "service": {"load_history": {"$ref": "history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": {"$date": "2024-01-15"}},
+   "requests": [{"method": "GET", "target": "/api/prices/history?start=2026-11-01&days=30&all=true"}]
+  },
+  {
+   "name": "custom_still_validates_days",
+   "note": "任意の範囲でも days の検証は効く（days=1 は 422）",
+   "service": {"load_history": {"$ref": "history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": null},
+   "requests": [{"method": "GET", "target": "/api/prices/history?start=2026-11-01&days=1"}]
+  },
+  {
+   "name": "custom_key_ignores_all",
+   "note": "任意の範囲のキャッシュの鍵は all を含まない。all=true のあとの同じ範囲は、1 回目の答え（all_time は true）を返す（Python のまま）",
+   "service": {"load_history": {"$ref": "history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": null},
+   "requests": [
+    {"method": "GET", "target": "/api/prices/history?start=2026-11-01&all=true"},
+    {"method": "GET", "target": "/api/prices/history?start=2026-11-01"}
+   ]
+  },
+  {
+   "name": "custom_near_year_one",
+   "note": "0001 年に近くても、詰めたあとの始めが 0001-01-01 より後なら読める（年は 4 桁で書く）",
+   "service": {"load_history": {"$ref": "empty_history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": null},
+   "requests": [{"method": "GET", "target": "/api/prices/history?start=0001-01-01&end=0020-01-01"}]
+  },
+  {
+   "name": "custom_end_before_year_one",
+   "note": "終わりの 364 日前が 0001-01-01 より前になると、Python の date の引き算が OverflowError（素の 500）",
+   "service": {"load_history": {"$ref": "empty_history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": null},
+   "requests": [{"method": "GET", "target": "/api/prices/history?end=0001-06-30"}]
+  },
+  {
+   "name": "custom_span_before_year_one",
+   "note": "始めがあっても、終わりの 3649 日前（詰める基準）が 0001-01-01 より前になると OverflowError",
+   "service": {"load_history": {"$ref": "empty_history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": null},
+   "requests": [{"method": "GET", "target": "/api/prices/history?start=0001-01-01&end=0005-01-01"}]
+  },
+  {
+   "name": "date_midnight_forms",
+   "note": "pydantic の date は、0 時ちょうどの日時も日付として読む（区切りは T・t・空白・_、秒・小数・Z・時差つき。見立て）。うるう日も",
+   "service": {"load_history": {"$ref": "history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": null},
+   "requests": [
+    {"method": "GET", "target": "/api/prices/history?start=2026-11-01T00:00:00"},
+    {"method": "GET", "target": "/api/prices/history?start=2026-11-02%2000:00"},
+    {"method": "GET", "target": "/api/prices/history?start=2026-11-03T00:00:00Z"},
+    {"method": "GET", "target": "/api/prices/history?start=2026-11-04T00:00:00%2B09:00"},
+    {"method": "GET", "target": "/api/prices/history?start=2026-11-05t00:00"},
+    {"method": "GET", "target": "/api/prices/history?start=2026-11-06_00:00:00.000"},
+    {"method": "GET", "target": "/api/prices/history?start=2024-02-29"}
+   ]
+  },
+  {
+   "name": "date_unix_timestamps",
+   "note": "数だけの文字は UNIX 時刻（秒）として読む。0 時ちょうどなら日付（見立て。speedate の読み方）",
+   "service": {"load_history": {"$ref": "empty_history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": null},
+   "requests": [
+    {"method": "GET", "target": "/api/prices/history?end=0"},
+    {"method": "GET", "target": "/api/prices/history?end=1764547200"},
+    {"method": "GET", "target": "/api/prices/history?end=86400.0"},
+    {"method": "GET", "target": "/api/prices/history?end=-86400"}
+   ]
+  },
+  {
+   "name": "date_refused",
+   "note": "日付として読めないもの（月・日の範囲・うるう年でない 2 月 29 日・区切り・短い・空・字）。文は日時として読んだときの誤り（date_from_datetime_parsing。見立て）",
+   "service": {"load_history": {"$ref": "history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": null},
+   "requests": [
+    {"method": "GET", "target": "/api/prices/history?start=2026-13-01", "expect_status": 422},
+    {"method": "GET", "target": "/api/prices/history?start=2026-02-29"},
+    {"method": "GET", "target": "/api/prices/history?start=2026/11/01"},
+    {"method": "GET", "target": "/api/prices/history?start=2026-11-1"},
+    {"method": "GET", "target": "/api/prices/history?start="},
+    {"method": "GET", "target": "/api/prices/history?start=abc", "expect_status": 422},
+    {"method": "GET", "target": "/api/prices/history?start=abcdefghij"}
+   ]
+  },
+  {
+   "name": "date_refused_datetime_forms",
+   "note": "日時の形で読めないもの（0 時でない・時刻が無い・時が 24 以上・区切りが違う・前後の空白・時刻のあとの字。見立て）",
+   "service": {"load_history": {"$ref": "history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": null},
+   "requests": [
+    {"method": "GET", "target": "/api/prices/history?start=2026-11-01T09:30:00"},
+    {"method": "GET", "target": "/api/prices/history?start=2026-11-01T"},
+    {"method": "GET", "target": "/api/prices/history?start=2026-11-01T25:00"},
+    {"method": "GET", "target": "/api/prices/history?start=2026-11-01x"},
+    {"method": "GET", "target": "/api/prices/history?start=%202026-11-01"},
+    {"method": "GET", "target": "/api/prices/history?start=2026-11-01%20"},
+    {"method": "GET", "target": "/api/prices/history?start=2026-11-01T00:00:00x"}
+   ]
+  },
+  {
+   "name": "date_refused_numbers",
+   "note": "0 時ちょうどでない UNIX 時刻（整数・小数）、+ の付いた数、指数の形（見立て）",
+   "service": {"load_history": {"$ref": "history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": null},
+   "requests": [
+    {"method": "GET", "target": "/api/prices/history?end=20261101"},
+    {"method": "GET", "target": "/api/prices/history?end=86400.5"},
+    {"method": "GET", "target": "/api/prices/history?end=%2B86400"},
+    {"method": "GET", "target": "/api/prices/history?end=1e5"}
+   ]
+  },
+  {
+   "name": "date_year_zero",
+   "note": "0000 年は speedate は読めるが Python の date にできない（見立てでは pydantic が例外を拾わず、素の 500）",
+   "service": {"load_history": {"$ref": "history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": null},
+   "requests": [{"method": "GET", "target": "/api/prices/history?start=0000-01-01"}]
+  },
+  {
+   "name": "first_error_wins",
+   "note": "誤りは引数を書いた順（days → all → start → end）に集まり、422 の文は最初の 1 つ",
+   "service": {"load_history": {"$ref": "history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": null},
+   "requests": [
+    {"method": "GET", "target": "/api/prices/history?end=bad&start=bad&all=maybe&days=1"},
+    {"method": "GET", "target": "/api/prices/history?end=bad&start=bad&all=maybe"},
+    {"method": "GET", "target": "/api/prices/history?end=bad&start=bad"},
+    {"method": "GET", "target": "/api/prices/history?end=bad"}
+   ]
+  },
+  {
+   "name": "latest_with_missing_metals",
+   "note": "最新の値段に無い金属は、latest の日付・値段・前日差が全部 null",
+   "service": {"load_history": {"$ref": "history"}, "load_latest_rows": {"gold": {"$ref": "gold_row"}}, "load_earliest_snapshot_date": null},
+   "requests": [{"method": "GET", "target": "/api/prices/history"}]
+  },
+  {
+   "name": "latest_is_cached_across_ranges",
+   "note": "最新の値段は別のキャッシュ（latest:<今日>）なので、範囲を変えた 2 回目は履歴だけを読む",
+   "service": {"load_history": {"$ref": "history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": null},
+   "requests": [
+    {"method": "GET", "target": "/api/prices/history?days=30"},
+    {"method": "GET", "target": "/api/prices/history?days=60"}
+   ]
+  },
+  {
+   "name": "unknown_metal_in_history",
+   "note": "表にだけある金属は、履歴の後ろにそのまま出る（latest には出ない）",
+   "service": {"load_history": {"$ref": "history", "with": {"copper": [{"date": "2026-11-27", "price_per_gram": 1.2345, "delta_from_previous": null}]}}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": null},
+   "requests": [{"method": "GET", "target": "/api/prices/history"}]
+  },
+  {
+   "name": "empty_history",
+   "note": "行が無ければ、金属ごとの空の並びと、全部 null の latest",
+   "service": {"load_history": {"$ref": "empty_history"}, "load_latest_rows": {}, "load_earliest_snapshot_date": null},
+   "requests": [{"method": "GET", "target": "/api/prices/history"}]
+  },
+  {
+   "name": "reading_history_fails",
+   "note": "履歴を読めなければ素の 500（見出しも付かない）",
+   "service": {"load_history": {"$raise": "RuntimeError", "message": "db down"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": null},
+   "requests": [{"method": "GET", "target": "/api/prices/history", "expect_status": 500}]
+  },
+  {
+   "name": "reading_latest_fails",
+   "note": "履歴は読めても、最新の値段を読めなければ 500",
+   "service": {"load_history": {"$ref": "history"}, "load_latest_rows": {"$raise": "RuntimeError", "message": "db down"}, "load_earliest_snapshot_date": null},
+   "requests": [{"method": "GET", "target": "/api/prices/history", "expect_status": 500}]
+  },
+  {
+   "name": "reading_earliest_fails",
+   "note": "all=true で最古の日を読めなければ 500（履歴は読まない）",
+   "service": {"load_history": {"$ref": "history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": {"$raise": "RuntimeError", "message": "db down"}},
+   "requests": [{"method": "GET", "target": "/api/prices/history?all=true", "expect_status": 500}]
+  },
+  {
+   "name": "method_not_allowed",
+   "note": "GET の経路は HEAD も POST も受けない（405 と Allow: GET）",
+   "service": {"load_history": {"$ref": "history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": null},
+   "requests": [
+    {"method": "HEAD", "target": "/api/prices/history", "expect_status": 405},
+    {"method": "POST", "target": "/api/prices/history", "expect_status": 405}
+   ]
+  },
+  {
+   "name": "trailing_slash_is_not_found",
+   "note": "末尾の / は SPA の受け皿に当たり、予約の先頭（api）なので 404",
+   "service": {"load_history": {"$ref": "history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": null},
+   "requests": [{"method": "GET", "target": "/api/prices/history/"}]
+  },
+  {
+   "name": "escaped_path",
+   "note": "% を戻してから経路を引く",
+   "service": {"load_history": {"$ref": "history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": null},
+   "requests": [{"method": "GET", "target": "/api/prices/%68istory?days=30"}]
+  },
+  {
+   "name": "history_uses_the_default_limit",
+   "note": "履歴は既定の枠（基準の env で 8 回／60 秒）で数える。9 回目は 429",
+   "service": {"load_history": {"$ref": "history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": null},
+   "requests": [
+    {"method": "GET", "target": "/api/prices/history", "repeat": 8, "expect_status": 200},
+    {"method": "GET", "target": "/api/prices/history", "expect_status": 429}
+   ]
+  }
+ ]
+}
