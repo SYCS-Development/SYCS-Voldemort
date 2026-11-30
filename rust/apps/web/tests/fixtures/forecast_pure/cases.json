@@ -1,0 +1,611 @@
+{
+ "note": "予測の計算の純粋な関数の例（generate.py の説明を見る）。小数は必ず小数点か指数を付け、NaN・無限大は {\"$float\": \"nan\"} と書く。forecast_for_metal の例は base に with を重ねた入力で呼ぶ。",
+ "histories": {
+  "walk60": {"walk": {"n": 60, "start": "2026-06-01", "price": 5000.0, "seed": 42, "step": 0.015}},
+  "walk140_gold": {"walk": {"n": 140, "start": "2026-07-13", "price": 21000.0, "seed": 101, "step": 0.012}},
+  "walk140_silver": {"walk": {"n": 140, "start": "2026-07-13", "price": 250.0, "seed": 202, "step": 0.02}},
+  "walk140_platinum": {"walk": {"n": 140, "start": "2026-07-13", "price": 7000.0, "seed": 303, "step": 0.016}},
+  "up90": {"walk": {"n": 90, "start": "2026-06-01", "price": 5000.0, "seed": 5, "step": 0.01, "drift": 0.004}},
+  "down90": {"walk": {"n": 90, "start": "2026-06-01", "price": 5000.0, "seed": 6, "step": 0.01, "drift": -0.004}},
+  "tiny60": {"walk": {"n": 60, "start": "2026-06-01", "price": 0.0003, "seed": 9, "step": 0.02, "digits": null}},
+  "huge60": {"walk": {"n": 60, "start": "2026-06-01", "price": 1e20, "seed": 10, "step": 0.01, "digits": null}},
+  "flat60": {"flat": {"n": 60, "start": "2026-06-01", "price": 4500.0}},
+  "flat_tie30": {"flat": {"n": 30, "start": "2026-06-01", "price": 1000.125}},
+  "geo60": {"geometric": {"n": 60, "start": "2026-06-01", "price": 1000.0, "rate": 0.001}},
+  "plateaus40": {"plateaus": {"start": "2026-06-01", "levels": [[100.0, 15], [101.0, 10], [100.5, 15]]}},
+  "one_point": {"items": [{"date": "2026-06-01", "price_per_gram": 100.0}]},
+  "same_day": {"items": [
+   {"date": "2026-06-01", "price_per_gram": 100.0},
+   {"date": "2026-06-01", "price_per_gram": 105.0}
+  ]},
+  "short2": {"items": [
+   {"date": "2026-06-01", "price_per_gram": 100.0},
+   {"date": "2026-06-02", "price_per_gram": 101.0}
+  ]},
+  "short3": {"items": [
+   {"date": "2026-06-01", "price_per_gram": 100.0},
+   {"date": "2026-06-02", "price_per_gram": 101.0},
+   {"date": "2026-06-04", "price_per_gram": 99.5}
+  ]},
+  "mixed_rows": {"items": [
+   {"date": "2026-06-03", "price_per_gram": 105.0},
+   {"date": "2026-06-01", "price_per_gram": 100.0},
+   {"date": "not-a-date", "price_per_gram": 100.0},
+   {"date": "2026-06-02", "price_per_gram": -5.0},
+   {"date": "2026-06-04", "price_per_gram": null},
+   {"price_per_gram": 100.0},
+   {"date": "20260605", "price_per_gram": "106.5"},
+   {"date": "2026-W23-6", "price_per_gram": 107},
+   {"date": "20260607xx", "price_per_gram": " 1_08.25 "},
+   {"date": "2026-06-08", "price_per_gram": true},
+   {"date": 20260609, "price_per_gram": 109.0},
+   {"date": "2026-06-10", "price_per_gram": "abc"},
+   {"date": "2026-06-11", "price_per_gram": [1]},
+   {"date": "2026-02-30", "price_per_gram": 110.0},
+   {"date": "2026-06-12", "price_per_gram": "nan"},
+   {"date": "2026-06-13", "price_per_gram": 0.0},
+   {"date": "2026-06-14", "price_per_gram": 111.0},
+   {"date": "2026-06-15", "price_per_gram": 112.0}
+  ]}
+ },
+ "base": {
+  "metal_key": "gold",
+  "history_items": {"$history": "walk60"},
+  "horizon_days": 7,
+  "today": "2026-08-31T00:00:00+00:00",
+  "fx_daily_factor": 0.0005,
+  "news_score": 0.1,
+  "article_count": 5,
+  "fx_available": true,
+  "llm_score": 0.2,
+  "llm_confidence": 0.5,
+  "llm_rationale": "材料に大きな偏りは無い",
+  "llm_available": true,
+  "fx_returns_by_date": {},
+  "recent_mae_pct": null,
+  "recent_coverage": null,
+  "tilt_effect": null
+ },
+ "forecast_for_metal": [
+  {
+   "name": "golden_track_record",
+   "note": "tests の ForecastForMetalGoldenTests の TRACK_RECORD と同じ入力（答え合わせの実績あり・傾きは上限に届かない・欠けなし）",
+   "with": {
+    "recent_mae_pct": 1.0,
+    "recent_coverage": 0.8,
+    "tilt_effect": {"improvement_pct": 12.5, "samples": 30, "baseline_mae_pct": 3.37, "model_mae_pct": 2.95}
+   }
+  },
+  {
+   "name": "golden_no_record_gaps_clamped",
+   "note": "tests の NO_RECORD_GAPS_CLAMPED と同じ入力（実績なし・欠け 1 つ・傾きが上限に張り付く）",
+   "with": {
+    "history_items": {"$history": "walk60", "drop": [30]},
+    "fx_daily_factor": 1.0,
+    "news_score": 1.0,
+    "llm_score": 1.0,
+    "llm_confidence": 1.0
+   }
+  },
+  {"name": "base_no_record", "note": "既定の入力のまま（実績なし・上限 75%）", "with": {}},
+  {"name": "one_point_is_none", "note": "点が 1 つ（None）", "with": {"history_items": {"$history": "one_point"}}},
+  {
+   "name": "same_day_only_is_none",
+   "note": "点は 2 つだが同じ日付（リターンが作れず None）",
+   "with": {"history_items": {"$history": "same_day"}}
+  },
+  {
+   "name": "two_points",
+   "note": "点が 2 つだけ（σ は 0、区間は片側 0.005 の最小幅）",
+   "with": {"history_items": {"$history": "short2"}}
+  },
+  {
+   "name": "mixed_rows",
+   "note": "読めない行（日付でない・負・None・文字・配列・NaN・0）を飛ばし、文字の値段・整数・真偽・ISO の週の日付・最後まで読まない日付は読む",
+   "with": {"history_items": {"$history": "mixed_rows"}}
+  },
+  {
+   "name": "unsorted_input",
+   "note": "履歴が新しい順に来ても、日付の昇順に並べ直して同じ予測になる",
+   "with": {"history_items": {"$history": "walk60", "reverse": true}}
+  },
+  {
+   "name": "string_last_price",
+   "note": "最新の値段が空白と _ を含む文字（float() は読む）",
+   "with": {"history_items": {"$history": "walk60", "set_last_price": " 4_588.66 "}}
+  },
+  {
+   "name": "flat_prices",
+   "note": "値段が平ら（σ は MAD も pstdev も 0、区間は最小幅、傾きだけが効く）",
+   "with": {"history_items": {"$history": "flat60"}}
+  },
+  {
+   "name": "constant_growth_degenerate",
+   "note": "一定の伸び（7 日リターンが全部ほぼ同じで分位点が潰れ、正規近似へ）",
+   "with": {"history_items": {"$history": "geo60"}}
+  },
+  {"name": "uptrend", "note": "上げ相場（90 日）", "with": {"history_items": {"$history": "up90"}}},
+  {"name": "downtrend", "note": "下げ相場（90 日）", "with": {"history_items": {"$history": "down90"}}},
+  {
+   "name": "samples_19_normal_approx",
+   "note": "7 日リターンが 19 本（経験分位点に 1 本足りず正規近似）",
+   "with": {"history_items": {"$history": "walk60", "take": 26}}
+  },
+  {
+   "name": "samples_20_empirical",
+   "note": "7 日リターンが 20 本（経験分位点の境目）",
+   "with": {"history_items": {"$history": "walk60", "take": 27}}
+  },
+  {
+   "name": "history_30_points",
+   "note": "履歴 30 点（信頼度 +0.05 の境目）",
+   "with": {"history_items": {"$history": "walk60", "take": 30}}
+  },
+  {
+   "name": "gaps_five_capped",
+   "note": "欠け 5 つ（減点 0.02×5 が上限 0.10 にちょうど届く）",
+   "with": {"history_items": {"$history": "walk140_gold", "drop": [10, 20, 40, 70, 100]}}
+  },
+  {
+   "name": "gaps_seven_capped",
+   "note": "欠け 7 つ（減点は 0.10 まで）",
+   "with": {"history_items": {"$history": "walk140_gold", "drop": [10, 20, 30, 40, 50, 60, 70]}}
+  },
+  {
+   "name": "monthly_gaps_gold",
+   "note": "本番の形（140 日・毎月 10〜11 日が欠ける。欠けをまたぐリターンを経過日数で割り、σ から外す）",
+   "with": {"history_items": {"$history": "walk140_gold", "drop_days_of_month": [10, 11]}, "article_count": 18}
+  },
+  {
+   "name": "silver_estimated_beta",
+   "note": "銀・140 日・為替の β を実データから推定（7 日ごとに為替の日が無い）・実績あり（本番の tilt_effect の鍵の順）",
+   "with": {
+    "metal_key": "silver",
+    "history_items": {"$history": "walk140_silver"},
+    "fx_returns_by_date": {"$fx": {"history": {"$history": "walk140_silver"}, "scale": 0.45, "noise": 0.002, "seed": 21, "skip_every": 7}},
+    "fx_daily_factor": -0.0004,
+    "news_score": 0.35,
+    "article_count": 12,
+    "llm_score": 0.4,
+    "llm_confidence": 0.6,
+    "llm_rationale": "産業需要の見出しがやや強い",
+    "recent_mae_pct": 2.3,
+    "recent_coverage": 0.71,
+    "tilt_effect": {"model_mae_pct": 2.1, "baseline_mae_pct": 2.4, "improvement_pct": 12.500000000000004, "samples": 14}
+   }
+  },
+  {
+   "name": "platinum_negative_llm",
+   "note": "白金・AI の判定が弱気（signal の並びが変わる）",
+   "with": {
+    "metal_key": "platinum",
+    "history_items": {"$history": "walk140_platinum"},
+    "fx_daily_factor": 0.0002,
+    "news_score": -0.2,
+    "llm_score": -0.8,
+    "llm_confidence": 0.9,
+    "llm_rationale": "自動車触媒の需要に弱い材料"
+   }
+  },
+  {
+   "name": "unknown_metal_default_beta",
+   "note": "表に無い金属（β の既定 0.35）",
+   "with": {"metal_key": "palladium"}
+  },
+  {
+   "name": "gold_estimated_beta",
+   "note": "金・140 日・為替の β を推定（真の β 0.7 に小さな雑音）",
+   "with": {
+    "history_items": {"$history": "walk140_gold"},
+    "fx_returns_by_date": {"$fx": {"history": {"$history": "walk140_gold"}, "scale": 0.7, "noise": 0.001, "seed": 3}}
+   }
+  },
+  {
+   "name": "beta_39_common_dates_fallback",
+   "note": "共通の日付が 39（β は既定のまま、本数 0）",
+   "with": {"fx_returns_by_date": {"$fx": {"history": {"$history": "walk60"}, "scale": 0.5, "limit": 39}}}
+  },
+  {
+   "name": "beta_40_common_dates",
+   "note": "共通の日付が 40（推定する境目）",
+   "with": {"fx_returns_by_date": {"$fx": {"history": {"$history": "walk60"}, "scale": 0.5, "limit": 40}}}
+  },
+  {
+   "name": "beta_zero_variance_fallback",
+   "note": "為替のリターンが全部同じ（分散 0 で既定）",
+   "with": {"fx_returns_by_date": {"$fx": {"history": {"$history": "walk60"}, "constant": 0.001}}}
+  },
+  {
+   "name": "beta_clamped_high",
+   "note": "推定した β が 5（上限 1.5 に丸める）",
+   "with": {"fx_returns_by_date": {"$fx": {"history": {"$history": "walk60"}, "scale": 5.0}}}
+  },
+  {
+   "name": "beta_clamped_low",
+   "note": "推定した β が -2（下限 -0.5 に丸める）",
+   "with": {"fx_returns_by_date": {"$fx": {"history": {"$history": "walk60"}, "scale": -2.0}}}
+  },
+  {
+   "name": "tilt_clamped_negative",
+   "note": "シグナルが全部弱気で、傾きが下の上限に張り付く",
+   "with": {"fx_daily_factor": -1.0, "news_score": -1.0, "llm_score": -1.0, "llm_confidence": 1.0}
+  },
+  {
+   "name": "all_signals_zero",
+   "note": "シグナルが全部 0（signal の並びは元の順のまま）",
+   "with": {"fx_daily_factor": 0.0, "news_score": 0.0, "llm_score": 0.0, "llm_confidence": 0.0}
+  },
+  {
+   "name": "negative_zero_signals",
+   "note": "負の 0 と、0 に丸まる負の数（根拠の文は -0.000%/日）",
+   "with": {"fx_daily_factor": -0.0, "news_score": -1e-09, "llm_score": -0.0, "llm_confidence": 0.5}
+  },
+  {"name": "mae_bad", "note": "直近の誤差 6.0%（減点 0.30 の端）", "with": {"recent_mae_pct": 6.0}},
+  {"name": "mae_mid", "note": "直近の誤差 3.75%（線形の真ん中）", "with": {"recent_mae_pct": 3.75}},
+  {"name": "mae_negative", "note": "直近の誤差が負（補正 0、根拠には出る）", "with": {"recent_mae_pct": -1.0}},
+  {"name": "mae_nan", "note": "直近の誤差が NaN（補正 0、根拠は nan%）", "with": {"recent_mae_pct": {"$float": "nan"}}},
+  {"name": "coverage_high", "note": "被覆率 0.95（区間を縮める）", "with": {"recent_coverage": 0.95}},
+  {"name": "coverage_zero_bound", "note": "被覆率 0（係数は上限 1.20）", "with": {"recent_coverage": 0.0}},
+  {"name": "coverage_above_one_bound", "note": "被覆率 1.5（係数は下限 0.85）", "with": {"recent_coverage": 1.5}},
+  {"name": "coverage_nan", "note": "被覆率が NaN（係数は既定、根拠は nan%）", "with": {"recent_coverage": {"$float": "nan"}}},
+  {
+   "name": "tilt_effect_worse",
+   "note": "傾きの実績が悪化",
+   "with": {
+    "recent_mae_pct": 1.0,
+    "recent_coverage": 0.8,
+    "tilt_effect": {"improvement_pct": -8.0, "samples": 20, "baseline_mae_pct": 2.0, "model_mae_pct": 2.16}
+   }
+  },
+  {
+   "name": "tilt_effect_no_change",
+   "note": "傾きの実績が変化なし（改善 0.0）",
+   "with": {"tilt_effect": {"improvement_pct": 0.0, "samples": 5, "baseline_mae_pct": 2.0, "model_mae_pct": 2.0}}
+  },
+  {
+   "name": "tilt_effect_zero_samples",
+   "note": "標本 0（行を出さない。答えの tilt_effect はそのまま返す）",
+   "with": {"tilt_effect": {"improvement_pct": 5.0, "samples": 0}}
+  },
+  {
+   "name": "tilt_effect_text_and_fraction",
+   "note": "値が文字（float() で読む）と、端数の標本（int() で切り捨て）",
+   "with": {"tilt_effect": {"improvement_pct": "3.5", "samples": 12.7, "baseline_mae_pct": " 2.5 ", "model_mae_pct": 2.4125}}
+  },
+  {
+   "name": "tilt_effect_negative_samples",
+   "note": "標本が負（Python は真とみなして行を出す）",
+   "with": {"tilt_effect": {"improvement_pct": 1.0, "samples": -3, "baseline_mae_pct": 2.0, "model_mae_pct": 1.98}}
+  },
+  {
+   "name": "tilt_effect_missing_baseline",
+   "note": "基準の誤差が無い（Python は None を .2f で書こうとして TypeError）",
+   "with": {"tilt_effect": {"improvement_pct": 5.0, "samples": 3, "model_mae_pct": 1.0}}
+  },
+  {
+   "name": "tilt_effect_empty",
+   "note": "空の辞書（行を出さず、答えの tilt_effect は None）",
+   "with": {"tilt_effect": {}}
+  },
+  {"name": "rationale_empty", "note": "AI 判定の理由が空（所見の行を出さない）", "with": {"llm_rationale": ""}},
+  {"name": "articles_8", "note": "記事 8 件（信頼度 +0.04 の境目）", "with": {"article_count": 8}},
+  {"name": "fx_unavailable", "note": "為替が取れていない（信頼度 +0.04 が無い）", "with": {"fx_available": false}},
+  {"name": "horizon_3", "note": "3 日先まで（√(日/3) で広がる）", "with": {"horizon_days": 3}},
+  {"name": "horizon_14", "note": "14 日先まで（14 日リターンで区間を作る）", "with": {"horizon_days": 14}},
+  {"name": "horizon_0_raises", "note": "0 日（日が無く、最終日を引いて IndexError）", "with": {"horizon_days": 0}},
+  {"name": "horizon_negative_raises", "note": "-1 日（math.sqrt(-1) で ValueError）", "with": {"horizon_days": -1}},
+  {"name": "year_end", "note": "年末から年をまたぐ日付", "with": {"today": "2026-12-29T00:00:00+09:00"}},
+  {
+   "name": "tiny_prices",
+   "note": "値段が 0.0003 円/g（中心が 0.0 に丸まり、変化率が -100%）",
+   "with": {"history_items": {"$history": "tiny60"}}
+  },
+  {
+   "name": "huge_prices",
+   "note": "値段が 1e20 円/g（round(x, 2) が整数の桁を全部持つ）",
+   "with": {"history_items": {"$history": "huge60"}}
+  },
+  {
+   "name": "rounding_tie_start",
+   "note": "値段が 1000.125（2 進でちょうど半分。round(…, 2) は偶数へ 1000.12）",
+   "with": {"history_items": {"$history": "flat_tie30"}}
+  },
+  {
+   "name": "infinite_last_price",
+   "note": "最新の値段が inf の文字（float() は読む。中心は inf、前日差と変化率は NaN になる）",
+   "with": {
+    "history_items": {"$history": "walk60", "take": 20, "append": [{"date": "2026-06-21", "price_per_gram": "inf"}]}
+   }
+  },
+  {
+   "name": "nan_price_row_skipped",
+   "note": "nan の文字の値段の行は飛ばす（NaN は 0 より大きくない）",
+   "with": {"history_items": {"$history": "walk60", "append": [{"date": "2026-08-01", "price_per_gram": "nan"}]}}
+  },
+  {
+   "name": "duplicate_dates",
+   "note": "同じ日付が 2 行（並べ替えは元の順、7 日先の値段は後ろの行）",
+   "with": {"history_items": {"$history": "walk60", "insert": [[31, {"date": "2026-07-01", "price_per_gram": 4600.0}]]}}
+  }
+ ],
+ "parts": {
+  "interval_width_multiplier": [
+   [10, null, 0.8], [43, null, 0.8], [44, null, 0.8], [96, null, 0.8], [149, null, 0.8], [150, null, 0.8],
+   [500, null, 0.8], [0, null, 0.8], [-5, null, 0.8], [10, 1.0, 0.8], [10, 0.5, 0.8], [10, 0.0, 0.8],
+   [10, 1.5, 0.8], [53, 0.8, 0.8], [53, 0.77, 0.8], [120, 0.95, 0.9], [10, {"$float": "nan"}, 0.8],
+   [10, {"$float": "inf"}, 0.8]
+  ],
+  "parse_price_history": [
+   [{"$history": "mixed_rows"}],
+   [{"$history": "walk60", "take": 5, "reverse": true}],
+   [{"$history": "same_day"}],
+   [[]],
+   [[[1, 2]]],
+   [["just a string"]],
+   [[{"date": "2026-06-01", "price_per_gram": 1.0}, null]]
+  ],
+  "build_return_series": [
+   [{"$series": {"$history": "short3"}}],
+   [{"$series": {"$history": "same_day"}}],
+   [{"$series": {"$history": "walk60", "take": 8, "drop": [3]}}],
+   [{"$series": {"$history": "mixed_rows"}}],
+   [{"$series": {"$history": "tiny60", "take": 10}}]
+  ],
+  "robust_daily_sigma": [
+   [[[0.01, 1], [-0.01, 1], [0.02, 1], [-0.02, 1], [0.01, 1], [-0.01, 1], [0.02, 1], [-0.02, 1], [0.0, 1], [0.03, 1]]],
+   [[[0.0, 1], [0.0, 1], [0.0, 1], [0.0, 1], [0.0, 1], [0.0, 1], [0.0, 1], [0.0, 1], [0.0, 1], [0.0, 1]]],
+   [[[0.01, 1], [0.05, 3], [-0.03, 2]]],
+   [[[0.01, 1]]],
+   [[]],
+   [[[0.001, 1], [0.001, 1], [0.001, 1], [0.001, 1], [0.001, 1], [0.001, 1], [0.002, 1], [0.0, 1], [0.001, 1], [0.001, 1], [0.001, 1]]],
+   [{"$returns_of": {"$history": "walk60"}}],
+   [{"$returns_of": {"$history": "plateaus40"}}],
+   [{"$returns_of": {"$history": "walk140_gold", "drop_days_of_month": [10, 11]}}],
+   [[[-0.0, 1], [0.0, 1], [-0.0, 1], [1e-300, 1], [-1e-300, 1], [1e300, 1], [0.0, 1], [0.0, 1], [0.0, 1], [0.0, 1]]],
+   [[[0.01, 1], [{"$float": "inf"}, 1], [0.02, 1]]],
+   [[[0.01, 1], [0.02, 2], [0.03, 3], [0.04, 4]]],
+   [[[0.01, 1], [0.02, 1], [0.5, 3]]]
+  ],
+  "percentile": [
+   [[], 0.1],
+   [[1.5], 0.9],
+   [[1.0, 2.0], 0.5],
+   [[-0.03, -0.01, 0.0, 0.004, 0.02], 0.1],
+   [[-0.03, -0.01, 0.0, 0.004, 0.02], 0.9],
+   [[-0.03, -0.01, 0.0, 0.004, 0.02], 0.0],
+   [[-0.03, -0.01, 0.0, 0.004, 0.02], 1.0],
+   [[-0.03, -0.01, 0.0, 0.004, 0.02], -0.5],
+   [[-0.03, -0.01, 0.0, 0.004, 0.02], 1.5],
+   [[1.0, 2.0, 3.0], {"$float": "nan"}],
+   [[1.0, 2.0, 3.0], {"$float": "inf"}],
+   [[0.1, 0.2, 0.3, 0.4], 0.25]
+  ],
+  "horizon_log_returns": [
+   [{"$series": {"$history": "walk60", "take": 12}}, 7],
+   [{"$series": {"$history": "walk60", "take": 12}}, 0],
+   [{"$series": {"$history": "walk60", "take": 12}}, -1],
+   [{"$series": {"$history": "walk60", "take": 20, "drop": [9]}}, 7],
+   [{"$series": {"$history": "walk60", "take": 12, "insert": [[8, {"date": "2026-06-08", "price_per_gram": 4999.5}]]}}, 7],
+   [{"$series": {"$history": "walk60", "take": 12}}, 3]
+  ],
+  "horizon_interval": [
+   [{"$series": {"$history": "walk60"}}, {"$returns_of": {"$history": "walk60"}}, 7, 0.8, null],
+   [{"$series": {"$history": "walk60"}}, {"$returns_of": {"$history": "walk60"}}, 7, 0.8, 1.0],
+   [{"$series": {"$history": "geo60"}}, {"$returns_of": {"$history": "geo60"}}, 7, 0.8, null],
+   [{"$series": {"$history": "walk60", "take": 26}}, {"$returns_of": {"$history": "walk60", "take": 26}}, 7, 0.8, null],
+   [{"$series": {"$history": "walk60", "take": 27}}, {"$returns_of": {"$history": "walk60", "take": 27}}, 7, 0.8, null],
+   [{"$series": {"$history": "walk60"}}, {"$returns_of": {"$history": "walk60"}}, 7, 0.9, null],
+   [{"$series": {"$history": "walk60"}}, {"$returns_of": {"$history": "walk60"}}, 7, 0.5, 0.6],
+   [{"$series": {"$history": "walk60"}}, {"$returns_of": {"$history": "walk60"}}, 3, 0.8, null],
+   [{"$series": {"$history": "flat60"}}, {"$returns_of": {"$history": "flat60"}}, 7, 0.8, null],
+   [{"$series": {"$history": "walk60"}}, {"$returns_of": {"$history": "walk60"}}, 7, 1.2, null],
+   [{"$series": {"$history": "walk60"}}, {"$returns_of": {"$history": "walk60"}}, 7, -0.5, null],
+   [
+    {"$series": {"$history": "walk140_gold", "drop_days_of_month": [10, 11]}},
+    {"$returns_of": {"$history": "walk140_gold", "drop_days_of_month": [10, 11]}},
+    7,
+    0.8,
+    0.85
+   ],
+   [{"$series": {"$history": "walk60"}}, {"$returns_of": {"$history": "walk60"}}, 0, 0.8, null],
+   [{"$series": {"$history": "walk60"}}, {"$returns_of": {"$history": "walk60"}}, -2, 0.8, null]
+  ],
+  "normal_quantile": [
+   [0.5], [0.9], [0.1], [0.975], [0.025], [0.02425], [0.024249], [0.97575], [0.975751], [1e-07], [0.0], [1.0],
+   [-1.0], [2.0], [{"$float": "nan"}], [0.999999], [1e-06], [0.3], [0.7], [0.8], [0.2], [0.95], [0.05]
+  ],
+  "count_gaps": [
+   [{"$series": {"$history": "walk60", "drop": [5, 6, 20]}}],
+   [{"$series": {"$history": "short3"}}],
+   [{"$series": {"$history": "same_day"}}],
+   [[]]
+  ],
+  "extract_prices": [
+   [{"$history": "mixed_rows"}],
+   [[]],
+   [[
+    {"price_per_gram": 100.0},
+    {"price_per_gram": null},
+    {"price_per_gram": -1.0},
+    {"price_per_gram": "abc"},
+    {"price_per_gram": 200.5},
+    {"price_per_gram": "inf"},
+    {}
+   ]],
+   [[[1]]]
+  ],
+  "extract_price_series": [
+   [{"$history": "mixed_rows"}],
+   [[
+    {"date": "2026-06-01", "price_per_gram": 100.0},
+    {"date": null, "price_per_gram": 100.0},
+    {"date": "2026-06-02", "price_per_gram": -1.0},
+    {"date": "whatever", "price_per_gram": 5.0}
+   ]]
+  ],
+  "daily_returns_by_date": [
+   [[["2026-06-01", 100.0], ["2026-06-02", 110.0], ["2026-06-03", 99.0]]],
+   [[["b", 100.0], ["a", 0.0], ["a", 50.0], ["c", 75.0]]],
+   [[]],
+   [[["x", 1.0]]]
+  ],
+  "estimate_fx_beta": [
+   {"pairs": {"n": 40, "seed": 7, "beta": 0.7}, "fallback": 0.35},
+   {"pairs": {"n": 39, "seed": 7, "beta": 0.7}, "fallback": 0.35},
+   {"pairs": {"n": 40, "seed": 3, "beta": 5.0}, "fallback": 0.35},
+   {"pairs": {"n": 45, "seed": 4, "beta": -3.0}, "fallback": 0.3},
+   {"pairs": {"n": 40, "seed": 1, "beta": 0.5, "fx_constant": 0.0}, "fallback": 0.35},
+   {"pairs": {"n": 40, "seed": 1, "beta": 0.5, "fx_constant": 0.002}, "fallback": 0.4},
+   {"pairs": {"n": 40, "seed": 2, "beta": 0.5, "nan_at": 5}, "fallback": 0.45},
+   {"pairs": {"n": 40, "seed": 8, "beta": 1.0, "fx_scale": 1e200}, "fallback": 0.35},
+   {"pairs": {"n": 60, "seed": 11, "beta": 0.33, "fx_scale": 1e-05}, "fallback": 0.35},
+   {"metal": {"2026-01-01": 0.01}, "fx": {"2026-01-01": 0.02}, "fallback": 0.35},
+   {
+    "metal": {"$metal_returns": {"$history": "walk140_gold"}},
+    "fx": {"$fx": {"history": {"$history": "walk140_gold"}, "scale": 0.8, "noise": 0.003, "seed": 5}},
+    "fallback": 0.3
+   }
+  ],
+  "accuracy_confidence_adjustment": [
+   [null], [-1.0], [{"$float": "nan"}], [{"$float": "inf"}], [0.0], [1.5], [1.5000001], [3.75], [5.99], [6.0],
+   [100.0], [2.0]
+  ],
+  "coverage_confidence_adjustment": [
+   [null, 0.8], [{"$float": "nan"}, 0.8], [0.8, 0.8], [0.9, 0.8], [0.3, 0.8], [1.0, 0.8], [0.79, 0.8],
+   [{"$float": "inf"}, 0.8], [0.71, 0.8]
+  ],
+  "daily_trend": [
+   [[], 14],
+   [[100.0], 14],
+   [[100.0, 110.0], 14],
+   [[100.0, 102.0, 104.0, 106.0, 108.0], 14],
+   [[0.0, 100.0, 200.0], 14],
+   [[100.0, 101.0, 102.0], 1],
+   [{"$prices": {"$history": "walk60"}}, 14],
+   [{"$prices": {"$history": "walk60"}}, 0],
+   [{"$prices": {"$history": "walk60"}}, -3],
+   [[1.0, 2.0, 3.0], -5],
+   [[5.0, 5.0, 5.0], 14],
+   [[1e-300, 1.0, 1e300], 14],
+   [[100.0, 99.0], 14],
+   [[100.0, 50.0, 25.0, 12.5], 14],
+   [{"$prices": {"$history": "walk60"}}, 2],
+   [{"$prices": {"$history": "walk140_silver"}}, 14],
+   [{"$prices": {"$history": "up90"}}, 30]
+  ],
+  "daily_volatility": [
+   [[100.0, 101.0], 14],
+   [[100.0, 100.0, 100.0, 100.0], 14],
+   [[100.0, 102.0, 99.0, 101.0, 103.0], 14],
+   [{"$prices": {"$history": "walk60"}}, 14],
+   [{"$prices": {"$history": "walk60"}}, 5],
+   [[0.0, -1.0, 5.0], 14],
+   [[1.0, {"$float": "inf"}, 2.0], 14],
+   [{"$prices": {"$history": "walk140_platinum"}}, 14],
+   [{"$prices": {"$history": "tiny60"}}, 14],
+   [{"$prices": {"$history": "walk60"}}, 0]
+  ],
+  "clamp": [
+   [0.5, 0.0, 1.0], [{"$float": "nan"}, 0.0, 1.0], [-0.0, 0.0, 1.0], [0.0, -0.0, 1.0], [2.0, 0.0, 1.0],
+   [-2.0, 0.0, 1.0], [{"$float": "inf"}, -0.03, 0.03], [{"$float": "-inf"}, -0.03, 0.03], [0.0015, -0.0015, 0.0015]
+  ],
+  "safe_float": [
+   [1], [1.5], ["1.5"], [" 2 "], ["1_000"], ["_1"], ["1__0"], ["nan"], ["inf"], ["-Infinity"], ["abc"], [""],
+   [null], [true], [false], [[1]], [{"a": 1}], ["1e5"], [".5"], ["5."], ["0x10"], ["　 3 　"], ["\u001c3"],
+   ["1e400"], ["-0"], [18446744073709551615]
+  ],
+  "clip_text": [
+   ["  a  b\tc ", 180],
+   ["x　y\u001cz w", 180],
+   ["abcdef", 4],
+   ["abc", 3],
+   ["abc", 1],
+   ["abc", 0],
+   ["", 0],
+   ["日本語の見出しです", 5],
+   ["  ", 10],
+   ["Gold rises\non safe haven demand", 12]
+  ],
+  "round": [
+   [2.675, 2], [0.125, 2], [0.375, 2], [1.005, 2], [-0.001, 2], [-0.0, 2], [1e300, 2], [5e-324, 3], [0.5, 0],
+   [1.5, 0], [2.5, 0], [{"$float": "inf"}, 2], [{"$float": "nan"}, 2], [4627.365, 2], [1000.125, 2],
+   [-1000.125, 2], [0.0625, 3], [1.3265999999999998, 4], [12.34565, 4], [-5e-05, 4], [123456789012345.67, 2],
+   [0.844, 3], [100.0, 3], [1e20, 2], [0.00015, 4]
+  ],
+  "format": [
+   [0.0625, ".3f"], [0.0005, "+.3f"], [-0.0, "+.3f"], [-0.0004, "+.3f"], [0.0, "+.2f"], [{"$float": "nan"}, "+.2f"],
+   [{"$float": "nan"}, ".2f"], [{"$float": "inf"}, "+.2f"], [{"$float": "-inf"}, "+.2f"], [{"$float": "inf"}, ".0%"],
+   [0.8, ".0%"], [0.125, ".0%"], [0.135, ".0%"], [0.995, ".0%"], [0.75, ".0%"], [1e20, ".2f"], [3.6275, ".2f"],
+   [-3.6275, "+.2f"], [12.5, "+.1f"], [-0.05, "+.1f"], [0.25, "+.1f"], [2.345, ".2f"], [0.0015, ".2f"],
+   [31.05, "+.3f"], [0.15, ".2f"], [{"$float": "nan"}, ".0%"]
+  ],
+  "sum": [
+   [[1e100, 1.0, -1e100]],
+   [[0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1]],
+   [[-0.0]],
+   [[-0.0, -0.0]],
+   [[{"$float": "inf"}, 1.0]],
+   [[{"$float": "inf"}, {"$float": "-inf"}]],
+   [[1e308, 1e308]],
+   [[1.0, 1e-16, 1e-16, 1e-16]],
+   [[0.3, -0.1, -0.2]],
+   [[2.0]],
+   [[1e16, 1.0, -1e16, 1.0]],
+   [[{"$float": "nan"}, 1.0]]
+  ],
+  "fsum": [
+   [[1e-16, 1.0, 1e16]],
+   [[0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1]],
+   [[1e308, 1e308, -1e308]],
+   [[{"$float": "inf"}, {"$float": "-inf"}]],
+   [[{"$float": "inf"}, 1.0]],
+   [[{"$float": "nan"}, 1.0]],
+   [[]],
+   [[1.0, 1e100, 1.0, -1e100]],
+   [[-0.0]],
+   [[0.3, 0.6, 1e-17, -0.9]]
+  ],
+  "fmean": [
+   [[3.5, 4.0, 5.25]],
+   [[]],
+   [[0.1, 0.2, 0.3]],
+   [[1e308, 1e308]],
+   [[{"$float": "inf"}, 1.0]],
+   [[-0.03, 0.01, 0.02]]
+  ],
+  "median": [
+   [[3.0, 1.0, 2.0]],
+   [[4.0, 1.0, 3.0, 2.0]],
+   [[]],
+   [[0.1, 0.2]],
+   [[1e308, 1e308]],
+   [[-0.0, 0.0, -0.0]],
+   [[5.0]]
+  ],
+  "pstdev": [
+   [[1.5, 2.5, 2.5, 2.75, 3.25, 4.75]],
+   [[0.0, 0.0, 0.0]],
+   [[7.0]],
+   [[1.0, 3.0]],
+   [[]],
+   [[1.0, {"$float": "inf"}]],
+   [[5e-324, 0.0]],
+   [[1e-320, -1e-320]],
+   [[100000000.00000001, 100000000.0, 99999999.99999999]],
+   [[1e300, -1e300, 1e300]],
+   [[0.01, -0.02, 0.015, 0.003, -0.007, 0.0, 0.011]],
+   [[1e-300, 1e300]],
+   [{"$prices": {"$history": "walk60"}}]
+  ],
+  "pow": [
+   [2.0, 0.0], [{"$float": "nan"}, 0.0], [1.0, {"$float": "nan"}], [2.0, {"$float": "nan"}], [-0.0, 2.0],
+   [-0.0, 3.0], [0.0, -1.0], [-3.0, 2.0], [-2.0, 3.0], [-1.0, 1e300], [{"$float": "-inf"}, 3.0],
+   [{"$float": "-inf"}, 2.0], [{"$float": "inf"}, -1.0], [0.5, {"$float": "inf"}], [2.0, {"$float": "-inf"}],
+   [0.5, {"$float": "-inf"}], [-1.0, {"$float": "inf"}], [1e200, 2.0], [1e-200, 2.0], [1.0001, 0.07692307692307693],
+   [1.0, 0.5], [1.1, 10000000000.0],
+   {"$squares": {"seed": 1, "count": 40, "scale": 0.02}},
+   {"$squares": {"seed": 2, "count": 20, "scale": 1e-05}},
+   {"$roots": {"seed": 3, "upto": 30}}
+  ]
+ }
+}
