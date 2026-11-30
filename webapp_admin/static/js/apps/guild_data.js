@@ -58,7 +58,7 @@ export function mount(win) {
 
   // ── 何を持っているか ──────────────────────────────────
   const stored = el(
-    "section", { class: "card card-border bg-base-100" },
+    "section", { class: "card card-border border-base-300 bg-base-100" },
     el("div", { class: "card-body gap-3 p-4" },
        el("div", { class: "flex items-center gap-2" },
           icon("bi-database-fill", "size-4 text-base-content/70"),

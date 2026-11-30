@@ -51,7 +51,7 @@ function input(props = {}) {
 function panel(title, ...children) {
   return el(
     "section",
-    { class: "card card-border bg-base-100" },
+    { class: "card card-border border-base-300 bg-base-100" },
     el("div", { class: "card-body gap-3 p-4" },
        el("h2", { class: "text-sm font-semibold", text: title }),
        children)
@@ -926,7 +926,7 @@ function logsTab(win) {
     { class: "flex h-full min-h-0 flex-col" },
     el(
       "section",
-      { class: "card card-border min-h-0 flex-1 bg-base-100" },
+      { class: "card card-border border-base-300 min-h-0 flex-1 bg-base-100" },
       el(
         "div",
         { class: "card-body min-h-0 gap-3 p-4" },

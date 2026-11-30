@@ -43,7 +43,7 @@ const CHIP = "badge badge-sm badge-soft whitespace-nowrap";
 function section(title, iconName, chip, ...children) {
   return el(
     "section",
-    { class: "card card-border bg-base-100" },
+    { class: "card card-border border-base-300 bg-base-100" },
     el(
       "div",
       { class: "card-body gap-3 p-4" },

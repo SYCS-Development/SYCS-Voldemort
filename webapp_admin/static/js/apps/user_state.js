@@ -56,7 +56,7 @@ export function mount(win) {
 
   const detailSection = el(
     "section",
-    { class: "card card-border bg-base-100", hidden: true },
+    { class: "card card-border border-base-300 bg-base-100", hidden: true },
     el(
       "div",
       { class: "card-body gap-3 p-4" },
@@ -77,7 +77,7 @@ export function mount(win) {
       { class: "flex flex-col gap-4" },
       el(
         "section",
-        { class: "card card-border bg-base-100" },
+        { class: "card card-border border-base-300 bg-base-100" },
         el(
           "div",
           { class: "card-body gap-3 p-4" },
