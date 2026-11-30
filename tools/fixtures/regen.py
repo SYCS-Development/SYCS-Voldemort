@@ -84,6 +84,10 @@ GENERATORS = [
     # （本物の APScheduler と webapp/app.py の _build_scheduler）。どちらも道具が自分の隣に書き出す。
     ("core_metalprice", ".", ["rust/crates/sycs-core/tests/fixtures/metalprice/generate.py"], None, False),
     ("web_scheduler", ".", ["rust/apps/web/tests/fixtures/scheduler/generate.py"], None, False),
+    # W3-8: Web Push の送り方（偽物の Push サービスに本物の pywebpush を当てる。テスト用の鍵と決めた乱数）と、
+    # 日次の配信と起動時のテスト（空の Postgres と偽物の Push サービス）。どちらも道具が自分の隣に書き出す。
+    ("web_webpush", ".", ["rust/apps/web/tests/fixtures/webpush/generate.py"], None, False),
+    ("web_push_dispatch_pg", ".", ["rust/apps/web/tests/fixtures/push_dispatch_pg/generate.py"], None, True),
     # 管理画面のテンプレート（minijinja が Jinja2・markupsafe と同じ HTML を書くか。A2）。道具が自分の隣に書き出す。
     ("admin_templates", ".", ["rust/apps/admin/tests/fixtures/templates/generate.py"], None, False),
     # 管理画面の利用者の状態の読み出し（A4）。空の Postgres に行を入れて作る。道具が自分の隣に書き出す。

@@ -1,0 +1,1353 @@
+{
+ "generated_by": "rust/apps/web/tests/fixtures/webpush/generate.py",
+ "note": "鍵と乱数はどれもテスト用（本番では使わない）。vapid は RFC 6979 の A.2.5 の P-256 の例の鍵（W3-7 の基準と同じ）、receiver・auth・sender（送り手の使い捨ての鍵）・salt は RFC 8291 の 5. の例の値。送り先は道具とテストの中に立てた偽物の Push サービスだけ（$server・$authority・$closed）で、audiences の URL には送らない（curl の文にするだけ）",
+ "now": "2026-11-30T11:00:00+09:00",
+ "subject": "mailto:push-test@example.com",
+ "test_keys": {
+  "note": "どれもテスト用の公開の値（RFC 6979・RFC 8291 に載っている）。本番では使わない",
+  "vapid": "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721",
+  "receiver_private": "q1dXpw3UpT5VOmu_cf_v6ih07Aems3njxI-JWgLcM94",
+  "receiver_public": "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
+  "auth": "BTBZMqHH6r4Tts7J_aSIgg",
+  "sender_private": "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw",
+  "salt": "DGv6ra1nlYgDCS1FRnbzlw"
+ },
+ "default_payload": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"金の前日差が最大: -50.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}",
+ "transport_headers": [
+  "accept",
+  "accept-encoding",
+  "connection",
+  "host",
+  "user-agent"
+ ],
+ "ece": [
+  {
+   "name": "rfc8291_example",
+   "text": "When I grow up, I want to be a watermelon",
+   "rs": 4096,
+   "body": "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI/c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A/yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj/Qulcy4a+fN"
+  },
+  {
+   "name": "one_byte",
+   "text": "x",
+   "rs": 4096,
+   "body": "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI/c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A/d/Uw0LQjb2rvRxmoxiaZgDN0="
+  },
+  {
+   "name": "daily_payload",
+   "text": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"金の前日差が最大: -50.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}",
+   "rs": 4096,
+   "body": "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI/c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A/e3c9cFr7/NBuc8WjldsOoOOYFez+Ly09FL/3YaD8bvn0/pL/cxS6SfDLGjk6e2gtJRqdUoUexha9st5HYOKALSeRYEUOrvi4rqi/0mL+pEmrJJvredeBXtodMMFkqF1CHQgHGQjJ1oC9dbJpq3FqmIGpoiN8KWdyegCMddt1kJIumbZADt7nrQhf+Bds8Z4PYxXMN5FFDpUs8BRawvuuRUYEPF3XVyal0b8hl"
+  },
+  {
+   "name": "one_short_of_a_record",
+   "text": {
+    "$repeat": [
+     [
+      "0123456789",
+      407
+     ],
+     [
+      "01234567",
+      1
+     ]
+    ]
+   },
+   "rs": 4096,
+   "body": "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"
+  },
+  {
+   "name": "exactly_one_record",
+   "text": {
+    "$repeat": [
+     [
+      "0123456789",
+      407
+     ],
+     [
+      "012345678",
+      1
+     ]
+    ]
+   },
+   "rs": 4096,
+   "body": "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"
+  },
+  {
+   "name": "one_over_a_record",
+   "text": {
+    "$repeat": [
+     [
+      "0123456789",
+      408
+     ]
+    ]
+   },
+   "rs": 4096,
+   "body": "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"
+  },
+  {
+   "name": "exactly_two_records",
+   "text": {
+    "$repeat": [
+     [
+      "abcdefghij",
+      815
+     ],
+     [
+      "abcdefgh",
+      1
+     ]
+    ]
+   },
+   "rs": 4096,
+   "body": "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"
+  },
+  {
+   "name": "small_records",
+   "text": "abcdefghijklmnopqrst",
+   "rs": 25,
+   "body": "DGv6ra1nlYgDCS1FRnbzlwAAABlBBP4z9KsN6nGRTbVYI/c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A/EndhRB7T9fiACM4Gz7CIaTBjOPJSNlvaVYvHuX0bQKiiea0j16sHvY7McyAtVbey6RT/su/B7htBh3m11dV3QeDFMI472bg=="
+  },
+  {
+   "name": "one_byte_records",
+   "text": "abc",
+   "rs": 18,
+   "body": "DGv6ra1nlYgDCS1FRnbzlwAAABJBBP4z9KsN6nGRTbVYI/c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A/E/lRo34s7CmWlLFSIYxj7vptpmmAA9DcJnuttLhE8TWS3xvMtnHP5bcubj1OxgMqg1S8ihF8="
+  },
+  {
+   "name": "record_size_too_small",
+   "text": "abc",
+   "rs": 17,
+   "error": {
+    "type": "ECEException",
+    "message": "Record size too small"
+   }
+  },
+  {
+   "name": "empty",
+   "text": "",
+   "rs": 4096,
+   "body": "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI/c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8="
+  }
+ ],
+ "sends": [
+  {
+   "name": "sent_201",
+   "note": "ふつうに送れる（見出し・本文・JWT の claims）",
+   "result": {
+    "ok": true,
+    "remove": false,
+    "kind": "sent",
+    "status": null,
+    "exception": null
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "target": "/push/sent_201",
+     "headers": [
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "content-encoding",
+       "aes128gcm"
+      ],
+      [
+       "content-length",
+       "258"
+      ],
+      [
+       "host",
+       "127.0.0.1:$port"
+      ],
+      [
+       "ttl",
+       "0"
+      ],
+      [
+       "user-agent",
+       "python-requests/2.34.2"
+      ]
+     ],
+     "authorization": {
+      "layout": "vapid t=$token,k=$key",
+      "header": "{\"typ\":\"JWT\",\"alg\":\"ES256\"}",
+      "claims": "{\"aud\":\"http://127.0.0.1:$port\",\"exp\":1796047200,\"sub\":\"mailto:push-test@example.com\"}",
+      "signature_bytes": 64,
+      "key": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk",
+      "verified": true
+     },
+     "body": "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI/c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A/e3c9cFr7/NBuc8WjldsOoOOYFez+Ly09FL/3YaD8bvn0/pL/cxS6SfDLGjk6e2gtJRqdUoUexha9st5HYOKALSeRYEUOrvi4rqi/0mL+pEmrJJvredeBXtodMMFkqF1CHQgHGQjJ1oC9dbJpq3FqmIGpoiN8KWdyegCMddt1kJIumbZADt7nrQhf+Bds8Z4PYxXMN5FFDpUs8BRawvuuRUYEPF3XVyal0b8hl",
+     "plaintext": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"金の前日差が最大: -50.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+    }
+   ]
+  },
+  {
+   "name": "sent_202",
+   "note": "202 は成功（202 を超えたら失敗）",
+   "reply": 202,
+   "result": {
+    "ok": true,
+    "remove": false,
+    "kind": "sent",
+    "status": null,
+    "exception": null
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "target": "/push/sent_202",
+     "headers": [
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "content-encoding",
+       "aes128gcm"
+      ],
+      [
+       "content-length",
+       "258"
+      ],
+      [
+       "host",
+       "127.0.0.1:$port"
+      ],
+      [
+       "ttl",
+       "0"
+      ],
+      [
+       "user-agent",
+       "python-requests/2.34.2"
+      ]
+     ],
+     "authorization": {
+      "layout": "vapid t=$token,k=$key",
+      "header": "{\"typ\":\"JWT\",\"alg\":\"ES256\"}",
+      "claims": "{\"aud\":\"http://127.0.0.1:$port\",\"exp\":1796047200,\"sub\":\"mailto:push-test@example.com\"}",
+      "signature_bytes": 64,
+      "key": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk",
+      "verified": true
+     },
+     "body": "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI/c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A/e3c9cFr7/NBuc8WjldsOoOOYFez+Ly09FL/3YaD8bvn0/pL/cxS6SfDLGjk6e2gtJRqdUoUexha9st5HYOKALSeRYEUOrvi4rqi/0mL+pEmrJJvredeBXtodMMFkqF1CHQgHGQjJ1oC9dbJpq3FqmIGpoiN8KWdyegCMddt1kJIumbZADt7nrQhf+Bds8Z4PYxXMN5FFDpUs8BRawvuuRUYEPF3XVyal0b8hl",
+     "plaintext": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"金の前日差が最大: -50.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+    }
+   ]
+  },
+  {
+   "name": "rejected_203",
+   "note": "203 は失敗（購読は消さない）",
+   "reply": 203,
+   "result": {
+    "ok": false,
+    "remove": false,
+    "kind": "push_error",
+    "status": 203,
+    "exception": "WebPushException"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "target": "/push/rejected_203",
+     "headers": [
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "content-encoding",
+       "aes128gcm"
+      ],
+      [
+       "content-length",
+       "258"
+      ],
+      [
+       "host",
+       "127.0.0.1:$port"
+      ],
+      [
+       "ttl",
+       "0"
+      ],
+      [
+       "user-agent",
+       "python-requests/2.34.2"
+      ]
+     ],
+     "authorization": {
+      "layout": "vapid t=$token,k=$key",
+      "header": "{\"typ\":\"JWT\",\"alg\":\"ES256\"}",
+      "claims": "{\"aud\":\"http://127.0.0.1:$port\",\"exp\":1796047200,\"sub\":\"mailto:push-test@example.com\"}",
+      "signature_bytes": 64,
+      "key": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk",
+      "verified": true
+     },
+     "body": "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI/c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A/e3c9cFr7/NBuc8WjldsOoOOYFez+Ly09FL/3YaD8bvn0/pL/cxS6SfDLGjk6e2gtJRqdUoUexha9st5HYOKALSeRYEUOrvi4rqi/0mL+pEmrJJvredeBXtodMMFkqF1CHQgHGQjJ1oC9dbJpq3FqmIGpoiN8KWdyegCMddt1kJIumbZADt7nrQhf+Bds8Z4PYxXMN5FFDpUs8BRawvuuRUYEPF3XVyal0b8hl",
+     "plaintext": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"金の前日差が最大: -50.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+    }
+   ]
+  },
+  {
+   "name": "gone_410",
+   "note": "410 は購読を消す",
+   "reply": {
+    "status": 410,
+    "body": "push subscription has unsubscribed or expired"
+   },
+   "result": {
+    "ok": false,
+    "remove": true,
+    "kind": "push_error",
+    "status": 410,
+    "exception": "WebPushException"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "target": "/push/gone_410",
+     "headers": [
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "content-encoding",
+       "aes128gcm"
+      ],
+      [
+       "content-length",
+       "258"
+      ],
+      [
+       "host",
+       "127.0.0.1:$port"
+      ],
+      [
+       "ttl",
+       "0"
+      ],
+      [
+       "user-agent",
+       "python-requests/2.34.2"
+      ]
+     ],
+     "authorization": {
+      "layout": "vapid t=$token,k=$key",
+      "header": "{\"typ\":\"JWT\",\"alg\":\"ES256\"}",
+      "claims": "{\"aud\":\"http://127.0.0.1:$port\",\"exp\":1796047200,\"sub\":\"mailto:push-test@example.com\"}",
+      "signature_bytes": 64,
+      "key": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk",
+      "verified": true
+     },
+     "body": "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI/c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A/e3c9cFr7/NBuc8WjldsOoOOYFez+Ly09FL/3YaD8bvn0/pL/cxS6SfDLGjk6e2gtJRqdUoUexha9st5HYOKALSeRYEUOrvi4rqi/0mL+pEmrJJvredeBXtodMMFkqF1CHQgHGQjJ1oC9dbJpq3FqmIGpoiN8KWdyegCMddt1kJIumbZADt7nrQhf+Bds8Z4PYxXMN5FFDpUs8BRawvuuRUYEPF3XVyal0b8hl",
+     "plaintext": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"金の前日差が最大: -50.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+    }
+   ]
+  },
+  {
+   "name": "not_found_404",
+   "note": "404 も購読を消す",
+   "reply": 404,
+   "result": {
+    "ok": false,
+    "remove": true,
+    "kind": "push_error",
+    "status": 404,
+    "exception": "WebPushException"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "target": "/push/not_found_404",
+     "headers": [
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "content-encoding",
+       "aes128gcm"
+      ],
+      [
+       "content-length",
+       "258"
+      ],
+      [
+       "host",
+       "127.0.0.1:$port"
+      ],
+      [
+       "ttl",
+       "0"
+      ],
+      [
+       "user-agent",
+       "python-requests/2.34.2"
+      ]
+     ],
+     "authorization": {
+      "layout": "vapid t=$token,k=$key",
+      "header": "{\"typ\":\"JWT\",\"alg\":\"ES256\"}",
+      "claims": "{\"aud\":\"http://127.0.0.1:$port\",\"exp\":1796047200,\"sub\":\"mailto:push-test@example.com\"}",
+      "signature_bytes": 64,
+      "key": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk",
+      "verified": true
+     },
+     "body": "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI/c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A/e3c9cFr7/NBuc8WjldsOoOOYFez+Ly09FL/3YaD8bvn0/pL/cxS6SfDLGjk6e2gtJRqdUoUexha9st5HYOKALSeRYEUOrvi4rqi/0mL+pEmrJJvredeBXtodMMFkqF1CHQgHGQjJ1oC9dbJpq3FqmIGpoiN8KWdyegCMddt1kJIumbZADt7nrQhf+Bds8Z4PYxXMN5FFDpUs8BRawvuuRUYEPF3XVyal0b8hl",
+     "plaintext": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"金の前日差が最大: -50.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+    }
+   ]
+  },
+  {
+   "name": "server_error_500",
+   "note": "500 は失敗（購読は消さない）",
+   "reply": {
+    "status": 500,
+    "body": "boom"
+   },
+   "result": {
+    "ok": false,
+    "remove": false,
+    "kind": "push_error",
+    "status": 500,
+    "exception": "WebPushException"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "target": "/push/server_error_500",
+     "headers": [
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "content-encoding",
+       "aes128gcm"
+      ],
+      [
+       "content-length",
+       "258"
+      ],
+      [
+       "host",
+       "127.0.0.1:$port"
+      ],
+      [
+       "ttl",
+       "0"
+      ],
+      [
+       "user-agent",
+       "python-requests/2.34.2"
+      ]
+     ],
+     "authorization": {
+      "layout": "vapid t=$token,k=$key",
+      "header": "{\"typ\":\"JWT\",\"alg\":\"ES256\"}",
+      "claims": "{\"aud\":\"http://127.0.0.1:$port\",\"exp\":1796047200,\"sub\":\"mailto:push-test@example.com\"}",
+      "signature_bytes": 64,
+      "key": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk",
+      "verified": true
+     },
+     "body": "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI/c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A/e3c9cFr7/NBuc8WjldsOoOOYFez+Ly09FL/3YaD8bvn0/pL/cxS6SfDLGjk6e2gtJRqdUoUexha9st5HYOKALSeRYEUOrvi4rqi/0mL+pEmrJJvredeBXtodMMFkqF1CHQgHGQjJ1oC9dbJpq3FqmIGpoiN8KWdyegCMddt1kJIumbZADt7nrQhf+Bds8Z4PYxXMN5FFDpUs8BRawvuuRUYEPF3XVyal0b8hl",
+     "plaintext": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"金の前日差が最大: -50.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+    }
+   ]
+  },
+  {
+   "name": "too_many_429",
+   "note": "429 も失敗（購読は消さない）",
+   "reply": 429,
+   "result": {
+    "ok": false,
+    "remove": false,
+    "kind": "push_error",
+    "status": 429,
+    "exception": "WebPushException"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "target": "/push/too_many_429",
+     "headers": [
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "content-encoding",
+       "aes128gcm"
+      ],
+      [
+       "content-length",
+       "258"
+      ],
+      [
+       "host",
+       "127.0.0.1:$port"
+      ],
+      [
+       "ttl",
+       "0"
+      ],
+      [
+       "user-agent",
+       "python-requests/2.34.2"
+      ]
+     ],
+     "authorization": {
+      "layout": "vapid t=$token,k=$key",
+      "header": "{\"typ\":\"JWT\",\"alg\":\"ES256\"}",
+      "claims": "{\"aud\":\"http://127.0.0.1:$port\",\"exp\":1796047200,\"sub\":\"mailto:push-test@example.com\"}",
+      "signature_bytes": 64,
+      "key": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk",
+      "verified": true
+     },
+     "body": "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI/c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A/e3c9cFr7/NBuc8WjldsOoOOYFez+Ly09FL/3YaD8bvn0/pL/cxS6SfDLGjk6e2gtJRqdUoUexha9st5HYOKALSeRYEUOrvi4rqi/0mL+pEmrJJvredeBXtodMMFkqF1CHQgHGQjJ1oC9dbJpq3FqmIGpoiN8KWdyegCMddt1kJIumbZADt7nrQhf+Bds8Z4PYxXMN5FFDpUs8BRawvuuRUYEPF3XVyal0b8hl",
+     "plaintext": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"金の前日差が最大: -50.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+    }
+   ]
+  },
+  {
+   "name": "key_from_pem_file",
+   "note": "秘密鍵が PEM のファイルの名前（py_vapid の from_file）",
+   "private_key": "pem_file",
+   "result": {
+    "ok": true,
+    "remove": false,
+    "kind": "sent",
+    "status": null,
+    "exception": null
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "target": "/push/key_from_pem_file",
+     "headers": [
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "content-encoding",
+       "aes128gcm"
+      ],
+      [
+       "content-length",
+       "258"
+      ],
+      [
+       "host",
+       "127.0.0.1:$port"
+      ],
+      [
+       "ttl",
+       "0"
+      ],
+      [
+       "user-agent",
+       "python-requests/2.34.2"
+      ]
+     ],
+     "authorization": {
+      "layout": "vapid t=$token,k=$key",
+      "header": "{\"typ\":\"JWT\",\"alg\":\"ES256\"}",
+      "claims": "{\"aud\":\"http://127.0.0.1:$port\",\"exp\":1796047200,\"sub\":\"mailto:push-test@example.com\"}",
+      "signature_bytes": 64,
+      "key": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk",
+      "verified": true
+     },
+     "body": "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI/c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A/e3c9cFr7/NBuc8WjldsOoOOYFez+Ly09FL/3YaD8bvn0/pL/cxS6SfDLGjk6e2gtJRqdUoUexha9st5HYOKALSeRYEUOrvi4rqi/0mL+pEmrJJvredeBXtodMMFkqF1CHQgHGQjJ1oC9dbJpq3FqmIGpoiN8KWdyegCMddt1kJIumbZADt7nrQhf+Bds8Z4PYxXMN5FFDpUs8BRawvuuRUYEPF3XVyal0b8hl",
+     "plaintext": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"金の前日差が最大: -50.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+    }
+   ]
+  },
+  {
+   "name": "key_from_der",
+   "note": "秘密鍵が PKCS#8 の DER の base64url（from_string は 32 バイトでなければ DER として読む）",
+   "private_key": "der",
+   "result": {
+    "ok": true,
+    "remove": false,
+    "kind": "sent",
+    "status": null,
+    "exception": null
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "target": "/push/key_from_der",
+     "headers": [
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "content-encoding",
+       "aes128gcm"
+      ],
+      [
+       "content-length",
+       "258"
+      ],
+      [
+       "host",
+       "127.0.0.1:$port"
+      ],
+      [
+       "ttl",
+       "0"
+      ],
+      [
+       "user-agent",
+       "python-requests/2.34.2"
+      ]
+     ],
+     "authorization": {
+      "layout": "vapid t=$token,k=$key",
+      "header": "{\"typ\":\"JWT\",\"alg\":\"ES256\"}",
+      "claims": "{\"aud\":\"http://127.0.0.1:$port\",\"exp\":1796047200,\"sub\":\"mailto:push-test@example.com\"}",
+      "signature_bytes": 64,
+      "key": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk",
+      "verified": true
+     },
+     "body": "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI/c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A/e3c9cFr7/NBuc8WjldsOoOOYFez+Ly09FL/3YaD8bvn0/pL/cxS6SfDLGjk6e2gtJRqdUoUexha9st5HYOKALSeRYEUOrvi4rqi/0mL+pEmrJJvredeBXtodMMFkqF1CHQgHGQjJ1oC9dbJpq3FqmIGpoiN8KWdyegCMddt1kJIumbZADt7nrQhf+Bds8Z4PYxXMN5FFDpUs8BRawvuuRUYEPF3XVyal0b8hl",
+     "plaintext": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"金の前日差が最大: -50.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+    }
+   ]
+  },
+  {
+   "name": "broken_key_file",
+   "note": "読めない鍵のファイルは VapidException（送らない）",
+   "private_key": "broken_file",
+   "result": {
+    "ok": false,
+    "remove": false,
+    "kind": "vapid_error",
+    "status": null,
+    "exception": "VapidException"
+   },
+   "requests": []
+  },
+  {
+   "name": "broken_key_string",
+   "note": "読めない鍵の文字は base64 の誤りがそのまま出る（想定外。送らない）",
+   "private_key": {
+    "literal": "not-a-key"
+   },
+   "result": {
+    "ok": false,
+    "remove": false,
+    "kind": "unexpected",
+    "status": null,
+    "exception": "Error"
+   },
+   "requests": []
+  },
+  {
+   "name": "not_configured",
+   "note": "秘密鍵が無ければ、pywebpush を呼ばずに失敗",
+   "private_key": null,
+   "result": {
+    "ok": false,
+    "remove": false,
+    "kind": "not_configured",
+    "status": null,
+    "exception": null
+   },
+   "requests": []
+  },
+  {
+   "name": "subject_rejected",
+   "note": "sub が py_vapid の形でなければ VapidException（送らない）",
+   "subject": "not a subject",
+   "result": {
+    "ok": false,
+    "remove": false,
+    "kind": "vapid_error",
+    "status": null,
+    "exception": "VapidException"
+   },
+   "requests": []
+  },
+  {
+   "name": "p256dh_wrong_length",
+   "note": "p256dh が 64 バイト（65 でない）は WebPushException（答えなし）",
+   "p256dh": {
+    "$repeat": [
+     [
+      "A",
+      86
+     ]
+    ]
+   },
+   "result": {
+    "ok": false,
+    "remove": false,
+    "kind": "push_error",
+    "status": null,
+    "exception": "WebPushException"
+   },
+   "requests": []
+  },
+  {
+   "name": "p256dh_empty",
+   "note": "空の p256dh は IndexError（想定外）",
+   "p256dh": "",
+   "result": {
+    "ok": false,
+    "remove": false,
+    "kind": "unexpected",
+    "status": null,
+    "exception": "IndexError"
+   },
+   "requests": []
+  },
+  {
+   "name": "p256dh_off_curve",
+   "note": "65 バイトでも曲線に乗っていない点は ValueError（想定外）",
+   "p256dh": {
+    "$repeat": [
+     [
+      "B",
+      1
+     ],
+     [
+      "A",
+      86
+     ]
+    ]
+   },
+   "result": {
+    "ok": false,
+    "remove": false,
+    "kind": "unexpected",
+    "status": null,
+    "exception": "ValueError"
+   },
+   "requests": []
+  },
+  {
+   "name": "p256dh_padded_and_wrapped",
+   "note": "改行と余計な = があっても Python の base64 は読める",
+   "p256dh": "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcx\naOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4=",
+   "result": {
+    "ok": true,
+    "remove": false,
+    "kind": "sent",
+    "status": null,
+    "exception": null
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "target": "/push/p256dh_padded_and_wrapped",
+     "headers": [
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "content-encoding",
+       "aes128gcm"
+      ],
+      [
+       "content-length",
+       "258"
+      ],
+      [
+       "host",
+       "127.0.0.1:$port"
+      ],
+      [
+       "ttl",
+       "0"
+      ],
+      [
+       "user-agent",
+       "python-requests/2.34.2"
+      ]
+     ],
+     "authorization": {
+      "layout": "vapid t=$token,k=$key",
+      "header": "{\"typ\":\"JWT\",\"alg\":\"ES256\"}",
+      "claims": "{\"aud\":\"http://127.0.0.1:$port\",\"exp\":1796047200,\"sub\":\"mailto:push-test@example.com\"}",
+      "signature_bytes": 64,
+      "key": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk",
+      "verified": true
+     },
+     "body": "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI/c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A/e3c9cFr7/NBuc8WjldsOoOOYFez+Ly09FL/3YaD8bvn0/pL/cxS6SfDLGjk6e2gtJRqdUoUexha9st5HYOKALSeRYEUOrvi4rqi/0mL+pEmrJJvredeBXtodMMFkqF1CHQgHGQjJ1oC9dbJpq3FqmIGpoiN8KWdyegCMddt1kJIumbZADt7nrQhf+Bds8Z4PYxXMN5FFDpUs8BRawvuuRUYEPF3XVyal0b8hl",
+     "plaintext": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"金の前日差が最大: -50.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+    }
+   ]
+  },
+  {
+   "name": "auth_empty",
+   "note": "空の auth は WebPushException（No keys specified）",
+   "auth": "",
+   "result": {
+    "ok": false,
+    "remove": false,
+    "kind": "push_error",
+    "status": null,
+    "exception": "WebPushException"
+   },
+   "requests": []
+  },
+  {
+   "name": "auth_bad_base64",
+   "note": "1 字だけの auth は base64 の誤り（想定外）",
+   "auth": "A",
+   "result": {
+    "ok": false,
+    "remove": false,
+    "kind": "unexpected",
+    "status": null,
+    "exception": "Error"
+   },
+   "requests": []
+  },
+  {
+   "name": "auth_32_bytes",
+   "note": "auth が 16 バイトでなくても、HKDF の salt としてそのまま使う",
+   "auth": {
+    "$repeat": [
+     [
+      "A",
+      43
+     ]
+    ]
+   },
+   "result": {
+    "ok": true,
+    "remove": false,
+    "kind": "sent",
+    "status": null,
+    "exception": null
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "target": "/push/auth_32_bytes",
+     "headers": [
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "content-encoding",
+       "aes128gcm"
+      ],
+      [
+       "content-length",
+       "258"
+      ],
+      [
+       "host",
+       "127.0.0.1:$port"
+      ],
+      [
+       "ttl",
+       "0"
+      ],
+      [
+       "user-agent",
+       "python-requests/2.34.2"
+      ]
+     ],
+     "authorization": {
+      "layout": "vapid t=$token,k=$key",
+      "header": "{\"typ\":\"JWT\",\"alg\":\"ES256\"}",
+      "claims": "{\"aud\":\"http://127.0.0.1:$port\",\"exp\":1796047200,\"sub\":\"mailto:push-test@example.com\"}",
+      "signature_bytes": 64,
+      "key": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk",
+      "verified": true
+     },
+     "body": "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI/c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8s92tta9Dgz+tYVXSvRYm0Zvd/8Nx44SZyzZOjfgDw9mqrfmLtLM9g6tpX2djYJ+z9j6361eO/AK5w+bm4+nCfOlloKoJUqT1inALKJUhUrwTVb5VpNLRA6FjdJVoTJADMAymo0xUWz2ZqHFwDgrd6oPLazyW/bMAQv8j7W+E568B/bw9m/x77+8rJ0a8VtrVPNifW+/YHntInFKYhPNG5WRSZSL7NhO+jmHjv",
+     "plaintext": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"金の前日差が最大: -50.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+    }
+   ]
+  },
+  {
+   "name": "endpoint_with_query_and_fragment",
+   "note": "問い合わせは送り、# 以降は送らない。aud は scheme と netloc だけ",
+   "endpoint": "$server/push/query?x=1&y=%2F#frag",
+   "result": {
+    "ok": true,
+    "remove": false,
+    "kind": "sent",
+    "status": null,
+    "exception": null
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "target": "/push/query?x=1&y=%2F",
+     "headers": [
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "content-encoding",
+       "aes128gcm"
+      ],
+      [
+       "content-length",
+       "258"
+      ],
+      [
+       "host",
+       "127.0.0.1:$port"
+      ],
+      [
+       "ttl",
+       "0"
+      ],
+      [
+       "user-agent",
+       "python-requests/2.34.2"
+      ]
+     ],
+     "authorization": {
+      "layout": "vapid t=$token,k=$key",
+      "header": "{\"typ\":\"JWT\",\"alg\":\"ES256\"}",
+      "claims": "{\"aud\":\"http://127.0.0.1:$port\",\"exp\":1796047200,\"sub\":\"mailto:push-test@example.com\"}",
+      "signature_bytes": 64,
+      "key": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk",
+      "verified": true
+     },
+     "body": "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI/c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A/e3c9cFr7/NBuc8WjldsOoOOYFez+Ly09FL/3YaD8bvn0/pL/cxS6SfDLGjk6e2gtJRqdUoUexha9st5HYOKALSeRYEUOrvi4rqi/0mL+pEmrJJvredeBXtodMMFkqF1CHQgHGQjJ1oC9dbJpq3FqmIGpoiN8KWdyegCMddt1kJIumbZADt7nrQhf+Bds8Z4PYxXMN5FFDpUs8BRawvuuRUYEPF3XVyal0b8hl",
+     "plaintext": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"金の前日差が最大: -50.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+    }
+   ]
+  },
+  {
+   "name": "uppercase_scheme",
+   "note": "scheme の大文字は aud で小文字になる",
+   "endpoint": "HTTP://$authority/push/upper",
+   "result": {
+    "ok": true,
+    "remove": false,
+    "kind": "sent",
+    "status": null,
+    "exception": null
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "target": "/push/upper",
+     "headers": [
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "content-encoding",
+       "aes128gcm"
+      ],
+      [
+       "content-length",
+       "258"
+      ],
+      [
+       "host",
+       "127.0.0.1:$port"
+      ],
+      [
+       "ttl",
+       "0"
+      ],
+      [
+       "user-agent",
+       "python-requests/2.34.2"
+      ]
+     ],
+     "authorization": {
+      "layout": "vapid t=$token,k=$key",
+      "header": "{\"typ\":\"JWT\",\"alg\":\"ES256\"}",
+      "claims": "{\"aud\":\"http://127.0.0.1:$port\",\"exp\":1796047200,\"sub\":\"mailto:push-test@example.com\"}",
+      "signature_bytes": 64,
+      "key": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk",
+      "verified": true
+     },
+     "body": "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI/c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A/e3c9cFr7/NBuc8WjldsOoOOYFez+Ly09FL/3YaD8bvn0/pL/cxS6SfDLGjk6e2gtJRqdUoUexha9st5HYOKALSeRYEUOrvi4rqi/0mL+pEmrJJvredeBXtodMMFkqF1CHQgHGQjJ1oC9dbJpq3FqmIGpoiN8KWdyegCMddt1kJIumbZADt7nrQhf+Bds8Z4PYxXMN5FFDpUs8BRawvuuRUYEPF3XVyal0b8hl",
+     "plaintext": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"金の前日差が最大: -50.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+    }
+   ]
+  },
+  {
+   "name": "connection_refused",
+   "note": "つながらなければ想定外（時間切れは付けない）",
+   "endpoint": "$closed/push/refused",
+   "result": {
+    "ok": false,
+    "remove": false,
+    "kind": "unexpected",
+    "status": null,
+    "exception": "ConnectionError"
+   },
+   "requests": []
+  },
+  {
+   "name": "long_payload_two_records",
+   "note": "5000 バイトの本文は 2 レコード（Python は大きさを確かめずに送る）",
+   "payload": {
+    "$repeat": [
+     [
+      "0123456789",
+      500
+     ]
+    ]
+   },
+   "result": {
+    "ok": true,
+    "remove": false,
+    "kind": "sent",
+    "status": null,
+    "exception": null
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "target": "/push/long_payload_two_records",
+     "headers": [
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "content-encoding",
+       "aes128gcm"
+      ],
+      [
+       "content-length",
+       "5120"
+      ],
+      [
+       "host",
+       "127.0.0.1:$port"
+      ],
+      [
+       "ttl",
+       "0"
+      ],
+      [
+       "user-agent",
+       "python-requests/2.34.2"
+      ]
+     ],
+     "authorization": {
+      "layout": "vapid t=$token,k=$key",
+      "header": "{\"typ\":\"JWT\",\"alg\":\"ES256\"}",
+      "claims": "{\"aud\":\"http://127.0.0.1:$port\",\"exp\":1796047200,\"sub\":\"mailto:push-test@example.com\"}",
+      "signature_bytes": 64,
+      "key": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk",
+      "verified": true
+     },
+     "body": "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",
+     "plaintext": "01234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789"
+    }
+   ]
+  },
+  {
+   "name": "empty_payload",
+   "note": "空の本文は暗号にせず、content-encoding も付けない（Content-Length: 0）",
+   "payload": "",
+   "result": {
+    "ok": true,
+    "remove": false,
+    "kind": "sent",
+    "status": null,
+    "exception": null
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "target": "/push/empty_payload",
+     "headers": [
+      [
+       "accept",
+       "*/*"
+      ],
+      [
+       "accept-encoding",
+       "gzip, deflate"
+      ],
+      [
+       "connection",
+       "keep-alive"
+      ],
+      [
+       "content-length",
+       "0"
+      ],
+      [
+       "host",
+       "127.0.0.1:$port"
+      ],
+      [
+       "ttl",
+       "0"
+      ],
+      [
+       "user-agent",
+       "python-requests/2.34.2"
+      ]
+     ],
+     "authorization": {
+      "layout": "vapid t=$token,k=$key",
+      "header": "{\"typ\":\"JWT\",\"alg\":\"ES256\"}",
+      "claims": "{\"aud\":\"http://127.0.0.1:$port\",\"exp\":1796047200,\"sub\":\"mailto:push-test@example.com\"}",
+      "signature_bytes": 64,
+      "key": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk",
+      "verified": true
+     },
+     "body": "",
+     "plaintext": ""
+    }
+   ]
+  }
+ ],
+ "audiences": [
+  {
+   "name": "fcm",
+   "endpoint": "https://fcm.googleapis.com/fcm/send/abc:def",
+   "claims": "{\"aud\":\"https://fcm.googleapis.com\",\"exp\":1796047200,\"sub\":\"mailto:push-test@example.com\"}",
+   "verified": true
+  },
+  {
+   "name": "mozilla",
+   "endpoint": "https://updates.push.services.mozilla.com/wpush/v2/gAAAAABk",
+   "claims": "{\"aud\":\"https://updates.push.services.mozilla.com\",\"exp\":1796047200,\"sub\":\"mailto:push-test@example.com\"}",
+   "verified": true
+  },
+  {
+   "name": "apple",
+   "endpoint": "https://web.push.apple.com/QGxNsUpiJq",
+   "claims": "{\"aud\":\"https://web.push.apple.com\",\"exp\":1796047200,\"sub\":\"mailto:push-test@example.com\"}",
+   "verified": true
+  },
+  {
+   "name": "port_and_case",
+   "note": "netloc は書いたまま（大文字とポートも）",
+   "endpoint": "https://Push.Example.COM:8443/a?b#c",
+   "claims": "{\"aud\":\"https://Push.Example.COM:8443\",\"exp\":1796047200,\"sub\":\"mailto:push-test@example.com\"}",
+   "verified": true
+  },
+  {
+   "name": "uppercase_scheme",
+   "endpoint": "HTTPS://push.example.com/x",
+   "claims": "{\"aud\":\"https://push.example.com\",\"exp\":1796047200,\"sub\":\"mailto:push-test@example.com\"}",
+   "verified": true
+  },
+  {
+   "name": "leading_space",
+   "note": "urlsplit は前の空白を落とす",
+   "endpoint": " https://push.example.com/x",
+   "claims": "{\"aud\":\"https://push.example.com\",\"exp\":1796047200,\"sub\":\"mailto:push-test@example.com\"}",
+   "verified": true
+  },
+  {
+   "name": "user_info",
+   "note": "ユーザー名の @ は aud の確かめを通る",
+   "endpoint": "https://user@push.example.com/x",
+   "claims": "{\"aud\":\"https://user@push.example.com\",\"exp\":1796047200,\"sub\":\"mailto:push-test@example.com\"}",
+   "verified": true
+  },
+  {
+   "name": "user_and_password",
+   "note": "ユーザー名の : は aud の確かめで断られる",
+   "endpoint": "https://user:pw@push.example.com/x",
+   "error": "VapidException"
+  },
+  {
+   "name": "ipv6",
+   "note": "IPv6 の : も断られる",
+   "endpoint": "https://[2001:db8::1]/x",
+   "error": "VapidException"
+  },
+  {
+   "name": "empty_port",
+   "endpoint": "https://push.example.com:/x",
+   "error": "VapidException"
+  },
+  {
+   "name": "letters_port",
+   "endpoint": "https://push.example.com:abc/x",
+   "error": "VapidException"
+  },
+  {
+   "name": "fullwidth_port",
+   "note": "\\d は Unicode の数字にも当たる（claims の aud は \\uff13）",
+   "endpoint": "https://push.example.com:３/x",
+   "claims": "{\"aud\":\"https://push.example.com:\\uff13\",\"exp\":1796047200,\"sub\":\"mailto:push-test@example.com\"}",
+   "verified": true
+  },
+  {
+   "name": "http_scheme",
+   "endpoint": "http://push.example.com/x",
+   "claims": "{\"aud\":\"http://push.example.com\",\"exp\":1796047200,\"sub\":\"mailto:push-test@example.com\"}",
+   "verified": true
+  },
+  {
+   "name": "no_scheme",
+   "note": "aud が :// になり断られる",
+   "endpoint": "push.example.com/x",
+   "error": "VapidException"
+  },
+  {
+   "name": "broken_ipv6",
+   "note": "urlparse の ValueError",
+   "endpoint": "https://[abc/x",
+   "error": "ValueError"
+  },
+  {
+   "name": "idn_host",
+   "note": "ASCII 以外のホストは claims で \\u に逃がす",
+   "endpoint": "https://例え.jp/push",
+   "claims": "{\"aud\":\"https://\\u4f8b\\u3048.jp\",\"exp\":1796047200,\"sub\":\"mailto:push-test@example.com\"}",
+   "verified": true
+  },
+  {
+   "name": "trailing_dot",
+   "endpoint": "https://push.example.com./x",
+   "claims": "{\"aud\":\"https://push.example.com.\",\"exp\":1796047200,\"sub\":\"mailto:push-test@example.com\"}",
+   "verified": true
+  },
+  {
+   "name": "subject_idn",
+   "note": "sub も ASCII 以外を \\u に逃がす",
+   "endpoint": "https://fcm.googleapis.com/fcm/send/x",
+   "subject": "https://例え.jp",
+   "claims": "{\"aud\":\"https://fcm.googleapis.com\",\"exp\":1796047200,\"sub\":\"https://\\u4f8b\\u3048.jp\"}",
+   "verified": true
+  },
+  {
+   "name": "subject_mailto_plus",
+   "endpoint": "https://fcm.googleapis.com/fcm/send/x",
+   "subject": "mailto:push+test@example.com",
+   "claims": "{\"aud\":\"https://fcm.googleapis.com\",\"exp\":1796047200,\"sub\":\"mailto:push+test@example.com\"}",
+   "verified": true
+  }
+ ]
+}

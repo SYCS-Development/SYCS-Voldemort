@@ -12,19 +12,27 @@ workspace = true
 
 # 版は rust/Cargo.toml の [workspace.dependencies] で決める。
 [dependencies]
+# Web Push の本文の暗号（RFC 8291 の aes128gcm の AES-128-GCM。W3-8）。暗号文を Vec に作るので alloc。
+aes-gcm = { workspace = true, features = ["aes", "alloc"] }
 axum = { workspace = true, features = ["http1", "tokio"] }
 # キャッシュの鍵の「今日」（JST）と、値段の行の日付。sycs-core が既に使っている版。
 chrono = { workspace = true, features = ["clock", "std"] }
 # レート制限の窓の印（Python の uuid4().hex と同じく OS の乱数）。
 getrandom = { workspace = true }
+# Web Push の鍵の組み立て（RFC 8291 の HKDF-SHA256。W3-8）。
+hkdf = { workspace = true }
 # 応答のキャッシュの「最後に使われた順」（Python の OrderedDict）。
 indexmap = { workspace = true }
-# Web Push の VAPID の鍵（P-256。PKCS#8・SEC1 の PEM の読み書きと、W3-8 の ES256 の署名。W3-7）。
-p256 = { workspace = true, features = ["arithmetic", "ecdsa", "pem", "std"] }
+# Web Push の VAPID の鍵（P-256。PKCS#8・SEC1 の PEM の読み書きと ES256 の署名・RFC 8291 の ECDH。W3-7・W3-8）。
+p256 = { workspace = true, features = ["arithmetic", "ecdh", "ecdsa", "pem", "std"] }
 # 共有キャッシュとレート制限の置き場（Valkey。Python の services/shared_cache.py と同じ鍵）。sycs-core と同じ features。
 redis = { workspace = true, features = ["tokio-comp", "connection-manager"] }
+# Web Push を Push サービスへ送る（W3-8。sycs-core と同じ版・同じ features〔rustls〕。時間切れは付けない）。
+reqwest = { workspace = true, features = ["rustls-tls"] }
 # 答えの JSON を、入れた鍵の順のまま読み書きする（Python の dict と同じ順）。
 serde_json = { workspace = true, features = ["preserve_order"] }
+# Web Push の鍵の組み立ての SHA-256（RFC 8291 の HKDF。W3-8）。ロックに既にある版。
+sha2 = { workspace = true }
 # 値段の置き場（Postgres の metal_price_daily と alembic_version。W3-3）。Bot・管理画面と同じ版・同じ features。
 sqlx = { workspace = true, features = ["runtime-tokio", "postgres"] }
 sycs-core = { workspace = true }

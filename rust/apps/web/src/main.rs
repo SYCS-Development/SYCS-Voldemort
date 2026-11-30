@@ -14,6 +14,7 @@
 //! 読むとき。背景の処理（[`sycs_webapp::background`]。W3-5）は、待ち受けられてから裏で始める: 表の版（Alembic の
 //! `0005`）を確かめ、advisory lock を取れたら起動時の仕事を走らせてから定期の仕事を動かす。止めるときは、見張り →
 //! スケジューラ → ロックの順に止める。本番に出すのは W3-9。
+//! 日次の Web Push の配信と起動時のテスト（`STARTUP_TEST_*`）は、背景の処理の口に差す（[`sycs_webapp::webpush`]。W3-8）。
 //!
 //! `--self-check` を付けると、127.0.0.1 の空いた口で待ち受けて、自分の `/health` に 1 回尋ね、答えを読めたら 0 で終わる
 //! （イメージの `cpu-check` の段が、本番の CPU のふりでこれを通す。W3-9）。
@@ -36,6 +37,9 @@ use sycs_webapp::jobs::{Jobs, JobsConfig};
 use sycs_webapp::push::Push;
 use sycs_webapp::shared::SharedCache;
 use sycs_webapp::store_pg::PgPriceStore;
+use sycs_webapp::webpush::{
+    OsRandomness, PgDispatchStore, PushSender, StartupTestConfig, WebPushJobs,
+};
 use sycs_webapp::{APP_NAME, metrics_name};
 
 /// 待ち受けのポートの既定（Python の `WEB_PORT` と同じ）。
@@ -114,7 +118,22 @@ async fn main() -> ExitCode {
     // 表の版の確かめは Python の lifespan の init_db の代わり（Rust は移行をしない。計画 11. の 3）。要求は待たずに
     // 受ける（計画 11. の 6）。
     let metal = Arc::new(MetalPrices::new(MetalConfig::from_env(&env)));
-    let jobs = Jobs::new(Arc::clone(&app), pool.clone(), metal, jobs_config.clone());
+    // Web Push の日次の配信と起動時のテスト（W3-8）。送るときの時間切れは Python と同じく付けない（計画 11. の 7）。
+    let sender = match PushSender::new(clock::system(), Arc::new(OsRandomness)) {
+        Ok(sender) => sender,
+        Err(e) => {
+            error!("Web Push の送り手を用意できません: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let webpush = WebPushJobs::new(
+        Arc::clone(&app),
+        Arc::new(PgDispatchStore::new(pool.clone())),
+        Arc::new(sender),
+        StartupTestConfig::from_process(),
+    );
+    let jobs = Jobs::new(Arc::clone(&app), pool.clone(), metal, jobs_config.clone())
+        .with_push(Arc::new(webpush));
     let background = Background::start(pool, Arc::new(jobs), jobs_config, clock::system());
     let served = serve::serve(listener, app::router(app), serve::shutdown_signal()).await;
     // 止める順は Python の lifespan の後始末と同じ（見張り → スケジューラ → ロック）。

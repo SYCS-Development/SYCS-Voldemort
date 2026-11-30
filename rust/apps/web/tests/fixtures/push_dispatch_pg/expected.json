@@ -1,0 +1,1538 @@
+{
+ "generated_by": "rust/apps/web/tests/fixtures/push_dispatch_pg/generate.py",
+ "note": "鍵はどれもテスト用（本番では使わない）。vapid は RFC 6979 の A.2.5 の P-256 の例の鍵、購読の p256dh・auth は RFC 8291 の 5. の例の受け手の鍵。送り先は道具とテストの中に立てた偽物の Push サービスだけ（$server）。値段の日付は 2026-11-27（JST の今日は now の日付）",
+ "env": {
+  "ALLOWED_HOSTS": "testserver,localhost,127.0.0.1,::1",
+  "API_CALCULATE_RATE_LIMIT_PER_MINUTE": "5",
+  "API_RATE_LIMIT_PER_MINUTE": "8",
+  "APP_PUBLIC_PATH": "/",
+  "METAL_AUTO_REPAIR_ENABLED": "false",
+  "REQUIRE_CF_CONNECTING_IP": "false",
+  "TRUSTED_PROXY_CIDRS": "127.0.0.1/32,::1/128,172.16.0.0/12",
+  "TRUST_CF_HEADERS": "false",
+  "VAPID_AUTO_GENERATE": "false",
+  "WEB_SCHEDULER_ENABLED": "false"
+ },
+ "now": "2026-11-30T11:30:00+09:00",
+ "subject": "mailto:push-test@example.com",
+ "test_keys": {
+  "note": "どれもテスト用の公開の値（RFC 6979・RFC 8291 に載っている）。本番では使わない",
+  "vapid": "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721",
+  "receiver_private": "q1dXpw3UpT5VOmu_cf_v6ih07Aems3njxI-JWgLcM94",
+  "receiver_public": "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
+  "auth": "BTBZMqHH6r4Tts7J_aSIgg"
+ },
+ "reset": [
+  "DROP TRIGGER IF EXISTS fixture_refuse_update ON notification_dispatch",
+  "TRUNCATE metal_price_daily, push_subscription, notification_dispatch RESTART IDENTITY"
+ ],
+ "columns": [
+  [
+   "id",
+   "integer",
+   null,
+   32,
+   0,
+   "NO"
+  ],
+  [
+   "notification_type",
+   "character varying",
+   64,
+   null,
+   null,
+   "NO"
+  ],
+  [
+   "snapshot_date",
+   "date",
+   null,
+   null,
+   null,
+   "NO"
+  ],
+  [
+   "detail",
+   "character varying",
+   255,
+   null,
+   null,
+   "YES"
+  ],
+  [
+   "created_at",
+   "timestamp with time zone",
+   null,
+   null,
+   null,
+   "NO"
+  ]
+ ],
+ "cases": [
+  {
+   "name": "sends_to_every_subscription",
+   "note": "定期の仕事（時刻を見ない）は 9 時でも送り、枠に結果を書く",
+   "now": "2026-11-30T09:00:00+09:00",
+   "setup": [
+    "INSERT INTO metal_price_daily (metal_key, metal_code, snapshot_date, price_per_gram, delta_from_previous) VALUES ('gold', 'XAU', '2026-11-27', 21345.6789, -50.0000), ('silver', 'XAG', '2026-11-27', 265.1234, 10.0000), ('platinum', 'XPT', '2026-11-27', 7123.0000, 49.9999)",
+    "INSERT INTO push_subscription (endpoint, p256dh_key, auth_key) VALUES ('$server/push/a', '$p256dh', '$auth'), ('$server/push/b', '$p256dh', '$auth')"
+   ],
+   "steps": [
+    {
+     "dispatch": {
+      "enforce": false
+     },
+     "result": {
+      "ok": true
+     },
+     "requests": [
+      {
+       "target": "/push/a",
+       "ttl": "0",
+       "content_encoding": "aes128gcm",
+       "payload": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"金の前日差が最大: -50.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+      },
+      {
+       "target": "/push/b",
+       "ttl": "0",
+       "content_encoding": "aes128gcm",
+       "payload": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"金の前日差が最大: -50.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+      }
+     ],
+     "calls": [],
+     "dispatches": [
+      [
+       1,
+       "daily_top_delta",
+       "2026-11-27",
+       "gold:-50.0000:ok=2:stale=0"
+      ]
+     ],
+     "subscriptions": [
+      [
+       1,
+       "$server/push/a"
+      ],
+      [
+       2,
+       "$server/push/b"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "vapid_disabled",
+   "note": "鍵が無ければ何もしない",
+   "vapid": "disabled",
+   "setup": [
+    "INSERT INTO metal_price_daily (metal_key, metal_code, snapshot_date, price_per_gram, delta_from_previous) VALUES ('gold', 'XAU', '2026-11-27', 21345.6789, -50.0000), ('silver', 'XAG', '2026-11-27', 265.1234, 10.0000), ('platinum', 'XPT', '2026-11-27', 7123.0000, 49.9999)",
+    "INSERT INTO push_subscription (endpoint, p256dh_key, auth_key) VALUES ('$server/push/a', '$p256dh', '$auth'), ('$server/push/b', '$p256dh', '$auth')"
+   ],
+   "steps": [
+    {
+     "dispatch": {
+      "enforce": false
+     },
+     "result": {
+      "ok": true
+     },
+     "requests": [],
+     "calls": [],
+     "dispatches": [],
+     "subscriptions": [
+      [
+       1,
+       "$server/push/a"
+      ],
+      [
+       2,
+       "$server/push/b"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "before_the_notify_time",
+   "note": "起動時（時刻を守る）は 11:00 より前なら何もしない",
+   "now": "2026-11-30T10:59:59+09:00",
+   "setup": [
+    "INSERT INTO metal_price_daily (metal_key, metal_code, snapshot_date, price_per_gram, delta_from_previous) VALUES ('gold', 'XAU', '2026-11-27', 21345.6789, -50.0000), ('silver', 'XAG', '2026-11-27', 265.1234, 10.0000), ('platinum', 'XPT', '2026-11-27', 7123.0000, 49.9999)",
+    "INSERT INTO push_subscription (endpoint, p256dh_key, auth_key) VALUES ('$server/push/a', '$p256dh', '$auth'), ('$server/push/b', '$p256dh', '$auth')"
+   ],
+   "steps": [
+    {
+     "dispatch": {
+      "enforce": true
+     },
+     "result": {
+      "ok": true
+     },
+     "requests": [],
+     "calls": [],
+     "dispatches": [],
+     "subscriptions": [
+      [
+       1,
+       "$server/push/a"
+      ],
+      [
+       2,
+       "$server/push/b"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "at_the_notify_time",
+   "note": "11:00 ちょうどは送る",
+   "now": "2026-11-30T11:00:00+09:00",
+   "setup": [
+    "INSERT INTO metal_price_daily (metal_key, metal_code, snapshot_date, price_per_gram, delta_from_previous) VALUES ('gold', 'XAU', '2026-11-27', 21345.6789, -50.0000), ('silver', 'XAG', '2026-11-27', 265.1234, 10.0000), ('platinum', 'XPT', '2026-11-27', 7123.0000, 49.9999)",
+    "INSERT INTO push_subscription (endpoint, p256dh_key, auth_key) VALUES ('$server/push/a', '$p256dh', '$auth'), ('$server/push/b', '$p256dh', '$auth')"
+   ],
+   "steps": [
+    {
+     "dispatch": {
+      "enforce": true
+     },
+     "result": {
+      "ok": true
+     },
+     "requests": [
+      {
+       "target": "/push/a",
+       "ttl": "0",
+       "content_encoding": "aes128gcm",
+       "payload": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"金の前日差が最大: -50.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+      },
+      {
+       "target": "/push/b",
+       "ttl": "0",
+       "content_encoding": "aes128gcm",
+       "payload": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"金の前日差が最大: -50.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+      }
+     ],
+     "calls": [],
+     "dispatches": [
+      [
+       1,
+       "daily_top_delta",
+       "2026-11-27",
+       "gold:-50.0000:ok=2:stale=0"
+      ]
+     ],
+     "subscriptions": [
+      [
+       1,
+       "$server/push/a"
+      ],
+      [
+       2,
+       "$server/push/b"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "notify_time_from_env",
+   "note": "配る時刻は PUSH_NOTIFY_*（題の 11:00 はそのまま）",
+   "now": "2026-11-30T07:30:00+09:00",
+   "env": {
+    "PUSH_NOTIFY_HOUR_JST": "7",
+    "PUSH_NOTIFY_MINUTE_JST": "30"
+   },
+   "setup": [
+    "INSERT INTO metal_price_daily (metal_key, metal_code, snapshot_date, price_per_gram, delta_from_previous) VALUES ('gold', 'XAU', '2026-11-27', 21345.6789, -50.0000), ('silver', 'XAG', '2026-11-27', 265.1234, 10.0000), ('platinum', 'XPT', '2026-11-27', 7123.0000, 49.9999)",
+    "INSERT INTO push_subscription (endpoint, p256dh_key, auth_key) VALUES ('$server/push/a', '$p256dh', '$auth'), ('$server/push/b', '$p256dh', '$auth')"
+   ],
+   "steps": [
+    {
+     "dispatch": {
+      "enforce": true
+     },
+     "result": {
+      "ok": true
+     },
+     "requests": [
+      {
+       "target": "/push/a",
+       "ttl": "0",
+       "content_encoding": "aes128gcm",
+       "payload": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"金の前日差が最大: -50.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+      },
+      {
+       "target": "/push/b",
+       "ttl": "0",
+       "content_encoding": "aes128gcm",
+       "payload": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"金の前日差が最大: -50.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+      }
+     ],
+     "calls": [],
+     "dispatches": [
+      [
+       1,
+       "daily_top_delta",
+       "2026-11-27",
+       "gold:-50.0000:ok=2:stale=0"
+      ]
+     ],
+     "subscriptions": [
+      [
+       1,
+       "$server/push/a"
+      ],
+      [
+       2,
+       "$server/push/b"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "notify_time_from_env_too_early",
+   "now": "2026-11-30T07:29:59+09:00",
+   "env": {
+    "PUSH_NOTIFY_HOUR_JST": "7",
+    "PUSH_NOTIFY_MINUTE_JST": "30"
+   },
+   "setup": [
+    "INSERT INTO metal_price_daily (metal_key, metal_code, snapshot_date, price_per_gram, delta_from_previous) VALUES ('gold', 'XAU', '2026-11-27', 21345.6789, -50.0000), ('silver', 'XAG', '2026-11-27', 265.1234, 10.0000), ('platinum', 'XPT', '2026-11-27', 7123.0000, 49.9999)",
+    "INSERT INTO push_subscription (endpoint, p256dh_key, auth_key) VALUES ('$server/push/a', '$p256dh', '$auth'), ('$server/push/b', '$p256dh', '$auth')"
+   ],
+   "steps": [
+    {
+     "dispatch": {
+      "enforce": true
+     },
+     "result": {
+      "ok": true
+     },
+     "requests": [],
+     "calls": [],
+     "dispatches": [],
+     "subscriptions": [
+      [
+       1,
+       "$server/push/a"
+      ],
+      [
+       2,
+       "$server/push/b"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "no_prices",
+   "note": "値段が無ければ何もしない",
+   "setup": [
+    "INSERT INTO push_subscription (endpoint, p256dh_key, auth_key) VALUES ('$server/push/a', '$p256dh', '$auth'), ('$server/push/b', '$p256dh', '$auth')"
+   ],
+   "steps": [
+    {
+     "dispatch": {
+      "enforce": false
+     },
+     "result": {
+      "ok": true
+     },
+     "requests": [],
+     "calls": [],
+     "dispatches": [],
+     "subscriptions": [
+      [
+       1,
+       "$server/push/a"
+      ],
+      [
+       2,
+       "$server/push/b"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "no_delta_yet",
+   "note": "前日差がどの金属にも無ければ何もしない",
+   "setup": [
+    "INSERT INTO metal_price_daily (metal_key, metal_code, snapshot_date, price_per_gram, delta_from_previous) VALUES ('gold', 'XAU', '2026-11-27', 21345.6789, NULL), ('silver', 'XAG', '2026-11-27', 265.1234, NULL), ('platinum', 'XPT', '2026-11-27', 7123.0000, NULL)",
+    "INSERT INTO push_subscription (endpoint, p256dh_key, auth_key) VALUES ('$server/push/a', '$p256dh', '$auth'), ('$server/push/b', '$p256dh', '$auth')"
+   ],
+   "steps": [
+    {
+     "dispatch": {
+      "enforce": false
+     },
+     "result": {
+      "ok": true
+     },
+     "requests": [],
+     "calls": [],
+     "dispatches": [],
+     "subscriptions": [
+      [
+       1,
+       "$server/push/a"
+      ],
+      [
+       2,
+       "$server/push/b"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "no_subscriptions",
+   "note": "購読が無ければ枠も取らない",
+   "setup": [
+    "INSERT INTO metal_price_daily (metal_key, metal_code, snapshot_date, price_per_gram, delta_from_previous) VALUES ('gold', 'XAU', '2026-11-27', 21345.6789, -50.0000), ('silver', 'XAG', '2026-11-27', 265.1234, 10.0000), ('platinum', 'XPT', '2026-11-27', 7123.0000, 49.9999)"
+   ],
+   "steps": [
+    {
+     "dispatch": {
+      "enforce": false
+     },
+     "result": {
+      "ok": true
+     },
+     "requests": [],
+     "calls": [],
+     "dispatches": [],
+     "subscriptions": []
+    }
+   ]
+  },
+  {
+   "name": "tie_keeps_the_first_metal",
+   "note": "絶対値が同じなら gold・silver・platinum の順で先のもの",
+   "setup": [
+    "INSERT INTO metal_price_daily (metal_key, metal_code, snapshot_date, price_per_gram, delta_from_previous) VALUES ('gold', 'XAU', '2026-11-27', 21345.6789, 5.0000), ('silver', 'XAG', '2026-11-27', 265.1234, -5.0000), ('platinum', 'XPT', '2026-11-27', 7123.0000, 5.0000)",
+    "INSERT INTO push_subscription (endpoint, p256dh_key, auth_key) VALUES ('$server/push/a', '$p256dh', '$auth'), ('$server/push/b', '$p256dh', '$auth')"
+   ],
+   "steps": [
+    {
+     "dispatch": {
+      "enforce": false
+     },
+     "result": {
+      "ok": true
+     },
+     "requests": [
+      {
+       "target": "/push/a",
+       "ttl": "0",
+       "content_encoding": "aes128gcm",
+       "payload": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"金の前日差が最大: +5.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+      },
+      {
+       "target": "/push/b",
+       "ttl": "0",
+       "content_encoding": "aes128gcm",
+       "payload": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"金の前日差が最大: +5.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+      }
+     ],
+     "calls": [],
+     "dispatches": [
+      [
+       1,
+       "daily_top_delta",
+       "2026-11-27",
+       "gold:5.0000:ok=2:stale=0"
+      ]
+     ],
+     "subscriptions": [
+      [
+       1,
+       "$server/push/a"
+      ],
+      [
+       2,
+       "$server/push/b"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "zero_delta_is_positive",
+   "note": "前日差 0 は +0.00",
+   "setup": [
+    "INSERT INTO metal_price_daily (metal_key, metal_code, snapshot_date, price_per_gram, delta_from_previous) VALUES ('gold', 'XAU', '2026-11-27', 21345.6789, 0.0000), ('silver', 'XAG', '2026-11-27', 265.1234, 0.0000), ('platinum', 'XPT', '2026-11-27', 7123.0000, 0.0000)",
+    "INSERT INTO push_subscription (endpoint, p256dh_key, auth_key) VALUES ('$server/push/a', '$p256dh', '$auth'), ('$server/push/b', '$p256dh', '$auth')"
+   ],
+   "steps": [
+    {
+     "dispatch": {
+      "enforce": false
+     },
+     "result": {
+      "ok": true
+     },
+     "requests": [
+      {
+       "target": "/push/a",
+       "ttl": "0",
+       "content_encoding": "aes128gcm",
+       "payload": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"金の前日差が最大: +0.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+      },
+      {
+       "target": "/push/b",
+       "ttl": "0",
+       "content_encoding": "aes128gcm",
+       "payload": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"金の前日差が最大: +0.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+      }
+     ],
+     "calls": [],
+     "dispatches": [
+      [
+       1,
+       "daily_top_delta",
+       "2026-11-27",
+       "gold:0.0000:ok=2:stale=0"
+      ]
+     ],
+     "subscriptions": [
+      [
+       1,
+       "$server/push/a"
+      ],
+      [
+       2,
+       "$server/push/b"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "half_even_rounding",
+   "note": ".2f は偶数への丸め（12.3450 → 12.34）。detail は str(Decimal) の 4 桁",
+   "setup": [
+    "INSERT INTO metal_price_daily (metal_key, metal_code, snapshot_date, price_per_gram, delta_from_previous) VALUES ('gold', 'XAU', '2026-11-27', 21345.6789, 12.3450), ('silver', 'XAG', '2026-11-27', 265.1234, -12.3449), ('platinum', 'XPT', '2026-11-27', 7123.0000, NULL)",
+    "INSERT INTO push_subscription (endpoint, p256dh_key, auth_key) VALUES ('$server/push/a', '$p256dh', '$auth'), ('$server/push/b', '$p256dh', '$auth')"
+   ],
+   "steps": [
+    {
+     "dispatch": {
+      "enforce": false
+     },
+     "result": {
+      "ok": true
+     },
+     "requests": [
+      {
+       "target": "/push/a",
+       "ttl": "0",
+       "content_encoding": "aes128gcm",
+       "payload": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"金の前日差が最大: +12.34 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+      },
+      {
+       "target": "/push/b",
+       "ttl": "0",
+       "content_encoding": "aes128gcm",
+       "payload": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"金の前日差が最大: +12.34 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+      }
+     ],
+     "calls": [],
+     "dispatches": [
+      [
+       1,
+       "daily_top_delta",
+       "2026-11-27",
+       "gold:12.3450:ok=2:stale=0"
+      ]
+     ],
+     "subscriptions": [
+      [
+       1,
+       "$server/push/a"
+      ],
+      [
+       2,
+       "$server/push/b"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "half_even_rounding_up",
+   "note": "12.3550 → 12.36",
+   "setup": [
+    "INSERT INTO metal_price_daily (metal_key, metal_code, snapshot_date, price_per_gram, delta_from_previous) VALUES ('silver', 'XAG', '2026-11-27', 265.1234, 12.3550)",
+    "INSERT INTO push_subscription (endpoint, p256dh_key, auth_key) VALUES ('$server/push/a', '$p256dh', '$auth'), ('$server/push/b', '$p256dh', '$auth')"
+   ],
+   "steps": [
+    {
+     "dispatch": {
+      "enforce": false
+     },
+     "result": {
+      "ok": true
+     },
+     "requests": [
+      {
+       "target": "/push/a",
+       "ttl": "0",
+       "content_encoding": "aes128gcm",
+       "payload": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"銀の前日差が最大: +12.36 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+      },
+      {
+       "target": "/push/b",
+       "ttl": "0",
+       "content_encoding": "aes128gcm",
+       "payload": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"銀の前日差が最大: +12.36 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+      }
+     ],
+     "calls": [],
+     "dispatches": [
+      [
+       1,
+       "daily_top_delta",
+       "2026-11-27",
+       "silver:12.3550:ok=2:stale=0"
+      ]
+     ],
+     "subscriptions": [
+      [
+       1,
+       "$server/push/a"
+      ],
+      [
+       2,
+       "$server/push/b"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "tiny_negative_delta",
+   "note": "-0.0050 は -0.00（符号は付けない）",
+   "setup": [
+    "INSERT INTO metal_price_daily (metal_key, metal_code, snapshot_date, price_per_gram, delta_from_previous) VALUES ('gold', 'XAU', '2026-11-27', 21345.6789, NULL), ('platinum', 'XPT', '2026-11-27', 7123.0000, -0.0050)",
+    "INSERT INTO push_subscription (endpoint, p256dh_key, auth_key) VALUES ('$server/push/a', '$p256dh', '$auth'), ('$server/push/b', '$p256dh', '$auth')"
+   ],
+   "steps": [
+    {
+     "dispatch": {
+      "enforce": false
+     },
+     "result": {
+      "ok": true
+     },
+     "requests": [
+      {
+       "target": "/push/a",
+       "ttl": "0",
+       "content_encoding": "aes128gcm",
+       "payload": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"プラチナの前日差が最大: -0.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+      },
+      {
+       "target": "/push/b",
+       "ttl": "0",
+       "content_encoding": "aes128gcm",
+       "payload": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"プラチナの前日差が最大: -0.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+      }
+     ],
+     "calls": [],
+     "dispatches": [
+      [
+       1,
+       "daily_top_delta",
+       "2026-11-27",
+       "platinum:-0.0050:ok=2:stale=0"
+      ]
+     ],
+     "subscriptions": [
+      [
+       1,
+       "$server/push/a"
+      ],
+      [
+       2,
+       "$server/push/b"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "different_latest_dates",
+   "note": "金属ごとの最新の日付が違えば、選んだ金属の日付で枠を取る",
+   "setup": [
+    "INSERT INTO metal_price_daily (metal_key, metal_code, snapshot_date, price_per_gram, delta_from_previous) VALUES ('gold', 'XAU', '2026-11-27', 21345.6789, 3.0000), ('silver', 'XAG', '2026-11-26', 265.1234, -100.0000), ('platinum', 'XPT', '2026-11-25', 7123.0000, 99.9999)",
+    "INSERT INTO push_subscription (endpoint, p256dh_key, auth_key) VALUES ('$server/push/a', '$p256dh', '$auth'), ('$server/push/b', '$p256dh', '$auth')"
+   ],
+   "steps": [
+    {
+     "dispatch": {
+      "enforce": false
+     },
+     "result": {
+      "ok": true
+     },
+     "requests": [
+      {
+       "target": "/push/a",
+       "ttl": "0",
+       "content_encoding": "aes128gcm",
+       "payload": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"銀の前日差が最大: -100.00 円/g (2026-11-26)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+      },
+      {
+       "target": "/push/b",
+       "ttl": "0",
+       "content_encoding": "aes128gcm",
+       "payload": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"銀の前日差が最大: -100.00 円/g (2026-11-26)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+      }
+     ],
+     "calls": [],
+     "dispatches": [
+      [
+       1,
+       "daily_top_delta",
+       "2026-11-26",
+       "silver:-100.0000:ok=2:stale=0"
+      ]
+     ],
+     "subscriptions": [
+      [
+       1,
+       "$server/push/a"
+      ],
+      [
+       2,
+       "$server/push/b"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "already_dispatched_today",
+   "note": "枠がもうあれば送らない（ぶつかった INSERT も id を 1 つ使う）。次の日の値段なら送る",
+   "setup": [
+    "INSERT INTO metal_price_daily (metal_key, metal_code, snapshot_date, price_per_gram, delta_from_previous) VALUES ('gold', 'XAU', '2026-11-27', 21345.6789, -50.0000), ('silver', 'XAG', '2026-11-27', 265.1234, 10.0000), ('platinum', 'XPT', '2026-11-27', 7123.0000, 49.9999)",
+    "INSERT INTO push_subscription (endpoint, p256dh_key, auth_key) VALUES ('$server/push/a', '$p256dh', '$auth'), ('$server/push/b', '$p256dh', '$auth')",
+    "INSERT INTO notification_dispatch (notification_type, snapshot_date, detail) VALUES ('daily_top_delta', '2026-11-27', 'done elsewhere')"
+   ],
+   "steps": [
+    {
+     "dispatch": {
+      "enforce": false
+     },
+     "result": {
+      "ok": true
+     },
+     "requests": [],
+     "calls": [],
+     "dispatches": [
+      [
+       1,
+       "daily_top_delta",
+       "2026-11-27",
+       "done elsewhere"
+      ]
+     ],
+     "subscriptions": [
+      [
+       1,
+       "$server/push/a"
+      ],
+      [
+       2,
+       "$server/push/b"
+      ]
+     ]
+    },
+    {
+     "sql": "INSERT INTO metal_price_daily (metal_key, metal_code, snapshot_date, price_per_gram, delta_from_previous) VALUES ('gold', 'XAU', '2026-11-28', 21400.0000, 54.3211), ('silver', 'XAG', '2026-11-28', 266.0000, 0.8766), ('platinum', 'XPT', '2026-11-28', 7100.0000, -23.0000)",
+     "requests": [],
+     "calls": [],
+     "dispatches": [
+      [
+       1,
+       "daily_top_delta",
+       "2026-11-27",
+       "done elsewhere"
+      ]
+     ],
+     "subscriptions": [
+      [
+       1,
+       "$server/push/a"
+      ],
+      [
+       2,
+       "$server/push/b"
+      ]
+     ]
+    },
+    {
+     "dispatch": {
+      "enforce": false
+     },
+     "result": {
+      "ok": true
+     },
+     "requests": [
+      {
+       "target": "/push/a",
+       "ttl": "0",
+       "content_encoding": "aes128gcm",
+       "payload": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"金の前日差が最大: +54.32 円/g (2026-11-28)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+      },
+      {
+       "target": "/push/b",
+       "ttl": "0",
+       "content_encoding": "aes128gcm",
+       "payload": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"金の前日差が最大: +54.32 円/g (2026-11-28)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+      }
+     ],
+     "calls": [],
+     "dispatches": [
+      [
+       1,
+       "daily_top_delta",
+       "2026-11-27",
+       "done elsewhere"
+      ],
+      [
+       3,
+       "daily_top_delta",
+       "2026-11-28",
+       "gold:54.3211:ok=2:stale=0"
+      ]
+     ],
+     "subscriptions": [
+      [
+       1,
+       "$server/push/a"
+      ],
+      [
+       2,
+       "$server/push/b"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "second_run_same_day",
+   "note": "同じ日に 2 回呼んでも 1 回だけ送る",
+   "setup": [
+    "INSERT INTO metal_price_daily (metal_key, metal_code, snapshot_date, price_per_gram, delta_from_previous) VALUES ('gold', 'XAU', '2026-11-27', 21345.6789, -50.0000), ('silver', 'XAG', '2026-11-27', 265.1234, 10.0000), ('platinum', 'XPT', '2026-11-27', 7123.0000, 49.9999)",
+    "INSERT INTO push_subscription (endpoint, p256dh_key, auth_key) VALUES ('$server/push/a', '$p256dh', '$auth'), ('$server/push/b', '$p256dh', '$auth')"
+   ],
+   "steps": [
+    {
+     "dispatch": {
+      "enforce": false
+     },
+     "result": {
+      "ok": true
+     },
+     "requests": [
+      {
+       "target": "/push/a",
+       "ttl": "0",
+       "content_encoding": "aes128gcm",
+       "payload": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"金の前日差が最大: -50.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+      },
+      {
+       "target": "/push/b",
+       "ttl": "0",
+       "content_encoding": "aes128gcm",
+       "payload": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"金の前日差が最大: -50.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+      }
+     ],
+     "calls": [],
+     "dispatches": [
+      [
+       1,
+       "daily_top_delta",
+       "2026-11-27",
+       "gold:-50.0000:ok=2:stale=0"
+      ]
+     ],
+     "subscriptions": [
+      [
+       1,
+       "$server/push/a"
+      ],
+      [
+       2,
+       "$server/push/b"
+      ]
+     ]
+    },
+    {
+     "dispatch": {
+      "enforce": true
+     },
+     "result": {
+      "ok": true
+     },
+     "requests": [],
+     "calls": [],
+     "dispatches": [
+      [
+       1,
+       "daily_top_delta",
+       "2026-11-27",
+       "gold:-50.0000:ok=2:stale=0"
+      ]
+     ],
+     "subscriptions": [
+      [
+       1,
+       "$server/push/a"
+      ],
+      [
+       2,
+       "$server/push/b"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "stale_subscriptions_are_removed",
+   "note": "410 と 404 の購読は消し、500 の購読は残す",
+   "setup": [
+    "INSERT INTO metal_price_daily (metal_key, metal_code, snapshot_date, price_per_gram, delta_from_previous) VALUES ('gold', 'XAU', '2026-11-27', 21345.6789, -50.0000), ('silver', 'XAG', '2026-11-27', 265.1234, 10.0000), ('platinum', 'XPT', '2026-11-27', 7123.0000, 49.9999)",
+    "INSERT INTO push_subscription (endpoint, p256dh_key, auth_key) VALUES ('$server/push/a', '$p256dh', '$auth'), ('$server/push/b', '$p256dh', '$auth'), ('$server/push/c', '$p256dh', '$auth'), ('$server/push/d', '$p256dh', '$auth')"
+   ],
+   "replies": {
+    "/push/b": 410,
+    "/push/c": 404,
+    "/push/d": 500
+   },
+   "steps": [
+    {
+     "dispatch": {
+      "enforce": false
+     },
+     "result": {
+      "ok": true
+     },
+     "requests": [
+      {
+       "target": "/push/a",
+       "ttl": "0",
+       "content_encoding": "aes128gcm",
+       "payload": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"金の前日差が最大: -50.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+      },
+      {
+       "target": "/push/b",
+       "ttl": "0",
+       "content_encoding": "aes128gcm",
+       "payload": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"金の前日差が最大: -50.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+      },
+      {
+       "target": "/push/c",
+       "ttl": "0",
+       "content_encoding": "aes128gcm",
+       "payload": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"金の前日差が最大: -50.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+      },
+      {
+       "target": "/push/d",
+       "ttl": "0",
+       "content_encoding": "aes128gcm",
+       "payload": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"金の前日差が最大: -50.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+      }
+     ],
+     "calls": [],
+     "dispatches": [
+      [
+       1,
+       "daily_top_delta",
+       "2026-11-27",
+       "gold:-50.0000:ok=1:stale=2"
+      ]
+     ],
+     "subscriptions": [
+      [
+       1,
+       "$server/push/a"
+      ],
+      [
+       4,
+       "$server/push/d"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "every_send_fails",
+   "note": "どれも送れなくても枠は使い切る（ok=0）",
+   "setup": [
+    "INSERT INTO metal_price_daily (metal_key, metal_code, snapshot_date, price_per_gram, delta_from_previous) VALUES ('gold', 'XAU', '2026-11-27', 21345.6789, -50.0000), ('silver', 'XAG', '2026-11-27', 265.1234, 10.0000), ('platinum', 'XPT', '2026-11-27', 7123.0000, 49.9999)",
+    "INSERT INTO push_subscription (endpoint, p256dh_key, auth_key) VALUES ('$server/push/a', '$p256dh', '$auth'), ('$server/push/b', '$p256dh', '$auth')"
+   ],
+   "replies": {
+    "*": 500
+   },
+   "steps": [
+    {
+     "dispatch": {
+      "enforce": false
+     },
+     "result": {
+      "ok": true
+     },
+     "requests": [
+      {
+       "target": "/push/a",
+       "ttl": "0",
+       "content_encoding": "aes128gcm",
+       "payload": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"金の前日差が最大: -50.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+      },
+      {
+       "target": "/push/b",
+       "ttl": "0",
+       "content_encoding": "aes128gcm",
+       "payload": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"金の前日差が最大: -50.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+      }
+     ],
+     "calls": [],
+     "dispatches": [
+      [
+       1,
+       "daily_top_delta",
+       "2026-11-27",
+       "gold:-50.0000:ok=0:stale=0"
+      ]
+     ],
+     "subscriptions": [
+      [
+       1,
+       "$server/push/a"
+      ],
+      [
+       2,
+       "$server/push/b"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "broken_vapid_key_still_claims_the_day",
+   "note": "秘密鍵が読めなくても有効とみなし、枠を取って ok=0 で閉じる（送らない）",
+   "vapid": "broken",
+   "setup": [
+    "INSERT INTO metal_price_daily (metal_key, metal_code, snapshot_date, price_per_gram, delta_from_previous) VALUES ('gold', 'XAU', '2026-11-27', 21345.6789, -50.0000), ('silver', 'XAG', '2026-11-27', 265.1234, 10.0000), ('platinum', 'XPT', '2026-11-27', 7123.0000, 49.9999)",
+    "INSERT INTO push_subscription (endpoint, p256dh_key, auth_key) VALUES ('$server/push/a', '$p256dh', '$auth'), ('$server/push/b', '$p256dh', '$auth')"
+   ],
+   "steps": [
+    {
+     "dispatch": {
+      "enforce": false
+     },
+     "result": {
+      "ok": true
+     },
+     "requests": [],
+     "calls": [],
+     "dispatches": [
+      [
+       1,
+       "daily_top_delta",
+       "2026-11-27",
+       "gold:-50.0000:ok=0:stale=0"
+      ]
+     ],
+     "subscriptions": [
+      [
+       1,
+       "$server/push/a"
+      ],
+      [
+       2,
+       "$server/push/b"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "bad_subscription_key_is_skipped",
+   "note": "鍵の壊れた購読は失敗するが消さず、ほかには送る",
+   "setup": [
+    "INSERT INTO metal_price_daily (metal_key, metal_code, snapshot_date, price_per_gram, delta_from_previous) VALUES ('gold', 'XAU', '2026-11-27', 21345.6789, -50.0000), ('silver', 'XAG', '2026-11-27', 265.1234, 10.0000), ('platinum', 'XPT', '2026-11-27', 7123.0000, 49.9999)",
+    "INSERT INTO push_subscription (endpoint, p256dh_key, auth_key) VALUES ('$server/push/broken', 'short', '$auth'), ('$server/push/a', '$p256dh', '$auth')"
+   ],
+   "steps": [
+    {
+     "dispatch": {
+      "enforce": false
+     },
+     "result": {
+      "ok": true
+     },
+     "requests": [
+      {
+       "target": "/push/a",
+       "ttl": "0",
+       "content_encoding": "aes128gcm",
+       "payload": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"金の前日差が最大: -50.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+      }
+     ],
+     "calls": [],
+     "dispatches": [
+      [
+       1,
+       "daily_top_delta",
+       "2026-11-27",
+       "gold:-50.0000:ok=1:stale=0"
+      ]
+     ],
+     "subscriptions": [
+      [
+       1,
+       "$server/push/broken"
+      ],
+      [
+       2,
+       "$server/push/a"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "finish_failure_releases_the_slot",
+   "note": "送ったあとの書き込みが落ちたら、購読の削除を取り消し、枠を消して誤りを返す",
+   "setup": [
+    "INSERT INTO metal_price_daily (metal_key, metal_code, snapshot_date, price_per_gram, delta_from_previous) VALUES ('gold', 'XAU', '2026-11-27', 21345.6789, -50.0000), ('silver', 'XAG', '2026-11-27', 265.1234, 10.0000), ('platinum', 'XPT', '2026-11-27', 7123.0000, 49.9999)",
+    "INSERT INTO push_subscription (endpoint, p256dh_key, auth_key) VALUES ('$server/push/a', '$p256dh', '$auth'), ('$server/push/b', '$p256dh', '$auth')",
+    "CREATE OR REPLACE FUNCTION fixture_refuse_update() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture refuses the update'; END $$",
+    "CREATE TRIGGER fixture_refuse_update BEFORE UPDATE ON notification_dispatch FOR EACH ROW EXECUTE FUNCTION fixture_refuse_update()"
+   ],
+   "replies": {
+    "/push/b": 410
+   },
+   "steps": [
+    {
+     "dispatch": {
+      "enforce": false
+     },
+     "result": {
+      "raised": "DBAPIError"
+     },
+     "requests": [
+      {
+       "target": "/push/a",
+       "ttl": "0",
+       "content_encoding": "aes128gcm",
+       "payload": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"金の前日差が最大: -50.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+      },
+      {
+       "target": "/push/b",
+       "ttl": "0",
+       "content_encoding": "aes128gcm",
+       "payload": "{\"title\": \"本日の価格変動通知 (JST 11:00)\", \"body\": \"金の前日差が最大: -50.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+      }
+     ],
+     "calls": [],
+     "dispatches": [],
+     "subscriptions": [
+      [
+       1,
+       "$server/push/a"
+      ],
+      [
+       2,
+       "$server/push/b"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "startup_mode_off",
+   "note": "STARTUP_TEST_MODE が偽なら、旗が立っていても何もしない",
+   "env": {
+    "STARTUP_TEST_RUN_PUSH_ON_BOOT": "true",
+    "STARTUP_TEST_RUN_MIDNIGHT_JOB_ON_BOOT": "true"
+   },
+   "in_container": true,
+   "setup": [
+    "INSERT INTO metal_price_daily (metal_key, metal_code, snapshot_date, price_per_gram, delta_from_previous) VALUES ('gold', 'XAU', '2026-11-27', 21345.6789, -50.0000), ('silver', 'XAG', '2026-11-27', 265.1234, 10.0000), ('platinum', 'XPT', '2026-11-27', 7123.0000, 49.9999)",
+    "INSERT INTO push_subscription (endpoint, p256dh_key, auth_key) VALUES ('$server/push/a', '$p256dh', '$auth'), ('$server/push/b', '$p256dh', '$auth')"
+   ],
+   "steps": [
+    {
+     "startup_tests": {},
+     "result": {
+      "ok": true
+     },
+     "requests": [],
+     "calls": [],
+     "dispatches": [],
+     "subscriptions": [
+      [
+       1,
+       "$server/push/a"
+      ],
+      [
+       2,
+       "$server/push/b"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "startup_needs_a_container",
+   "note": "STARTUP_TEST_REQUIRE_DOCKER（既定 真）なら、コンテナの外では何もしない",
+   "env": {
+    "STARTUP_TEST_MODE": "true",
+    "STARTUP_TEST_RUN_PUSH_ON_BOOT": "true"
+   },
+   "in_container": false,
+   "setup": [
+    "INSERT INTO metal_price_daily (metal_key, metal_code, snapshot_date, price_per_gram, delta_from_previous) VALUES ('gold', 'XAU', '2026-11-27', 21345.6789, -50.0000), ('silver', 'XAG', '2026-11-27', 265.1234, 10.0000), ('platinum', 'XPT', '2026-11-27', 7123.0000, 49.9999)",
+    "INSERT INTO push_subscription (endpoint, p256dh_key, auth_key) VALUES ('$server/push/a', '$p256dh', '$auth'), ('$server/push/b', '$p256dh', '$auth')"
+   ],
+   "steps": [
+    {
+     "startup_tests": {},
+     "result": {
+      "ok": true
+     },
+     "requests": [],
+     "calls": [],
+     "dispatches": [],
+     "subscriptions": [
+      [
+       1,
+       "$server/push/a"
+      ],
+      [
+       2,
+       "$server/push/b"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "startup_push_in_a_container",
+   "note": "枠を取らずにテストの通知を送り、410 の購読は消す",
+   "env": {
+    "STARTUP_TEST_MODE": "true",
+    "STARTUP_TEST_RUN_PUSH_ON_BOOT": "true"
+   },
+   "in_container": true,
+   "setup": [
+    "INSERT INTO metal_price_daily (metal_key, metal_code, snapshot_date, price_per_gram, delta_from_previous) VALUES ('gold', 'XAU', '2026-11-27', 21345.6789, -50.0000), ('silver', 'XAG', '2026-11-27', 265.1234, 10.0000), ('platinum', 'XPT', '2026-11-27', 7123.0000, 49.9999)",
+    "INSERT INTO push_subscription (endpoint, p256dh_key, auth_key) VALUES ('$server/push/a', '$p256dh', '$auth'), ('$server/push/b', '$p256dh', '$auth')"
+   ],
+   "replies": {
+    "/push/b": 410
+   },
+   "steps": [
+    {
+     "startup_tests": {},
+     "result": {
+      "ok": true
+     },
+     "requests": [
+      {
+       "target": "/push/a",
+       "ttl": "0",
+       "content_encoding": "aes128gcm",
+       "payload": "{\"title\": \"【テスト】起動時 Push 通知\", \"body\": \"金 変動テスト: -50.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+      },
+      {
+       "target": "/push/b",
+       "ttl": "0",
+       "content_encoding": "aes128gcm",
+       "payload": "{\"title\": \"【テスト】起動時 Push 通知\", \"body\": \"金 変動テスト: -50.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+      }
+     ],
+     "calls": [],
+     "dispatches": [],
+     "subscriptions": [
+      [
+       1,
+       "$server/push/a"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "startup_push_without_the_docker_check",
+   "env": {
+    "STARTUP_TEST_MODE": "1",
+    "STARTUP_TEST_REQUIRE_DOCKER": "false",
+    "STARTUP_TEST_RUN_PUSH_ON_BOOT": "yes"
+   },
+   "setup": [
+    "INSERT INTO metal_price_daily (metal_key, metal_code, snapshot_date, price_per_gram, delta_from_previous) VALUES ('gold', 'XAU', '2026-11-27', 21345.6789, -50.0000), ('silver', 'XAG', '2026-11-27', 265.1234, 10.0000), ('platinum', 'XPT', '2026-11-27', 7123.0000, 49.9999)",
+    "INSERT INTO push_subscription (endpoint, p256dh_key, auth_key) VALUES ('$server/push/a', '$p256dh', '$auth'), ('$server/push/b', '$p256dh', '$auth')"
+   ],
+   "steps": [
+    {
+     "startup_tests": {},
+     "result": {
+      "ok": true
+     },
+     "requests": [
+      {
+       "target": "/push/a",
+       "ttl": "0",
+       "content_encoding": "aes128gcm",
+       "payload": "{\"title\": \"【テスト】起動時 Push 通知\", \"body\": \"金 変動テスト: -50.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+      },
+      {
+       "target": "/push/b",
+       "ttl": "0",
+       "content_encoding": "aes128gcm",
+       "payload": "{\"title\": \"【テスト】起動時 Push 通知\", \"body\": \"金 変動テスト: -50.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+      }
+     ],
+     "calls": [],
+     "dispatches": [],
+     "subscriptions": [
+      [
+       1,
+       "$server/push/a"
+      ],
+      [
+       2,
+       "$server/push/b"
+      ]
+     ]
+    },
+    {
+     "startup_tests": {},
+     "result": {
+      "ok": true
+     },
+     "requests": [
+      {
+       "target": "/push/a",
+       "ttl": "0",
+       "content_encoding": "aes128gcm",
+       "payload": "{\"title\": \"【テスト】起動時 Push 通知\", \"body\": \"金 変動テスト: -50.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+      },
+      {
+       "target": "/push/b",
+       "ttl": "0",
+       "content_encoding": "aes128gcm",
+       "payload": "{\"title\": \"【テスト】起動時 Push 通知\", \"body\": \"金 変動テスト: -50.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+      }
+     ],
+     "calls": [],
+     "dispatches": [],
+     "subscriptions": [
+      [
+       1,
+       "$server/push/a"
+      ],
+      [
+       2,
+       "$server/push/b"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "startup_midnight_job_forced_by_default",
+   "note": "0 時の仕事は STARTUP_TEST_FORCE_SNAPSHOT_REFRESH（既定 真）を両方に渡す",
+   "env": {
+    "STARTUP_TEST_MODE": "on",
+    "STARTUP_TEST_REQUIRE_DOCKER": "off",
+    "STARTUP_TEST_RUN_MIDNIGHT_JOB_ON_BOOT": "true"
+   },
+   "setup": [
+    "INSERT INTO metal_price_daily (metal_key, metal_code, snapshot_date, price_per_gram, delta_from_previous) VALUES ('gold', 'XAU', '2026-11-27', 21345.6789, -50.0000), ('silver', 'XAG', '2026-11-27', 265.1234, 10.0000), ('platinum', 'XPT', '2026-11-27', 7123.0000, 49.9999)",
+    "INSERT INTO push_subscription (endpoint, p256dh_key, auth_key) VALUES ('$server/push/a', '$p256dh', '$auth'), ('$server/push/b', '$p256dh', '$auth')"
+   ],
+   "steps": [
+    {
+     "startup_tests": {},
+     "result": {
+      "ok": true
+     },
+     "requests": [],
+     "calls": [
+      [
+       true,
+       true
+      ]
+     ],
+     "dispatches": [],
+     "subscriptions": [
+      [
+       1,
+       "$server/push/a"
+      ],
+      [
+       2,
+       "$server/push/b"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "startup_midnight_job_then_push",
+   "note": "0 時の仕事が先、通知があと",
+   "env": {
+    "STARTUP_TEST_MODE": "true",
+    "STARTUP_TEST_REQUIRE_DOCKER": "false",
+    "STARTUP_TEST_RUN_MIDNIGHT_JOB_ON_BOOT": "true",
+    "STARTUP_TEST_FORCE_SNAPSHOT_REFRESH": "false",
+    "STARTUP_TEST_RUN_PUSH_ON_BOOT": "true"
+   },
+   "setup": [
+    "INSERT INTO metal_price_daily (metal_key, metal_code, snapshot_date, price_per_gram, delta_from_previous) VALUES ('gold', 'XAU', '2026-11-27', 21345.6789, -50.0000), ('silver', 'XAG', '2026-11-27', 265.1234, 10.0000), ('platinum', 'XPT', '2026-11-27', 7123.0000, 49.9999)",
+    "INSERT INTO push_subscription (endpoint, p256dh_key, auth_key) VALUES ('$server/push/a', '$p256dh', '$auth'), ('$server/push/b', '$p256dh', '$auth')"
+   ],
+   "steps": [
+    {
+     "startup_tests": {},
+     "result": {
+      "ok": true
+     },
+     "requests": [
+      {
+       "target": "/push/a",
+       "ttl": "0",
+       "content_encoding": "aes128gcm",
+       "payload": "{\"title\": \"【テスト】起動時 Push 通知\", \"body\": \"金 変動テスト: -50.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+      },
+      {
+       "target": "/push/b",
+       "ttl": "0",
+       "content_encoding": "aes128gcm",
+       "payload": "{\"title\": \"【テスト】起動時 Push 通知\", \"body\": \"金 変動テスト: -50.00 円/g (2026-11-27)\", \"url\": \"/\", \"tag\": \"metal-daily-delta\"}"
+      }
+     ],
+     "calls": [
+      [
+       false,
+       false
+      ]
+     ],
+     "dispatches": [],
+     "subscriptions": [
+      [
+       1,
+       "$server/push/a"
+      ],
+      [
+       2,
+       "$server/push/b"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "startup_push_without_vapid",
+   "env": {
+    "STARTUP_TEST_MODE": "true",
+    "STARTUP_TEST_REQUIRE_DOCKER": "false",
+    "STARTUP_TEST_RUN_PUSH_ON_BOOT": "true"
+   },
+   "vapid": "disabled",
+   "setup": [
+    "INSERT INTO metal_price_daily (metal_key, metal_code, snapshot_date, price_per_gram, delta_from_previous) VALUES ('gold', 'XAU', '2026-11-27', 21345.6789, -50.0000), ('silver', 'XAG', '2026-11-27', 265.1234, 10.0000), ('platinum', 'XPT', '2026-11-27', 7123.0000, 49.9999)",
+    "INSERT INTO push_subscription (endpoint, p256dh_key, auth_key) VALUES ('$server/push/a', '$p256dh', '$auth'), ('$server/push/b', '$p256dh', '$auth')"
+   ],
+   "steps": [
+    {
+     "startup_tests": {},
+     "result": {
+      "ok": true
+     },
+     "requests": [],
+     "calls": [],
+     "dispatches": [],
+     "subscriptions": [
+      [
+       1,
+       "$server/push/a"
+      ],
+      [
+       2,
+       "$server/push/b"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "startup_push_without_data",
+   "env": {
+    "STARTUP_TEST_MODE": "true",
+    "STARTUP_TEST_REQUIRE_DOCKER": "false",
+    "STARTUP_TEST_RUN_PUSH_ON_BOOT": "true"
+   },
+   "setup": [
+    "INSERT INTO metal_price_daily (metal_key, metal_code, snapshot_date, price_per_gram, delta_from_previous) VALUES ('gold', 'XAU', '2026-11-27', 21345.6789, NULL), ('silver', 'XAG', '2026-11-27', 265.1234, NULL), ('platinum', 'XPT', '2026-11-27', 7123.0000, NULL)",
+    "INSERT INTO push_subscription (endpoint, p256dh_key, auth_key) VALUES ('$server/push/a', '$p256dh', '$auth'), ('$server/push/b', '$p256dh', '$auth')"
+   ],
+   "steps": [
+    {
+     "startup_tests": {},
+     "result": {
+      "ok": true
+     },
+     "requests": [],
+     "calls": [],
+     "dispatches": [],
+     "subscriptions": [
+      [
+       1,
+       "$server/push/a"
+      ],
+      [
+       2,
+       "$server/push/b"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "startup_push_without_subscriptions",
+   "env": {
+    "STARTUP_TEST_MODE": "true",
+    "STARTUP_TEST_REQUIRE_DOCKER": "false",
+    "STARTUP_TEST_RUN_PUSH_ON_BOOT": "true"
+   },
+   "setup": [
+    "INSERT INTO metal_price_daily (metal_key, metal_code, snapshot_date, price_per_gram, delta_from_previous) VALUES ('gold', 'XAU', '2026-11-27', 21345.6789, -50.0000), ('silver', 'XAG', '2026-11-27', 265.1234, 10.0000), ('platinum', 'XPT', '2026-11-27', 7123.0000, 49.9999)"
+   ],
+   "steps": [
+    {
+     "startup_tests": {},
+     "result": {
+      "ok": true
+     },
+     "requests": [],
+     "calls": [],
+     "dispatches": [],
+     "subscriptions": []
+    }
+   ]
+  }
+ ]
+}
