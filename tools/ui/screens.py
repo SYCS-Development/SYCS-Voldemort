@@ -394,6 +394,8 @@ def shoot(browser, site: Site, scene: dict, viewport: str, scheme: str, out: Pat
     try:
         context.route("**/*", site.handle)
         page = context.new_page()
+        if scene.get("init"):
+            page.add_init_script(scene["init"])
         page.clock.set_fixed_time(fixtures.NOW)
         page.on("pageerror", lambda error: result["console"].append(f"pageerror: {error}"))
         page.on("console", on_console)

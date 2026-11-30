@@ -421,6 +421,9 @@ WINDOW_READY = 'button[aria-label="閉じる"]'
 SCHEMES = ("light", "dark")
 # ウィンドウの中のタブ。1 つずつ押して、そのたびに撮る（タブの中身も絵に残すため）。
 TABS = '[role="tab"]'
+# 対応していないブラウザのふり（CSS の機能を聞かれたら「無い」と答える）。ページのスクリプトより先に入れる。
+# browser-check.js が、画面の代わりに「使用できません」の案内を出すことを撮る。
+OLD_BROWSER = "Object.defineProperty(window.CSS, 'supports', { value: function () { return false; } });"
 
 
 def scenes(root: Path) -> list[dict]:
@@ -431,6 +434,11 @@ def scenes(root: Path) -> list[dict]:
         {"name": "web-faq-open", "url": f"{WEB_ORIGIN}/", "full_page": True, "actions": ["open_first_faq"]},
         {"name": "web-calculator", "url": f"{WEB_ORIGIN}/", "full_page": True, "actions": ["calculate_gold"]},
     ]
+    if (root / "webapp" / "static" / "browser-check.js").is_file():
+        listing.append({"name": "web-unsupported", "url": f"{WEB_ORIGIN}/", "full_page": False, "init": OLD_BROWSER})
+        listing.append(
+            {"name": "admin-unsupported", "url": f"{ADMIN_ORIGIN}/admin/login", "full_page": False, "init": OLD_BROWSER}
+        )
     if (root / WEB_NOT_FOUND).is_file():
         listing.append({"name": "web-not-found", "url": f"{WEB_ORIGIN}/no-such-page", "full_page": True})
     pages = cdn_pages(root)
