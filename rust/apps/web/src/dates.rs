@@ -2,10 +2,11 @@
 //!
 //! `/api/prices/history` の `start`・`end`（`Query(default=None)` の `date | None`）は、pydantic-core の
 //! `DateValidator` が読む。pydantic-core は Rust で書かれていて、文字の読み方は speedate（同じく Rust）に任せている。
-//! ここはその写し（**記憶からの見立て**。基準 `prices_history` の date の例で確かめる）:
+//! ここはその写し（記憶から書き、基準 `prices_history` の date の例で確かめた。食い違ったのは 2 つで、`+` の付いた数を
+//! UNIX 時刻として読むことと、年 0 が 500 ではなく 422 になること。どちらも基準に合わせて直した）:
 //!
 //! 1. 日付として読む（speedate の `Date::parse_bytes`）: ちょうど `YYYY-MM-DD` の 10 バイト（月と日の範囲を確かめ、
-//!    うるう年も見る）。読めなければ、符号（`-` だけ）つきの 10 進の整数を UNIX 時刻として読み、ちょうど 0 時なら
+//!    うるう年も見る）。読めなければ、符号（`-` か `+`）つきの 10 進の整数を UNIX 時刻として読み、ちょうど 0 時なら
 //!    その日付（絶対値が 2×10^10 を超える数はミリ秒として読む）
 //! 2. 読めなければ（lax なので）日時として読み直す（`DateTime::parse_bytes`。`YYYY-MM-DD`＋区切り〔`T`・`t`・空白・
 //!    `_`〕＋`HH:MM[:SS[.ffffff]]`＋時差、か、整数・小数の UNIX 時刻）。読めて、時刻がちょうど 0 時ならその日付
@@ -13,7 +14,7 @@
 //! 3. どちらでも読めなければ、日時として読んだときの誤り（`date_from_datetime_parsing`。文は speedate の誤りの説明）
 //!
 //! 前後の空白は落とさない（pydantic は文字のまま speedate に渡す）。年は 4 桁（0000〜9999）。年 0 は Python の
-//! `date` にできないので、呼ぶ側が扱う（[`crate::params::date_value`]）。
+//! `date` にできないので、呼ぶ側が断る（[`crate::params::date_value`]。pydantic は `date_parsing` の 422 にする）。
 //!
 //! Python の `date - timedelta(days=n)` は 0001-01-01 より前になると `OverflowError`。chrono はもっと前の日付も
 //! 持てるので、[`minus_days`] が同じ範囲で断る。
@@ -184,11 +185,12 @@ fn date_partial(bytes: &[u8]) -> Result<NaiveDate, ParseError> {
         .ok_or(ParseError::OutOfRangeDay)
 }
 
-/// 符号（`-` だけ）つきの 10 進の整数（speedate の `int_parse_bytes`。`+`・空白・`_` は読まない。溢れたら読まない）。
+/// 符号（`-` か `+`）つきの 10 進の整数（speedate の `int_parse_bytes`。空白・`_` は読まない。溢れたら読まない）。
+/// `+` も読むことは、基準の `end=+86400`（1970-01-02 として受ける）で分かった。
 fn int_parse_bytes(bytes: &[u8]) -> Option<i64> {
     let (negative, first, rest) = match bytes {
         [b'-', first, rest @ ..] => (true, *first, rest),
-        [first, rest @ ..] => (false, *first, rest),
+        [b'+', first, rest @ ..] | [first, rest @ ..] => (false, *first, rest),
         [] => return None,
     };
     if !first.is_ascii_digit() {
@@ -212,11 +214,12 @@ enum IntFloat {
     Err,
 }
 
-/// 整数か、小数点つきの数（speedate の `float_parse_bytes`。指数は読まない。小数の部分は 1 桁ずつ足す）。
+/// 整数か、小数点つきの数（speedate の `float_parse_bytes`。符号は `-` か `+`。指数は読まない。小数の部分は 1 桁ずつ
+/// 足す）。
 fn float_parse_bytes(bytes: &[u8]) -> IntFloat {
     let (negative, first, rest) = match bytes {
         [b'-', first, rest @ ..] => (true, *first, rest),
-        [first, rest @ ..] => (false, *first, rest),
+        [b'+', first, rest @ ..] | [first, rest @ ..] => (false, *first, rest),
         [] => return IntFloat::Err,
     };
     if !first.is_ascii_digit() {
@@ -506,6 +509,9 @@ mod tests {
             ("0", "1970-01-01"),
             ("-0", "1970-01-01"),
             ("86400", "1970-01-02"),
+            ("+86400", "1970-01-02"),
+            ("+0", "1970-01-01"),
+            ("+86400.0", "1970-01-02"),
             ("-86400", "1969-12-31"),
             ("1764547200", "2025-12-01"),
             ("86400.0", "1970-01-02"),
@@ -524,7 +530,11 @@ mod tests {
         ] {
             assert_eq!(parse_date(text), Err(DateError::Inexact), "{text:?}");
         }
-        assert_eq!(refused("+86400"), ParseError::TooShort);
+        // 符号だけ・符号が 2 つ・符号のあとが数字でないものは、数として読まない。
+        for text in ["+", "-", "++1", "+-1", "+ 1", "+a"] {
+            assert_eq!(refused(text), ParseError::TooShort, "{text:?}");
+        }
+        assert_eq!(parse_date("+86400.5"), Err(DateError::Inexact));
         assert_eq!(refused("1e5"), ParseError::TooShort);
         assert_eq!(refused("99999999999999999"), ParseError::DateTooLarge);
     }

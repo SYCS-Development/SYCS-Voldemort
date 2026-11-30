@@ -18,7 +18,6 @@ use serde_json::{Map, Value, json};
 use sycs_core::python_repr::repr_float;
 
 use crate::dates::{self, DateError};
-use crate::errors::Crash;
 
 /// `float_parsing` の文。
 pub const FLOAT_PARSING: &str =
@@ -36,6 +35,8 @@ pub const BOOL_PARSING: &str = "Input should be a valid boolean, unable to inter
 /// `date_from_datetime_inexact` の文。
 pub const DATE_INEXACT: &str =
     "Datetimes provided to dates should have zero time - e.g. be exact dates";
+/// 年 0 の日付を Python の `date` にしようとしたときの `ValueError` の文（pydantic の `date_parsing` の文に入る）。
+pub const YEAR_ZERO: &str = "year 0 is out of range";
 /// pydantic-core が「文字 → int」で読む長さの上限（バイト。超えたら `int_parsing_size`）。
 pub const MAX_INT_TEXT: usize = 4300;
 
@@ -482,31 +483,37 @@ pub fn bool_value(
 }
 
 /// date の引数（`Query(default=None)` の `date | None`）。欄が無ければ `None`（検証しない）。読めなければ `errors` に
-/// 足して `None`（読み方は [`crate::dates`]）。年 0 の日付は、pydantic-core が Python の `date` を作れずに例外になる
-/// 見立てなので、拾えなかった例外（500）にする。
+/// 足して `None`（読み方は [`crate::dates`]）。
+///
+/// 年 0 の日付（`0000-01-01`）は、speedate は読めるが Python の `date` にできない。pydantic-core は、`date` を作る
+/// ときの `ValueError`（`year 0 is out of range`）を拾って、`date_parsing` の誤りにする（422）。最初は「拾わずに
+/// 500 になる」と見立てて書いていて、基準（Python の答え）で 422 と分かった。
 pub fn date_value(
     errors: &mut Vec<Value>,
     field: Field<'_>,
     raw: Option<&str>,
-) -> Result<Option<NaiveDate>, Crash> {
-    let Some(raw) = raw else {
-        return Ok(None);
-    };
+) -> Option<NaiveDate> {
+    let raw = raw?;
     let input = Value::String(raw.to_string());
     match dates::parse_date(raw) {
-        Ok(date) if dates::in_python_range(date) => Ok(Some(date)),
-        Ok(_) => Err(Crash::new("ValueError", "year 0 is out of range")),
+        Ok(date) if dates::in_python_range(date) => Some(date),
+        Ok(_) => {
+            let msg = format!("Input should be a valid date in the format YYYY-MM-DD, {YEAR_ZERO}");
+            let ctx = Some(("error", Value::String(YEAR_ZERO.to_string())));
+            errors.push(error("date_parsing", field, msg, input, ctx));
+            None
+        }
         Err(DateError::Parsing(reason)) => {
             let doc = reason.documentation();
             let msg = format!("Input should be a valid date or datetime, {doc}");
             let ctx = Some(("error", Value::String(doc.to_string())));
             errors.push(error("date_from_datetime_parsing", field, msg, input, ctx));
-            Ok(None)
+            None
         }
         Err(DateError::Inexact) => {
             let msg = DATE_INEXACT.to_string();
             errors.push(error("date_from_datetime_inexact", field, msg, input, None));
-            Ok(None)
+            None
         }
     }
 }
@@ -734,29 +741,40 @@ mod tests {
         assert_eq!(errors, [want]);
     }
 
-    /// date の引数: 無ければ None、読めなければ pydantic の 2 つの誤り、年 0 は拾えなかった例外。
+    /// date の引数: 無ければ None、読めなければ pydantic の誤り（読めない・0 時でない・年 0）。
     #[test]
     fn dates_are_checked_like_pydantic() {
         let start = Field::query("start");
         let mut errors = Vec::new();
-        assert_eq!(date_value(&mut errors, start, None), Ok(None));
+        assert_eq!(date_value(&mut errors, start, None), None);
+        assert!(errors.is_empty());
         let day = NaiveDate::from_ymd_opt(2026, 11, 1);
-        assert_eq!(date_value(&mut errors, start, Some("2026-11-01")), Ok(day));
-        assert_eq!(date_value(&mut errors, start, Some("2026-13-01")), Ok(None));
+        assert_eq!(date_value(&mut errors, start, Some("2026-11-01")), day);
+        assert!(errors.is_empty());
+        assert_eq!(date_value(&mut errors, start, Some("2026-13-01")), None);
         let inexact = date_value(&mut errors, start, Some("2026-11-01T09:30"));
-        assert_eq!(inexact, Ok(None));
-        let crash = date_value(&mut errors, start, Some("0000-01-01")).unwrap_err();
-        assert_eq!(crash.kind, "ValueError");
+        assert_eq!(inexact, None);
+        // 年 0 は、日付でも・0 時の日時でも・UNIX 時刻（絶対値が大きいのでミリ秒として読まれる）でも同じ誤り
+        // （読めたあと、Python の date にできない）。
+        for text in ["0000-01-01", "0000-12-31T00:00:00", "-62167219200000"] {
+            assert_eq!(date_value(&mut errors, start, Some(text)), None, "{text:?}");
+        }
         let msgs: Vec<&str> = errors.iter().map(|e| e["msg"].as_str().unwrap()).collect();
+        let year_zero = "Input should be a valid date in the format YYYY-MM-DD, year 0 is out of range";
         assert_eq!(
             msgs,
             [
                 "Input should be a valid date or datetime, month value is outside expected range of 1-12",
                 DATE_INEXACT,
+                year_zero,
+                year_zero,
+                year_zero,
             ]
         );
         assert_eq!(errors[0]["type"], "date_from_datetime_parsing");
         assert_eq!(errors[0]["loc"], json!(["query", "start"]));
         assert_eq!(errors[1]["type"], "date_from_datetime_inexact");
+        assert_eq!(errors[2]["type"], "date_parsing");
+        assert_eq!(errors[2]["ctx"], json!({"error": "year 0 is out of range"}));
     }
 }

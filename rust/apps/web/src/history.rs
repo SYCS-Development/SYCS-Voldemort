@@ -157,8 +157,8 @@ pub async fn price_history(app: Arc<WebApp>, req: Req) -> Result<Reply, Failure>
         query.get("all"),
         Some(false),
     );
-    let start = params::date_value(&mut errors, Field::query("start"), query.get("start"))?;
-    let end = params::date_value(&mut errors, Field::query("end"), query.get("end"))?;
+    let start = params::date_value(&mut errors, Field::query("start"), query.get("start"));
+    let end = params::date_value(&mut errors, Field::query("end"), query.get("end"));
     // 範囲の中に収まった `days` は `i64` に入る（入らなければ、上の検証で誤りになっている）。
     let days = days
         .and_then(|days| days.get())

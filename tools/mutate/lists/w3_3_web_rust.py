@@ -153,10 +153,17 @@ MUTS = [
         "            Self::Small(value) => *value > bound,",
     ),
     (
-        "0000 年の日付を、拾えなかった例外にせずに受ける",
+        "0000 年の日付を、断らずに受ける",
         Q,
-        '        Ok(_) => Err(Crash::new("ValueError", "year 0 is out of range")),',
-        "        Ok(date) => Ok(Some(date)),",
+        "        Ok(date) if dates::in_python_range(date) => Some(date),",
+        "        Ok(date) if true => Some(date),",
+    ),
+    (
+        "+ の付いた小数を、UNIX 時刻として読まない",
+        T,
+        "        [b'+', first, rest @ ..] | [first, rest @ ..] => (false, *first, rest),\n"
+        "        [] => return IntFloat::Err,",
+        "        [first, rest @ ..] => (false, *first, rest),\n        [] => return IntFloat::Err,",
     ),
     (
         "答え用の最新の値段の前日差に、値段を入れる",

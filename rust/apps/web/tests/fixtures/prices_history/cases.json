@@ -306,20 +306,26 @@
   },
   {
    "name": "date_refused_numbers",
-   "note": "0 時ちょうどでない UNIX 時刻（整数・小数）、+ の付いた数、指数の形（見立て）",
+   "note": "0 時ちょうどでない UNIX 時刻（整数・小数）と、指数の形は断る。+ の付いた数は UNIX 時刻として受ける（+86400 は 1970-01-02。断ると見立てていて、基準で分かった。小数の +86400.0 と、0 時でない +86400.5 も確かめる）",
    "service": {"load_history": {"$ref": "history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": null},
    "requests": [
     {"method": "GET", "target": "/api/prices/history?end=20261101"},
     {"method": "GET", "target": "/api/prices/history?end=86400.5"},
     {"method": "GET", "target": "/api/prices/history?end=%2B86400"},
-    {"method": "GET", "target": "/api/prices/history?end=1e5"}
+    {"method": "GET", "target": "/api/prices/history?end=1e5"},
+    {"method": "GET", "target": "/api/prices/history?end=%2B86400.0"},
+    {"method": "GET", "target": "/api/prices/history?end=%2B86400.5"}
    ]
   },
   {
    "name": "date_year_zero",
-   "note": "0000 年は speedate は読めるが Python の date にできない（見立てでは pydantic が例外を拾わず、素の 500）",
+   "note": "0000 年は speedate は読めるが Python の date にできない。pydantic は date を作るときの ValueError を拾って、date_parsing の 422 にする（500 と見立てていて、基準で分かった）。0 時の日時と UNIX 時刻で年 0 になる形も同じ文になる見立て",
    "service": {"load_history": {"$ref": "history"}, "load_latest_rows": {"$ref": "rows"}, "load_earliest_snapshot_date": null},
-   "requests": [{"method": "GET", "target": "/api/prices/history?start=0000-01-01"}]
+   "requests": [
+    {"method": "GET", "target": "/api/prices/history?start=0000-01-01", "expect_status": 422},
+    {"method": "GET", "target": "/api/prices/history?start=0000-12-31T00:00:00"},
+    {"method": "GET", "target": "/api/prices/history?end=-62167219200000"}
+   ]
   },
   {
    "name": "first_error_wins",
