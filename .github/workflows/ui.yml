@@ -56,6 +56,12 @@ jobs:
       - name: Install the tools
         run: python3 -m pip install -r tools/ui/requirements.txt
 
+      - name: Build the stylesheets of this tree
+        # 画面の CSS は Tailwind が、HTML と JS に書いてある class から作る（tools/tailwind/build.py）。リポジトリに入って
+        # いる CSS は、Format が作り直して Autofix が積むまで、class の変更に追いついていないことがある。撮る前に
+        # ここで作り直して、「この木の class で作った CSS」で撮る（main の側は、入っている CSS のまま撮る）。
+        run: python3 tools/tailwind/build.py --root .
+
       - name: Take the screenshots of this tree
         run: python3 tools/ui/screens.py --root . --out ui-out/head
 

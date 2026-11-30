@@ -283,6 +283,13 @@ class WiringTests(unittest.TestCase):
         self.assertIn("compare.py --base ui-out/base --head ui-out/head --out ui-out/diff", workflow)
         self.assertIn("          ref: main\n          path: .ui-base\n", workflow)
 
+    def test_the_stylesheets_are_rebuilt_before_the_screenshots(self):
+        """撮る前に、この木の class から CSS を作り直す（入っている CSS が古くても、正しく撮れるように）。"""
+        workflow = read(".github/workflows/ui.yml")
+        build = workflow.index("run: python3 tools/tailwind/build.py --root .
+")
+        self.assertLess(build, workflow.index("screens.py --root . --out ui-out/head"))
+
     def test_dependabot_watches_the_requirements(self):
         self.assertIn("      - /tools/ui\n", read(".github/dependabot.yml"))
 
