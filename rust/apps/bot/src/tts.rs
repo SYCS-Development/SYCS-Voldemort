@@ -280,6 +280,15 @@ pub fn vc_channel_id(tts: &Map<String, Value>) -> Result<Option<i64>, CommandErr
     }
 }
 
+/// 読み上げる VC が決まっているか（Python の `if not vc_channel_id: return`。0 は「未設定」）。
+///
+/// [`vc_channel_id`] は、設定が文字の `"0"` のとき（Python では空でない文字なので真）や、0 に切り捨てられる小数の
+/// ときに `Some(0)` を返す。Python はそのあと `if not vc_channel_id` で読まない。Rust が 0 のまま進むと、serenity の
+/// チャンネルの ID は 0 を受け付けないので、VC を引くところでパニックし、そのメッセージの残りの処理ごと落ちる。
+fn configured_vc(vc: Option<i64>) -> Option<i64> {
+    vc.filter(|vc| *vc != 0)
+}
+
 /// 値があって真ならそれ（Python の `a or b`）。
 fn first_truthy<'a>(values: &[Option<&'a Value>]) -> Option<&'a Value> {
     values
@@ -319,7 +328,7 @@ pub fn message_utterance(
     }
     // Python は VC と一緒に読み上げるチャンネルの並びも読む（読めなければ、ここで例外）。
     let (vc, _) = effective_vc_watch(tts, temp_override)?;
-    let Some(vc) = vc else {
+    let Some(vc) = configured_vc(vc) else {
         return Ok(None);
     };
     let max_len = match tts.get("max_length") {
@@ -392,7 +401,7 @@ pub fn vc_event_utterance(
         return Ok(None);
     }
     let (vc, _) = effective_vc_watch(tts, temp_override)?;
-    let Some(vc) = vc else {
+    let Some(vc) = configured_vc(vc) else {
         return Ok(None);
     };
     let who = if display_name.is_empty() {
@@ -564,4 +573,52 @@ pub fn voice_choices(voices: &[String], current: &str) -> Vec<String> {
         .take(25)
         .cloned()
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    /// 読み上げる VC の設定が 0 になるもの（文字の "0"・0 に切り捨てられる小数）は「未設定」で、読まないこと。
+    ///
+    /// Python は `if not vc_channel_id: return`。0 のまま進めると、serenity のチャンネルの ID が 0 を受け付けず、
+    /// メッセージを受けるたびに、その処理ごと落ちる。ふつうの VC なら読む。
+    #[test]
+    fn a_vc_of_zero_is_not_read() {
+        for vc in [
+            json!("0"),
+            json!(" 0 "),
+            json!(0.5),
+            json!(0),
+            json!(null),
+            json!(""),
+        ] {
+            let guild = json!({"tts": {"enabled": true, "vc_notify": true, "vc_channel_id": vc}});
+            assert!(
+                matches!(
+                    message_utterance(Some(&guild), None, 1, "名前", "こんにちは"),
+                    Ok(None)
+                ),
+                "{vc}"
+            );
+            assert!(
+                matches!(
+                    vc_event_utterance(Some(&guild), None, "名前", "name", true),
+                    Ok(None)
+                ),
+                "{vc}"
+            );
+        }
+        let guild = json!({"tts": {"enabled": true, "vc_notify": true, "vc_channel_id": "50"}});
+        let spoken = message_utterance(Some(&guild), None, 1, "名前", "こんにちは");
+        assert!(matches!(&spoken, Ok(Some(utterance)) if utterance.vc_channel_id == 50));
+        let joined = vc_event_utterance(Some(&guild), None, "名前", "name", true);
+        assert!(matches!(&joined, Ok(Some(utterance)) if utterance.vc_channel_id == 50));
+        // 一時参加（/tts join）の VC は、設定が 0 でも読む（Python も、上書きがあればそれを使う）。
+        let guild = json!({"tts": {"enabled": true, "vc_channel_id": "0"}});
+        let temporary = message_utterance(Some(&guild), Some(60), 1, "名前", "こんにちは");
+        assert!(matches!(&temporary, Ok(Some(utterance)) if utterance.vc_channel_id == 60));
+    }
 }

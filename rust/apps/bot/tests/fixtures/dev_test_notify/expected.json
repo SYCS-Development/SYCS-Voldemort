@@ -1,0 +1,2388 @@
+{
+ "generated_by": "rust/apps/bot/tests/fixtures/dev_test_notify/generate.py",
+ "now": "2026-11-30T12:34:56+09:00",
+ "cases": [
+  {
+   "name": "welcome_unset",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "skipped",
+    "reason": "「ウェルカム」のチャンネルが未設定です（送信先チャンネルIDの指定もありません）"
+   },
+   "effects": [],
+   "after": {}
+  },
+  {
+   "name": "welcome_default_text",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "ウェルカムメッセージを送りました"
+   },
+   "effects": [
+    [
+     "send",
+     1001,
+     {
+      "content": "🧪 **[テスト送信 — ウェルカム]**\n新たなる者よ、**@テストユーザー** がこの地に降り立った。**Media Server** へようこそ… 余の治める場所へ。（現在 2 名）",
+      "embeds": []
+     }
+    ]
+   ],
+   "after": {
+    "welcome": {
+     "channel_id": 1001
+    }
+   }
+  },
+  {
+   "name": "welcome_custom_text",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "ウェルカムメッセージを送りました"
+   },
+   "effects": [
+    [
+     "send",
+     1001,
+     {
+      "content": "🧪 **[テスト送信 — ウェルカム]**\nようこそ **@テストユーザー** さん（テストユーザー）。Media Server は 2 人",
+      "embeds": []
+     }
+    ]
+   ],
+   "after": {
+    "welcome": {
+     "message": "ようこそ {user} さん（{username}）。{server} は {count} 人",
+     "channel_id": "1001"
+    }
+   }
+  },
+  {
+   "name": "welcome_empty_message",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "ウェルカムメッセージを送りました"
+   },
+   "effects": [
+    [
+     "send",
+     1001,
+     {
+      "content": "🧪 **[テスト送信 — ウェルカム]**\n新たなる者よ、**@テストユーザー** がこの地に降り立った。**Media Server** へようこそ… 余の治める場所へ。（現在 2 名）",
+      "embeds": []
+     }
+    ]
+   ],
+   "after": {
+    "welcome": {
+     "message": "",
+     "channel_id": 1001
+    }
+   }
+  },
+  {
+   "name": "welcome_override_without_setting",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": 1006, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1006,
+    "result": "ウェルカムメッセージを送りました"
+   },
+   "effects": [
+    [
+     "send",
+     1006,
+     {
+      "content": "🧪 **[テスト送信 — ウェルカム]**\n新たなる者よ、**@テストユーザー** がこの地に降り立った。**Media Server** へようこそ… 余の治める場所へ。（現在 2 名）",
+      "embeds": []
+     }
+    ]
+   ],
+   "after": {}
+  },
+  {
+   "name": "welcome_override_ignores_setting",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": 1006, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1006,
+    "result": "ウェルカムメッセージを送りました"
+   },
+   "effects": [
+    [
+     "send",
+     1006,
+     {
+      "content": "🧪 **[テスト送信 — ウェルカム]**\n新たなる者よ、**@テストユーザー** がこの地に降り立った。**Media Server** へようこそ… 余の治める場所へ。（現在 2 名）",
+      "embeds": []
+     }
+    ]
+   ],
+   "after": {
+    "welcome": {
+     "channel_id": 1001
+    }
+   }
+  },
+  {
+   "name": "welcome_news_channel",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": 1002, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1002,
+    "result": "ウェルカムメッセージを送りました"
+   },
+   "effects": [
+    [
+     "send",
+     1002,
+     {
+      "content": "🧪 **[テスト送信 — ウェルカム]**\n新たなる者よ、**@テストユーザー** がこの地に降り立った。**Media Server** へようこそ… 余の治める場所へ。（現在 2 名）",
+      "embeds": []
+     }
+    ]
+   ],
+   "after": {}
+  },
+  {
+   "name": "welcome_setting_is_voice",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "skipped",
+    "reason": "設定されているチャンネル（1003）が見つからないか、テキストチャンネルではありません"
+   },
+   "effects": [],
+   "after": {
+    "welcome": {
+     "channel_id": 1003
+    }
+   }
+  },
+  {
+   "name": "welcome_setting_is_gone",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "skipped",
+    "reason": "設定されているチャンネル（9999）が見つからないか、テキストチャンネルではありません"
+   },
+   "effects": [],
+   "after": {
+    "welcome": {
+     "channel_id": 9999
+    }
+   }
+  },
+  {
+   "name": "welcome_setting_zero",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "skipped",
+    "reason": "「ウェルカム」のチャンネルが未設定です（送信先チャンネルIDの指定もありません）"
+   },
+   "effects": [],
+   "after": {
+    "welcome": {
+     "channel_id": 0
+    }
+   }
+  },
+  {
+   "name": "welcome_setting_not_number",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "skipped",
+    "reason": "「ウェルカム」のチャンネルが未設定です（送信先チャンネルIDの指定もありません）"
+   },
+   "effects": [],
+   "after": {
+    "welcome": {
+     "channel_id": "abc"
+    }
+   }
+  },
+  {
+   "name": "welcome_block_broken",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "error"
+   },
+   "effects": [],
+   "after": {
+    "welcome": "壊れた値"
+   }
+  },
+  {
+   "name": "welcome_message_not_text",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "error"
+   },
+   "effects": [],
+   "after": {
+    "welcome": {
+     "message": 42,
+     "channel_id": 1001
+    }
+   }
+  },
+  {
+   "name": "welcome_send_forbidden",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "error"
+   },
+   "effects": [
+    [
+     "send",
+     1004,
+     {
+      "content": "🧪 **[テスト送信 — ウェルカム]**\n新たなる者よ、**@テストユーザー** がこの地に降り立った。**Media Server** へようこそ… 余の治める場所へ。（現在 2 名）",
+      "embeds": []
+     }
+    ]
+   ],
+   "after": {
+    "welcome": {
+     "channel_id": 1004
+    }
+   }
+  },
+  {
+   "name": "welcome_tricky_server_name",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "ウェルカムメッセージを送りました"
+   },
+   "effects": [
+    [
+     "send",
+     1001,
+     {
+      "content": "🧪 **[テスト送信 — ウェルカム]**\n名前7 / 7",
+      "embeds": []
+     }
+    ]
+   ],
+   "after": {
+    "welcome": {
+     "message": "{server} / {count}",
+     "channel_id": 1001
+    }
+   }
+  },
+  {
+   "name": "goodbye_default_text",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "お別れメッセージを送りました"
+   },
+   "effects": [
+    [
+     "send",
+     1001,
+     {
+      "content": "🧪 **[テスト送信 — お別れ]**\nテストユーザー が去っていった。余の名を知りながら逃げるとは… 嘆かわしい。",
+      "embeds": []
+     }
+    ]
+   ],
+   "after": {
+    "goodbye": {
+     "channel_id": 1001
+    }
+   }
+  },
+  {
+   "name": "goodbye_custom_text",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "お別れメッセージを送りました"
+   },
+   "effects": [
+    [
+     "send",
+     1001,
+     {
+      "content": "🧪 **[テスト送信 — お別れ]**\nテストユーザー（**@テストユーザー**）が Media Server を去った。残り 12 人",
+      "embeds": []
+     }
+    ]
+   ],
+   "after": {
+    "goodbye": {
+     "message": "{username}（{user}）が {server} を去った。残り {count} 人",
+     "channel_id": 1001
+    }
+   }
+  },
+  {
+   "name": "goodbye_unset",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "skipped",
+    "reason": "「お別れ」のチャンネルが未設定です（送信先チャンネルIDの指定もありません）"
+   },
+   "effects": [],
+   "after": {
+    "welcome": {
+     "channel_id": 1001
+    }
+   }
+  },
+  {
+   "name": "vc_configured",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "VC通知を送りました"
+   },
+   "effects": [
+    [
+     "send",
+     1001,
+     {
+      "content": null,
+      "embeds": [
+       {
+        "title": "🎙️ テストユーザー が参加しました",
+        "description": "VC: テストチャンネル",
+        "color": 3447003,
+        "fields": [],
+        "footer": "🧪 テスト送信 — VC通知",
+        "author": null
+       }
+      ]
+     }
+    ]
+   ],
+   "after": {
+    "vc_notify_channel_id": 1001
+   }
+  },
+  {
+   "name": "vc_configured_as_text",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "VC通知を送りました"
+   },
+   "effects": [
+    [
+     "send",
+     1001,
+     {
+      "content": null,
+      "embeds": [
+       {
+        "title": "🎙️ テストユーザー が参加しました",
+        "description": "VC: テストチャンネル",
+        "color": 3447003,
+        "fields": [],
+        "footer": "🧪 テスト送信 — VC通知",
+        "author": null
+       }
+      ]
+     }
+    ]
+   ],
+   "after": {
+    "vc_notify_channel_id": "1001"
+   }
+  },
+  {
+   "name": "vc_configured_as_float",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "VC通知を送りました"
+   },
+   "effects": [
+    [
+     "send",
+     1001,
+     {
+      "content": null,
+      "embeds": [
+       {
+        "title": "🎙️ テストユーザー が参加しました",
+        "description": "VC: テストチャンネル",
+        "color": 3447003,
+        "fields": [],
+        "footer": "🧪 テスト送信 — VC通知",
+        "author": null
+       }
+      ]
+     }
+    ]
+   ],
+   "after": {
+    "vc_notify_channel_id": 1001.0
+   }
+  },
+  {
+   "name": "vc_unset",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "skipped",
+    "reason": "「VC通知」のチャンネルが未設定です（送信先チャンネルIDの指定もありません）"
+   },
+   "effects": [],
+   "after": {}
+  },
+  {
+   "name": "vc_setting_broken",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "skipped",
+    "reason": "「VC通知」のチャンネルが未設定です（送信先チャンネルIDの指定もありません）"
+   },
+   "effects": [],
+   "after": {
+    "vc_notify_channel_id": {
+     "broken": 1
+    }
+   }
+  },
+  {
+   "name": "vc_override_category",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": 1005, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "skipped",
+    "reason": "指定チャンネル（1005）が見つからないか、テキストチャンネルではありません"
+   },
+   "effects": [],
+   "after": {}
+  },
+  {
+   "name": "vc_send_forbidden",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": 1004, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "error"
+   },
+   "effects": [
+    [
+     "send",
+     1004,
+     {
+      "content": null,
+      "embeds": [
+       {
+        "title": "🎙️ テストユーザー が参加しました",
+        "description": "VC: テストチャンネル",
+        "color": 3447003,
+        "fields": [],
+        "footer": "🧪 テスト送信 — VC通知",
+        "author": null
+       }
+      ]
+     }
+    ]
+   ],
+   "after": {}
+  },
+  {
+   "name": "logging_default_level",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "ログ出力テスト（INFO）を送りました"
+   },
+   "effects": [
+    [
+     "send",
+     1001,
+     {
+      "content": "🧪 **[テスト送信 — ログ出力]**",
+      "embeds": [
+       {
+        "title": "[INFO] ボットログ",
+        "description": "開発者パネルからのテスト送信です。",
+        "color": 3447003,
+        "fields": [
+         [
+          "きっかけ",
+          "開発者パネル → 通知テスト",
+          false
+         ],
+         [
+          "ログレベル設定",
+          "INFO",
+          false
+         ]
+        ],
+        "footer": "時刻 (JST): 2026-11-30 12:34:56",
+        "author": null
+       }
+      ]
+     }
+    ]
+   ],
+   "after": {
+    "log_channel_id": 1001
+   }
+  },
+  {
+   "name": "logging_debug",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "ログ出力テスト（DEBUG）を送りました"
+   },
+   "effects": [
+    [
+     "send",
+     1001,
+     {
+      "content": "🧪 **[テスト送信 — ログ出力]**",
+      "embeds": [
+       {
+        "title": "[DEBUG] ボットログ",
+        "description": "開発者パネルからのテスト送信です。",
+        "color": 6323595,
+        "fields": [
+         [
+          "きっかけ",
+          "開発者パネル → 通知テスト",
+          false
+         ],
+         [
+          "ログレベル設定",
+          "DEBUG",
+          false
+         ]
+        ],
+        "footer": "時刻 (JST): 2026-11-30 12:34:56",
+        "author": null
+       }
+      ]
+     }
+    ]
+   ],
+   "after": {
+    "log_level": "debug",
+    "log_channel_id": 1001
+   }
+  },
+  {
+   "name": "logging_error",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "ログ出力テスト（ERROR）を送りました"
+   },
+   "effects": [
+    [
+     "send",
+     1001,
+     {
+      "content": "🧪 **[テスト送信 — ログ出力]**",
+      "embeds": [
+       {
+        "title": "[ERROR] ボットログ",
+        "description": "開発者パネルからのテスト送信です。",
+        "color": 15158332,
+        "fields": [
+         [
+          "きっかけ",
+          "開発者パネル → 通知テスト",
+          false
+         ],
+         [
+          "ログレベル設定",
+          "ERROR",
+          false
+         ]
+        ],
+        "footer": "時刻 (JST): 2026-11-30 12:34:56",
+        "author": null
+       }
+      ]
+     }
+    ]
+   ],
+   "after": {
+    "log_level": "ERROR",
+    "log_channel_id": 1001
+   }
+  },
+  {
+   "name": "logging_none",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "ログ出力テスト（NONE）を送りました"
+   },
+   "effects": [
+    [
+     "send",
+     1001,
+     {
+      "content": "🧪 **[テスト送信 — ログ出力]**",
+      "embeds": [
+       {
+        "title": "[NONE] ボットログ",
+        "description": "開発者パネルからのテスト送信です。",
+        "color": 9936031,
+        "fields": [
+         [
+          "きっかけ",
+          "開発者パネル → 通知テスト",
+          false
+         ],
+         [
+          "ログレベル設定",
+          "NONE",
+          false
+         ]
+        ],
+        "footer": "時刻 (JST): 2026-11-30 12:34:56",
+        "author": null
+       }
+      ]
+     }
+    ]
+   ],
+   "after": {
+    "log_level": "NONE",
+    "log_channel_id": 1001
+   }
+  },
+  {
+   "name": "logging_null_level",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "ログ出力テスト（NONE）を送りました"
+   },
+   "effects": [
+    [
+     "send",
+     1001,
+     {
+      "content": "🧪 **[テスト送信 — ログ出力]**",
+      "embeds": [
+       {
+        "title": "[NONE] ボットログ",
+        "description": "開発者パネルからのテスト送信です。",
+        "color": 9936031,
+        "fields": [
+         [
+          "きっかけ",
+          "開発者パネル → 通知テスト",
+          false
+         ],
+         [
+          "ログレベル設定",
+          "NONE",
+          false
+         ]
+        ],
+        "footer": "時刻 (JST): 2026-11-30 12:34:56",
+        "author": null
+       }
+      ]
+     }
+    ]
+   ],
+   "after": {
+    "log_level": null,
+    "log_channel_id": 1001
+   }
+  },
+  {
+   "name": "logging_empty_level",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "ログ出力テスト（INFO）を送りました"
+   },
+   "effects": [
+    [
+     "send",
+     1001,
+     {
+      "content": "🧪 **[テスト送信 — ログ出力]**",
+      "embeds": [
+       {
+        "title": "[INFO] ボットログ",
+        "description": "開発者パネルからのテスト送信です。",
+        "color": 3447003,
+        "fields": [
+         [
+          "きっかけ",
+          "開発者パネル → 通知テスト",
+          false
+         ],
+         [
+          "ログレベル設定",
+          "INFO",
+          false
+         ]
+        ],
+        "footer": "時刻 (JST): 2026-11-30 12:34:56",
+        "author": null
+       }
+      ]
+     }
+    ]
+   ],
+   "after": {
+    "log_level": "",
+    "log_channel_id": 1001
+   }
+  },
+  {
+   "name": "logging_unknown_level",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "ログ出力テスト（WARNING）を送りました"
+   },
+   "effects": [
+    [
+     "send",
+     1001,
+     {
+      "content": "🧪 **[テスト送信 — ログ出力]**",
+      "embeds": [
+       {
+        "title": "[WARNING] ボットログ",
+        "description": "開発者パネルからのテスト送信です。",
+        "color": 9936031,
+        "fields": [
+         [
+          "きっかけ",
+          "開発者パネル → 通知テスト",
+          false
+         ],
+         [
+          "ログレベル設定",
+          "WARNING",
+          false
+         ]
+        ],
+        "footer": "時刻 (JST): 2026-11-30 12:34:56",
+        "author": null
+       }
+      ]
+     }
+    ]
+   ],
+   "after": {
+    "log_level": "warning",
+    "log_channel_id": 1001
+   }
+  },
+  {
+   "name": "logging_number_level",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "ログ出力テスト（5）を送りました"
+   },
+   "effects": [
+    [
+     "send",
+     1001,
+     {
+      "content": "🧪 **[テスト送信 — ログ出力]**",
+      "embeds": [
+       {
+        "title": "[5] ボットログ",
+        "description": "開発者パネルからのテスト送信です。",
+        "color": 9936031,
+        "fields": [
+         [
+          "きっかけ",
+          "開発者パネル → 通知テスト",
+          false
+         ],
+         [
+          "ログレベル設定",
+          "5",
+          false
+         ]
+        ],
+        "footer": "時刻 (JST): 2026-11-30 12:34:56",
+        "author": null
+       }
+      ]
+     }
+    ]
+   ],
+   "after": {
+    "log_level": 5,
+    "log_channel_id": 1001
+   }
+  },
+  {
+   "name": "logging_long_level",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "ログ出力テスト（VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE）を送りました"
+   },
+   "effects": [
+    [
+     "send",
+     1001,
+     {
+      "content": "🧪 **[テスト送信 — ログ出力]**",
+      "embeds": [
+       {
+        "title": "[VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE",
+        "description": "開発者パネルからのテスト送信です。",
+        "color": 9936031,
+        "fields": [
+         [
+          "きっかけ",
+          "開発者パネル → 通知テスト",
+          false
+         ],
+         [
+          "ログレベル設定",
+          "VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE-VERBOSE",
+          false
+         ]
+        ],
+        "footer": "時刻 (JST): 2026-11-30 12:34:56",
+        "author": null
+       }
+      ]
+     }
+    ]
+   ],
+   "after": {
+    "log_level": "verbose-verbose-verbose-verbose-verbose-verbose-verbose-verbose-verbose-verbose-verbose-verbose-verbose-verbose-verbose-verbose-verbose-verbose-verbose-verbose-verbose-verbose-verbose-verbose-verbose-verbose-verbose-verbose-verbose-verbose-verbose-verbose-verbose",
+    "log_channel_id": 1001
+   }
+  },
+  {
+   "name": "logging_unset",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "skipped",
+    "reason": "「ログ出力」のチャンネルが未設定です（送信先チャンネルIDの指定もありません）"
+   },
+   "effects": [],
+   "after": {
+    "log_level": "DEBUG"
+   }
+  },
+  {
+   "name": "logging_override",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": 1006, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1006,
+    "result": "ログ出力テスト（INFO）を送りました"
+   },
+   "effects": [
+    [
+     "send",
+     1006,
+     {
+      "content": "🧪 **[テスト送信 — ログ出力]**",
+      "embeds": [
+       {
+        "title": "[INFO] ボットログ",
+        "description": "開発者パネルからのテスト送信です。",
+        "color": 3447003,
+        "fields": [
+         [
+          "きっかけ",
+          "開発者パネル → 通知テスト",
+          false
+         ],
+         [
+          "ログレベル設定",
+          "INFO",
+          false
+         ]
+        ],
+        "footer": "時刻 (JST): 2026-11-30 12:34:56",
+        "author": null
+       }
+      ]
+     }
+    ]
+   ],
+   "after": {}
+  },
+  {
+   "name": "sticky_configured",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "スティッキーを投稿しました"
+   },
+   "effects": [
+    [
+     "delete",
+     1001,
+     555
+    ],
+    [
+     "send",
+     1001,
+     {
+      "content": "📌 ルールを読んでください",
+      "embeds": []
+     }
+    ]
+   ],
+   "after": {
+    "sticky_messages": {
+     "1001": {
+      "content": "ルールを読んでください",
+      "message_id": 900
+     }
+    }
+   }
+  },
+  {
+   "name": "sticky_first_channel_wins",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "スティッキーを投稿しました"
+   },
+   "effects": [
+    [
+     "delete",
+     1001,
+     556
+    ],
+    [
+     "send",
+     1001,
+     {
+      "content": "📌 前",
+      "embeds": []
+     }
+    ]
+   ],
+   "after": {
+    "sticky_messages": {
+     "1001": {
+      "content": "前",
+      "message_id": 900
+     },
+     "1006": {
+      "content": "後ろ"
+     }
+    }
+   }
+  },
+  {
+   "name": "sticky_pending_post",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "スティッキーを投稿しました"
+   },
+   "effects": [
+    [
+     "delete",
+     1001,
+     557
+    ],
+    [
+     "send",
+     1001,
+     {
+      "content": "📌 貼って",
+      "embeds": []
+     }
+    ]
+   ],
+   "after": {
+    "sticky_messages": {
+     "1001": {
+      "content": "貼って",
+      "message_id": 900
+     }
+    }
+   }
+  },
+  {
+   "name": "sticky_old_message_gone",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "スティッキーを投稿しました"
+   },
+   "effects": [
+    [
+     "send",
+     1001,
+     {
+      "content": "📌 古いのは無い",
+      "embeds": []
+     }
+    ]
+   ],
+   "after": {
+    "sticky_messages": {
+     "1001": {
+      "content": "古いのは無い",
+      "message_id": 900
+     }
+    }
+   }
+  },
+  {
+   "name": "sticky_no_old_message",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "スティッキーを投稿しました"
+   },
+   "effects": [
+    [
+     "send",
+     1001,
+     {
+      "content": "📌 はじめて",
+      "embeds": []
+     }
+    ]
+   ],
+   "after": {
+    "sticky_messages": {
+     "1001": {
+      "content": "はじめて",
+      "message_id": 900
+     }
+    }
+   }
+  },
+  {
+   "name": "sticky_numeric_content",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "スティッキーを投稿しました"
+   },
+   "effects": [
+    [
+     "send",
+     1001,
+     {
+      "content": "📌 42",
+      "embeds": []
+     }
+    ]
+   ],
+   "after": {
+    "sticky_messages": {
+     "1001": {
+      "content": 42,
+      "message_id": 900
+     }
+    }
+   }
+  },
+  {
+   "name": "sticky_override_other_channel",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": 1006, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1006,
+    "result": "スティッキー未設定であることを通知しました"
+   },
+   "effects": [
+    [
+     "send",
+     1006,
+     {
+      "content": "🧪 **[テスト送信 — スティッキー]**\nこのチャンネルにはスティッキーが設定されていないため、本番でも何も投稿されません。",
+      "embeds": []
+     }
+    ]
+   ],
+   "after": {
+    "sticky_messages": {
+     "1001": {
+      "content": "a",
+      "message_id": 555
+     }
+    }
+   }
+  },
+  {
+   "name": "sticky_empty_content",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "スティッキー未設定であることを通知しました"
+   },
+   "effects": [
+    [
+     "send",
+     1001,
+     {
+      "content": "🧪 **[テスト送信 — スティッキー]**\nこのチャンネルにはスティッキーが設定されていないため、本番でも何も投稿されません。",
+      "embeds": []
+     }
+    ]
+   ],
+   "after": {
+    "sticky_messages": {
+     "1001": {
+      "content": ""
+     }
+    }
+   }
+  },
+  {
+   "name": "sticky_empty_entry",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "スティッキー未設定であることを通知しました"
+   },
+   "effects": [
+    [
+     "send",
+     1001,
+     {
+      "content": "🧪 **[テスト送信 — スティッキー]**\nこのチャンネルにはスティッキーが設定されていないため、本番でも何も投稿されません。",
+      "embeds": []
+     }
+    ]
+   ],
+   "after": {
+    "sticky_messages": {
+     "1001": {}
+    }
+   }
+  },
+  {
+   "name": "sticky_entry_not_dict",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "error"
+   },
+   "effects": [],
+   "after": {
+    "sticky_messages": {
+     "1001": "壊れた"
+    }
+   }
+  },
+  {
+   "name": "sticky_unset",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "skipped",
+    "reason": "「スティッキー」のチャンネルが未設定です（送信先チャンネルIDの指定もありません）"
+   },
+   "effects": [],
+   "after": {}
+  },
+  {
+   "name": "sticky_key_not_number",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "skipped",
+    "reason": "「スティッキー」のチャンネルが未設定です（送信先チャンネルIDの指定もありません）"
+   },
+   "effects": [],
+   "after": {
+    "sticky_messages": {
+     "abc": {
+      "content": "a"
+     }
+    }
+   }
+  },
+  {
+   "name": "sticky_block_broken",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "error"
+   },
+   "effects": [],
+   "after": {
+    "sticky_messages": 5
+   }
+  },
+  {
+   "name": "sticky_send_forbidden",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1004,
+    "result": "スティッキーを投稿しました"
+   },
+   "effects": [
+    [
+     "delete",
+     1004,
+     558
+    ],
+    [
+     "send",
+     1004,
+     {
+      "content": "📌 送れない",
+      "embeds": []
+     }
+    ]
+   ],
+   "after": {
+    "sticky_messages": {
+     "1004": {
+      "content": "送れない",
+      "message_id": 558
+     }
+    }
+   }
+  },
+  {
+   "name": "reaction_roles_unset",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "skipped",
+    "reason": "「リアクションロール」のチャンネルが未設定です（送信先チャンネルIDの指定もありません）"
+   },
+   "effects": [],
+   "after": {}
+  },
+  {
+   "name": "reaction_roles_real_shape",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "skipped",
+    "reason": "「リアクションロール」のチャンネルが未設定です（送信先チャンネルIDの指定もありません）"
+   },
+   "effects": [],
+   "after": {
+    "reaction_roles": {
+     "5555": {
+      "👍": 2001
+     }
+    }
+   }
+  },
+  {
+   "name": "reaction_roles_real_shape_override",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": 1001, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "2 件を表示し、0 個の絵文字を実際に付けました"
+   },
+   "effects": [
+    [
+     "send",
+     1001,
+     {
+      "content": "🧪 **[テスト送信 — リアクションロール]**\n設定されている組み合わせです（このメッセージのリアクションではロールは付きません）。\n(絵文字なし) → (ロールが見つかりません)\n(絵文字なし) → (ロールが見つかりません)",
+      "embeds": []
+     }
+    ]
+   ],
+   "after": {
+    "reaction_roles": {
+     "5555": {
+      "👍": 2001
+     },
+     "5556": {
+      "✅": "2001"
+     }
+    }
+   }
+  },
+  {
+   "name": "reaction_roles_empty_override",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": 1001, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "リアクションロール未設定であることを通知しました"
+   },
+   "effects": [
+    [
+     "send",
+     1001,
+     {
+      "content": "🧪 **[テスト送信 — リアクションロール]**\nこのサーバーにはリアクションロールが設定されていません。",
+      "embeds": []
+     }
+    ]
+   ],
+   "after": {}
+  },
+  {
+   "name": "reaction_roles_test_shape",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "6 件を表示し、4 個の絵文字を実際に付けました"
+   },
+   "effects": [
+    [
+     "send",
+     1001,
+     {
+      "content": "🧪 **[テスト送信 — リアクションロール]**\n設定されている組み合わせです（このメッセージのリアクションではロールは付きません）。\n👍 → <@&2001>\n✅ → (ロールが見つかりません)\nnope → <@&2001>\n<:blob:123> → (ロールが見つかりません)\n(絵文字なし) → <@&2001>\n7 → (ロールが見つかりません)",
+      "embeds": []
+     }
+    ],
+    [
+     "react",
+     1001,
+     900,
+     "👍"
+    ],
+    [
+     "react",
+     1001,
+     900,
+     "✅"
+    ],
+    [
+     "react",
+     1001,
+     900,
+     "nope"
+    ],
+    [
+     "react",
+     1001,
+     900,
+     ":blob:123"
+    ],
+    [
+     "react",
+     1001,
+     900,
+     "7"
+    ],
+    [
+     "send",
+     1001,
+     {
+      "content": "⚠️ 付けられなかった絵文字: nope",
+      "embeds": []
+     }
+    ]
+   ],
+   "after": {
+    "reaction_roles": {
+     "a": {
+      "emoji": "👍",
+      "role_id": 2001,
+      "channel_id": 1001
+     },
+     "b": {
+      "emoji": " ✅ ",
+      "role_id": "9999",
+      "channel_id": 1006
+     },
+     "c": "壊れた",
+     "d": {
+      "emoji": "nope",
+      "role_id": 2001
+     },
+     "e": {
+      "emoji": "<:blob:123>",
+      "role_id": 0
+     },
+     "f": {
+      "emoji": "",
+      "role_id": "2001"
+     },
+     "g": {
+      "emoji": 7
+     }
+    }
+   }
+  },
+  {
+   "name": "reaction_roles_first_entry_not_dict",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1006,
+    "result": "1 件を表示し、1 個の絵文字を実際に付けました"
+   },
+   "effects": [
+    [
+     "send",
+     1006,
+     {
+      "content": "🧪 **[テスト送信 — リアクションロール]**\n設定されている組み合わせです（このメッセージのリアクションではロールは付きません）。\n🎉 → <@&2001>",
+      "embeds": []
+     }
+    ],
+    [
+     "react",
+     1006,
+     900,
+     "🎉"
+    ]
+   ],
+   "after": {
+    "reaction_roles": {
+     "a": "壊れた",
+     "b": {
+      "emoji": "🎉",
+      "role_id": 2001,
+      "channel_id": "1006"
+     }
+    }
+   }
+  },
+  {
+   "name": "reaction_roles_more_than_twenty",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": 1001, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "22 件を表示し、20 個の絵文字を実際に付けました"
+   },
+   "effects": [
+    [
+     "send",
+     1001,
+     {
+      "content": "🧪 **[テスト送信 — リアクションロール]**\n設定されている組み合わせです（このメッセージのリアクションではロールは付きません）。\ne01 → (ロールが見つかりません)\ne02 → (ロールが見つかりません)\ne03 → (ロールが見つかりません)\ne04 → (ロールが見つかりません)\ne05 → (ロールが見つかりません)\ne06 → (ロールが見つかりません)\ne07 → (ロールが見つかりません)\ne08 → (ロールが見つかりません)\ne09 → (ロールが見つかりません)\ne10 → (ロールが見つかりません)\ne11 → (ロールが見つかりません)\ne12 → (ロールが見つかりません)\ne13 → (ロールが見つかりません)\ne14 → (ロールが見つかりません)\ne15 → (ロールが見つかりません)\ne16 → (ロールが見つかりません)\ne17 → (ロールが見つかりません)\ne18 → (ロールが見つかりません)\ne19 → (ロールが見つかりません)\ne20 → (ロールが見つかりません)",
+      "embeds": []
+     }
+    ],
+    [
+     "react",
+     1001,
+     900,
+     "e01"
+    ],
+    [
+     "react",
+     1001,
+     900,
+     "e02"
+    ],
+    [
+     "react",
+     1001,
+     900,
+     "e03"
+    ],
+    [
+     "react",
+     1001,
+     900,
+     "e04"
+    ],
+    [
+     "react",
+     1001,
+     900,
+     "e05"
+    ],
+    [
+     "react",
+     1001,
+     900,
+     "e06"
+    ],
+    [
+     "react",
+     1001,
+     900,
+     "e07"
+    ],
+    [
+     "react",
+     1001,
+     900,
+     "e08"
+    ],
+    [
+     "react",
+     1001,
+     900,
+     "e09"
+    ],
+    [
+     "react",
+     1001,
+     900,
+     "e10"
+    ],
+    [
+     "react",
+     1001,
+     900,
+     "e11"
+    ],
+    [
+     "react",
+     1001,
+     900,
+     "e12"
+    ],
+    [
+     "react",
+     1001,
+     900,
+     "e13"
+    ],
+    [
+     "react",
+     1001,
+     900,
+     "e14"
+    ],
+    [
+     "react",
+     1001,
+     900,
+     "e15"
+    ],
+    [
+     "react",
+     1001,
+     900,
+     "e16"
+    ],
+    [
+     "react",
+     1001,
+     900,
+     "e17"
+    ],
+    [
+     "react",
+     1001,
+     900,
+     "e18"
+    ],
+    [
+     "react",
+     1001,
+     900,
+     "e19"
+    ],
+    [
+     "react",
+     1001,
+     900,
+     "e20"
+    ]
+   ],
+   "after": {
+    "reaction_roles": {
+     "k01": {
+      "emoji": "e01"
+     },
+     "k02": {
+      "emoji": "e02"
+     },
+     "k03": {
+      "emoji": "e03"
+     },
+     "k04": {
+      "emoji": "e04"
+     },
+     "k05": {
+      "emoji": "e05"
+     },
+     "k06": {
+      "emoji": "e06"
+     },
+     "k07": {
+      "emoji": "e07"
+     },
+     "k08": {
+      "emoji": "e08"
+     },
+     "k09": {
+      "emoji": "e09"
+     },
+     "k10": {
+      "emoji": "e10"
+     },
+     "k11": {
+      "emoji": "e11"
+     },
+     "k12": {
+      "emoji": "e12"
+     },
+     "k13": {
+      "emoji": "e13"
+     },
+     "k14": {
+      "emoji": "e14"
+     },
+     "k15": {
+      "emoji": "e15"
+     },
+     "k16": {
+      "emoji": "e16"
+     },
+     "k17": {
+      "emoji": "e17"
+     },
+     "k18": {
+      "emoji": "e18"
+     },
+     "k19": {
+      "emoji": "e19"
+     },
+     "k20": {
+      "emoji": "e20"
+     },
+     "k21": {
+      "emoji": "e21"
+     },
+     "k22": {
+      "emoji": "nope22"
+     }
+    }
+   }
+  },
+  {
+   "name": "reaction_roles_send_forbidden",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": 1004, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "error"
+   },
+   "effects": [
+    [
+     "send",
+     1004,
+     {
+      "content": "🧪 **[テスト送信 — リアクションロール]**\n設定されている組み合わせです（このメッセージのリアクションではロールは付きません）。\n👍 → <@&2001>",
+      "embeds": []
+     }
+    ]
+   ],
+   "after": {
+    "reaction_roles": {
+     "a": {
+      "emoji": "👍",
+      "role_id": 2001
+     }
+    }
+   }
+  },
+  {
+   "name": "reaction_roles_block_broken",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": 1001, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "error"
+   },
+   "effects": [],
+   "after": {
+    "reaction_roles": "壊れた"
+   }
+  },
+  {
+   "name": "tts_without_channel",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": null, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "skipped",
+    "reason": "「読み上げ」のチャンネルが未設定です（送信先チャンネルIDの指定もありません）"
+   },
+   "effects": [],
+   "after": {
+    "tts": {
+     "enabled": true,
+     "vc_channel_id": 1003
+    }
+   }
+  },
+  {
+   "name": "tts_disabled",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": 1001, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "TTS が無効であることを通知しました"
+   },
+   "effects": [
+    [
+     "send",
+     1001,
+     {
+      "content": "🧪 **[テスト送信 — 読み上げ]**\nTTS が無効なので読み上げません。",
+      "embeds": []
+     }
+    ]
+   ],
+   "after": {
+    "tts": {
+     "enabled": false,
+     "vc_channel_id": 1003
+    }
+   }
+  },
+  {
+   "name": "tts_unset",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": 1001, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "TTS が無効であることを通知しました"
+   },
+   "effects": [
+    [
+     "send",
+     1001,
+     {
+      "content": "🧪 **[テスト送信 — 読み上げ]**\nTTS が無効なので読み上げません。",
+      "embeds": []
+     }
+    ]
+   ],
+   "after": {}
+  },
+  {
+   "name": "tts_no_vc",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": 1001, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "VC 未設定であることを通知しました"
+   },
+   "effects": [
+    [
+     "send",
+     1001,
+     {
+      "content": "🧪 **[テスト送信 — 読み上げ]**\n読み上げ対象の VC が未設定です。",
+      "embeds": []
+     }
+    ]
+   ],
+   "after": {
+    "tts": {
+     "enabled": true
+    }
+   }
+  },
+  {
+   "name": "tts_vc_zero_text",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": 1001, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "VC 未設定であることを通知しました"
+   },
+   "effects": [
+    [
+     "send",
+     1001,
+     {
+      "content": "🧪 **[テスト送信 — 読み上げ]**\n読み上げ対象の VC が未設定です。",
+      "embeds": []
+     }
+    ]
+   ],
+   "after": {
+    "tts": {
+     "enabled": true,
+     "vc_channel_id": "0"
+    }
+   }
+  },
+  {
+   "name": "tts_queued",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": 1001, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "VC 1003 への読み上げをキューに入れました"
+   },
+   "effects": [
+    [
+     "synth",
+     "読み上げ係。これは読み上げのテストです。",
+     "Kyoko",
+     200
+    ],
+    [
+     "send",
+     1001,
+     {
+      "content": "🧪 **[テスト送信 — 読み上げ]**\n<#1003> で読み上げをキューに入れました。",
+      "embeds": []
+     }
+    ]
+   ],
+   "after": {
+    "tts": {
+     "enabled": true,
+     "vc_channel_id": 1003
+    }
+   }
+  },
+  {
+   "name": "tts_voice_settings",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": 1001, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "VC 1003 への読み上げをキューに入れました"
+   },
+   "effects": [
+    [
+     "synth",
+     "よみあげがかり。これは読み上げのてすとです。",
+     "Hattori",
+     150
+    ],
+    [
+     "send",
+     1001,
+     {
+      "content": "🧪 **[テスト送信 — 読み上げ]**\n<#1003> で読み上げをキューに入れました。",
+      "embeds": []
+     }
+    ]
+   ],
+   "after": {
+    "tts": {
+     "enabled": true,
+     "dictionary": {
+      "テスト": "てすと",
+      "読み上げ係": "よみあげがかり"
+     },
+     "default_rate": 150,
+     "default_voice": "Otoya",
+     "user_settings": {
+      "1350672236612288633": {
+       "voice": "Hattori"
+      }
+     },
+     "vc_channel_id": "1003"
+    }
+   }
+  },
+  {
+   "name": "tts_read_name_off",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": 1001, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "VC 1003 への読み上げをキューに入れました"
+   },
+   "effects": [
+    [
+     "synth",
+     "これは読み",
+     "Kyoko",
+     200
+    ],
+    [
+     "send",
+     1001,
+     {
+      "content": "🧪 **[テスト送信 — 読み上げ]**\n<#1003> で読み上げをキューに入れました。",
+      "embeds": []
+     }
+    ]
+   ],
+   "after": {
+    "tts": {
+     "enabled": 1,
+     "read_name": false,
+     "vc_channel_id": 1003,
+     "speak_max_length": 5
+    }
+   }
+  },
+  {
+   "name": "tts_empty_vc",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": 1001, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "VC 1007 への読み上げをキューに入れました"
+   },
+   "effects": [
+    [
+     "send",
+     1001,
+     {
+      "content": "🧪 **[テスト送信 — 読み上げ]**\n<#1007> で読み上げをキューに入れました。",
+      "embeds": []
+     }
+    ]
+   ],
+   "after": {
+    "tts": {
+     "enabled": true,
+     "vc_channel_id": 1007
+    }
+   }
+  },
+  {
+   "name": "tts_vc_not_cached",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": 1001, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "VC 9999 への読み上げをキューに入れました"
+   },
+   "effects": [
+    [
+     "synth",
+     "読み上げ係。これは読み上げのテストです。",
+     "Kyoko",
+     200
+    ],
+    [
+     "send",
+     1001,
+     {
+      "content": "🧪 **[テスト送信 — 読み上げ]**\n<#9999> で読み上げをキューに入れました。",
+      "embeds": []
+     }
+    ]
+   ],
+   "after": {
+    "tts": {
+     "enabled": true,
+     "vc_channel_id": 9999
+    }
+   }
+  },
+  {
+   "name": "tts_temp_join",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": 1001, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "VC 1003 への読み上げをキューに入れました"
+   },
+   "effects": [
+    [
+     "synth",
+     "読み上げ係。これは読み上げのテストです。",
+     "Kyoko",
+     200
+    ],
+    [
+     "send",
+     1001,
+     {
+      "content": "🧪 **[テスト送信 — 読み上げ]**\n<#1003> で読み上げをキューに入れました。",
+      "embeds": []
+     }
+    ]
+   ],
+   "after": {
+    "tts": {
+     "enabled": true
+    }
+   }
+  },
+  {
+   "name": "tts_speaker_without_bot",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": 1001, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "VC 1003 への読み上げをキューに入れました"
+   },
+   "effects": [
+    [
+     "synth",
+     "表示名。これは読み上げのテストです。",
+     "Kyoko",
+     200
+    ],
+    [
+     "send",
+     1001,
+     {
+      "content": "🧪 **[テスト送信 — 読み上げ]**\n<#1003> で読み上げをキューに入れました。",
+      "embeds": []
+     }
+    ]
+   ],
+   "after": {
+    "tts": {
+     "enabled": true,
+     "vc_channel_id": 1003
+    }
+   }
+  },
+  {
+   "name": "tts_no_members",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": 1001, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "読み上げを実行するメンバーを取得できませんでした"
+   },
+   "effects": [],
+   "after": {
+    "tts": {
+     "enabled": true,
+     "vc_channel_id": 1003
+    }
+   }
+  },
+  {
+   "name": "tts_watch_broken",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": 1001, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "error"
+   },
+   "effects": [],
+   "after": {
+    "tts": {
+     "enabled": true,
+     "vc_channel_id": 1003,
+     "watch_channel_ids": [
+      "abc"
+     ]
+    }
+   }
+  },
+  {
+   "name": "tts_max_length_broken",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": 1001, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "error"
+   },
+   "effects": [],
+   "after": {
+    "tts": {
+     "enabled": true,
+     "max_length": "abc",
+     "vc_channel_id": 1003
+    }
+   }
+  },
+  {
+   "name": "tts_block_broken",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": 1001, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "error"
+   },
+   "effects": [],
+   "after": {
+    "tts": "壊れた"
+   }
+  },
+  {
+   "name": "tts_send_forbidden",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": 1004, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "error"
+   },
+   "effects": [
+    [
+     "synth",
+     "読み上げ係。これは読み上げのテストです。",
+     "Kyoko",
+     200
+    ],
+    [
+     "send",
+     1004,
+     {
+      "content": "🧪 **[テスト送信 — 読み上げ]**\n<#1003> で読み上げをキューに入れました。",
+      "embeds": []
+     }
+    ]
+   ],
+   "after": {
+    "tts": {
+     "enabled": true,
+     "vc_channel_id": 1003
+    }
+   }
+  },
+  {
+   "name": "payload_not_json",
+   "payload_text": "{nope",
+   "outcome": {
+    "outcome": "error"
+   },
+   "effects": [],
+   "after": {}
+  },
+  {
+   "name": "payload_list",
+   "payload_text": "[1, 2]",
+   "outcome": {
+    "outcome": "error"
+   },
+   "effects": [],
+   "after": {}
+  },
+  {
+   "name": "payload_null",
+   "payload_text": "null",
+   "outcome": {
+    "outcome": "error"
+   },
+   "effects": [],
+   "after": {}
+  },
+  {
+   "name": "payload_without_guild",
+   "payload_text": "{\"channel_id\": 1001}",
+   "outcome": {
+    "outcome": "skipped",
+    "reason": "bot がこのギルドをまだキャッシュしていません（未参加、または再起動直後）"
+   },
+   "effects": [],
+   "after": {}
+  },
+  {
+   "name": "payload_guild_null",
+   "payload_text": "{\"guild_id\": null, \"channel_id\": 1001}",
+   "outcome": {
+    "outcome": "error"
+   },
+   "effects": [],
+   "after": {}
+  },
+  {
+   "name": "payload_guild_text",
+   "payload_text": "{\"guild_id\": \"1399617700363370556\", \"channel_id\": \"1001\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "VC通知を送りました"
+   },
+   "effects": [
+    [
+     "send",
+     1001,
+     {
+      "content": null,
+      "embeds": [
+       {
+        "title": "🎙️ テストユーザー が参加しました",
+        "description": "VC: テストチャンネル",
+        "color": 3447003,
+        "fields": [],
+        "footer": "🧪 テスト送信 — VC通知",
+        "author": null
+       }
+      ]
+     }
+    ]
+   ],
+   "after": {}
+  },
+  {
+   "name": "payload_guild_not_number",
+   "payload_text": "{\"guild_id\": \"abc\", \"channel_id\": 1001}",
+   "outcome": {
+    "outcome": "error"
+   },
+   "effects": [],
+   "after": {}
+  },
+  {
+   "name": "payload_guild_negative",
+   "payload_text": "{\"guild_id\": -5, \"channel_id\": 1001}",
+   "outcome": {
+    "outcome": "skipped",
+    "reason": "bot がこのギルドをまだキャッシュしていません（未参加、または再起動直後）"
+   },
+   "effects": [],
+   "after": {}
+  },
+  {
+   "name": "payload_guild_true",
+   "payload_text": "{\"guild_id\": true, \"channel_id\": 1001}",
+   "outcome": {
+    "outcome": "skipped",
+    "reason": "bot がこのギルドをまだキャッシュしていません（未参加、または再起動直後）"
+   },
+   "effects": [],
+   "after": {}
+  },
+  {
+   "name": "payload_guild_not_cached",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": \"abc\"}",
+   "outcome": {
+    "outcome": "skipped",
+    "reason": "bot がこのギルドをまだキャッシュしていません（未参加、または再起動直後）"
+   },
+   "effects": [],
+   "after": {}
+  },
+  {
+   "name": "payload_channel_not_number",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": \"abc\"}",
+   "outcome": {
+    "outcome": "error"
+   },
+   "effects": [],
+   "after": {}
+  },
+  {
+   "name": "payload_channel_zero",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": 0, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "skipped",
+    "reason": "指定チャンネル（0）が見つからないか、テキストチャンネルではありません"
+   },
+   "effects": [],
+   "after": {}
+  },
+  {
+   "name": "payload_channel_false",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": false, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "skipped",
+    "reason": "指定チャンネル（False）が見つからないか、テキストチャンネルではありません"
+   },
+   "effects": [],
+   "after": {}
+  },
+  {
+   "name": "payload_channel_negative",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": -1001, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "skipped",
+    "reason": "指定チャンネル（-1001）が見つからないか、テキストチャンネルではありません"
+   },
+   "effects": [],
+   "after": {}
+  },
+  {
+   "name": "payload_channel_float",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": 1001.0, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "VC通知を送りました"
+   },
+   "effects": [
+    [
+     "send",
+     1001,
+     {
+      "content": null,
+      "embeds": [
+       {
+        "title": "🎙️ テストユーザー が参加しました",
+        "description": "VC: テストチャンネル",
+        "color": 3447003,
+        "fields": [],
+        "footer": "🧪 テスト送信 — VC通知",
+        "author": null
+       }
+      ]
+     }
+    ]
+   ],
+   "after": {}
+  },
+  {
+   "name": "payload_channel_text",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": \" 1001 \", \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "VC通知を送りました"
+   },
+   "effects": [
+    [
+     "send",
+     1001,
+     {
+      "content": null,
+      "embeds": [
+       {
+        "title": "🎙️ テストユーザー が参加しました",
+        "description": "VC: テストチャンネル",
+        "color": 3447003,
+        "fields": [],
+        "footer": "🧪 テスト送信 — VC通知",
+        "author": null
+       }
+      ]
+     }
+    ]
+   ],
+   "after": {}
+  },
+  {
+   "name": "payload_channel_gone",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": 9999, \"created_at\": \"2026-11-30T03:34:56+00:00\"}",
+   "outcome": {
+    "outcome": "skipped",
+    "reason": "指定チャンネル（9999）が見つからないか、テキストチャンネルではありません"
+   },
+   "effects": [],
+   "after": {}
+  },
+  {
+   "name": "payload_extra_keys",
+   "payload_text": "{\"guild_id\": 1399617700363370556, \"channel_id\": 1001, \"extra\": [1, 2]}",
+   "outcome": {
+    "outcome": "sent",
+    "channel": 1001,
+    "result": "VC通知を送りました"
+   },
+   "effects": [
+    [
+     "send",
+     1001,
+     {
+      "content": null,
+      "embeds": [
+       {
+        "title": "🎙️ テストユーザー が参加しました",
+        "description": "VC: テストチャンネル",
+        "color": 3447003,
+        "fields": [],
+        "footer": "🧪 テスト送信 — VC通知",
+        "author": null
+       }
+      ]
+     }
+    ]
+   ],
+   "after": {}
+  }
+ ]
+}

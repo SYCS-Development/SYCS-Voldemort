@@ -1,6 +1,7 @@
 //! Discord のイベントを受ける。Python の `events/` にあたる（今は ready・メンバーの出入りと変更・BAN・
 //! メッセージの検査・メッセージの削除と編集のログ・スティッキー・リアクションロール・VC の出入り・
-//! 利用者の状態の記録・スラッシュコマンド・地震の通知・ニュースの配信・ステータス欄の書き換え）。
+//! 利用者の状態の記録・スラッシュコマンド・地震の通知・ニュースの配信・ステータス欄の書き換え・管理画面からの依頼
+//! 〔通知テスト・利用者の状態の修復を含む〕）。
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -40,7 +41,7 @@ use crate::user_state::{self, GuildView};
 use crate::vc_notify::{self, Filter, Plan, VcTracker};
 use crate::virustotal::VirusTotal;
 use crate::welcome::{self, Kind};
-use crate::{commands, compat, message_logs, signals, user_state_sync};
+use crate::{commands, compat, dev_test_notify, message_logs, signals, user_state_sync};
 
 /// Bot が動いている間ずっと持っているもの。
 pub struct AppState {
@@ -96,6 +97,9 @@ pub struct AppState {
     pub djaudio: crate::djaudio::Service,
     /// DJAudio の流れが覚えているもの（続けて頼んだ人・処理中の URL・同時に落とす数）。
     pub djaudio_flow: crate::djaudio::flow::State,
+    /// 利用者の状態の同期の錠（Python の `EventState.user_state_sync_lock`）。起動の後の同期・定期の同期・開発者パネル
+    /// からの修復（依頼 `user_state_repair`）が、同じ表へ二重に書かないよう、この 1 つで順に走る。
+    pub user_state_sync_lock: tokio::sync::Mutex<()>,
     shard_manager: OnceLock<Arc<ShardManager>>,
     /// ステータス欄の CPU とメモリの測り手。CPU の差の起点は、作ったとき（プロセスが起きたとき。Python は psutil を
     /// import したとき）に読む。書き換えを始めるときに取り出す（1 回だけ）。
@@ -167,6 +171,7 @@ impl AppState {
             speaker,
             djaudio,
             djaudio_flow,
+            user_state_sync_lock: tokio::sync::Mutex::new(()),
             shard_manager: OnceLock::new(),
             status_gauges: Mutex::new(Some(crate::status::ProcGauges::start(
                 sycs_core::host::ProcFs::system(),
@@ -230,6 +235,40 @@ impl AppState {
                 )
                 .await;
             }
+            signals::Task::UserStateRepair => self.repair_user_state(ctx).await,
+            signals::Task::TestNotify(kind) => self.test_notify(ctx, kind, &payload).await,
+        }
+    }
+
+    /// 開発者パネルの「ユーザー状態DBの自動修復を今すぐ実行」。Python の `_signal_user_state_repair`（全部のサーバーを、
+    /// 定期の同期と同じ錠・同じ履歴の書き方で、修復つきで 1 回同期する）。
+    ///
+    /// `BOT_BACKGROUND_WORKER` には依らない（Python も、依頼の巡回はどのプロセスでも回り、この依頼を実行する）。
+    /// `BOT_ONLY_GUILD_ID` があれば、定期の同期と同じく、そのサーバーだけ。
+    async fn repair_user_state(&self, ctx: &Context) {
+        user_state_sync::Syncer::of(&ctx.http, &ctx.cache, self)
+            .run_manual_repair(&self.user_state_sync_lock)
+            .await;
+    }
+
+    /// 開発者パネルの「通知テスト」（依頼 `test_<種類>`）。Python の `_signal_test_notify`。中身は [`dev_test_notify`]。
+    async fn test_notify(&self, ctx: &Context, kind: dev_test_notify::Kind, payload: &str) {
+        let bot_id = ctx.cache.current_user().id.get();
+        let handles = |guild_id: u64| self.config.handles(guild_id);
+        let deps = dev_test_notify::Deps {
+            http: &ctx.http,
+            cache: &ctx.cache,
+            settings: &self.settings,
+            sticky_locks: &self.sticky_locks,
+            speech: self,
+            bot_id: Some(bot_id),
+            handles: &handles,
+            now: log_channel::now_jst(),
+        };
+        let outcome = dev_test_notify::run_signal(&deps, kind, payload).await;
+        if let dev_test_notify::Outcome::Failed(e) = outcome {
+            // Python では例外になり、依頼の巡回（_process_dev_signals）が残すところ。
+            tracing::error!("[DEV] シグナル実行エラー test_{}: {e}", kind.name());
         }
     }
 
@@ -329,6 +368,28 @@ impl AppState {
             .await;
         // 0 件のときの理由は、通知の側が警告で出す。
         info!("[DEV] eq_replay: {sent} 件へ送信");
+    }
+}
+
+/// 通知テストの読み上げは、本番の読み上げと同じ係・同じ合成の口を通る（Python の `_send_tts` が本番の
+/// `enqueue_message` を呼ぶのと同じ）。
+impl dev_test_notify::Speech for AppState {
+    fn temp_override(&self, guild: u64) -> Option<u64> {
+        self.speaker.temp_override(guild)
+    }
+
+    fn speak(
+        &self,
+        guild: u64,
+        utterance: crate::tts::Utterance,
+    ) -> crate::tts_voice::BoxFuture<'_, ()> {
+        Box::pin(crate::tts_voice::synthesize_and_enqueue(
+            &self.tts,
+            self.voice_out.as_ref(),
+            &self.speaker,
+            guild,
+            utterance,
+        ))
     }
 }
 
@@ -546,34 +607,18 @@ impl Handler {
         }
     }
 
-    /// 合成して、読み上げの係に積む。合成に失敗したら積まない（Python と同じ）。
-    ///
-    /// 読み上げる VC に人間が 1 人もいなければ、合成の API を呼ばない（Python の `_vc_has_no_humans`。鳴らす直前
-    /// にも同じ確かめがある。合成している間に全員が抜けることがあるため）。VC でない・見つからないときは読む。
+    /// 合成して、読み上げの係に積む。合成に失敗したら積まない（Python と同じ）。読み上げる VC に人間が 1 人も
+    /// いなければ、合成の API を呼ばない（[`crate::tts_voice::synthesize_and_enqueue`]。通知テストも同じところを通る）。
     async fn speak(&self, guild: u64, utterance: crate::tts::Utterance) {
-        if let Ok(vc) = u64::try_from(utterance.vc_channel_id)
-            && crate::tts_voice::nobody_to_hear(self.state.voice_out.as_ref(), guild, vc)
-        {
-            info!("[TTS] VC空のため合成しない guild={guild}");
-            return;
-        }
-        let (url, synth_ms) = self
-            .state
-            .tts
-            .synthesize(&utterance.text, &utterance.voice, utterance.rate)
-            .await;
-        let (Some(audio_url), Ok(vc)) = (url, u64::try_from(utterance.vc_channel_id)) else {
-            return;
-        };
-        self.state.speaker.enqueue(
+        let state = &self.state;
+        crate::tts_voice::synthesize_and_enqueue(
+            &state.tts,
+            state.voice_out.as_ref(),
+            &state.speaker,
             guild,
-            crate::tts_voice::Item {
-                audio_url,
-                vc_channel_id: vc,
-                synth_ms,
-                queued_at: std::time::Instant::now(),
-            },
-        );
+            utterance,
+        )
+        .await;
     }
 
     /// VC の出入りに応じた読み上げ。Python の `_tts_vc_announce`（Bot を含む全員）と、`_maybe_tts_auto_join`・
@@ -1504,7 +1549,8 @@ fn banned_author(cache: &Cache, guild_id: GuildId, user: &User) -> Author {
 
 /// Bot の数値。Python の events/background_tasks.py の _report_metrics と同じ名前。
 ///
-/// CPU とメモリは出さない（Netdata がホスト側で測る）。
+/// CPU とメモリは出さない（Netdata がホスト側で測る）。`voice_clients` は songbird の VC の数
+/// （[`crate::voice_session::voice_clients`]）。
 pub fn gauges(
     guilds: usize,
     members_visible: u64,
@@ -1541,10 +1587,12 @@ async fn report_metrics_forever(state: Arc<AppState>, cache: Arc<Cache>) {
                 .map(|d| d.as_secs_f64()),
             None => None,
         };
-        // 音声はまだ移していないので 0（移したら songbird の接続数にする）。
+        // 読み上げで VC につながっている（つなぎにいっている途中も含む）数。Python の `len(bot.voice_clients)`。
+        // 2026-11-28 に Rust の Bot へ替えてから B13 までは 0 を決め打ちで出していた。
+        let voice_clients = state.voice_out.voice_clients().await;
         state
             .reporter
-            .report_once(&gauges(guild_ids.len(), members, 0, latency))
+            .report_once(&gauges(guild_ids.len(), members, voice_clients, latency))
             .await;
         tokio::time::sleep(state.config.metrics_interval).await;
     }
@@ -1586,6 +1634,34 @@ mod tests {
                 .iter()
                 .any(|(n, v)| *n == "bot_gateway_latency_seconds" && *v == 0.05)
         );
+    }
+
+    /// 監視の数 `bot_voice_clients` に、songbird の VC の数を渡すこと（B13 までは 0 の決め打ちで、読み上げが VC に
+    /// 居ても 0 と出ていた）。数え方は `voice_session` のテストが確かめる。
+    #[test]
+    fn the_voice_client_gauge_comes_from_songbird() {
+        let source = include_str!("handler.rs");
+        let code = source.split("#[cfg(test)]").next().unwrap();
+        let body = code
+            .split("async fn report_metrics_forever(")
+            .nth(1)
+            .unwrap();
+        assert!(body.contains("let voice_clients = state.voice_out.voice_clients().await;"));
+        assert!(body.contains("gauges(guild_ids.len(), members, voice_clients, latency)"));
+    }
+
+    /// 通知テストの読み上げが、本番の読み上げと同じ合成と積み方を通ること（Python の `_send_tts` が本番の
+    /// `enqueue_message` を呼ぶのと同じ）。
+    #[test]
+    fn the_test_speech_goes_through_the_production_path() {
+        let source = include_str!("handler.rs");
+        let code = source.split("#[cfg(test)]").next().unwrap();
+        let speech = code
+            .split("impl dev_test_notify::Speech for AppState {")
+            .nth(1)
+            .unwrap();
+        assert!(speech.contains("crate::tts_voice::synthesize_and_enqueue("));
+        assert!(speech.contains("self.speaker.temp_override(guild)"));
     }
 
     /// ステータス欄の書き換えは、ready の 1 回目にしか来ないところ（全サーバーを読み終えたあと）で、

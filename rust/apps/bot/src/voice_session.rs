@@ -129,6 +129,34 @@ impl SongbirdOut {
         let _ = done_rx.await;
         Ok(())
     }
+
+    /// いま VC につながっている（つなぎにいっている途中も含む）数。監視の数 `sycs_bot_voice_clients`（Python の
+    /// `len(bot.voice_clients)`）。数え方は、このモジュールの同じ名前の関数。
+    pub async fn voice_clients(&self) -> usize {
+        voice_clients(&self.manager).await
+    }
+}
+
+/// songbird の管理役が持っている呼び出しのうち、VC に入っている・入りにいっている途中のものの数。
+///
+/// discord.py の `voice_clients` は、`connect()` を始めたときに足し、切ったとき（自分で切る・管理者に切られる・
+/// つなぐのに失敗した・待ちきれなかった）に外す。songbird の呼び出し（`Call`）は、`join` を始めたときに VC が決まり
+/// （`current_channel`）、`leave`・`remove` と、管理者に切られたとき（自分の VC が無くなった知らせ）に外れる。どちらも
+/// 「つなぎにいっている途中」から数え、移されたときは 1 つのまま。songbird は `remove` するまで呼び出しを表に残すので、
+/// 表の数ではなく、VC が決まっているものを数える。
+///
+/// 違いが 1 つ残る: songbird は、つなぐのに失敗しても VC を覚えたまま（やり直しのため）なので、次に切るかつなぎ直すまで
+/// 数に入る（discord.py は失敗したら外す）。
+pub async fn voice_clients(manager: &Songbird) -> usize {
+    // 表を読んでいる間は表の錠（読みの錠）を持つ。持ったまま待つと、同じ表に書く join が止まるので、先に写す。
+    let calls: Vec<_> = manager.iter().map(|(_, call)| call).collect();
+    let mut connected = 0;
+    for call in calls {
+        if call.lock().await.current_channel().is_some() {
+            connected += 1;
+        }
+    }
+    connected
 }
 
 /// 再生が終わった（か、失敗した）ことを 1 回だけ知らせる（終わりと失敗の両方に登録するので、写しを共有する）。
@@ -189,5 +217,35 @@ impl VoiceOut for SongbirdOut {
             })
             .count();
         Some(count)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serenity::all::UserId;
+
+    use super::*;
+
+    /// VC が決まっている呼び出しだけを数えること（入りにいった・まだどこにも入っていない・入ってから抜けた、の 3 つで 1）。
+    ///
+    /// songbird は抜けても呼び出しを表に残すので、表の数を数えると、抜けた VC まで「つながっている」と出る。
+    #[tokio::test]
+    async fn only_calls_in_a_vc_are_counted() {
+        let manager = Songbird::serenity();
+        manager.initialise_client_data(1, UserId::new(1));
+        assert_eq!(voice_clients(&manager).await, 0);
+        // 1 段目（ゲートウェイへ頼む）だけ進める。シャードの係が無いので、頼みは songbird の中に積まれる。
+        // 2 段目（つながるのを待つ）は待たずに捨てる。
+        let joining = manager.get_or_insert(GuildId::new(10));
+        drop(joining.lock().await.join(ChannelId::new(20)).await.unwrap());
+        manager.get_or_insert(GuildId::new(11));
+        let left = manager.get_or_insert(GuildId::new(12));
+        {
+            let mut call = left.lock().await;
+            drop(call.join(ChannelId::new(21)).await.unwrap());
+            call.leave().await.unwrap();
+        }
+        assert_eq!(manager.iter().count(), 3);
+        assert_eq!(voice_clients(&manager).await, 1);
     }
 }
