@@ -30,7 +30,11 @@
 //! - [`env_rows`] 環境変数の一覧
 //! - [`pyjson`] Python の `json.loads`・`json.dumps` の写し（地震の電文と依頼の中身）
 //!
-//! 外へ出るもの（send-message・forward-message・news-send・earthquakes・channels・user）は A9（[`routes`] の中に足す）。
+//! 外へ出るもの（earthquakes・send-message・forward-message・news-send・channels・user）は A9（[`remote`]。経路は
+//! [`routes`] の中の Python と同じ位置）。
+//!
+//! - [`remote`] P2P地震情報・Discord への送信と転記・ニュースの即時送信・チャンネルと利用者の参照
+//! - [`news`] ニュースの RSS と Groq の要約（Bot の `news.rs` の serenity を使わない部分の写し）
 //!
 //! Python と違うところ（どれも画面は送らない形。各モジュールの説明にも書いた）:
 //!
@@ -43,7 +47,9 @@
 pub mod cache;
 pub mod env_rows;
 pub mod logs;
+pub mod news;
 pub mod pyjson;
+pub mod remote;
 pub mod signals;
 
 use std::future::Future;
@@ -74,6 +80,7 @@ use cache::DjaudioCache;
 use env_rows::EnvRows;
 use logs::LogQuery;
 use pyjson::{LoadError, PyJson};
+use remote::Remote;
 use signals::{PgSignals, SignalStore, UnconfiguredSignals};
 
 /// 定期の処理の名前と、画面の文（`VALID_TASKS`。Python の並び）。
@@ -173,13 +180,14 @@ pub const PAYLOAD_STYLE: python::Style = python::Style {
     key_separator: ": ",
 };
 
-/// 開発者パネルが使うもの（Bot への依頼の置き場・DJAudio のキャッシュ・ログの置き場・環境変数の一覧）。[`Site`] が
-/// 持ち回る。
+/// 開発者パネルが使うもの（Bot への依頼の置き場・DJAudio のキャッシュ・ログの置き場・環境変数の一覧と、外へ出るものの
+/// 行き先〔A9〕）。[`Site`] が持ち回る。
 pub struct DevPanel {
     signals: Arc<dyn SignalStore>,
     cache: DjaudioCache,
     log_dir: PathBuf,
     env: EnvRows,
+    remote: Remote,
 }
 
 impl std::fmt::Debug for DevPanel {
@@ -188,12 +196,13 @@ impl std::fmt::Debug for DevPanel {
             .field("signals", &self.signals)
             .field("cache", &self.cache)
             .field("log_dir", &self.log_dir)
+            .field("remote", &self.remote)
             .finish_non_exhaustive()
     }
 }
 
 impl DevPanel {
-    /// 作る。
+    /// 作る。外へ出るものはどこにもつながない（[`Remote::unconfigured`]。つなぐのは [`DevPanel::with_remote`]）。
     pub fn new(
         signals: Arc<dyn SignalStore>,
         cache_dir: PathBuf,
@@ -205,11 +214,18 @@ impl DevPanel {
             cache: DjaudioCache::new(cache_dir),
             log_dir,
             env,
+            remote: Remote::unconfigured(),
         }
     }
 
+    /// 外へ出るもの（P2P地震情報・ニュースの RSS・Groq）の行き先を入れる（A9）。
+    pub fn with_remote(mut self, remote: Remote) -> Self {
+        self.remote = remote;
+        self
+    }
+
     /// 環境変数から作る（本番）。依頼は `pool`（`user_state_audit`）、キャッシュは `DJAUDIO_CACHE_DIR`、ログは
-    /// `<SETTINGS_DIR>/logs`。
+    /// `<SETTINGS_DIR>/logs`、外へ出るものは本物の行き先（Groq は `GROQ_*`。[`Remote::from_env`]）。
     pub fn from_env(env: &Env, pool: PgPool) -> Self {
         let cache_dir = env.path("DJAUDIO_CACHE_DIR", cache::DEFAULT_DIR);
         let log_dir = sycs_web::log_dir(env);
@@ -219,6 +235,7 @@ impl DevPanel {
             log_dir,
             EnvRows::from_process(),
         )
+        .with_remote(Remote::from_env(env))
     }
 
     /// どこにもつないでいないもの（`--self-check` と、開発者パネルを使わないテスト）。
@@ -268,13 +285,33 @@ where
     handler(move |app: Arc<AdminApp>, req: Req| f(app, req, Arc::clone(&site)))
 }
 
-/// `api/dev.py` のうち A8 の経路（`/admin/api/dev` の下。Python の登録の順。A9 の経路はこの並びの中の Python と
-/// 同じ位置に足す。パスの形が重ならないので、並びが変わっても答えは変わらない）。
+/// `api/dev.py` の経路（`/admin/api/dev` の下。Python の登録の順。A8 の経路と、A9 の外へ出るもの〔[`remote`]〕。
+/// パスの形が重ならないので、並びが変わっても答えは変わらない）。
 pub fn routes(site: &Arc<Site>) -> Vec<Route> {
     let get = [Method::GET];
     let post = [Method::POST];
     vec![
         Route::new("/admin/api/dev/overview", &get, with_site(site, overview)),
+        Route::new(
+            "/admin/api/dev/earthquakes",
+            &get,
+            with_site(site, remote::earthquakes),
+        ),
+        Route::new(
+            "/admin/api/dev/send-message",
+            &post,
+            with_site(site, remote::send_message),
+        ),
+        Route::new(
+            "/admin/api/dev/forward-message",
+            &post,
+            with_site(site, remote::forward_message),
+        ),
+        Route::new(
+            "/admin/api/dev/news-send",
+            &post,
+            with_site(site, remote::news_send),
+        ),
         Route::new(
             "/admin/api/dev/signal/{task_name}",
             &post,
@@ -289,6 +326,16 @@ pub fn routes(site: &Arc<Site>) -> Vec<Route> {
             "/admin/api/dev/earthquake-replay",
             &post,
             with_site(site, earthquake_replay),
+        ),
+        Route::new(
+            "/admin/api/dev/channels",
+            &get,
+            with_site(site, remote::channels),
+        ),
+        Route::new(
+            "/admin/api/dev/user",
+            &get,
+            with_site(site, remote::user_lookup),
         ),
         Route::new("/admin/api/dev/logs", &get, with_site(site, logs)),
         Route::new(
@@ -955,21 +1002,27 @@ mod tests {
         let first = position("/admin/api/dev/overview");
         assert!(position("/admin/api/users/state") < first);
         assert!(position("/admin/api/dev/cache/purge") < position(LEGACY_PANELS[0].0));
-        let ours: Vec<(&str, String, bool)> = routes[first..first + 9]
-            .iter()
-            .map(|route| (route.template(), route.allow(), route.default_limit()))
-            .collect();
         let want = [
             ("/admin/api/dev/overview", "GET"),
+            ("/admin/api/dev/earthquakes", "GET"),
+            ("/admin/api/dev/send-message", "POST"),
+            ("/admin/api/dev/forward-message", "POST"),
+            ("/admin/api/dev/news-send", "POST"),
             ("/admin/api/dev/signal/{task_name}", "POST"),
             ("/admin/api/dev/test-notify/{kind}", "POST"),
             ("/admin/api/dev/earthquake-replay", "POST"),
+            ("/admin/api/dev/channels", "GET"),
+            ("/admin/api/dev/user", "GET"),
             ("/admin/api/dev/logs", "GET"),
             ("/admin/api/dev/settings/{guild_id}", "GET"),
             ("/admin/api/dev/settings/{guild_id}/import", "POST"),
             ("/admin/api/dev/cache/{token}", "DELETE"),
             ("/admin/api/dev/cache/purge", "POST"),
         ];
+        let ours: Vec<(&str, String, bool)> = routes[first..first + want.len()]
+            .iter()
+            .map(|route| (route.template(), route.allow(), route.default_limit()))
+            .collect();
         let want: Vec<(&str, String, bool)> = want
             .iter()
             .map(|(path, allow)| (*path, (*allow).to_string(), false))
@@ -979,9 +1032,15 @@ mod tests {
         let mut from = 0;
         for declared in [
             "@router.get(\"/overview\")",
+            "@router.get(\"/earthquakes\")",
+            "@router.post(\"/send-message\")",
+            "@router.post(\"/forward-message\")",
+            "@router.post(\"/news-send\")",
             "@router.post(\"/signal/{task_name}\")",
             "@router.post(\"/test-notify/{kind}\")",
             "@router.post(\"/earthquake-replay\")",
+            "@router.get(\"/channels\")",
+            "@router.get(\"/user\")",
             "@router.get(\"/logs\")",
             "@router.get(\"/settings/{guild_id}\")",
             "@router.post(\"/settings/{guild_id}/import\")",

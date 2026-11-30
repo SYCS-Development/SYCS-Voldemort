@@ -499,6 +499,24 @@ impl Discord {
             .http
             .get(self.url(path))
             .header(reqwest::header::AUTHORIZATION, self.bot_header());
+        Self::bot_answer(request).await
+    }
+
+    /// Bot のトークンで、JSON の本文を POST する（開発者パネルの送信と転記。A9。Python の
+    /// `_discord("POST", path, json=…)`）。本文は呼ぶ側が Python の `json.dumps` の既定の書き方で作る（aiohttp の
+    /// `json=` と同じバイト）。読み方は [`Discord::bot_get`] と同じ。
+    pub async fn bot_post_json(&self, path: &str, body: String) -> Result<BotGet, String> {
+        let request = self
+            .http
+            .post(self.url(path))
+            .header(reqwest::header::AUTHORIZATION, self.bot_header())
+            .header(reqwest::header::CONTENT_TYPE, "application/json")
+            .body(body);
+        Self::bot_answer(request).await
+    }
+
+    /// 送って、状態・`Retry-After`・JSON を読む（[`Discord::bot_get`]・[`Discord::bot_post_json`]）。
+    async fn bot_answer(request: reqwest::RequestBuilder) -> Result<BotGet, String> {
         let response = request.send().await.map_err(|e| e.to_string())?;
         let status = response.status().as_u16();
         let header = |name: reqwest::header::HeaderName| {

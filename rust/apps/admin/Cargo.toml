@@ -29,7 +29,10 @@ redis = { workspace = true, features = ["tokio-comp", "connection-manager"] }
 # 経路の引き方を Starlette の正規表現と同じにする（`$` の扱いだけ書き換える）。
 regex = { workspace = true }
 # Discord の API（ログインの OAuth と、Bot のトークンで引くサーバーとメンバー。A3）。Bot と同じ版・同じ TLS（rustls）。
+# 開発者パネルの外へ出るもの（P2P地震情報・ニュースの RSS・Groq。A9）も同じ口の作り方。
 reqwest = { workspace = true, features = ["rustls-tls"] }
+# 開発者パネルのニュースの即時送信（A9）が RSS を読む（Bot と同じ版。依存は既にロックにある memchr だけ）。
+roxmltree = { workspace = true }
 # セッションの中身を、入れた鍵の順のまま読み書きする（Python の dict と同じ順）。
 serde_json = { workspace = true, features = ["preserve_order"] }
 sha1 = { workspace = true }
