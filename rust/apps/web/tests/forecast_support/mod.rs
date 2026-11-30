@@ -489,7 +489,7 @@ fn role_of(target: &str, body: Option<&Value>) -> String {
         let q = query
             .split('&')
             .filter_map(|pair| pair.strip_prefix("q="))
-            .last()
+            .next_back()
             .map(form_decode);
         for (metal, text) in NEWS_QUERY_BY_METAL {
             if q.as_deref() == Some(text) {
