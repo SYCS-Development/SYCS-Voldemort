@@ -155,6 +155,17 @@ class WebCutoverWiringTests(unittest.TestCase):
         for name in sorted(set(NOT_READ_BY_RUST) - {"TZ"}):
             self.assertIn(f"`{name}` は読まない", section)
 
+    def test_the_push_sender_uses_the_operating_systems_randomness(self):
+        """本番の Web Push の送り手は、OS の乱数を使う（決めた値の乱数は、基準のテストのためのもの）。
+
+        Web Push の本文の暗号は、送るたびに新しい salt と使い捨ての鍵を使うことで守られている。テスト用の
+        決めた乱数（FixedRandomness）が本番の入口に紛れ込むと、どのテストも落ちないまま、全部の通知が同じ鍵で
+        閉じられる。入口（main.rs）がどちらを使っているかを、文字のまま確かめる。
+        """
+        main = read(WEB_MAIN)
+        self.assertIn("PushSender::new(clock::system(), Arc::new(OsRandomness))", main)
+        self.assertNotIn("FixedRandomness", main)
+
 
 if __name__ == "__main__":
     unittest.main()
