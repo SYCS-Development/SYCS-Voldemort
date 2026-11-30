@@ -1,0 +1,1119 @@
+{
+ "generated_by": "rust/apps/web/tests/fixtures/vapid_keys/generate.py",
+ "test_keys": {
+  "a": "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721"
+ },
+ "keys": {
+  "a": {
+   "public_key": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk",
+   "python_pem": "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgya+p2EW6dRZrXCFX\nZ7HWk05Qw9s26JsSe4piKxIPZyGhRANCAARg/tS6JVqdMclh63TGNW1owEm4kjth\n+mzmaWIuYPKftnkD/hAIuLyZpBrp6VYovGTy8bIMLX6fUXejwpTURiKZ\n-----END PRIVATE KEY-----\n",
+   "python_sec1_pem": "-----BEGIN EC PRIVATE KEY-----\nMHcCAQEEIMmvqdhFunUWa1whV2ex1pNOUMPbNuibEnuKYisSD2choAoGCCqGSM49\nAwEHoUQDQgAEYP7UuiVanTHJYet0xjVtaMBJuJI7Yfps5mliLmDyn7Z5A/4QCLi8\nmaQa6elWKLxk8vGyDC1+n1F3o8KU1EYimQ==\n-----END EC PRIVATE KEY-----\n",
+   "rustcrypto_pem": "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgya+p2EW6dRZrXCFX\nZ7HWk05Qw9s26JsSe4piKxIPZyGhRANCAARg/tS6JVqdMclh63TGNW1owEm4kjth\n+mzmaWIuYPKftnkD/hAIuLyZpBrp6VYovGTy8bIMLX6fUXejwpTURiKZ\n-----END PRIVATE KEY-----\n",
+   "python_pem_is_rustcrypto_pem": true
+  }
+ },
+ "subjects": [
+  {
+   "input": null,
+   "subject": "mailto:admin@example.com",
+   "warned": false
+  },
+  {
+   "input": "",
+   "subject": "mailto:admin@example.com",
+   "warned": false
+  },
+  {
+   "input": "   ",
+   "subject": "mailto:admin@example.com",
+   "warned": false
+  },
+  {
+   "input": "　",
+   "subject": "mailto:admin@example.com",
+   "warned": false
+  },
+  {
+   "input": "admin@example.com",
+   "subject": "mailto:admin@example.com",
+   "warned": false
+  },
+  {
+   "input": " ops@example.com ",
+   "subject": "mailto:ops@example.com",
+   "warned": false
+  },
+  {
+   "input": "mailto:ops@example.com",
+   "subject": "mailto:ops@example.com",
+   "warned": false
+  },
+  {
+   "input": "MAILTO:Ops@Example.COM",
+   "subject": "MAILTO:Ops@Example.COM",
+   "warned": false
+  },
+  {
+   "input": "Mailto:x@y.z",
+   "subject": "Mailto:x@y.z",
+   "warned": false
+  },
+  {
+   "input": "mailtox@y.z",
+   "subject": "mailto:mailtox@y.z",
+   "warned": false
+  },
+  {
+   "input": "mailto:a@b",
+   "subject": "mailto:admin@example.com",
+   "warned": true
+  },
+  {
+   "input": "mailto:@example.com",
+   "subject": "mailto:admin@example.com",
+   "warned": true
+  },
+  {
+   "input": "mailto:a@b@example.com",
+   "subject": "mailto:a@b@example.com",
+   "warned": false
+  },
+  {
+   "input": "mailto:x@example.com trailing words",
+   "subject": "mailto:x@example.com trailing words",
+   "warned": false
+  },
+  {
+   "input": "mailto:a@localhost",
+   "subject": "mailto:a@localhost",
+   "warned": false
+  },
+  {
+   "input": "mailto:a@LocalHost.extra",
+   "subject": "mailto:a@LocalHost.extra",
+   "warned": false
+  },
+  {
+   "input": "mailto:a@fe80::1",
+   "subject": "mailto:a@fe80::1",
+   "warned": false
+  },
+  {
+   "input": "mailto:a@bad:",
+   "subject": "mailto:a@bad:",
+   "warned": false
+  },
+  {
+   "input": "mailto:a@b.",
+   "subject": "mailto:admin@example.com",
+   "warned": true
+  },
+  {
+   "input": "mailto:a@ex_ample.com",
+   "subject": "mailto:a@ex_ample.com",
+   "warned": false
+  },
+  {
+   "input": "mailto:a@例え.jp",
+   "subject": "mailto:a@例え.jp",
+   "warned": false
+  },
+  {
+   "input": "mailto:a@%41.%42",
+   "subject": "mailto:a@%41.%42",
+   "warned": false
+  },
+  {
+   "input": "mailto:a\n@example.com",
+   "subject": "mailto:admin@example.com",
+   "warned": true
+  },
+  {
+   "input": "mailto:a@-.-",
+   "subject": "mailto:a@-.-",
+   "warned": false
+  },
+  {
+   "input": "ops@",
+   "subject": "mailto:admin@example.com",
+   "warned": true
+  },
+  {
+   "input": "a:b@c.d",
+   "subject": "mailto:admin@example.com",
+   "warned": true
+  },
+  {
+   "input": "https://example.com",
+   "subject": "https://example.com",
+   "warned": false
+  },
+  {
+   "input": "HTTPS://Example.com",
+   "subject": "HTTPS://Example.com",
+   "warned": false
+  },
+  {
+   "input": "https://example.com/",
+   "subject": "mailto:admin@example.com",
+   "warned": true
+  },
+  {
+   "input": "https://example.com:443",
+   "subject": "mailto:admin@example.com",
+   "warned": true
+  },
+  {
+   "input": "https://localhost",
+   "subject": "https://localhost",
+   "warned": false
+  },
+  {
+   "input": "https://LocalHost",
+   "subject": "https://LocalHost",
+   "warned": false
+  },
+  {
+   "input": "https://localhostx",
+   "subject": "mailto:admin@example.com",
+   "warned": true
+  },
+  {
+   "input": "https://localhost.localdomain",
+   "subject": "https://localhost.localdomain",
+   "warned": false
+  },
+  {
+   "input": "https://sub.example.co.jp",
+   "subject": "https://sub.example.co.jp",
+   "warned": false
+  },
+  {
+   "input": "https://1.2.3.4",
+   "subject": "https://1.2.3.4",
+   "warned": false
+  },
+  {
+   "input": "https://fe80::1",
+   "subject": "https://fe80::1",
+   "warned": false
+  },
+  {
+   "input": "https://12345::1",
+   "subject": "mailto:admin@example.com",
+   "warned": true
+  },
+  {
+   "input": "https://::1",
+   "subject": "mailto:admin@example.com",
+   "warned": true
+  },
+  {
+   "input": "https://例え.jp",
+   "subject": "https://例え.jp",
+   "warned": false
+  },
+  {
+   "input": "https://exa mple.com",
+   "subject": "mailto:admin@example.com",
+   "warned": true
+  },
+  {
+   "input": "https://-.-",
+   "subject": "https://-.-",
+   "warned": false
+  },
+  {
+   "input": "https://ex.ample.com\nx",
+   "subject": "mailto:admin@example.com",
+   "warned": true
+  },
+  {
+   "input": "http://example.com",
+   "subject": "mailto:admin@example.com",
+   "warned": true
+  },
+  {
+   "input": "httpſ://example.com",
+   "subject": "httpſ://example.com",
+   "warned": false
+  },
+  {
+   "input": "maİlto:a@b.co",
+   "subject": "maİlto:a@b.co",
+   "warned": false
+  },
+  {
+   "input": "mailto:a@ʰ.jp",
+   "subject": "mailto:a@ʰ.jp",
+   "warned": false
+  }
+ ],
+ "configs": [
+  {
+   "name": "env_keys_are_used_as_is",
+   "note": "環境変数の鍵が両方あれば strip してそのまま（置き場を作らない）",
+   "env": {
+    "VAPID_PUBLIC_KEY": " pub ",
+    "VAPID_PRIVATE_KEY": "\tpriv\n",
+    "VAPID_KEYS_DIR": "$tmp/keys"
+   },
+   "files": {},
+   "generate_with": null,
+   "result": {
+    "public_key": "pub",
+    "private_key": "priv",
+    "subject": "mailto:admin@example.com"
+   },
+   "files_after": {}
+  },
+  {
+   "name": "env_needs_both_halves",
+   "note": "公開鍵だけでは使わない。自動で作らないので無効（置き場を作らない）",
+   "env": {
+    "VAPID_PUBLIC_KEY": "pub",
+    "VAPID_AUTO_GENERATE": "false",
+    "VAPID_KEYS_DIR": "$tmp/keys"
+   },
+   "files": {},
+   "generate_with": null,
+   "result": {
+    "public_key": null,
+    "private_key": null,
+    "subject": "mailto:admin@example.com"
+   },
+   "files_after": {}
+  },
+  {
+   "name": "auto_false_ignores_files",
+   "note": "自動で作らないなら、置き場のファイルがあっても読まない",
+   "env": {
+    "VAPID_AUTO_GENERATE": "0",
+    "VAPID_KEYS_DIR": "$tmp/keys"
+   },
+   "files": {
+    "keys/private_key.pem": {
+     "text": "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgya+p2EW6dRZrXCFX\nZ7HWk05Qw9s26JsSe4piKxIPZyGhRANCAARg/tS6JVqdMclh63TGNW1owEm4kjth\n+mzmaWIuYPKftnkD/hAIuLyZpBrp6VYovGTy8bIMLX6fUXejwpTURiKZ\n-----END PRIVATE KEY-----\n"
+    }
+   },
+   "generate_with": null,
+   "result": {
+    "public_key": null,
+    "private_key": null,
+    "subject": "mailto:admin@example.com"
+   },
+   "files_after": {
+    "keys": {
+     "dir": true
+    },
+    "keys/private_key.pem": {
+     "text": "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgya+p2EW6dRZrXCFX\nZ7HWk05Qw9s26JsSe4piKxIPZyGhRANCAARg/tS6JVqdMclh63TGNW1owEm4kjth\n+mzmaWIuYPKftnkD/hAIuLyZpBrp6VYovGTy8bIMLX6fUXejwpTURiKZ\n-----END PRIVATE KEY-----\n",
+     "mode": "0o644"
+    }
+   }
+  },
+  {
+   "name": "auto_word_no",
+   "note": "env_bool の読み方（strip して小文字。no は偽）",
+   "env": {
+    "VAPID_AUTO_GENERATE": " No ",
+    "VAPID_KEYS_DIR": "$tmp/keys"
+   },
+   "files": {},
+   "generate_with": null,
+   "result": {
+    "public_key": null,
+    "private_key": null,
+    "subject": "mailto:admin@example.com"
+   },
+   "files_after": {}
+  },
+  {
+   "name": "auto_unknown_word_is_default_true",
+   "note": "読めない語は既定（真）",
+   "env": {
+    "VAPID_AUTO_GENERATE": "maybe",
+    "VAPID_KEYS_DIR": "$tmp/keys"
+   },
+   "files": {
+    "keys/private_key.pem": {
+     "text": "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgya+p2EW6dRZrXCFX\nZ7HWk05Qw9s26JsSe4piKxIPZyGhRANCAARg/tS6JVqdMclh63TGNW1owEm4kjth\n+mzmaWIuYPKftnkD/hAIuLyZpBrp6VYovGTy8bIMLX6fUXejwpTURiKZ\n-----END PRIVATE KEY-----\n"
+    },
+    "keys/public_key.txt": {
+     "text": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk\n"
+    }
+   },
+   "generate_with": null,
+   "result": {
+    "public_key": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk",
+    "private_key": "$tmp/keys/private_key.pem",
+    "subject": "mailto:admin@example.com"
+   },
+   "files_after": {
+    "keys": {
+     "dir": true
+    },
+    "keys/private_key.pem": {
+     "text": "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgya+p2EW6dRZrXCFX\nZ7HWk05Qw9s26JsSe4piKxIPZyGhRANCAARg/tS6JVqdMclh63TGNW1owEm4kjth\n+mzmaWIuYPKftnkD/hAIuLyZpBrp6VYovGTy8bIMLX6fUXejwpTURiKZ\n-----END PRIVATE KEY-----\n",
+     "mode": "0o644"
+    },
+    "keys/public_key.txt": {
+     "text": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk\n",
+     "mode": "0o644"
+    }
+   }
+  },
+  {
+   "name": "generates_when_missing",
+   "note": "無ければ作る（PKCS#8 の PEM・0600、公開鍵と改行・0644）。作る鍵はテスト用の a に差し替えてある",
+   "env": {
+    "VAPID_KEYS_DIR": "$tmp/keys"
+   },
+   "files": {},
+   "generate_with": "a",
+   "result": {
+    "public_key": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk",
+    "private_key": "$tmp/keys/private_key.pem",
+    "subject": "mailto:admin@example.com"
+   },
+   "files_after": {
+    "keys": {
+     "dir": true
+    },
+    "keys/private_key.pem": {
+     "text": "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgya+p2EW6dRZrXCFX\nZ7HWk05Qw9s26JsSe4piKxIPZyGhRANCAARg/tS6JVqdMclh63TGNW1owEm4kjth\n+mzmaWIuYPKftnkD/hAIuLyZpBrp6VYovGTy8bIMLX6fUXejwpTURiKZ\n-----END PRIVATE KEY-----\n",
+     "mode": "0o600"
+    },
+    "keys/public_key.txt": {
+     "text": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk\n",
+     "mode": "0o644"
+    }
+   }
+  },
+  {
+   "name": "nested_dir_is_created",
+   "note": "置き場は親ごと作る",
+   "env": {
+    "VAPID_KEYS_DIR": "$tmp/a/b/c"
+   },
+   "files": {},
+   "generate_with": "a",
+   "result": {
+    "public_key": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk",
+    "private_key": "$tmp/a/b/c/private_key.pem",
+    "subject": "mailto:admin@example.com"
+   },
+   "files_after": {
+    "a": {
+     "dir": true
+    },
+    "a/b": {
+     "dir": true
+    },
+    "a/b/c": {
+     "dir": true
+    },
+    "a/b/c/private_key.pem": {
+     "text": "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgya+p2EW6dRZrXCFX\nZ7HWk05Qw9s26JsSe4piKxIPZyGhRANCAARg/tS6JVqdMclh63TGNW1owEm4kjth\n+mzmaWIuYPKftnkD/hAIuLyZpBrp6VYovGTy8bIMLX6fUXejwpTURiKZ\n-----END PRIVATE KEY-----\n",
+     "mode": "0o600"
+    },
+    "a/b/c/public_key.txt": {
+     "text": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk\n",
+     "mode": "0o644"
+    }
+   }
+  },
+  {
+   "name": "dir_path_is_normalized",
+   "note": "Path は続く / と途中の . と末尾の / をまとめる（秘密鍵のパスの文字に出る）",
+   "env": {
+    "VAPID_KEYS_DIR": "$tmp//keys/./"
+   },
+   "files": {},
+   "generate_with": "a",
+   "result": {
+    "public_key": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk",
+    "private_key": "$tmp/keys/private_key.pem",
+    "subject": "mailto:admin@example.com"
+   },
+   "files_after": {
+    "keys": {
+     "dir": true
+    },
+    "keys/private_key.pem": {
+     "text": "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgya+p2EW6dRZrXCFX\nZ7HWk05Qw9s26JsSe4piKxIPZyGhRANCAARg/tS6JVqdMclh63TGNW1owEm4kjth\n+mzmaWIuYPKftnkD/hAIuLyZpBrp6VYovGTy8bIMLX6fUXejwpTURiKZ\n-----END PRIVATE KEY-----\n",
+     "mode": "0o600"
+    },
+    "keys/public_key.txt": {
+     "text": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk\n",
+     "mode": "0o644"
+    }
+   }
+  },
+  {
+   "name": "reads_existing_pair",
+   "note": "あれば読む（作り直さない・書き直さない）",
+   "env": {
+    "VAPID_KEYS_DIR": "$tmp/keys"
+   },
+   "files": {
+    "keys/private_key.pem": {
+     "text": "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgya+p2EW6dRZrXCFX\nZ7HWk05Qw9s26JsSe4piKxIPZyGhRANCAARg/tS6JVqdMclh63TGNW1owEm4kjth\n+mzmaWIuYPKftnkD/hAIuLyZpBrp6VYovGTy8bIMLX6fUXejwpTURiKZ\n-----END PRIVATE KEY-----\n"
+    },
+    "keys/public_key.txt": {
+     "text": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk\n"
+    }
+   },
+   "generate_with": null,
+   "result": {
+    "public_key": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk",
+    "private_key": "$tmp/keys/private_key.pem",
+    "subject": "mailto:admin@example.com"
+   },
+   "files_after": {
+    "keys": {
+     "dir": true
+    },
+    "keys/private_key.pem": {
+     "text": "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgya+p2EW6dRZrXCFX\nZ7HWk05Qw9s26JsSe4piKxIPZyGhRANCAARg/tS6JVqdMclh63TGNW1owEm4kjth\n+mzmaWIuYPKftnkD/hAIuLyZpBrp6VYovGTy8bIMLX6fUXejwpTURiKZ\n-----END PRIVATE KEY-----\n",
+     "mode": "0o644"
+    },
+    "keys/public_key.txt": {
+     "text": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk\n",
+     "mode": "0o644"
+    }
+   }
+  },
+  {
+   "name": "public_file_blank_is_rewritten",
+   "note": "公開鍵のファイルが空白だけなら、秘密鍵から作って書き直す（0644）",
+   "env": {
+    "VAPID_KEYS_DIR": "$tmp/keys"
+   },
+   "files": {
+    "keys/private_key.pem": {
+     "text": "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgya+p2EW6dRZrXCFX\nZ7HWk05Qw9s26JsSe4piKxIPZyGhRANCAARg/tS6JVqdMclh63TGNW1owEm4kjth\n+mzmaWIuYPKftnkD/hAIuLyZpBrp6VYovGTy8bIMLX6fUXejwpTURiKZ\n-----END PRIVATE KEY-----\n"
+    },
+    "keys/public_key.txt": {
+     "text": " \n"
+    }
+   },
+   "generate_with": null,
+   "result": {
+    "public_key": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk",
+    "private_key": "$tmp/keys/private_key.pem",
+    "subject": "mailto:admin@example.com"
+   },
+   "files_after": {
+    "keys": {
+     "dir": true
+    },
+    "keys/private_key.pem": {
+     "text": "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgya+p2EW6dRZrXCFX\nZ7HWk05Qw9s26JsSe4piKxIPZyGhRANCAARg/tS6JVqdMclh63TGNW1owEm4kjth\n+mzmaWIuYPKftnkD/hAIuLyZpBrp6VYovGTy8bIMLX6fUXejwpTURiKZ\n-----END PRIVATE KEY-----\n",
+     "mode": "0o644"
+    },
+    "keys/public_key.txt": {
+     "text": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk\n",
+     "mode": "0o644"
+    }
+   }
+  },
+  {
+   "name": "public_file_missing_is_written",
+   "note": "",
+   "env": {
+    "VAPID_KEYS_DIR": "$tmp/keys"
+   },
+   "files": {
+    "keys/private_key.pem": {
+     "text": "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgya+p2EW6dRZrXCFX\nZ7HWk05Qw9s26JsSe4piKxIPZyGhRANCAARg/tS6JVqdMclh63TGNW1owEm4kjth\n+mzmaWIuYPKftnkD/hAIuLyZpBrp6VYovGTy8bIMLX6fUXejwpTURiKZ\n-----END PRIVATE KEY-----\n"
+    }
+   },
+   "generate_with": null,
+   "result": {
+    "public_key": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk",
+    "private_key": "$tmp/keys/private_key.pem",
+    "subject": "mailto:admin@example.com"
+   },
+   "files_after": {
+    "keys": {
+     "dir": true
+    },
+    "keys/private_key.pem": {
+     "text": "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgya+p2EW6dRZrXCFX\nZ7HWk05Qw9s26JsSe4piKxIPZyGhRANCAARg/tS6JVqdMclh63TGNW1owEm4kjth\n+mzmaWIuYPKftnkD/hAIuLyZpBrp6VYovGTy8bIMLX6fUXejwpTURiKZ\n-----END PRIVATE KEY-----\n",
+     "mode": "0o644"
+    },
+    "keys/public_key.txt": {
+     "text": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk\n",
+     "mode": "0o644"
+    }
+   }
+  },
+  {
+   "name": "public_file_is_stripped_only",
+   "note": "公開鍵のファイルは strip するだけ（秘密鍵と合っているかを確かめない。CRLF も落ちる）",
+   "env": {
+    "VAPID_KEYS_DIR": "$tmp/keys"
+   },
+   "files": {
+    "keys/private_key.pem": {
+     "text": "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgya+p2EW6dRZrXCFX\nZ7HWk05Qw9s26JsSe4piKxIPZyGhRANCAARg/tS6JVqdMclh63TGNW1owEm4kjth\n+mzmaWIuYPKftnkD/hAIuLyZpBrp6VYovGTy8bIMLX6fUXejwpTURiKZ\n-----END PRIVATE KEY-----\n"
+    },
+    "keys/public_key.txt": {
+     "text": "  KEY \r\n"
+    }
+   },
+   "generate_with": null,
+   "result": {
+    "public_key": "KEY",
+    "private_key": "$tmp/keys/private_key.pem",
+    "subject": "mailto:admin@example.com"
+   },
+   "files_after": {
+    "keys": {
+     "dir": true
+    },
+    "keys/private_key.pem": {
+     "text": "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgya+p2EW6dRZrXCFX\nZ7HWk05Qw9s26JsSe4piKxIPZyGhRANCAARg/tS6JVqdMclh63TGNW1owEm4kjth\n+mzmaWIuYPKftnkD/hAIuLyZpBrp6VYovGTy8bIMLX6fUXejwpTURiKZ\n-----END PRIVATE KEY-----\n",
+     "mode": "0o644"
+    },
+    "keys/public_key.txt": {
+     "text": "  KEY \r\n",
+     "mode": "0o644"
+    }
+   }
+  },
+  {
+   "name": "public_file_bom_is_kept",
+   "note": "utf-8 で読むので、BOM は字として残る（strip でも落ちない）",
+   "env": {
+    "VAPID_KEYS_DIR": "$tmp/keys"
+   },
+   "files": {
+    "keys/private_key.pem": {
+     "text": "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgya+p2EW6dRZrXCFX\nZ7HWk05Qw9s26JsSe4piKxIPZyGhRANCAARg/tS6JVqdMclh63TGNW1owEm4kjth\n+mzmaWIuYPKftnkD/hAIuLyZpBrp6VYovGTy8bIMLX6fUXejwpTURiKZ\n-----END PRIVATE KEY-----\n"
+    },
+    "keys/public_key.txt": {
+     "text": "﻿KEY\n"
+    }
+   },
+   "generate_with": null,
+   "result": {
+    "public_key": "﻿KEY",
+    "private_key": "$tmp/keys/private_key.pem",
+    "subject": "mailto:admin@example.com"
+   },
+   "files_after": {
+    "keys": {
+     "dir": true
+    },
+    "keys/private_key.pem": {
+     "text": "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgya+p2EW6dRZrXCFX\nZ7HWk05Qw9s26JsSe4piKxIPZyGhRANCAARg/tS6JVqdMclh63TGNW1owEm4kjth\n+mzmaWIuYPKftnkD/hAIuLyZpBrp6VYovGTy8bIMLX6fUXejwpTURiKZ\n-----END PRIVATE KEY-----\n",
+     "mode": "0o644"
+    },
+    "keys/public_key.txt": {
+     "text": "﻿KEY\n",
+     "mode": "0o644"
+    }
+   }
+  },
+  {
+   "name": "public_file_not_utf8",
+   "note": "UTF-8 でない公開鍵のファイルは例外（起動しない）",
+   "env": {
+    "VAPID_KEYS_DIR": "$tmp/keys"
+   },
+   "files": {
+    "keys/private_key.pem": {
+     "text": "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgya+p2EW6dRZrXCFX\nZ7HWk05Qw9s26JsSe4piKxIPZyGhRANCAARg/tS6JVqdMclh63TGNW1owEm4kjth\n+mzmaWIuYPKftnkD/hAIuLyZpBrp6VYovGTy8bIMLX6fUXejwpTURiKZ\n-----END PRIVATE KEY-----\n"
+    },
+    "keys/public_key.txt": {
+     "base64": "/w=="
+    }
+   },
+   "generate_with": null,
+   "result": {
+    "error": "UnicodeDecodeError"
+   },
+   "files_after": {
+    "keys": {
+     "dir": true
+    },
+    "keys/private_key.pem": {
+     "text": "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgya+p2EW6dRZrXCFX\nZ7HWk05Qw9s26JsSe4piKxIPZyGhRANCAARg/tS6JVqdMclh63TGNW1owEm4kjth\n+mzmaWIuYPKftnkD/hAIuLyZpBrp6VYovGTy8bIMLX6fUXejwpTURiKZ\n-----END PRIVATE KEY-----\n",
+     "mode": "0o644"
+    },
+    "keys/public_key.txt": {
+     "base64": "/w==",
+     "mode": "0o644"
+    }
+   }
+  },
+  {
+   "name": "sec1_private_file",
+   "note": "SEC1（EC PRIVATE KEY）の PEM も読む",
+   "env": {
+    "VAPID_KEYS_DIR": "$tmp/keys"
+   },
+   "files": {
+    "keys/private_key.pem": {
+     "text": "-----BEGIN EC PRIVATE KEY-----\nMHcCAQEEIMmvqdhFunUWa1whV2ex1pNOUMPbNuibEnuKYisSD2choAoGCCqGSM49\nAwEHoUQDQgAEYP7UuiVanTHJYet0xjVtaMBJuJI7Yfps5mliLmDyn7Z5A/4QCLi8\nmaQa6elWKLxk8vGyDC1+n1F3o8KU1EYimQ==\n-----END EC PRIVATE KEY-----\n"
+    }
+   },
+   "generate_with": null,
+   "result": {
+    "public_key": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk",
+    "private_key": "$tmp/keys/private_key.pem",
+    "subject": "mailto:admin@example.com"
+   },
+   "files_after": {
+    "keys": {
+     "dir": true
+    },
+    "keys/private_key.pem": {
+     "text": "-----BEGIN EC PRIVATE KEY-----\nMHcCAQEEIMmvqdhFunUWa1whV2ex1pNOUMPbNuibEnuKYisSD2choAoGCCqGSM49\nAwEHoUQDQgAEYP7UuiVanTHJYet0xjVtaMBJuJI7Yfps5mliLmDyn7Z5A/4QCLi8\nmaQa6elWKLxk8vGyDC1+n1F3o8KU1EYimQ==\n-----END EC PRIVATE KEY-----\n",
+     "mode": "0o644"
+    },
+    "keys/public_key.txt": {
+     "text": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk\n",
+     "mode": "0o644"
+    }
+   }
+  },
+  {
+   "name": "crlf_private_file",
+   "note": "改行が CRLF の PEM も読む（見立て）",
+   "env": {
+    "VAPID_KEYS_DIR": "$tmp/keys"
+   },
+   "files": {
+    "keys/private_key.pem": {
+     "text": "-----BEGIN PRIVATE KEY-----\r\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgya+p2EW6dRZrXCFX\r\nZ7HWk05Qw9s26JsSe4piKxIPZyGhRANCAARg/tS6JVqdMclh63TGNW1owEm4kjth\r\n+mzmaWIuYPKftnkD/hAIuLyZpBrp6VYovGTy8bIMLX6fUXejwpTURiKZ\r\n-----END PRIVATE KEY-----\r\n"
+    }
+   },
+   "generate_with": null,
+   "result": {
+    "public_key": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk",
+    "private_key": "$tmp/keys/private_key.pem",
+    "subject": "mailto:admin@example.com"
+   },
+   "files_after": {
+    "keys": {
+     "dir": true
+    },
+    "keys/private_key.pem": {
+     "text": "-----BEGIN PRIVATE KEY-----\r\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgya+p2EW6dRZrXCFX\r\nZ7HWk05Qw9s26JsSe4piKxIPZyGhRANCAARg/tS6JVqdMclh63TGNW1owEm4kjth\r\n+mzmaWIuYPKftnkD/hAIuLyZpBrp6VYovGTy8bIMLX6fUXejwpTURiKZ\r\n-----END PRIVATE KEY-----\r\n",
+     "mode": "0o644"
+    },
+    "keys/public_key.txt": {
+     "text": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk\n",
+     "mode": "0o644"
+    }
+   }
+  },
+  {
+   "name": "ed25519_private_file",
+   "note": "EC でない鍵は ValueError（起動しない）",
+   "env": {
+    "VAPID_KEYS_DIR": "$tmp/keys"
+   },
+   "files": {
+    "keys/private_key.pem": {
+     "text": "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f\n-----END PRIVATE KEY-----\n"
+    }
+   },
+   "generate_with": null,
+   "result": {
+    "error": "ValueError"
+   },
+   "files_after": {
+    "keys": {
+     "dir": true
+    },
+    "keys/private_key.pem": {
+     "text": "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f\n-----END PRIVATE KEY-----\n",
+     "mode": "0o644"
+    }
+   }
+  },
+  {
+   "name": "garbage_private_file",
+   "note": "",
+   "env": {
+    "VAPID_KEYS_DIR": "$tmp/keys"
+   },
+   "files": {
+    "keys/private_key.pem": {
+     "text": "not a key\n"
+    }
+   },
+   "generate_with": null,
+   "result": {
+    "error": "ValueError"
+   },
+   "files_after": {
+    "keys": {
+     "dir": true
+    },
+    "keys/private_key.pem": {
+     "text": "not a key\n",
+     "mode": "0o644"
+    }
+   }
+  },
+  {
+   "name": "private_file_is_a_directory",
+   "note": "",
+   "env": {
+    "VAPID_KEYS_DIR": "$tmp/keys"
+   },
+   "files": {
+    "keys/private_key.pem": {
+     "dir": true
+    }
+   },
+   "generate_with": null,
+   "result": {
+    "error": "IsADirectoryError"
+   },
+   "files_after": {
+    "keys": {
+     "dir": true
+    },
+    "keys/private_key.pem": {
+     "dir": true
+    }
+   }
+  },
+  {
+   "name": "keys_dir_is_a_file",
+   "note": "置き場がファイルなら作れずに例外",
+   "env": {
+    "VAPID_KEYS_DIR": "$tmp/keys"
+   },
+   "files": {
+    "keys": {
+     "text": "x"
+    }
+   },
+   "generate_with": null,
+   "result": {
+    "error": "FileExistsError"
+   },
+   "files_after": {
+    "keys": {
+     "text": "x",
+     "mode": "0o644"
+    }
+   }
+  },
+  {
+   "name": "env_private_only_uses_files",
+   "note": "環境変数の秘密鍵だけでは使わず、置き場のファイルを読む",
+   "env": {
+    "VAPID_PRIVATE_KEY": "priv",
+    "VAPID_KEYS_DIR": "$tmp/keys"
+   },
+   "files": {
+    "keys/private_key.pem": {
+     "text": "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgya+p2EW6dRZrXCFX\nZ7HWk05Qw9s26JsSe4piKxIPZyGhRANCAARg/tS6JVqdMclh63TGNW1owEm4kjth\n+mzmaWIuYPKftnkD/hAIuLyZpBrp6VYovGTy8bIMLX6fUXejwpTURiKZ\n-----END PRIVATE KEY-----\n"
+    },
+    "keys/public_key.txt": {
+     "text": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk\n"
+    }
+   },
+   "generate_with": null,
+   "result": {
+    "public_key": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk",
+    "private_key": "$tmp/keys/private_key.pem",
+    "subject": "mailto:admin@example.com"
+   },
+   "files_after": {
+    "keys": {
+     "dir": true
+    },
+    "keys/private_key.pem": {
+     "text": "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgya+p2EW6dRZrXCFX\nZ7HWk05Qw9s26JsSe4piKxIPZyGhRANCAARg/tS6JVqdMclh63TGNW1owEm4kjth\n+mzmaWIuYPKftnkD/hAIuLyZpBrp6VYovGTy8bIMLX6fUXejwpTURiKZ\n-----END PRIVATE KEY-----\n",
+     "mode": "0o644"
+    },
+    "keys/public_key.txt": {
+     "text": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk\n",
+     "mode": "0o644"
+    }
+   }
+  },
+  {
+   "name": "subject_from_env",
+   "note": "subject は strip して、: が無く @ があれば mailto: を付ける",
+   "env": {
+    "VAPID_SUBJECT": " ops@example.com ",
+    "VAPID_PUBLIC_KEY": "pub",
+    "VAPID_PRIVATE_KEY": "priv",
+    "VAPID_KEYS_DIR": "$tmp/keys"
+   },
+   "files": {},
+   "generate_with": null,
+   "result": {
+    "public_key": "pub",
+    "private_key": "priv",
+    "subject": "mailto:ops@example.com"
+   },
+   "files_after": {}
+  },
+  {
+   "name": "invalid_subject_falls_back",
+   "note": "",
+   "env": {
+    "VAPID_SUBJECT": "http://example.com",
+    "VAPID_PUBLIC_KEY": "pub",
+    "VAPID_PRIVATE_KEY": "priv",
+    "VAPID_KEYS_DIR": "$tmp/keys"
+   },
+   "files": {},
+   "generate_with": null,
+   "result": {
+    "public_key": "pub",
+    "private_key": "priv",
+    "subject": "mailto:admin@example.com"
+   },
+   "files_after": {}
+  }
+ ],
+ "private_keys": [
+  {
+   "name": "raw_b64url",
+   "note": "32 バイトの生の秘密鍵（base64url・= 無し）",
+   "value": "ya-p2EW6dRZrXCFXZ7HWk05Qw9s26JsSe4piKxIPZyE",
+   "files": {},
+   "result": {
+    "public_key": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk"
+   }
+  },
+  {
+   "name": "raw_standard_padded",
+   "note": "標準の 64 文字・= 付きでも読む",
+   "value": "ya+p2EW6dRZrXCFXZ7HWk05Qw9s26JsSe4piKxIPZyE=",
+   "files": {},
+   "result": {
+    "public_key": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk"
+   }
+  },
+  {
+   "name": "raw_with_newlines",
+   "note": "\\n は落とす",
+   "value": "ya-p2EW6dR\nZrXCFXZ7HW\nk05Qw9s26J\nsSe4piKxIP\nZyE",
+   "files": {},
+   "result": {
+    "public_key": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk"
+   }
+  },
+  {
+   "name": "raw_with_crlf",
+   "note": "\\r は落とさず、base64 の読み方が飛ばす（= を足す数は \\r も数える）",
+   "value": "ya-p2EW6dR\r\nZrXCFXZ7HW\r\nk05Qw9s26J\r\nsSe4piKxIP\r\nZyE",
+   "files": {},
+   "result": {
+    "public_key": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk"
+   }
+  },
+  {
+   "name": "raw_with_spaces",
+   "note": "",
+   "value": "ya-p2EW6 dRZrXCFX Z7HWk05Q w9s26JsS e4piKxIP ZyE",
+   "files": {},
+   "result": {
+    "public_key": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk"
+   }
+  },
+  {
+   "name": "pkcs8_der",
+   "note": "32 バイトでなければ DER（PKCS#8）",
+   "value": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgya-p2EW6dRZrXCFXZ7HWk05Qw9s26JsSe4piKxIPZyGhRANCAARg_tS6JVqdMclh63TGNW1owEm4kjth-mzmaWIuYPKftnkD_hAIuLyZpBrp6VYovGTy8bIMLX6fUXejwpTURiKZ",
+   "files": {},
+   "result": {
+    "public_key": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk"
+   }
+  },
+  {
+   "name": "sec1_der",
+   "note": "",
+   "value": "MHcCAQEEIMmvqdhFunUWa1whV2ex1pNOUMPbNuibEnuKYisSD2choAoGCCqGSM49AwEHoUQDQgAEYP7UuiVanTHJYet0xjVtaMBJuJI7Yfps5mliLmDyn7Z5A_4QCLi8maQa6elWKLxk8vGyDC1-n1F3o8KU1EYimQ",
+   "files": {},
+   "result": {
+    "public_key": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk"
+   }
+  },
+  {
+   "name": "pkcs8_der_standard_padded",
+   "note": "",
+   "value": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgya+p2EW6dRZrXCFXZ7HWk05Qw9s26JsSe4piKxIPZyGhRANCAARg/tS6JVqdMclh63TGNW1owEm4kjth+mzmaWIuYPKftnkD/hAIuLyZpBrp6VYovGTy8bIMLX6fUXejwpTURiKZ",
+   "files": {},
+   "result": {
+    "public_key": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk"
+   }
+  },
+  {
+   "name": "pem_text_in_env",
+   "note": "PEM の文字そのものは読めない（from_string は base64 として読む）",
+   "value": "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgya+p2EW6dRZrXCFX\nZ7HWk05Qw9s26JsSe4piKxIPZyGhRANCAARg/tS6JVqdMclh63TGNW1owEm4kjth\n+mzmaWIuYPKftnkD/hAIuLyZpBrp6VYovGTy8bIMLX6fUXejwpTURiKZ\n-----END PRIVATE KEY-----\n",
+   "files": {},
+   "result": {
+    "error": "ValueError"
+   }
+  },
+  {
+   "name": "zero_scalar",
+   "note": "0 は秘密鍵にならない",
+   "value": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+   "files": {},
+   "result": {
+    "error": "ValueError"
+   }
+  },
+  {
+   "name": "order_scalar",
+   "note": "曲線の位数そのものは秘密鍵にならない",
+   "value": "_____wAAAAD__________7zm-q2nF56E87nKwvxjJVE",
+   "files": {},
+   "result": {
+    "error": "ValueError"
+   }
+  },
+  {
+   "name": "short_raw",
+   "note": "31 バイトは DER として読んで断る",
+   "value": "ya-p2EW6dRZrXCFXZ7HWk05Qw9s26JsSe4piKxIPZw",
+   "files": {},
+   "result": {
+    "error": "ValueError"
+   }
+  },
+  {
+   "name": "excess_character",
+   "note": "4 の倍数より 1 字多い base64 は誤り",
+   "value": "abcde",
+   "files": {},
+   "result": {
+    "error": "Error"
+   }
+  },
+  {
+   "name": "empty",
+   "note": "",
+   "value": "",
+   "files": {},
+   "result": {
+    "error": "ValueError"
+   }
+  },
+  {
+   "name": "garbage",
+   "note": "",
+   "value": "not-a-key",
+   "files": {},
+   "result": {
+    "error": "Error"
+   }
+  },
+  {
+   "name": "file_pem",
+   "note": "ファイルの名前なら from_file（PEM は 1 行目と最後の行を落とした中身）",
+   "value": "$tmp/key.pem",
+   "files": {
+    "key.pem": {
+     "text": "-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgya+p2EW6dRZrXCFX\nZ7HWk05Qw9s26JsSe4piKxIPZyGhRANCAARg/tS6JVqdMclh63TGNW1owEm4kjth\n+mzmaWIuYPKftnkD/hAIuLyZpBrp6VYovGTy8bIMLX6fUXejwpTURiKZ\n-----END PRIVATE KEY-----\n"
+    }
+   },
+   "result": {
+    "public_key": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk"
+   }
+  },
+  {
+   "name": "file_sec1_pem",
+   "note": "",
+   "value": "$tmp/key.pem",
+   "files": {
+    "key.pem": {
+     "text": "-----BEGIN EC PRIVATE KEY-----\nMHcCAQEEIMmvqdhFunUWa1whV2ex1pNOUMPbNuibEnuKYisSD2choAoGCCqGSM49\nAwEHoUQDQgAEYP7UuiVanTHJYet0xjVtaMBJuJI7Yfps5mliLmDyn7Z5A/4QCLi8\nmaQa6elWKLxk8vGyDC1+n1F3o8KU1EYimQ==\n-----END EC PRIVATE KEY-----\n"
+    }
+   },
+   "result": {
+    "public_key": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk"
+   }
+  },
+  {
+   "name": "file_pem_crlf",
+   "note": "",
+   "value": "$tmp/key.pem",
+   "files": {
+    "key.pem": {
+     "text": "-----BEGIN PRIVATE KEY-----\r\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgya+p2EW6dRZrXCFX\r\nZ7HWk05Qw9s26JsSe4piKxIPZyGhRANCAARg/tS6JVqdMclh63TGNW1owEm4kjth\r\n+mzmaWIuYPKftnkD/hAIuLyZpBrp6VYovGTy8bIMLX6fUXejwpTURiKZ\r\n-----END PRIVATE KEY-----\r\n"
+    }
+   },
+   "result": {
+    "public_key": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk"
+   }
+  },
+  {
+   "name": "file_der_text",
+   "note": "-----BEGIN を含まないファイルは、全体を base64url の DER として読む",
+   "value": "$tmp/key.der",
+   "files": {
+    "key.der": {
+     "text": "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgya-p2EW6dRZrXCFXZ7HWk05Qw9s26JsSe4piKxIPZyGhRANCAARg_tS6JVqdMclh63TGNW1owEm4kjth-mzmaWIuYPKftnkD_hAIuLyZpBrp6VYovGTy8bIMLX6fUXejwpTURiKZ\n"
+    }
+   },
+   "result": {
+    "public_key": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk"
+   }
+  },
+  {
+   "name": "file_garbage",
+   "note": "",
+   "value": "$tmp/key.pem",
+   "files": {
+    "key.pem": {
+     "text": "-----BEGIN PRIVATE KEY-----\nnot a key\n-----END PRIVATE KEY-----\n"
+    }
+   },
+   "result": {
+    "error": "VapidException"
+   }
+  },
+  {
+   "name": "file_ed25519",
+   "note": "EC でない鍵は、読めても送れない（NotP256）",
+   "value": "$tmp/key.pem",
+   "files": {
+    "key.pem": {
+     "text": "-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f\n-----END PRIVATE KEY-----\n"
+    }
+   },
+   "result": {
+    "error": "NotP256"
+   }
+  },
+  {
+   "name": "file_not_utf8",
+   "note": "",
+   "value": "$tmp/key.bin",
+   "files": {
+    "key.bin": {
+     "base64": "/////w=="
+    }
+   },
+   "result": {
+    "error": "UnicodeDecodeError"
+   }
+  },
+  {
+   "name": "directory",
+   "note": "ディレクトリはファイルでないので from_string（パスの文字を base64 として読んで断る）",
+   "value": "$tmp",
+   "files": {},
+   "result": {
+    "error": "ValueError"
+   }
+  }
+ ]
+}
