@@ -1,0 +1,209 @@
+{
+ "note": "鍵はどれもテスト用（test_keys の a は RFC 6979 の A.2.5 の P-256 の例の鍵。本番では使わない）。環境変数の鍵の文字（pub・priv など）もテスト用。$tmp は例ごとの一時ディレクトリ。どの例も VAPID_KEYS_DIR を $tmp の中にする（既定の /shared/vapid に触らない）",
+ "test_keys": {"a": "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721"},
+ "subjects": [
+  null,
+  "",
+  "   ",
+  "　",
+  "admin@example.com",
+  " ops@example.com ",
+  "mailto:ops@example.com",
+  "MAILTO:Ops@Example.COM",
+  "Mailto:x@y.z",
+  "mailtox@y.z",
+  "mailto:a@b",
+  "mailto:@example.com",
+  "mailto:a@b@example.com",
+  "mailto:x@example.com trailing words",
+  "mailto:a@localhost",
+  "mailto:a@LocalHost.extra",
+  "mailto:a@fe80::1",
+  "mailto:a@bad:",
+  "mailto:a@b.",
+  "mailto:a@ex_ample.com",
+  "mailto:a@例え.jp",
+  "mailto:a@%41.%42",
+  "mailto:a\n@example.com",
+  "mailto:a@-.-",
+  "ops@",
+  "a:b@c.d",
+  "https://example.com",
+  "HTTPS://Example.com",
+  "https://example.com/",
+  "https://example.com:443",
+  "https://localhost",
+  "https://LocalHost",
+  "https://localhostx",
+  "https://localhost.localdomain",
+  "https://sub.example.co.jp",
+  "https://1.2.3.4",
+  "https://fe80::1",
+  "https://12345::1",
+  "https://::1",
+  "https://例え.jp",
+  "https://exa mple.com",
+  "https://-.-",
+  "https://ex.ample.com\nx",
+  "http://example.com",
+  "httpſ://example.com",
+  "maİlto:a@b.co",
+  "mailto:a@ʰ.jp"
+ ],
+ "configs": [
+  {
+   "name": "env_keys_are_used_as_is",
+   "note": "環境変数の鍵が両方あれば strip してそのまま（置き場を作らない）",
+   "env": {"VAPID_PUBLIC_KEY": " pub ", "VAPID_PRIVATE_KEY": "\tpriv\n", "VAPID_KEYS_DIR": "$tmp/keys"}
+  },
+  {
+   "name": "env_needs_both_halves",
+   "note": "公開鍵だけでは使わない。自動で作らないので無効（置き場を作らない）",
+   "env": {"VAPID_PUBLIC_KEY": "pub", "VAPID_AUTO_GENERATE": "false", "VAPID_KEYS_DIR": "$tmp/keys"}
+  },
+  {
+   "name": "auto_false_ignores_files",
+   "note": "自動で作らないなら、置き場のファイルがあっても読まない",
+   "env": {"VAPID_AUTO_GENERATE": "0", "VAPID_KEYS_DIR": "$tmp/keys"},
+   "files": {"keys/private_key.pem": {"$pkcs8_pem": "a"}}
+  },
+  {
+   "name": "auto_word_no",
+   "note": "env_bool の読み方（strip して小文字。no は偽）",
+   "env": {"VAPID_AUTO_GENERATE": " No ", "VAPID_KEYS_DIR": "$tmp/keys"}
+  },
+  {
+   "name": "auto_unknown_word_is_default_true",
+   "note": "読めない語は既定（真）",
+   "env": {"VAPID_AUTO_GENERATE": "maybe", "VAPID_KEYS_DIR": "$tmp/keys"},
+   "files": {"keys/private_key.pem": {"$pkcs8_pem": "a"}, "keys/public_key.txt": {"$public_key": "a"}}
+  },
+  {
+   "name": "generates_when_missing",
+   "note": "無ければ作る（PKCS#8 の PEM・0600、公開鍵と改行・0644）。作る鍵はテスト用の a に差し替えてある",
+   "env": {"VAPID_KEYS_DIR": "$tmp/keys"},
+   "generate_with": "a"
+  },
+  {
+   "name": "nested_dir_is_created",
+   "note": "置き場は親ごと作る",
+   "env": {"VAPID_KEYS_DIR": "$tmp/a/b/c"},
+   "generate_with": "a"
+  },
+  {
+   "name": "dir_path_is_normalized",
+   "note": "Path は続く / と途中の . と末尾の / をまとめる（秘密鍵のパスの文字に出る）",
+   "env": {"VAPID_KEYS_DIR": "$tmp//keys/./"},
+   "generate_with": "a"
+  },
+  {
+   "name": "reads_existing_pair",
+   "note": "あれば読む（作り直さない・書き直さない）",
+   "env": {"VAPID_KEYS_DIR": "$tmp/keys"},
+   "files": {"keys/private_key.pem": {"$pkcs8_pem": "a"}, "keys/public_key.txt": {"$public_key": "a"}}
+  },
+  {
+   "name": "public_file_blank_is_rewritten",
+   "note": "公開鍵のファイルが空白だけなら、秘密鍵から作って書き直す（0644）",
+   "env": {"VAPID_KEYS_DIR": "$tmp/keys"},
+   "files": {"keys/private_key.pem": {"$pkcs8_pem": "a"}, "keys/public_key.txt": " \n"}
+  },
+  {
+   "name": "public_file_missing_is_written",
+   "env": {"VAPID_KEYS_DIR": "$tmp/keys"},
+   "files": {"keys/private_key.pem": {"$pkcs8_pem": "a"}}
+  },
+  {
+   "name": "public_file_is_stripped_only",
+   "note": "公開鍵のファイルは strip するだけ（秘密鍵と合っているかを確かめない。CRLF も落ちる）",
+   "env": {"VAPID_KEYS_DIR": "$tmp/keys"},
+   "files": {"keys/private_key.pem": {"$pkcs8_pem": "a"}, "keys/public_key.txt": "  KEY \r\n"}
+  },
+  {
+   "name": "public_file_bom_is_kept",
+   "note": "utf-8 で読むので、BOM は字として残る（strip でも落ちない）",
+   "env": {"VAPID_KEYS_DIR": "$tmp/keys"},
+   "files": {"keys/private_key.pem": {"$pkcs8_pem": "a"}, "keys/public_key.txt": "﻿KEY\n"}
+  },
+  {
+   "name": "public_file_not_utf8",
+   "note": "UTF-8 でない公開鍵のファイルは例外（起動しない）",
+   "env": {"VAPID_KEYS_DIR": "$tmp/keys"},
+   "files": {"keys/private_key.pem": {"$pkcs8_pem": "a"}, "keys/public_key.txt": {"$base64": "/w=="}}
+  },
+  {
+   "name": "sec1_private_file",
+   "note": "SEC1（EC PRIVATE KEY）の PEM も読む",
+   "env": {"VAPID_KEYS_DIR": "$tmp/keys"},
+   "files": {"keys/private_key.pem": {"$sec1_pem": "a"}}
+  },
+  {
+   "name": "crlf_private_file",
+   "note": "改行が CRLF の PEM も読む（見立て）",
+   "env": {"VAPID_KEYS_DIR": "$tmp/keys"},
+   "files": {"keys/private_key.pem": {"$crlf": {"$pkcs8_pem": "a"}}}
+  },
+  {
+   "name": "ed25519_private_file",
+   "note": "EC でない鍵は ValueError（起動しない）",
+   "env": {"VAPID_KEYS_DIR": "$tmp/keys"},
+   "files": {"keys/private_key.pem": {"$ed25519_pem": true}}
+  },
+  {
+   "name": "garbage_private_file",
+   "env": {"VAPID_KEYS_DIR": "$tmp/keys"},
+   "files": {"keys/private_key.pem": "not a key\n"}
+  },
+  {
+   "name": "private_file_is_a_directory",
+   "env": {"VAPID_KEYS_DIR": "$tmp/keys"},
+   "files": {"keys/private_key.pem": {"$dir": true}}
+  },
+  {
+   "name": "keys_dir_is_a_file",
+   "note": "置き場がファイルなら作れずに例外",
+   "env": {"VAPID_KEYS_DIR": "$tmp/keys"},
+   "files": {"keys": "x"}
+  },
+  {
+   "name": "env_private_only_uses_files",
+   "note": "環境変数の秘密鍵だけでは使わず、置き場のファイルを読む",
+   "env": {"VAPID_PRIVATE_KEY": "priv", "VAPID_KEYS_DIR": "$tmp/keys"},
+   "files": {"keys/private_key.pem": {"$pkcs8_pem": "a"}, "keys/public_key.txt": {"$public_key": "a"}}
+  },
+  {
+   "name": "subject_from_env",
+   "note": "subject は strip して、: が無く @ があれば mailto: を付ける",
+   "env": {"VAPID_SUBJECT": " ops@example.com ", "VAPID_PUBLIC_KEY": "pub", "VAPID_PRIVATE_KEY": "priv", "VAPID_KEYS_DIR": "$tmp/keys"}
+  },
+  {
+   "name": "invalid_subject_falls_back",
+   "env": {"VAPID_SUBJECT": "http://example.com", "VAPID_PUBLIC_KEY": "pub", "VAPID_PRIVATE_KEY": "priv", "VAPID_KEYS_DIR": "$tmp/keys"}
+  }
+ ],
+ "private_keys": [
+  {"name": "raw_b64url", "note": "32 バイトの生の秘密鍵（base64url・= 無し）", "value": {"$raw_b64url": "a"}},
+  {"name": "raw_standard_padded", "note": "標準の 64 文字・= 付きでも読む", "value": {"$raw_b64": "a"}},
+  {"name": "raw_with_newlines", "note": "\\n は落とす", "value": {"$wrapped": [{"$raw_b64url": "a"}, 10, "\n"]}},
+  {"name": "raw_with_crlf", "note": "\\r は落とさず、base64 の読み方が飛ばす（= を足す数は \\r も数える）", "value": {"$wrapped": [{"$raw_b64url": "a"}, 10, "\r\n"]}},
+  {"name": "raw_with_spaces", "value": {"$wrapped": [{"$raw_b64url": "a"}, 8, " "]}},
+  {"name": "pkcs8_der", "note": "32 バイトでなければ DER（PKCS#8）", "value": {"$pkcs8_der_b64url": "a"}},
+  {"name": "sec1_der", "value": {"$sec1_der_b64url": "a"}},
+  {"name": "pkcs8_der_standard_padded", "value": {"$pkcs8_der_b64": "a"}},
+  {"name": "pem_text_in_env", "note": "PEM の文字そのものは読めない（from_string は base64 として読む）", "value": {"$pkcs8_pem": "a"}},
+  {"name": "zero_scalar", "note": "0 は秘密鍵にならない", "value": {"$raw_hex": "0000000000000000000000000000000000000000000000000000000000000000"}},
+  {"name": "order_scalar", "note": "曲線の位数そのものは秘密鍵にならない", "value": {"$raw_hex": "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551"}},
+  {"name": "short_raw", "note": "31 バイトは DER として読んで断る", "value": {"$raw_hex": "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f67"}},
+  {"name": "excess_character", "note": "4 の倍数より 1 字多い base64 は誤り", "value": "abcde"},
+  {"name": "empty", "value": ""},
+  {"name": "garbage", "value": "not-a-key"},
+  {"name": "file_pem", "note": "ファイルの名前なら from_file（PEM は 1 行目と最後の行を落とした中身）", "value": "$tmp/key.pem", "files": {"key.pem": {"$pkcs8_pem": "a"}}},
+  {"name": "file_sec1_pem", "value": "$tmp/key.pem", "files": {"key.pem": {"$sec1_pem": "a"}}},
+  {"name": "file_pem_crlf", "value": "$tmp/key.pem", "files": {"key.pem": {"$crlf": {"$pkcs8_pem": "a"}}}},
+  {"name": "file_der_text", "note": "-----BEGIN を含まないファイルは、全体を base64url の DER として読む", "value": "$tmp/key.der", "files": {"key.der": {"$der_text": "a"}}},
+  {"name": "file_garbage", "value": "$tmp/key.pem", "files": {"key.pem": "-----BEGIN PRIVATE KEY-----\nnot a key\n-----END PRIVATE KEY-----\n"}},
+  {"name": "file_ed25519", "note": "EC でない鍵は、読めても送れない（NotP256）", "value": "$tmp/key.pem", "files": {"key.pem": {"$ed25519_pem": true}}},
+  {"name": "file_not_utf8", "value": "$tmp/key.bin", "files": {"key.bin": {"$base64": "/////w=="}}},
+  {"name": "directory", "note": "ディレクトリはファイルでないので from_string（パスの文字を base64 として読んで断る）", "value": "$tmp"}
+ ]
+}

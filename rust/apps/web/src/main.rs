@@ -7,6 +7,9 @@
 //! - 死活と数: Valkey へ（`VALKEY_URL`。報告の名前は `web-<pid>`、ゲージは一次キャッシュの件数 4 つ。Python と同じ）
 //! - 信頼するプロキシ: `TRUSTED_PROXY_CIDRS`（Python と同じ 2 通りの読み方。[`sycs_webapp::config`]）
 //!
+//! プッシュ通知の VAPID の鍵は `VAPID_*`（無ければ `VAPID_KEYS_DIR` に作る。[`sycs_webapp::push`]）。起動のときに 1 回読み、
+//! 鍵のファイルが読めなければ起動しない（Python と同じ）。
+//!
 //! 値段の置き場は Postgres の `metal_prices`（`POSTGRES_DSN` か `POSTGRES_*`。[`sycs_webapp::db`]）。つなぐのは最初に
 //! 読むとき。起動のときに表の版（Alembic の `0005`）を確かめてログに残す（違えば定期の仕事を動かさない。定期の仕事は
 //! W3-5 が足す）。本番に出すのは W3-9。
@@ -26,6 +29,7 @@ use sycs_webapp::app::{self, WebApp};
 use sycs_webapp::clock;
 use sycs_webapp::config::Config;
 use sycs_webapp::db;
+use sycs_webapp::push::Push;
 use sycs_webapp::shared::SharedCache;
 use sycs_webapp::store_pg::PgPriceStore;
 use sycs_webapp::{APP_NAME, metrics_name};
@@ -67,8 +71,18 @@ async fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    // VAPID の鍵（無ければ作る）と購読の表（値段と同じ束）。鍵のファイルが読めなければ起動しない（Python も lifespan の
+    // refresh_vapid_config() が例外を投げて起動しない）。
+    let push = match Push::from_process(pool.clone()) {
+        Ok(push) => push,
+        Err(e) => {
+            error!("VAPID の鍵を用意できません: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
     let app = WebApp::new(config, clock::system(), shared)
-        .with_prices(Arc::new(PgPriceStore::new(pool.clone())));
+        .with_prices(Arc::new(PgPriceStore::new(pool.clone())))
+        .with_push(Arc::new(push));
     let app = Arc::new(app);
     // 表の版の確かめ（Python の lifespan の init_db の代わり。Rust は移行をしない。計画 11. の 3）。要求は待たずに受ける。
     // 定期の仕事（W3-5）は、この答えが真のときだけ始める。

@@ -58,6 +58,9 @@ minijinja = { version = "=2.12.0" }
 # ニュースの「送った記事」の印（リンクの md5。Python の hashlib.md5 と同じ値にする）。sqlx が既に使っている版。
 md-5 = { version = "=0.11.0", default-features = false }
 percent-encoding = { version = "=2.3.2" }
+# Web Push の VAPID の鍵（P-256。PKCS#8 の PEM の読み書きと ES256 の署名。W3-7・W3-8）。ロックに既にある版
+# （Bot の音声の暗号〔davey・openmls〕が使っている）。features は Web の crate が足す。
+p256 = { version = "=0.13.2", default-features = false }
 # 地震の地図のタイル（PNG）を、ファイルに入っている色の形のまま読む（明るさへの直し方を Pillow に
 # 合わせるため）。image が既に使っている版。
 png = { version = "=0.18.1" }

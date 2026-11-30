@@ -1,0 +1,299 @@
+{
+ "note": "鍵はどれもテスト用（test_keys の a は RFC 6979 の A.2.5 の P-256 の例の鍵。本番では使わない）。環境変数の鍵（VAPID_PUBLIC_KEY・VAPID_PRIVATE_KEY）もテスト用の文字で、中身は確かめられない（Python も確かめない）。名前を引くところは偽物（dns）で、外へは出ない",
+ "now": "2026-11-30T10:00:00+09:00",
+ "test_keys": {"a": "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721"},
+ "env": {"VAPID_PUBLIC_KEY": "BEnv-test-public-key", "VAPID_PRIVATE_KEY": "env-test-private-key"},
+ "dns": {"fcm.googleapis.com": ["142.250.196.106"]},
+ "library": {
+  "sub": {"endpoint": "https://fcm.googleapis.com/fcm/send/abc", "keys": {"p256dh": "BPpk-test-p256dh", "auth": "test-auth"}},
+  "keys": {"p256dh": "a", "auth": "b"}
+ },
+ "cases": [
+  {
+   "name": "public_key_disabled",
+   "note": "環境変数の鍵が空で、VAPID_AUTO_GENERATE は偽（道具の既定）。無効の答え（public_key は null、reason あり）。Cache-Control は既定の 3600 秒",
+   "env": {"VAPID_PUBLIC_KEY": "", "VAPID_PRIVATE_KEY": ""},
+   "requests": [{"method": "GET", "target": "/api/push/public-key", "expect_status": 200}]
+  },
+  {
+   "name": "public_key_from_env",
+   "note": "環境変数の鍵が両方あれば、前後の空白を落としてそのまま使う（中身は確かめない）",
+   "env": {"VAPID_PUBLIC_KEY": "  BEnv-test-public-key \t", "VAPID_PRIVATE_KEY": " env-test-private-key "},
+   "requests": [{"method": "GET", "target": "/api/push/public-key", "expect_status": 200}]
+  },
+  {
+   "name": "public_key_needs_both_env_keys",
+   "note": "公開鍵だけでは使わない。自動で作らないので無効",
+   "env": {"VAPID_PRIVATE_KEY": ""},
+   "requests": [{"method": "GET", "target": "/api/push/public-key", "expect_status": 200}]
+  },
+  {
+   "name": "public_key_from_files",
+   "note": "鍵の置き場の秘密鍵（PKCS#8 の PEM）と公開鍵のファイルを読む（作り直さない）",
+   "env": {"VAPID_PUBLIC_KEY": "", "VAPID_PRIVATE_KEY": "", "VAPID_AUTO_GENERATE": "true"},
+   "vapid_files": {"private_key.pem": {"$pkcs8_pem": "a"}, "public_key.txt": {"$public_key": "a"}},
+   "requests": [{"method": "GET", "target": "/api/push/public-key", "expect_status": 200}]
+  },
+  {
+   "name": "public_key_derived_from_private_file",
+   "note": "秘密鍵のファイルだけなら、公開鍵を作って public_key.txt に書く（改行 1 つ・0644）",
+   "env": {"VAPID_PUBLIC_KEY": "", "VAPID_PRIVATE_KEY": "", "VAPID_AUTO_GENERATE": "true"},
+   "vapid_files": {"private_key.pem": {"$pkcs8_pem": "a"}},
+   "requests": [{"method": "GET", "target": "/api/push/public-key", "expect_status": 200}]
+  },
+  {
+   "name": "public_key_generated_on_first_use",
+   "note": "鍵が無ければ作る（PKCS#8 の PEM・0600 と、公開鍵・0644）。作る鍵はテスト用の a に差し替えてある。2 回目は覚えた設定のまま",
+   "env": {"VAPID_PUBLIC_KEY": "", "VAPID_PRIVATE_KEY": "", "VAPID_AUTO_GENERATE": "yes"},
+   "generate_with": "a",
+   "requests": [{"method": "GET", "target": "/api/push/public-key", "repeat": 2, "expect_status": 200}]
+  },
+  {
+   "name": "public_key_file_is_not_checked",
+   "note": "公開鍵のファイルは strip するだけで、秘密鍵と合っているかを確かめない（改行は CRLF でも落ちる）",
+   "env": {"VAPID_PUBLIC_KEY": "", "VAPID_PRIVATE_KEY": "", "VAPID_AUTO_GENERATE": "true"},
+   "vapid_files": {"private_key.pem": {"$pkcs8_pem": "a"}, "public_key.txt": "  someone-elses-public-key \r\n"},
+   "requests": [{"method": "GET", "target": "/api/push/public-key", "expect_status": 200}]
+  },
+  {
+   "name": "public_key_from_sec1_file",
+   "note": "秘密鍵のファイルが SEC1（EC PRIVATE KEY）の PEM でも読み、公開鍵を作って書く",
+   "env": {"VAPID_PUBLIC_KEY": "", "VAPID_PRIVATE_KEY": "", "VAPID_AUTO_GENERATE": "true"},
+   "vapid_files": {"private_key.pem": {"$sec1_pem": "a"}},
+   "requests": [{"method": "GET", "target": "/api/push/public-key", "expect_status": 200}]
+  },
+  {
+   "name": "public_key_settings",
+   "note": "通知の時刻は 2 桁ずつ。Cache-Control の秒数は 300 より短くしない",
+   "env": {"PUSH_NOTIFY_HOUR_JST": "7", "PUSH_NOTIFY_MINUTE_JST": "5", "PUSH_PUBLIC_KEY_CACHE_SECONDS": "10"},
+   "requests": [{"method": "GET", "target": "/api/push/public-key", "expect_status": 200}]
+  },
+  {
+   "name": "public_key_settings_out_of_range",
+   "note": "時は 23、分は 0 に丸める。読めない秒数は既定の 3600",
+   "env": {"PUSH_NOTIFY_HOUR_JST": "24", "PUSH_NOTIFY_MINUTE_JST": "-1", "PUSH_PUBLIC_KEY_CACHE_SECONDS": "abc"},
+   "requests": [{"method": "GET", "target": "/api/push/public-key", "expect_status": 200}]
+  },
+  {
+   "name": "public_key_methods",
+   "note": "GET だけ（POST・HEAD は 405）。末尾に / を付けた GET と /api/push は、受け皿（GET）に当たって予約の先頭なので 404",
+   "requests": [
+    {"method": "POST", "target": "/api/push/public-key", "expect_status": 405},
+    {"method": "HEAD", "target": "/api/push/public-key"},
+    {"method": "GET", "target": "/api/push/public-key/"},
+    {"method": "GET", "target": "/api/push", "expect_status": 404}
+   ]
+  },
+  {
+   "name": "subscribe_new_then_same_then_changed",
+   "note": "無ければ数えて足す。同じ endpoint で同じ鍵・同じ User-Agent なら書き換えない（UPDATE を出さない）。鍵が変われば書き換え、User-Agent だけが変わっても書き換える",
+   "requests": [
+    {"method": "POST", "target": "/api/push/subscribe", "headers": {"user-agent": "Mozilla/5.0 (test)"}, "json": {"$ref": "sub"}, "expect_status": 200},
+    {"method": "POST", "target": "/api/push/subscribe", "headers": {"user-agent": "Mozilla/5.0 (test)"}, "json": {"$ref": "sub"}, "expect_status": 200},
+    {"method": "POST", "target": "/api/push/subscribe", "headers": {"user-agent": "Mozilla/5.0 (test)"}, "json": {"$ref": "sub", "with": {"keys": {"p256dh": "BPpk-rotated", "auth": "test-auth"}}}, "expect_status": 200},
+    {"method": "POST", "target": "/api/push/subscribe", "headers": {"user-agent": "Other/1.0"}, "json": {"$ref": "sub", "with": {"keys": {"p256dh": "BPpk-rotated", "auth": "test-auth"}}}, "expect_status": 200}
+   ]
+  },
+  {
+   "name": "subscribe_disabled",
+   "note": "鍵が無ければ 503（表にも名前にも触らない）。本文の検証は、その前（422）",
+   "env": {"VAPID_PUBLIC_KEY": "", "VAPID_PRIVATE_KEY": ""},
+   "requests": [
+    {"method": "POST", "target": "/api/push/subscribe", "json": {"$ref": "sub"}, "expect_status": 503},
+    {"method": "POST", "target": "/api/push/subscribe", "json": {}, "expect_status": 422}
+   ]
+  },
+  {
+   "name": "subscribe_at_the_limit",
+   "note": "数が上限（50000）なら、新しい endpoint は 429（足さない）。いまある endpoint は、上限でも書き換える（数えない）",
+   "table": [{"endpoint": "https://fcm.googleapis.com/fcm/send/old", "p256dh_key": "old-p", "auth_key": "old-a", "user_agent": null}],
+   "extra_count": 49999,
+   "requests": [
+    {"method": "POST", "target": "/api/push/subscribe", "json": {"$ref": "sub"}, "expect_status": 429},
+    {"method": "POST", "target": "/api/push/subscribe", "json": {"endpoint": "https://fcm.googleapis.com/fcm/send/old", "keys": {"p256dh": "new-p", "auth": "new-a"}}, "expect_status": 200}
+   ]
+  },
+  {
+   "name": "subscribe_limit_floor",
+   "note": "PUSH_MAX_SUBSCRIPTIONS は 100 より小さくしない（5 は 100）。99 なら足し、100 になったら次は 429",
+   "env": {"PUSH_MAX_SUBSCRIPTIONS": "5"},
+   "extra_count": 99,
+   "requests": [
+    {"method": "POST", "target": "/api/push/subscribe", "json": {"$ref": "sub"}, "expect_status": 200},
+    {"method": "POST", "target": "/api/push/subscribe", "json": {"$ref": "sub", "with": {"endpoint": "https://fcm.googleapis.com/fcm/send/second"}}, "expect_status": 429}
+   ]
+  },
+  {
+   "name": "subscribe_race_duplicate",
+   "note": "探したときは無く、足すまでの間に別の要求が同じ endpoint を入れた（IntegrityError）。rollback して成功にする（表は先に入った行のまま）",
+   "race": [{"endpoint": "https://fcm.googleapis.com/fcm/send/abc", "p256dh_key": "raced-p", "auth_key": "raced-a", "user_agent": "Racer/1.0"}],
+   "requests": [{"method": "POST", "target": "/api/push/subscribe", "json": {"$ref": "sub"}, "expect_status": 200}]
+  },
+  {
+   "name": "subscribe_strips_and_keeps_case",
+   "note": "endpoint は strip して、大文字小文字はそのまま入れる（名前を引くのは小文字のホスト）。消すときは同じ字でないと当たらない",
+   "requests": [
+    {"method": "POST", "target": "/api/push/subscribe", "json": {"$ref": "sub", "with": {"endpoint": "  https://FCM.googleapis.com/fcm/send/MixedCase \n"}}, "expect_status": 200},
+    {"method": "POST", "target": "/api/push/unsubscribe", "json": {"endpoint": "https://fcm.googleapis.com/fcm/send/mixedcase"}, "expect_status": 200},
+    {"method": "POST", "target": "/api/push/unsubscribe", "json": {"endpoint": "https://FCM.googleapis.com/fcm/send/MixedCase"}, "expect_status": 200}
+   ]
+  },
+  {
+   "name": "subscribe_url_shapes",
+   "note": "URL の形で断る（名前を引く前。理由は url_safety の文）",
+   "requests": [
+    {"method": "POST", "target": "/api/push/subscribe", "json": {"$ref": "sub", "with": {"endpoint": "http://fcm.googleapis.com/x"}}, "expect_status": 400},
+    {"method": "POST", "target": "/api/push/subscribe", "json": {"$ref": "sub", "with": {"endpoint": "fcm.googleapis.com/x"}}, "expect_status": 400},
+    {"method": "POST", "target": "/api/push/subscribe", "json": {"$ref": "sub", "with": {"endpoint": "ftp://fcm.googleapis.com/x"}}, "expect_status": 400},
+    {"method": "POST", "target": "/api/push/subscribe", "json": {"$ref": "sub", "with": {"endpoint": "https://user:pw@fcm.googleapis.com/x"}}, "expect_status": 400},
+    {"method": "POST", "target": "/api/push/subscribe", "json": {"$ref": "sub", "with": {"endpoint": "https:///nohost"}}, "expect_status": 400},
+    {"method": "POST", "target": "/api/push/subscribe", "json": {"$ref": "sub", "with": {"endpoint": "https://LocalHost/x"}}, "expect_status": 400},
+    {"method": "POST", "target": "/api/push/subscribe", "json": {"$ref": "sub", "with": {"endpoint": "https://[abc/x"}}, "expect_status": 400}
+   ]
+  },
+  {
+   "name": "subscribe_addresses",
+   "note": "書いてあるアドレスと、引いたアドレスが 1 つ残らず公開であること。引けない・空も断る",
+   "dns": {
+    "internal.example.test": ["10.1.2.3"],
+    "mixed.example.test": ["142.250.196.106", "192.168.0.10"],
+    "empty.example.test": [],
+    "again.example.test": {"$gaierror": [-3, "Temporary failure in name resolution"]}
+   },
+   "requests": [
+    {"method": "POST", "target": "/api/push/subscribe", "json": {"$ref": "sub", "with": {"endpoint": "https://10.0.0.1/x"}}, "expect_status": 400},
+    {"method": "POST", "target": "/api/push/subscribe", "json": {"$ref": "sub", "with": {"endpoint": "https://[::ffff:10.0.0.1]/x"}}, "expect_status": 400},
+    {"method": "POST", "target": "/api/push/subscribe", "json": {"$ref": "sub", "with": {"endpoint": "https://8.8.8.8/push"}}, "expect_status": 200},
+    {"method": "POST", "target": "/api/push/subscribe", "json": {"$ref": "sub", "with": {"endpoint": "https://internal.example.test/x"}}, "expect_status": 400},
+    {"method": "POST", "target": "/api/push/subscribe", "json": {"$ref": "sub", "with": {"endpoint": "https://mixed.example.test/x"}}, "expect_status": 400},
+    {"method": "POST", "target": "/api/push/subscribe", "json": {"$ref": "sub", "with": {"endpoint": "https://nx.example.test/x"}}, "expect_status": 400},
+    {"method": "POST", "target": "/api/push/subscribe", "json": {"$ref": "sub", "with": {"endpoint": "https://empty.example.test/x"}}, "expect_status": 400},
+    {"method": "POST", "target": "/api/push/subscribe", "json": {"$ref": "sub", "with": {"endpoint": "https://again.example.test/x"}}, "expect_status": 400}
+   ]
+  },
+  {
+   "name": "subscribe_allowlist",
+   "note": "PUSH_ALLOWED_ENDPOINT_SUFFIXES があれば、ホスト（小文字）がそれと同じか .<それ> で終わること。空の項は捨てる",
+   "env": {"PUSH_ALLOWED_ENDPOINT_SUFFIXES": " GoogleAPIs.com , ,web.push.apple.com"},
+   "dns": {"googleapis.com": ["142.250.196.110"], "evilgoogleapis.com": ["142.250.196.111"], "web.push.apple.com": ["17.253.144.10"]},
+   "requests": [
+    {"method": "POST", "target": "/api/push/subscribe", "json": {"$ref": "sub"}, "expect_status": 200},
+    {"method": "POST", "target": "/api/push/subscribe", "json": {"$ref": "sub", "with": {"endpoint": "https://googleapis.com/x"}}, "expect_status": 200},
+    {"method": "POST", "target": "/api/push/subscribe", "json": {"$ref": "sub", "with": {"endpoint": "https://evilgoogleapis.com/x"}}, "expect_status": 400},
+    {"method": "POST", "target": "/api/push/subscribe", "json": {"$ref": "sub", "with": {"endpoint": "https://web.push.apple.com/x"}}, "expect_status": 200},
+    {"method": "POST", "target": "/api/push/subscribe", "json": {"$ref": "sub", "with": {"endpoint": "https://8.8.8.8/x"}}, "expect_status": 400}
+   ]
+  },
+  {
+   "name": "subscribe_body_errors",
+   "note": "pydantic の誤りは欄の順で最初の 1 つ（本文が空・欄が無い・短い・str でない・dict でない・int でない・null）",
+   "requests": [
+    {"method": "POST", "target": "/api/push/subscribe", "expect_status": 422},
+    {"method": "POST", "target": "/api/push/subscribe", "json": {}, "expect_status": 422},
+    {"method": "POST", "target": "/api/push/subscribe", "json": {"endpoint": "", "keys": {"$ref": "keys"}}, "expect_status": 422},
+    {"method": "POST", "target": "/api/push/subscribe", "json": {"endpoint": 5, "keys": "x"}, "expect_status": 422},
+    {"method": "POST", "target": "/api/push/subscribe", "json": {"endpoint": "https://fcm.googleapis.com/x", "keys": "x"}, "expect_status": 422},
+    {"method": "POST", "target": "/api/push/subscribe", "json": {"endpoint": "https://fcm.googleapis.com/x", "keys": {"p256dh": "a"}}, "expect_status": 422},
+    {"method": "POST", "target": "/api/push/subscribe", "json": {"endpoint": "https://fcm.googleapis.com/x", "keys": {"$ref": "keys"}, "expirationTime": "soon"}, "expect_status": 422},
+    {"method": "POST", "target": "/api/push/subscribe", "headers": {"content-type": "application/json"}, "content": "null"}
+   ]
+  },
+  {
+   "name": "subscribe_body_values",
+   "note": "長さの上限（endpoint 4096・鍵 2048 字）と expirationTime の lax な int（小数・大きすぎる小数・list は断り、bool・文字の int・0 の小数部は通す）",
+   "requests": [
+    {"method": "POST", "target": "/api/push/subscribe", "json": {"endpoint": {"$repeat": [["https://fcm.googleapis.com/", 1], ["x", 4070]]}, "keys": {"$ref": "keys"}}, "expect_status": 422},
+    {"method": "POST", "target": "/api/push/subscribe", "json": {"endpoint": "https://fcm.googleapis.com/x", "keys": {"p256dh": {"$repeat": [["p", 2049]]}, "auth": "b"}}, "expect_status": 422},
+    {"method": "POST", "target": "/api/push/subscribe", "json": {"endpoint": "https://fcm.googleapis.com/x", "keys": {"$ref": "keys"}, "expirationTime": 1.5}, "expect_status": 422},
+    {"method": "POST", "target": "/api/push/subscribe", "json": {"endpoint": "https://fcm.googleapis.com/x", "keys": {"$ref": "keys"}, "expirationTime": 1e20}},
+    {"method": "POST", "target": "/api/push/subscribe", "json": {"endpoint": "https://fcm.googleapis.com/x", "keys": {"$ref": "keys"}, "expirationTime": []}, "expect_status": 422},
+    {"method": "POST", "target": "/api/push/subscribe", "json": {"endpoint": "https://fcm.googleapis.com/fcm/send/v1", "keys": {"$ref": "keys"}, "expirationTime": true}},
+    {"method": "POST", "target": "/api/push/subscribe", "json": {"endpoint": "https://fcm.googleapis.com/fcm/send/v2", "keys": {"$ref": "keys"}, "expirationTime": "12", "extra": {"ignored": 1}}, "expect_status": 200},
+    {"method": "POST", "target": "/api/push/subscribe", "json": {"endpoint": "https://fcm.googleapis.com/fcm/send/v3", "keys": {"$ref": "keys"}, "expirationTime": 12.0}}
+   ]
+  },
+  {
+   "name": "subscribe_json_syntax",
+   "note": "読めない JSON は 422 の「<位置>: JSON decode error」（位置は Python の走査器が止まった字。末尾の , は , の位置〔3.13 の見立て〕）。NaN は読める（dict でないので 422）",
+   "requests": [
+    {"method": "POST", "target": "/api/push/subscribe", "headers": {"content-type": "application/json"}, "content": "{", "expect_status": 422},
+    {"method": "POST", "target": "/api/push/subscribe", "headers": {"content-type": "application/json"}, "content": "{\"endpoint\":", "expect_status": 422},
+    {"method": "POST", "target": "/api/push/subscribe", "headers": {"content-type": "application/json"}, "content": "{\"endpoint\": \"x\",}", "expect_status": 422},
+    {"method": "POST", "target": "/api/push/subscribe", "headers": {"content-type": "application/json"}, "content": "{} x", "expect_status": 422},
+    {"method": "POST", "target": "/api/push/subscribe", "headers": {"content-type": "application/json"}, "content": "{\"endpoint\": \"\\x\"}", "expect_status": 422},
+    {"method": "POST", "target": "/api/push/subscribe", "headers": {"content-type": "application/json"}, "content": "\"abc", "expect_status": 422},
+    {"method": "POST", "target": "/api/push/subscribe", "headers": {"content-type": "application/json"}, "content": "[1,]", "expect_status": 422},
+    {"method": "POST", "target": "/api/push/subscribe", "headers": {"content-type": "application/json"}, "content": "NaN", "expect_status": 422}
+   ]
+  },
+  {
+   "name": "subscribe_content_types",
+   "note": "Content-Type が application/json か +json のときだけ JSON として読む（; の前を strip と lower。/ は 1 つ）。無い・空は読まない（FastAPI 0.165 の strict_content_type）",
+   "requests": [
+    {"method": "POST", "target": "/api/push/subscribe", "headers": {"content-type": "text/plain"}, "content": "{\"endpoint\": \"https://fcm.googleapis.com/fcm/send/ct\", \"keys\": {\"p256dh\": \"a\", \"auth\": \"b\"}}", "expect_status": 422},
+    {"method": "POST", "target": "/api/push/subscribe", "content": "{\"endpoint\": \"https://fcm.googleapis.com/fcm/send/ct\", \"keys\": {\"p256dh\": \"a\", \"auth\": \"b\"}}", "expect_status": 422},
+    {"method": "POST", "target": "/api/push/subscribe", "headers": {"content-type": "application/merge-patch+json"}, "content": "{\"endpoint\": \"https://fcm.googleapis.com/fcm/send/ct\", \"keys\": {\"p256dh\": \"a\", \"auth\": \"b\"}}", "expect_status": 200},
+    {"method": "POST", "target": "/api/push/subscribe", "headers": {"content-type": "Application/JSON; charset=utf-8"}, "content": "{\"endpoint\": \"https://fcm.googleapis.com/fcm/send/ct\", \"keys\": {\"p256dh\": \"a\", \"auth\": \"b\"}}", "expect_status": 200},
+    {"method": "POST", "target": "/api/push/subscribe", "headers": {"content-type": " application/json "}, "content": "{\"endpoint\": \"https://fcm.googleapis.com/fcm/send/ct\", \"keys\": {\"p256dh\": \"a\", \"auth\": \"b\"}}", "expect_status": 200},
+    {"method": "POST", "target": "/api/push/subscribe", "headers": {"content-type": "application / json"}, "content": "{\"endpoint\": \"https://fcm.googleapis.com/fcm/send/ct\", \"keys\": {\"p256dh\": \"a\", \"auth\": \"b\"}}", "expect_status": 422},
+    {"method": "POST", "target": "/api/push/subscribe", "headers": {"content-type": "application/json/x"}, "content": "{\"endpoint\": \"https://fcm.googleapis.com/fcm/send/ct\", \"keys\": {\"p256dh\": \"a\", \"auth\": \"b\"}}", "expect_status": 422},
+    {"method": "POST", "target": "/api/push/subscribe", "headers": {"content-type": ""}, "content": "{\"endpoint\": \"https://fcm.googleapis.com/fcm/send/ct\", \"keys\": {\"p256dh\": \"a\", \"auth\": \"b\"}}", "expect_status": 422}
+   ]
+  },
+  {
+   "name": "subscribe_body_encodings",
+   "note": "本文の字の読み方（json.detect_encoding と surrogatepass）: BOM つきの UTF-8・BOM の無い UTF-16 は読み、壊れた UTF-8・長すぎる整数・深すぎる入れ子は 400。単独のサロゲートは str の誤り（見立て）",
+   "requests": [
+    {"method": "POST", "target": "/api/push/subscribe", "headers": {"content-type": "application/json"}, "content_parts": [["hex", "efbbbf"], ["text", "{\"endpoint\": \"https://fcm.googleapis.com/fcm/send/bom\", \"keys\": {\"p256dh\": \"a\", \"auth\": \"b\"}}"]], "expect_status": 200},
+    {"method": "POST", "target": "/api/push/subscribe", "headers": {"content-type": "application/json"}, "content_parts": [["text", "{\"endpoint\": \""], ["hex", "ff"], ["text", "\"}"]], "expect_status": 400},
+    {"method": "POST", "target": "/api/push/subscribe", "headers": {"content-type": "application/json"}, "content_parts": [["utf16le", "{\"endpoint\": \"https://fcm.googleapis.com/fcm/send/u16\", \"keys\": {\"p256dh\": \"a\", \"auth\": \"b\"}}"]], "expect_status": 200},
+    {"method": "POST", "target": "/api/push/subscribe", "headers": {"content-type": "application/json"}, "content_parts": [["text", "{\"endpoint\": \"https://fcm.googleapis.com/"], ["hex", "eda080"], ["text", "\", \"keys\": {\"p256dh\": \"a\", \"auth\": \"b\"}}"]]},
+    {"method": "POST", "target": "/api/push/subscribe", "headers": {"content-type": "application/json"}, "content": "{\"endpoint\": \"https://fcm.googleapis.com/\\ud800\", \"keys\": {\"p256dh\": \"a\", \"auth\": \"b\"}}"},
+    {"method": "POST", "target": "/api/push/subscribe", "headers": {"content-type": "application/json"}, "content": {"$repeat": [["{\"endpoint\": \"https://fcm.googleapis.com/fcm/send/big\", \"keys\": {\"p256dh\": \"a\", \"auth\": \"b\"}, \"expirationTime\": ", 1], ["1", 5000], ["}", 1]]}},
+    {"method": "POST", "target": "/api/push/subscribe", "headers": {"content-type": "application/json"}, "content": {"$repeat": [["[", 20000], ["]", 20000]]}},
+    {"method": "POST", "target": "/api/push/subscribe", "headers": {"content-type": "application/json"}, "content": "{\"endpoint\": [[[[[[[[[[1]]]]]]]]]], \"keys\": {\"p256dh\": \"a\", \"auth\": \"b\"}}", "expect_status": 422}
+   ]
+  },
+  {
+   "name": "unsubscribe",
+   "note": "鍵が無くても消せる（有効かも送り先の形も見ない）。endpoint を strip して、同じものを消した数。空白だけの endpoint は検証を通り、strip して空で消す（0）",
+   "env": {"VAPID_PUBLIC_KEY": "", "VAPID_PRIVATE_KEY": ""},
+   "table": [
+    {"endpoint": "https://fcm.googleapis.com/fcm/send/a", "p256dh_key": "pa", "auth_key": "aa", "user_agent": "UA/1"},
+    {"endpoint": "https://fcm.googleapis.com/fcm/send/b", "p256dh_key": "pb", "auth_key": "ab", "user_agent": null}
+   ],
+   "requests": [
+    {"method": "POST", "target": "/api/push/unsubscribe", "json": {"endpoint": "https://fcm.googleapis.com/fcm/send/a"}, "expect_status": 200},
+    {"method": "POST", "target": "/api/push/unsubscribe", "json": {"endpoint": "https://fcm.googleapis.com/fcm/send/a"}, "expect_status": 200},
+    {"method": "POST", "target": "/api/push/unsubscribe", "json": {"endpoint": "  https://fcm.googleapis.com/fcm/send/b \n"}, "expect_status": 200},
+    {"method": "POST", "target": "/api/push/unsubscribe", "json": {"endpoint": "   "}, "expect_status": 200},
+    {"method": "POST", "target": "/api/push/unsubscribe", "json": {"endpoint": ""}, "expect_status": 422},
+    {"method": "POST", "target": "/api/push/unsubscribe", "json": {"keys": {"$ref": "keys"}}, "expect_status": 422},
+    {"method": "POST", "target": "/api/push/unsubscribe", "json": {"endpoint": "not a url at all"}, "expect_status": 200},
+    {"method": "GET", "target": "/api/push/unsubscribe", "expect_status": 404}
+   ]
+  },
+  {
+   "name": "store_failures",
+   "note": "表の操作が失敗したら（DB が落ちているなど）素の 500",
+   "fail": {
+    "find_subscription": {"$raise": "RuntimeError", "message": "テストの DB の誤り"},
+    "delete_subscription": {"$raise": "RuntimeError", "message": "テストの DB の誤り"}
+   },
+   "requests": [
+    {"method": "POST", "target": "/api/push/subscribe", "json": {"$ref": "sub"}, "expect_status": 500},
+    {"method": "POST", "target": "/api/push/unsubscribe", "json": {"endpoint": "https://fcm.googleapis.com/fcm/send/abc"}, "expect_status": 500}
+   ]
+  },
+  {
+   "name": "subscribe_methods",
+   "note": "POST だけ。GET は受け皿の 404、HEAD・PUT は 405。末尾の / を付けた POST は、受け皿（GET）にパスだけ合って 405（付け替えない）",
+   "requests": [
+    {"method": "GET", "target": "/api/push/subscribe", "expect_status": 404},
+    {"method": "HEAD", "target": "/api/push/subscribe"},
+    {"method": "PUT", "target": "/api/push/subscribe", "expect_status": 405},
+    {"method": "POST", "target": "/api/push/subscribe/", "json": {"$ref": "sub"}}
+   ]
+  }
+ ]
+}

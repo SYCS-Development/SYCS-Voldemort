@@ -19,6 +19,7 @@ use crate::app::{Handler, Req, WebApp, handler};
 use crate::errors::{Failure, HttpError};
 use crate::history;
 use crate::prices;
+use crate::push::api as push;
 
 /// SPA の受け皿が index.html にしない、予約の先頭（Python の `RESERVED_TOP_LEVEL_PATHS`）。
 pub const RESERVED_TOP_LEVEL_PATHS: [&str; 8] = [
@@ -35,13 +36,16 @@ pub const RESERVED_TOP_LEVEL_PATHS: [&str; 8] = [
 /// 経路の表（Python の登録の順）。
 pub fn default_routes() -> Vec<Route<Handler>> {
     let get = [Method::GET];
+    let post = [Method::POST];
     vec![
         // `/`・`/index.html`・`/sw.js`・`/manifest.webmanifest` は nginx（W3-2）。
         Route::new("/health", &get, handler(health)),
         Route::new("/api/prices/history", &get, handler(history::price_history)),
         // W3-6: `GET /api/prices/forecast-weekly`。
         Route::new("/api/purity/options", &get, handler(prices::purity_options)),
-        // W3-7: `GET /api/push/public-key`・`POST /api/push/subscribe`・`POST /api/push/unsubscribe`。
+        Route::new("/api/push/public-key", &get, handler(push::public_key)),
+        Route::new("/api/push/subscribe", &post, handler(push::subscribe)),
+        Route::new("/api/push/unsubscribe", &post, handler(push::unsubscribe)),
         Route::new("/api/prices/calculate", &get, handler(prices::calculate)),
         Route::new("/{page_path:path}", &get, handler(fallback_page)),
     ]
@@ -84,10 +88,12 @@ mod tests {
         assert_eq!(count, RESERVED_TOP_LEVEL_PATHS.len());
     }
 
-    /// 表の最後が受け皿で、Python の登録の順（health → history → purity → calculate）であること。
+    /// 表の最後が受け皿で、Python の登録の順（health → history → purity → push の 3 本 → calculate）であること。
+    /// メソッドも Python の `@app.get`・`@app.post` と同じこと。
     #[test]
     fn the_table_keeps_the_python_order() {
-        let templates: Vec<String> = default_routes()
+        let routes = default_routes();
+        let templates: Vec<String> = routes
             .iter()
             .map(|route| route.template().to_string())
             .collect();
@@ -97,16 +103,21 @@ mod tests {
                 "/health",
                 "/api/prices/history",
                 "/api/purity/options",
+                "/api/push/public-key",
+                "/api/push/subscribe",
+                "/api/push/unsubscribe",
                 "/api/prices/calculate",
                 "/{page_path:path}",
             ]
         );
         let python = include_str!("../../../../webapp/app.py");
         let mut last = 0;
-        for template in &templates {
+        for route in &routes {
+            let template = route.template();
+            let decorator = format!("@app.{}(\"{template}\"", route.allow().to_lowercase());
             let at = python
-                .find(&format!("@app.get(\"{template}\""))
-                .unwrap_or_else(|| panic!("{template} が無い"));
+                .find(&decorator)
+                .unwrap_or_else(|| panic!("{decorator} が無い"));
             assert!(at > last, "{template} の順が Python と違う");
             last = at;
         }

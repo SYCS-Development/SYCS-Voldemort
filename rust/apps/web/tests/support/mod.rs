@@ -215,12 +215,29 @@ pub fn latin1_bytes(text: &str) -> Vec<u8> {
         .collect()
 }
 
-/// 基準に書いた、Python が実際に送った要求を作り直す。
+/// 要求の本文（httpx が実際に送ったバイト）。JSON（`json`）は道具が書いた送った本文（`body`。httpx の JSON の書き方は
+/// 版で変わるので、作り直さずにそのまま使う）、文字（`content`）は UTF-8、`content_base64` はそのバイト。
+pub fn request_body(request: &Value) -> Bytes {
+    if request.get("json").is_some() {
+        let sent = request["body"]
+            .as_str()
+            .expect("json の要求には、送った本文（body）が要る（web_harness.py の _step が書く）");
+        return Bytes::from(sent.as_bytes().to_vec());
+    }
+    if let Some(text) = request["content"].as_str() {
+        return Bytes::from(text.as_bytes().to_vec());
+    }
+    if let Some(encoded) = request["content_base64"].as_str() {
+        let bytes = sycs_webapp::push::pybase64::b64decode(encoded.as_bytes())
+            .expect("content_base64 が base64 として読めない");
+        return Bytes::from(bytes);
+    }
+    Bytes::new()
+}
+
+/// 基準に書いた、Python が実際に送った要求を作り直す（本文は [`request_body`]。見出しには、httpx が JSON の本文に
+/// 付けた `content-type` も道具が書いてある）。
 pub fn incoming(data: &Value, request: &Value) -> Incoming {
-    assert!(
-        request.get("json").is_none() && request.get("content").is_none(),
-        "本文つきの要求はまだ組み直せない（httpx の JSON の書き方を確かめてから、使う塊〔W3-7〕が足す）"
-    );
     let target = request["target"].as_str().unwrap();
     let (path, query) = match target.split_once('?') {
         Some((path, query)) => (path.to_string(), Some(query.to_string())),
@@ -243,7 +260,7 @@ pub fn incoming(data: &Value, request: &Value) -> Incoming {
         path,
         query,
         headers,
-        body: Bytes::new(),
+        body: request_body(request),
         client: request["client"].as_str().map(str::to_string),
         scheme: "http".to_string(),
     }

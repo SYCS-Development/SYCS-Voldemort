@@ -26,6 +26,7 @@
 //! - [`db`] Postgres への接続の束（`POSTGRES_*`）と、表の版（Alembic の `0005`）の確かめ
 //! - [`prices`] `/api/purity/options`・`/api/prices/calculate` と最新の値段（`_get_latest_prices`）
 //! - [`history`] `/api/prices/history`（範囲の計算・date の検証）
+//! - [`push`] VAPID の鍵と `/api/push/*`（購読の表・本文の JSON の読み方・送り先の確かめ。W3-7）
 //! - [`forecast`] 予測の計算（純粋な関数。Python の `forecast_series`・`forecast_models`。DB も外も使わない）
 
 pub mod app;
@@ -42,6 +43,7 @@ pub mod hosts;
 pub mod metals;
 pub mod params;
 pub mod prices;
+pub mod push;
 pub mod ratelimit;
 pub mod routes;
 pub mod security;

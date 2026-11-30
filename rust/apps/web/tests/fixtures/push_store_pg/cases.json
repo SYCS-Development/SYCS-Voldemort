@@ -1,0 +1,25 @@
+{
+ "note": "表は空から始める。鍵の値（pa1 など）はテスト用の文字。列の長さ（endpoint 1024・鍵と User-Agent 512）を超える値は、検証（4096・2048）を通って DB の誤りになる（500。計画の 12.）。bulk の行は数だけを書く",
+ "steps": [
+  {"name": "subscribe_new", "subscribe": {"endpoint": "https://fcm.googleapis.com/fcm/send/a", "keys": {"p256dh": "pa1", "auth": "aa1"}}, "user_agent": "UA/1"},
+  {"name": "subscribe_same", "subscribe": {"endpoint": "https://fcm.googleapis.com/fcm/send/a", "keys": {"p256dh": "pa1", "auth": "aa1"}}, "user_agent": "UA/1"},
+  {"name": "subscribe_new_keys", "subscribe": {"endpoint": "https://fcm.googleapis.com/fcm/send/a", "keys": {"p256dh": "pa2", "auth": "aa1"}}, "user_agent": "UA/1"},
+  {"name": "subscribe_new_agent", "subscribe": {"endpoint": "https://fcm.googleapis.com/fcm/send/a", "keys": {"p256dh": "pa2", "auth": "aa1"}}, "user_agent": "UA/2"},
+  {"name": "subscribe_without_agent", "subscribe": {"endpoint": "https://fcm.googleapis.com/fcm/send/a", "keys": {"p256dh": "pa2", "auth": "aa1"}}, "user_agent": null},
+  {"name": "subscribe_strips_endpoint", "subscribe": {"endpoint": "  https://fcm.googleapis.com/fcm/send/b \n", "keys": {"p256dh": "pb", "auth": "ab"}}, "user_agent": null},
+  {"name": "agent_at_the_column_limit", "subscribe": {"endpoint": "https://fcm.googleapis.com/fcm/send/c", "keys": {"p256dh": "pc", "auth": "ac"}}, "user_agent": {"$repeat": [["u", 512]]}},
+  {"name": "agent_over_the_column_limit", "subscribe": {"endpoint": "https://fcm.googleapis.com/fcm/send/d", "keys": {"p256dh": "pd", "auth": "ad"}}, "user_agent": {"$repeat": [["u", 513]]}},
+  {"name": "endpoint_over_the_column_limit", "subscribe": {"endpoint": {"$repeat": [["https://fcm.googleapis.com/", 1], ["e", 998]]}, "keys": {"p256dh": "pe", "auth": "ae"}}, "user_agent": null},
+  {"name": "key_over_the_column_limit", "subscribe": {"endpoint": "https://fcm.googleapis.com/fcm/send/f", "keys": {"p256dh": {"$repeat": [["p", 513]]}, "auth": "af"}}, "user_agent": null},
+  {"name": "update_over_the_column_limit", "subscribe": {"endpoint": "https://fcm.googleapis.com/fcm/send/a", "keys": {"p256dh": "pa2", "auth": {"$repeat": [["a", 600]]}}}, "user_agent": null},
+  {"name": "unsubscribe_a", "unsubscribe": {"endpoint": "https://fcm.googleapis.com/fcm/send/a"}},
+  {"name": "unsubscribe_a_again", "unsubscribe": {"endpoint": "https://fcm.googleapis.com/fcm/send/a"}},
+  {"name": "unsubscribe_strips", "unsubscribe": {"endpoint": " https://fcm.googleapis.com/fcm/send/b\t"}},
+  {"name": "unsubscribe_other_case", "unsubscribe": {"endpoint": "https://FCM.googleapis.com/fcm/send/c"}},
+  {"name": "bulk_rows", "sql": "INSERT INTO push_subscription (endpoint, p256dh_key, auth_key) SELECT 'https://bulk.example/' || g, 'k', 'a' FROM generate_series(1, 99) AS g"},
+  {"name": "subscribe_at_the_limit", "subscribe": {"endpoint": "https://fcm.googleapis.com/fcm/send/g", "keys": {"p256dh": "pg", "auth": "ag"}}, "user_agent": null},
+  {"name": "update_at_the_limit", "subscribe": {"endpoint": "https://fcm.googleapis.com/fcm/send/c", "keys": {"p256dh": "pc2", "auth": "ac"}}, "user_agent": null},
+  {"name": "delete_bulk", "sql": "DELETE FROM push_subscription WHERE endpoint LIKE 'https://bulk.example/%'"},
+  {"name": "subscribe_after_delete", "subscribe": {"endpoint": "https://fcm.googleapis.com/fcm/send/g", "keys": {"p256dh": "pg", "auth": "ag"}}, "user_agent": "UA/3"}
+ ]
+}
