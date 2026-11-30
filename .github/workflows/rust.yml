@@ -12,9 +12,9 @@ name: Rust
 # ■ 並べてある（2026-11-30）
 #
 # 以前は 1 つのジョブで fmt → clippy → テストを順に回し、イメージはそのあとで作っていた（17 分）。
-# いまは lint・test・image・web-images を同時に始める。プルリクエストの待ち時間は、いちばん長い
-# test（6 分ほど）で決まる。**テストが通ってから GHCR に置く**決まりは、置くところだけを publish に
-# 分けて守っている（イメージは作った段のものを、成果物でそのまま渡す。作り直さない）。
+# いまは lint・test・image・web-images を同時に始め、test は runner 3 台に分担させる。プルリクエストの
+# 待ち時間は、いちばん長いジョブで決まる。**テストが通ってから GHCR に置く**決まりは、置くところだけを
+# publish に分けて守っている（イメージは作った段のものを、成果物でそのまま渡す。作り直さない）。
 on:
   workflow_call:
 
@@ -71,7 +71,18 @@ jobs:
           done
 
   test:
-    name: test (as the production CPU)
+    name: test (as the production CPU, ${{ matrix.name }})
+    # テストの組を 3 台に分担させる（割り方は tools/ci/rust_tests.py）。QEMU の上のテストは 1 台で 6〜7 分
+    # かかり、1 台の中で並べても速くならない（重い組は、中でもうコアを使い切っている。2026-11-30 に測った）。
+    # 台数を増やすと、その分だけビルド（依存のキャッシュが効けば 1 分ほど）が重なるので、3 台にしてある。
+    strategy:
+      # 1 台が落ちても、ほかの台は最後まで回す（落ちたテストを 1 回で全部知るため）。
+      fail-fast: false
+      matrix:
+        include:
+          - { shard: 0/3, name: 1/3 }
+          - { shard: 1/3, name: 2/3 }
+          - { shard: 2/3, name: 3/3 }
     runs-on: ubuntu-latest
     # **本番と同じイメージの中で回す。** runner（ubuntu-latest = Ubuntu 26.04）の glibc
     # 自体が x86-64-v3 を要求するので、runner の上ではテストを Sandy Bridge のふりで
@@ -130,7 +141,7 @@ jobs:
           key: rust-test-${{ hashFiles('rust/Cargo.lock', 'rust/rust-toolchain.toml', 'rust/.cargo/config.toml') }}
           restore-keys: rust-test-
 
-      - name: Build the tests and run the suites in parallel under QEMU
+      - name: Build the tests and run this shard's suites under QEMU
         # ビルドは rust/.cargo/config.toml で target-cpu=sandybridge に絞ってある。
         # それでも依存の build.rs が C のコードを「ビルドした機械の CPU」向けに
         # 組むことがあるので、テストの実行そのものを QEMU の Sandy Bridge のふりで行う。
@@ -140,19 +151,21 @@ jobs:
         # Postgres が要るテストは、手元の cargo test では飛ばす（#[ignore]）。ここでは
         # --include-ignored で必ず回す。接続先が無ければテストが落ちる（素通りさせない）。
         #
-        # cargo test をそのまま使わないのは、テストの組を 1 つずつ順に動かすから（QEMU の上で 70 組に 7 分）。
-        # tools/ci/rust_tests.py が、同じ実行ファイルを同じ起動のしかたで、コアの数だけ並べて動かす。
+        # cargo test をそのまま使わないのは、「どの組を動かすか」を runner ごとに分けられないから。
+        # tools/ci/rust_tests.py が、cargo の作った実行ファイルを cargo と同じ起動のしかたで、この台の分だけ動かす。
         # 落ちた組があっても残りを全部回し、落ちたものを最後にまとめて出す。
         env:
           CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: qemu-x86_64 -cpu SandyBridge
           SYCS_TEST_DATABASE_URL: postgres://postgres:ci-only@postgres:5432/postgres
           PYTHONUTF8: "1"
-        run: python3 ../tools/ci/rust_tests.py
+          SHARD: ${{ matrix.shard }}
+        run: python3 ../tools/ci/rust_tests.py --shard "$SHARD"
 
       - name: Trim the cargo cache down to dependencies (main only)
         # テストの実行ファイル（70 個）とワークスペースの成果物は、commit ごとに変わるので入れない。
         # deps/ の下で拡張子の無いファイルは、ワークスペースの実行ファイルだけ（依存は .rlib・.rmeta・.so・.d）。
-        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        # 書くのは 1 台目だけ（3 台とも同じものをビルドしているので、1 つあれば足りる）。
+        if: github.ref == 'refs/heads/main' && matrix.shard == '0/3' && steps.cache.outputs.cache-hit != 'true'
         run: |
           find target/debug/deps -maxdepth 1 -type f ! -name '*.*' -delete
           find target/debug -maxdepth 1 -type f -delete
@@ -160,7 +173,7 @@ jobs:
           du -sh target /usr/local/cargo/registry
 
       - name: Save the cargo cache (main only)
-        if: github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true'
+        if: github.ref == 'refs/heads/main' && matrix.shard == '0/3' && steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: |

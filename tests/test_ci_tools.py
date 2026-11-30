@@ -305,6 +305,56 @@ class SchedulingTests(unittest.TestCase):
         self.assertEqual([(o.suite, o.output) for o in failed], [(broken, "second try")])
 
 
+class RustShardTests(unittest.TestCase):
+    """Rust のテストの分担は、どの組もちょうど 1 つの分担に入れ、重い組を散らす。"""
+
+    def setUp(self):
+        """重さの分かっている組（WEIGHTS にあるもの）と、軽い組を混ぜた一覧。"""
+        manifest = Path("/w/rust/apps/bot/Cargo.toml")
+        heavy = [label.split(" ", 1) for label in rust_tests.WEIGHTS]
+        self.suites = [
+            rust_tests.Suite(
+                package=package,
+                version="0.1.0",
+                manifest=manifest,
+                source=manifest.parent / where,
+                executable=manifest.parent / "target" / where.replace("/", "_"),
+                kind="test",
+            )
+            for package, where in heavy + [["sycs-bot", f"tests/light_{n:02}.rs"] for n in range(40)]
+        ]
+
+    def test_every_suite_runs_in_exactly_one_shard(self):
+        """分担を全部合わせると、どの組もちょうど 1 回ずつ出てくる（抜けると、回していないのに緑になる）。"""
+        for count in (1, 2, 3, 4, 7):
+            seen = []
+            for index in range(count):
+                seen.extend(rust_tests.shard_of(self.suites, (index, count)))
+            self.assertEqual(len(seen), len(self.suites), f"{count} 台に分けたとき")
+            self.assertEqual(set(seen), set(self.suites), f"{count} 台に分けたとき")
+
+    def test_the_split_does_not_depend_on_the_input_order(self):
+        """cargo が組を出す順が runner ごとに違っても、同じ割り方になる（違うと、抜けや重なりが出る）。"""
+        forward = [rust_tests.shard_of(self.suites, (index, 3)) for index in range(3)]
+        backward = [rust_tests.shard_of(list(reversed(self.suites)), (index, 3)) for index in range(3)]
+        self.assertEqual(forward, backward)
+
+    def test_heavy_suites_are_spread_out(self):
+        """重い組が 1 つの分担に固まらない（分担ごとの重さの合計が、いちばん重い組 1 つぶんより離れない）。"""
+        totals = [
+            sum(rust_tests.weight(suite) for suite in rust_tests.shard_of(self.suites, (index, 3)))
+            for index in range(3)
+        ]
+        self.assertLessEqual(max(totals) - min(totals), max(rust_tests.WEIGHTS.values()))
+
+    def test_shard_argument(self):
+        """`i/n` の読み方（変異の道具と同じ決まり）。"""
+        self.assertEqual(rust_tests.parse_shard("2/3"), (2, 3))
+        for bad in ("3/3", "1", "x/3", ""):
+            with self.assertRaises(SystemExit, msg=bad):
+                rust_tests.parse_shard(bad)
+
+
 class MutationShardTests(unittest.TestCase):
     """変異の分担は、全部の変異をちょうど 1 回ずつ回す。"""
 
