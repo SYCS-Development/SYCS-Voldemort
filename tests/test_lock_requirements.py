@@ -13,6 +13,7 @@
 
 import importlib.util
 import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -23,10 +24,16 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def load(relative: str, name: str):
-    """tools/ の下の道具を、ファイルの場所から読み込む（tools/ はパッケージではない）。"""
+    """tools/ の下の道具を、ファイルの場所から読み込む（tools/ はパッケージではない）。
+
+    実行の前に sys.modules に登録する。道具は `from __future__ import annotations` と dataclass を使っていて、
+    dataclass は注釈（文字のまま）を読むのに、自分のモジュールを sys.modules から引く。登録しないと、
+    読み込みの途中で AttributeError になる（最初の CI で実際に落ちた）。
+    """
     spec = importlib.util.spec_from_file_location(name, ROOT / relative)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
 
@@ -351,6 +358,19 @@ class LockTests(unittest.TestCase):
         text = self.lock(FakePip((True, report(packages))), {}, {"requirements.txt": "fastapi==0.165.0\n"})
         self.assertEqual(text, tool.HEADER + "anyio==4.11.0  # via fastapi\nexceptiongroup==1.3.0  # via fastapi\n")
 
+    def test_pip_itself_is_not_pinned(self):
+        """pip-audit が pip-api 経由で pip を頼むので、解いた結果には pip も出る。固定すると pip が自分を入れ直す。"""
+        packages = [
+            ("pip-audit", "2.10.1", ["pip-api>=0.0.28"], []),
+            ("pip-api", "0.0.35", ["pip"], []),
+            ("pip", "26.3", [], []),
+        ]
+        pip = FakePip((True, report(packages)))
+        text = self.lock(pip, {"pip": "25.0", "pip-api": "0.0.35"}, {"requirements-dev.txt": "pip-audit==2.10.1\n"})
+        self.assertEqual(text, tool.HEADER + "pip-api==0.0.35  # via pip-audit\n")
+        # 古い固定に pip が残っていても、守らせない。
+        self.assertEqual(pip.calls, [{"pip-api": "0.0.35"}])
+
     def test_warns_about_a_yanked_version(self):
         """取り下げられた版でも、固定してあれば pip は入れる。気づけるように、警告を出す。"""
         yanked = json.loads(report(RESOLVED))
@@ -404,6 +424,16 @@ class CheckInstalledTests(unittest.TestCase):
         """requirements.txt に書いたものが入っていない（別のファイルから入れた・入れ損ねた）。開発用のものは見ない。"""
         self.assertEqual(self.check(orjson=None), ["orjson is listed in requirements.txt, but it is not installed"])
         self.assertEqual(self.check(yt_dlp=None), ["yt-dlp is listed in requirements.txt, but it is not installed"])
+
+    def test_the_installer_is_left_out_of_what_is_installed(self):
+        """pip はイメージに最初から入っていて、固定の相手ではない。数えると、正しいイメージで「固定が無い」と落ちる。"""
+        fake = [
+            SimpleNamespace(metadata={"Name": "pip"}, version="26.3"),
+            SimpleNamespace(metadata={"Name": "Typing_Extensions"}, version="4.16.0"),
+            SimpleNamespace(metadata={"Name": None}, version="0"),
+        ]
+        with patch.object(tool, "distributions", lambda: fake):
+            self.assertEqual(tool.installed_versions(), {"typing-extensions": "4.16.0"})
 
     def test_trailing_zeros_do_not_make_a_different_version(self):
         """`==1.5` と書いて 1.5.0 が入るのは同じ版。違う版と言うと、正しいイメージで落ちる。"""

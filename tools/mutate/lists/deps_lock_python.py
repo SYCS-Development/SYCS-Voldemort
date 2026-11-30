@@ -93,6 +93,18 @@ MUTS = [
         "if item.name in exact:",
     ),
     (
+        "pip そのものも固定する（依存を入れている pip が、自分を入れ直す）",
+        TOOL,
+        "if item.name in SHIPPED_WITH_PYTHON:",
+        "if False:",
+    ),
+    (
+        "入っている pip も、固定と比べる（正しいイメージで落ちる）",
+        TOOL,
+        "if name and canonical(name) not in SHIPPED_WITH_PYTHON:",
+        "if name:",
+    ),
+    (
         "名前の順に並べない（作るたびに行の順が変わる）",
         TOOL,
         "for item in sorted(items, key=lambda item: item.name):",

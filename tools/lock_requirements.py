@@ -24,6 +24,7 @@
 入れないもの:
     - requirements*.txt に == で書いてあるもの（版はそちらが正。2 か所に書くと、上げるときに片方を忘れる）
     - 版の指定が 1 つも無いもの（yt-dlp。わざと固定していない。理由は requirements.txt）
+    - pip そのもの（入れる道具。理由は SHIPPED_WITH_PYTHON の注）
 
 なぜ pip-tools（pip-compile）を使わないか:
     やっていることは pip-compile とほぼ同じだが、pip-tools は pip の内側の API を使うので、pip の版が上がると
@@ -52,8 +53,12 @@ ROOT = Path(__file__).resolve().parent.parent
 # 直接の依存を書くファイル。最初のものが、本番のイメージに入る（Dockerfile）。
 REQUIREMENT_FILES = ("requirements.txt", "requirements-dev.txt")
 CONSTRAINTS = "constraints.txt"
-# Python のイメージに最初から入っていて、requirements*.txt が入れたのではないもの（pip freeze も既定では出さない）。
-SHIPPED_WITH_PYTHON = frozenset({"pip", "setuptools", "wheel"})
+# 入れる道具そのもの。Python のイメージに最初から入っていて、requirements*.txt が入れたのではない。固定しない。
+#
+# pip-audit が pip-api を通して pip を頼むので、解いた結果には pip も出てくる。それを固定すると、開発用の依存を
+# 入れている pip が、途中で自分自身を別の版に入れ直すことになる（本番のイメージには効かず、CI の環境だけが
+# 変わる）。pip-compile も同じ理由で pip を書き出さない。使うのは、イメージに入っている版。
+SHIPPED_WITH_PYTHON = frozenset({"pip"})
 
 HEADER = """\
 # 間接の依存の版。requirements.txt と requirements-dev.txt に書いたものが連れてくるパッケージを、全部ここで固定する。
@@ -77,6 +82,7 @@ HEADER = """\
 #   - 解いたのは、本番と同じイメージ（Dockerfile の FROM）の中の pip。Windows などでだけ入るものは無い
 #   - requirements*.txt に == で書いてあるものは無い（版はそちらが正）
 #   - 版を書いていないもの（yt-dlp。わざと固定していない）も無い
+#   - pip そのものも無い（入れる道具。イメージに最初から入っている版を使う）
 
 """
 
@@ -318,12 +324,14 @@ def requirers(items: list[Resolved], environment: dict[str, str]) -> dict[str, s
 
 
 def render(items: list[Resolved], directs: list[Direct], via: dict[str, set[str]]) -> str:
-    """constraints.txt の中身を作る（名前の順。== で書いてあるものと、版を書いていないものは入れない）。"""
+    """constraints.txt の中身を作る（名前の順。== で書いてあるもの・版を書いていないもの・pip は入れない）。"""
     exact = {direct.name for direct in directs if direct.exact is not None}
     floating = {direct.name for direct in directs if direct.floating}
     lines = []
     for item in sorted(items, key=lambda item: item.name):
         if item.name in exact or item.name in floating:
+            continue
+        if item.name in SHIPPED_WITH_PYTHON:
             continue
         files = sorted({f"-r {direct.source}" for direct in directs if direct.name == item.name})
         reasons = files + sorted(via.get(item.name, ()))
@@ -343,7 +351,7 @@ def lock(
     # == で書いてあるものの版は requirements*.txt が正で、版を書いていないものは固定しない。どちらも、古い固定が
     # constraints.txt に残っていても守らせない（守らせると、書き出さない版に縛られたまま解くことになる）。
     elsewhere = {direct.name for direct in directs if direct.exact is not None or direct.floating}
-    pins = {name: version for name, version in old_pins.items() if name not in elsewhere}
+    pins = {name: version for name, version in old_pins.items() if name not in elsewhere | SHIPPED_WITH_PYTHON}
     report = resolve_keeping_pins(requirement_texts, pins, resolve, log)
     if report is None:
         return None

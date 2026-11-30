@@ -19,6 +19,7 @@
 #   - 解いたのは、本番と同じイメージ（Dockerfile の FROM）の中の pip。Windows などでだけ入るものは無い
 #   - requirements*.txt に == で書いてあるものは無い（版はそちらが正）
 #   - 版を書いていないもの（yt-dlp。わざと固定していない）も無い
+#   - pip そのものも無い（入れる道具。イメージに最初から入っている版を使う）
 
 aiofiles==25.1.0  # via vt-py
 aiohappyeyeballs==2.7.1  # via aiohttp
@@ -63,7 +64,6 @@ orjson==3.13.0  # via -r requirements.txt
 packageurl-python==0.17.6  # via cyclonedx-python-lib
 packaging==26.4  # via black, limits, pip-audit, pip-requirements-parser
 pathspec==1.1.1  # via black, mypy
-pip==26.3  # via pip-api
 pip-api==0.0.35  # via pip-audit
 pip-requirements-parser==32.0.1  # via pip-audit
 platformdirs==4.14.9  # via black, pip-audit
