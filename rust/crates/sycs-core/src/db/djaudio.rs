@@ -395,9 +395,7 @@ impl Store {
     /// 札の全部（作った時刻の新しい順）。
     pub async fn list(&self) -> Result<Vec<Entry>, sqlx::Error> {
         self.ensure_schema().await?;
-        let rows: Vec<EntryRow> = sqlx::query_as(SELECT_ALL_SQL)
-            .fetch_all(&self.pool)
-            .await?;
+        let rows: Vec<EntryRow> = sqlx::query_as(SELECT_ALL_SQL).fetch_all(&self.pool).await?;
         Ok(rows.into_iter().map(Entry::from).collect())
     }
 

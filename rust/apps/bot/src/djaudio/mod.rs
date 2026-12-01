@@ -220,11 +220,8 @@ impl Service {
         check_size(size, self.max_file_bytes)?;
         let Some(store) = &self.store else {
             let cache = self.cache.clone();
-            let (source, title, token) = (
-                source_url.to_string(),
-                title.to_string(),
-                token.to_string(),
-            );
+            let (source, title, token) =
+                (source_url.to_string(), title.to_string(), token.to_string());
             // ファイルを移す（別のファイルシステムなら写す）のは重いので、非同期の処理を止めない側で。
             return tokio::task::spawn_blocking(move || {
                 cache.register(
@@ -261,7 +258,10 @@ impl Service {
         let inserted = store.insert(&entry, file, self.max_file_bytes).await;
         // 一時ファイルは、入れても入れなくても消す（入れ物の一時ディレクトリも、あとで消える）。
         if let Err(e) = tokio::fs::remove_file(&mp3).await {
-            warn!("DJAudio の一時ファイルを消せませんでした {}: {e}", mp3.display());
+            warn!(
+                "DJAudio の一時ファイルを消せませんでした {}: {e}",
+                mp3.display()
+            );
         }
         match inserted {
             Ok(_) => {

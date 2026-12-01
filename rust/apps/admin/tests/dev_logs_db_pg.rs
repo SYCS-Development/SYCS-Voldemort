@@ -124,7 +124,10 @@ async fn rows_from_the_table_give_the_same_answer_as_the_file() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("bot.jsonl"), lines.join("\n") + "\n").unwrap();
     let raw = logs::db_rows(&pool, "bot").await.expect("表に行がある");
-    assert_eq!(raw, lines, "古い順に並べ直していない・別の source が混ざった");
+    assert_eq!(
+        raw, lines,
+        "古い順に並べ直していない・別の source が混ざった"
+    );
 
     for q in [
         query(200, "DEBUG", "", ""),

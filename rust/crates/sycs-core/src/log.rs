@@ -903,10 +903,8 @@ mod tests {
         let files = LogFiles::open(dir.path(), "bot", 10, Local::now().date_naive()).unwrap();
         let (queue, mut inbox) = log_db::Queue::bounded(10);
         let layer = FileLayer::new(files, false).with_db_queue(queue);
-        let subscriber = tracing_subscriber::layer::SubscriberExt::with(
-            tracing_subscriber::registry(),
-            layer,
-        );
+        let subscriber =
+            tracing_subscriber::layer::SubscriberExt::with(tracing_subscriber::registry(), layer);
         tracing::subscriber::with_default(subscriber, || {
             tracing::info!(target: "sqlx::query", "問い合わせ");
             tracing::warn!(target: "sycs_core::log_db", "送れません");

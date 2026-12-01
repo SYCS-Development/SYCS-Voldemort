@@ -247,7 +247,11 @@ async fn files_are_streamed_with_ranges_and_validators() {
         assert_eq!(part.status, 206, "{range}");
         assert_eq!(part.body, &DATA[start..=end], "{range}");
         let length = (end - start + 1).to_string();
-        assert_eq!(part.header("content-length"), Some(length.as_str()), "{range}");
+        assert_eq!(
+            part.header("content-length"),
+            Some(length.as_str()),
+            "{range}"
+        );
         let content_range = format!("bytes {start}-{end}/10");
         assert_eq!(
             part.header("content-range"),
@@ -272,7 +276,13 @@ async fn files_are_streamed_with_ranges_and_validators() {
     assert_eq!(stale.status, 200);
     assert_eq!(stale.body, DATA);
 
-    let cached = ask(&app, Method::GET, &target, &[("if-none-match", etag.as_str())]).await;
+    let cached = ask(
+        &app,
+        Method::GET,
+        &target,
+        &[("if-none-match", etag.as_str())],
+    )
+    .await;
     assert_eq!(cached.status, 304);
     assert!(cached.body.is_empty());
     assert_eq!(cached.header("etag"), Some(etag.as_str()));
@@ -291,7 +301,13 @@ async fn files_are_streamed_with_ranges_and_validators() {
     assert_eq!(head.status, 405);
     assert_eq!(head.header("allow"), Some("GET"));
 
-    let info = ask(&app, Method::GET, &format!("/dlaudio/info/{GUILD}/{TOKEN}"), &[]).await;
+    let info = ask(
+        &app,
+        Method::GET,
+        &format!("/dlaudio/info/{GUILD}/{TOKEN}"),
+        &[],
+    )
+    .await;
     assert_eq!(info.status, 200);
     let body: serde_json::Value = serde_json::from_slice(&info.body).unwrap();
     assert_eq!(body["token"], TOKEN);
@@ -313,9 +329,18 @@ async fn expired_links_are_gone_but_kept_for_the_bot() {
     let app = app(dir.path(), store.clone());
     let gone = ask(&app, Method::GET, &files_url(TOKEN), &[]).await;
     assert_eq!(gone.status, 410);
-    let info = ask(&app, Method::GET, &format!("/dlaudio/info/{GUILD}/{TOKEN}"), &[]).await;
+    let info = ask(
+        &app,
+        Method::GET,
+        &format!("/dlaudio/info/{GUILD}/{TOKEN}"),
+        &[],
+    )
+    .await;
     assert_eq!(info.status, 410);
-    assert!(store.get(TOKEN).await.unwrap().is_some(), "配信が札を消した");
+    assert!(
+        store.get(TOKEN).await.unwrap().is_some(),
+        "配信が札を消した"
+    );
     assert_eq!(chunk_count(&store, TOKEN).await, 3);
 
     store
@@ -372,7 +397,10 @@ async fn the_total_limit_picks_the_nearest_expiry_first() {
         picked(store.expired(150.0).await.unwrap()),
         [tokens[1].clone()]
     );
-    assert!(store.expired(100.0).await.unwrap().is_empty(), "ちょうどは切れていない");
+    assert!(
+        store.expired(100.0).await.unwrap().is_empty(),
+        "ちょうどは切れていない"
+    );
     let over = picked(store.over_limit(10).await.unwrap());
     assert_eq!(store.delete(&over).await.unwrap(), 2);
     assert_eq!(store.total_bytes().await.unwrap(), 10);
@@ -411,6 +439,12 @@ async fn an_unreachable_store_answers_503_or_the_old_cache() {
     assert_eq!(legacy.status, 200);
     assert!(legacy.header("x-accel-redirect").is_some());
     // 経路の外・HEAD は DB を見ない。
-    assert_eq!(ask(&app, Method::GET, "/dlaudio/health", &[]).await.status, 200);
-    assert_eq!(ask(&app, Method::HEAD, &files_url(TOKEN), &[]).await.status, 405);
+    assert_eq!(
+        ask(&app, Method::GET, "/dlaudio/health", &[]).await.status,
+        200
+    );
+    assert_eq!(
+        ask(&app, Method::HEAD, &files_url(TOKEN), &[]).await.status,
+        405
+    );
 }

@@ -220,9 +220,11 @@ impl IntoResponse for Answer {
     fn into_response(self) -> Response {
         match self {
             Self::Whole(reply) => reply.into_response(),
-            Self::Stream { head, body } => {
-                build_response(head.status, head.headers, Body::from_stream(body.into_stream()))
-            }
+            Self::Stream { head, body } => build_response(
+                head.status,
+                head.headers,
+                Body::from_stream(body.into_stream()),
+            ),
         }
     }
 }
@@ -1313,7 +1315,10 @@ mod tests {
         assert_eq!(read("bytes=10-"), ByteRange::Unsatisfiable);
         assert_eq!(read("bytes=10-20"), ByteRange::Unsatisfiable);
         assert_eq!(read("bytes=-0"), ByteRange::Unsatisfiable);
-        assert_eq!(read("bytes=99999999999999999999999-"), ByteRange::Unsatisfiable);
+        assert_eq!(
+            read("bytes=99999999999999999999999-"),
+            ByteRange::Unsatisfiable
+        );
         assert_eq!(read("bytes=-99999999999999999999999"), part(0, 9));
         assert_eq!(read("bytes=0-1,4-5"), ByteRange::Full);
         assert_eq!(read("bytes=5-2"), ByteRange::Full);

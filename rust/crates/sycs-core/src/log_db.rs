@@ -168,10 +168,7 @@ impl LogRow {
     /// 1 件のログと、そのログの JSONL の 1 行（[`Record::json_line`]）から作る。
     pub fn new(record: &Record, row: String) -> Self {
         Self {
-            time: record
-                .time
-                .format("%Y-%m-%dT%H:%M:%S%.6f%:z")
-                .to_string(),
+            time: record.time.format("%Y-%m-%dT%H:%M:%S%.6f%:z").to_string(),
             level: record.level,
             level_no: level_no(record.level),
             category: category_for(&record.target),
@@ -468,7 +465,12 @@ impl Writer {
 
 /// 背景の書き手を始める。列（`inbox`）から取り出し、最初の 1 行から [`FLUSH_INTERVAL`] 待つか [`BATCH_MAX`] 行に
 /// なったら、まとめて足す。列の入れ口（[`Queue`]）がすべて落ちたら、残りを足して終わる。
-pub fn spawn_writer(pool: PgPool, source: String, instance: String, inbox: Inbox) -> JoinHandle<()> {
+pub fn spawn_writer(
+    pool: PgPool,
+    source: String,
+    instance: String,
+    inbox: Inbox,
+) -> JoinHandle<()> {
     let Inbox {
         mut receiver,
         dropped,
@@ -569,9 +571,12 @@ pub async fn ensure_partition(pool: &PgPool, day: NaiveDate) -> Result<bool, sql
         .bind(to.as_str())
         .execute(&mut *tx)
         .await?;
-    let attach_sql =
-        format!("ALTER TABLE app_log ATTACH PARTITION {name} FOR VALUES FROM ('{from}') TO ('{to}')");
-    sqlx::query(AssertSqlSafe(attach_sql)).execute(&mut *tx).await?;
+    let attach_sql = format!(
+        "ALTER TABLE app_log ATTACH PARTITION {name} FOR VALUES FROM ('{from}') TO ('{to}')"
+    );
+    sqlx::query(AssertSqlSafe(attach_sql))
+        .execute(&mut *tx)
+        .await?;
     tx.commit().await?;
     Ok(true)
 }
@@ -596,7 +601,9 @@ pub async fn drop_partitions_before(
         let mut tx = pool.begin().await?;
         sqlx::query(LOCK_TIMEOUT_SQL).execute(&mut *tx).await?;
         let statement = format!("DROP TABLE IF EXISTS {name}");
-        sqlx::query(AssertSqlSafe(statement)).execute(&mut *tx).await?;
+        sqlx::query(AssertSqlSafe(statement))
+            .execute(&mut *tx)
+            .await?;
         tx.commit().await?;
         dropped.push(name);
     }
@@ -652,7 +659,9 @@ struct Duty;
 
 impl Role for Duty {
     fn on_acquired(&mut self, gained: Gained) {
-        info!("ログの表の手入れ（日ごとの区分けの作成と期限を過ぎた日の削除）の担当になりました（{gained:?}）");
+        info!(
+            "ログの表の手入れ（日ごとの区分けの作成と期限を過ぎた日の削除）の担当になりました（{gained:?}）"
+        );
     }
 
     fn on_lost(&mut self) {
@@ -682,7 +691,9 @@ pub fn spawn_maintenance(pool: PgPool, env: &Env) -> JoinHandle<()> {
                                 done.created, done.dropped, done.purged
                             );
                         }
-                        Ok(Err(e)) => warn!("ログの表の手入れに失敗しました（次の確かめでまた試します）: {e}"),
+                        Ok(Err(e)) => {
+                            warn!("ログの表の手入れに失敗しました（次の確かめでまた試します）: {e}")
+                        }
                         Err(_) => warn!(
                             "ログの表の手入れに時間がかかりすぎました（次の確かめでまた試します）"
                         ),
@@ -818,7 +829,10 @@ mod tests {
         let mut notices = Notices::default();
         assert_eq!(notices.due(0, start), None);
         let first = notices.due(3, start).unwrap();
-        assert!(first.contains("列があふれた 3 件・書けなかった 0 件"), "{first}");
+        assert!(
+            first.contains("列があふれた 3 件・書けなかった 0 件"),
+            "{first}"
+        );
         notices.failed(500, "届かない".into());
         assert_eq!(notices.due(5, start + Duration::from_secs(59)), None);
         let second = notices.due(5, start + Duration::from_secs(60)).unwrap();

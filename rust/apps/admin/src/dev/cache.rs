@@ -64,11 +64,12 @@ pub struct DjaudioCache {
 
 /// 期限切れの掃除で、DB の期限切れを消すよう Bot に依頼したときに、文の後ろに足すもの。
 pub fn store_purge_asked(count: usize) -> String {
-    format!("（受け渡しの DB の期限切れ {count} 件は、Bot に削除を依頼しました。数十秒以内に消えます）")
+    format!(
+        "（受け渡しの DB の期限切れ {count} 件は、Bot に削除を依頼しました。数十秒以内に消えます）"
+    )
 }
 /// 期限切れの掃除で、Bot への依頼を置けなかったときに、文の後ろに足すもの。
-pub const STORE_PURGE_UNSAVED: &str =
-    "（受け渡しの DB の期限切れは、Bot への依頼を置けなかったので残っています。Bot が 60 秒ごとに消します）";
+pub const STORE_PURGE_UNSAVED: &str = "（受け渡しの DB の期限切れは、Bot への依頼を置けなかったので残っています。Bot が 60 秒ごとに消します）";
 /// 期限切れの掃除で、DB に届かなかったときに、文の後ろに足すもの。
 pub const STORE_PURGE_UNREACHABLE: &str =
     "（受け渡しの DB に届かなかったので、DB の期限切れは確かめていません）";
@@ -95,7 +96,10 @@ pub fn store_entry(entry: &Entry, now: f64) -> Value {
     let mut out = Map::new();
     out.insert("token".to_string(), Value::String(entry.token.clone()));
     out.insert("title".to_string(), Value::String(title));
-    out.insert("guild_id".to_string(), Value::String(entry.guild_id.clone()));
+    out.insert(
+        "guild_id".to_string(),
+        Value::String(entry.guild_id.clone()),
+    );
     out.insert("size_mb".to_string(), Value::from(size_mb));
     out.insert("expires_at".to_string(), Value::from(entry.expires_at));
     out.insert("expired".to_string(), Value::Bool(entry.is_expired(now)));
@@ -472,7 +476,14 @@ mod tests {
         let keys: Vec<&String> = value.as_object().unwrap().keys().collect();
         assert_eq!(
             keys,
-            ["token", "title", "guild_id", "size_mb", "expires_at", "expired"]
+            [
+                "token",
+                "title",
+                "guild_id",
+                "size_mb",
+                "expires_at",
+                "expired"
+            ]
         );
         assert_eq!(store_entry(&entry, 100.6)["expired"], true);
     }
