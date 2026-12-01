@@ -588,3 +588,35 @@ Kubernetes の Git デプロイは **kustomize を読めず**、1 枚のマニ�
 - **自動の更新を止める:** Portainer の GitOps updates を切る（CI は積み続けるが、apply されない）
 - **手で apply する（Portainer を通さない）:** これまでどおり `kubectl apply -k deploy/k8s/overlays/prod-tunnel-cluster`。
   イメージは `:main` に戻るので、Portainer の側を使うなら、そのあと Portainer から 1 度入れ直す
+
+---
+
+## 11. 環境変数を変える（Reloader）
+
+本番の k3s には [Reloader](https://github.com/stakater/Reloader)（stakater/reloader **v1.4.25**）が入っていて、
+**ConfigMap か Secret を書き換えると、それを `envFrom` で読んでいる Deployment が自動で入れ替わります**（rolling
+restart。2 つ並んでいるものは 1 つずつ入れ替わるので、外からは止まらない）。普段の運用はこうなります:
+
+- **秘密**（トークン・鍵など）は Secret の `sycs-app`、**それ以外のサイトごとの値**は ConfigMap の `sycs-site`
+  を、Portainer（環境「K3S-本番環境」→ ConfigMaps & Secrets）で書き換える。それだけで反映される
+- リポジトリの既定（`deploy/k8s/base/env/`・`overlays/prod`）を変えたときは、これまでどおり main へ merge する
+  （10. の GitOps で入る）
+
+**対象から外しているもの:**
+
+| もの | どう外しているか | なぜ |
+|---|---|---|
+| Postgres（StatefulSet）・Valkey（Deployment） | オブジェクト自身の `metadata.annotations` に `reloader.stakater.com/auto: "false"`（`deploy/k8s/base/postgres.yaml`・`valkey.yaml`） | どちらも 1 つしかないので、`sycs-site` を変えるたびに入れ替わると、その間 Bot が止まる。値を変えたら、手で入れ替える（`kubectl -n sycs rollout restart statefulset/postgres`・`deployment/valkey`） |
+| Secret の `sycs-postgres` | Secret に `reloader.stakater.com/ignore: "true"`（手で作るものなので、リポジトリには無い。作り直したら付け直す） | Postgres がパスワードを読むのは、データを初めて作るときだけ。**この Secret は変えない**（変えても DB のパスワードは変わらず、つながらなくなるだけ） |
+
+**Reloader の入れ方（控え）:** 公式の `deployments/kubernetes/reloader.yaml`（v1.4.25）を、namespace `reloader` に
+次の引数で入れてある:
+
+```
+--auto-reload-all=true
+--reload-strategy=annotations
+--namespaces-to-ignore=kube-system,kube-public,kube-node-lease,portainer,reloader
+```
+
+`--auto-reload-all=true` なので、注釈の無い Deployment・StatefulSet は全部が対象です。新しく 1 つしかないもの
+（入れ替わると止まるもの）を足すときは、上と同じ注釈を付けること。
