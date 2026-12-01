@@ -17,6 +17,8 @@
 #   - 配信: 置き場のファイルが、nginx を通して落とせる（Rust の配信がリンクを確かめ、nginx が送る）
 #   - /metrics: サーバーの中（Netdata の立場）からは読めて、全部のプロセスの死活が 1。**外から来た要求
 #     （X-Forwarded-For に外の IP）は 403**（内部の数を外に出さない）
+#   - 稼働状況ページへ送る係（statuspage-report）: compose の名前のまま、管理画面・Web・/metrics に届いて測れている。
+#     鍵は空なので、測るだけで Statuspage へは出ない
 #   - バックアップ: 同じ Postgres・同じパスワードのファイルで、1 本取れている
 #   - 空の DB から立てても、表ができている（相場の DB は Rust の Web が、設定の表は Rust の管理画面が作る。Python は
 #     無い）。DB を読む API が答える
@@ -33,14 +35,15 @@ PROJECT=sycs-stack-smoke
 ADMIN=http://127.0.0.1:5001
 WEB=http://127.0.0.1:8001
 TOKEN=0123456789abcdef0123456789abcdef
-SERVICES="postgres valkey postgres-backup sycs-voldemort-admin sycs-voldemort-web sycs-voldemort-cdn sycs-voldemort-nginx"
-RUNNING="sycs-voldemort-postgres sycs-voldemort-valkey sycs-voldemort-postgres-backup sycs-voldemort-admin sycs-voldemort-web sycs-voldemort-cdn sycs-voldemort-nginx"
+SERVICES="postgres valkey postgres-backup sycs-voldemort-admin sycs-voldemort-web sycs-voldemort-cdn sycs-voldemort-nginx statuspage-report"
+RUNNING="sycs-voldemort-postgres sycs-voldemort-valkey sycs-voldemort-postgres-backup sycs-voldemort-admin sycs-voldemort-web sycs-voldemort-cdn sycs-voldemort-nginx sycs-voldemort-statuspage-report"
 
 export ADMIN_IMAGE=sycs-admin-rs:final ADMIN_PULL_POLICY=never
 export WEB_IMAGE=sycs-web-rs:final WEB_PULL_POLICY=never
 export CDN_IMAGE=sycs-cdn-rs:final CDN_PULL_POLICY=never
 export NGINX_IMAGE=sycs-nginx:final NGINX_PULL_POLICY=never
 export BACKUP_IMAGE=sycs-postgres-backup:final BACKUP_PULL_POLICY=never
+export STATUSPAGE_IMAGE=sycs-statuspage-report:final STATUSPAGE_PULL_POLICY=never
 # 鍵の類は確かめ用の値か空（外へは出ない）。空のものも書いておく（compose の「未設定」の警告を出さない）。
 export DISCORD_BOT_TOKEN="" DISCORD_CLIENT_ID=0 DISCORD_CLIENT_SECRET=smoke-only ADMIN_FLASK_SECRET_KEY=""
 export METALPRICE_API_KEY="" GROQ_API_KEY="" VIRUSTOTAL_API_KEY="" OPENAI_API_KEY=""
@@ -49,6 +52,8 @@ export VAPID_PUBLIC_KEY="" VAPID_PRIVATE_KEY=""
 export WEB_SCHEDULER_ENABLED=false
 # 死活を早く確かめられるように、報告の間隔を短くする。バックアップは、起動のときに必ず 1 本取らせる。
 export METRICS_REPORT_INTERVAL_SECONDS=5
+# 稼働状況ページへ送る係は、鍵を空にして測るだけにする（Statuspage へは出ない）。確かめる間隔も短くする。
+export STATUSPAGE_API_KEY="" STATUSPAGE_INTERVAL_SECONDS=5
 export BACKUP_RUN_ON_START=always
 
 work=$(mktemp -d)
@@ -67,7 +72,7 @@ fail() {
     echo "NG: $*"
     echo "--- docker ps"
     docker ps -a --format '{{.Names}}\t{{.Status}}' || true
-    for name in sycs-voldemort-nginx sycs-voldemort-admin sycs-voldemort-web sycs-voldemort-cdn sycs-voldemort-postgres-backup; do
+    for name in sycs-voldemort-nginx sycs-voldemort-admin sycs-voldemort-web sycs-voldemort-cdn sycs-voldemort-postgres-backup sycs-voldemort-statuspage-report; do
         echo "--- $name の出力"
         docker logs "$name" 2>&1 | tail -n 30 || true
     done
@@ -182,7 +187,18 @@ done
 # 外から来た要求（Cloudflare のトンネルは、見に来た人の IP を X-Forwarded-For に付ける）には見せない。
 fetch "$ADMIN/metrics" -H 'X-Forwarded-For: 203.0.113.5'
 status_is 403 "外からの /metrics"
-echo "5. /metrics: 中からは読めて死活が全部 1、外からは 403"
+# 稼働状況ページへ送る係（statuspage-report）も、compose の名前のまま管理画面・Web・/metrics に届いている。ここで
+# 見ているのは、その係の既定の URL・Web に名乗る Host・/metrics の許可範囲（METRICS_ALLOWED_CIDRS）が、この compose と
+# 噛み合っていること。Bot は立てていないので、Bot の行は /metrics に無い（unknown）。
+tries=0
+until docker logs sycs-voldemort-statuspage-report 2>&1 | grep -qF "見えた状態: Bot=unknown 管理画面=up Web=up 配信=up"; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 40 ] || fail "statuspage-report: 40 秒待っても、管理画面・Web・配信が up に見えない: $(docker logs sycs-voldemort-statuspage-report 2>&1 | tail -n 5)"
+    sleep 1
+done
+docker logs sycs-voldemort-statuspage-report 2>&1 | grep -qF "STATUSPAGE_API_KEY が空なので、測るだけで Statuspage へは送らない" \
+    || fail "statuspage-report: 鍵が空なのに、送らないと言っていない"
+echo "5. /metrics: 中からは読めて死活が全部 1、外からは 403（稼働状況ページへ送る係にも、同じものが見えている）"
 
 # 6. バックアップ（compose の Postgres・パスワードのファイル・ボリュームで、1 本取れている）。
 tries=0

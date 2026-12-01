@@ -85,7 +85,17 @@ class ComposeImagesTests(unittest.TestCase):
         needs = re.search(r"^  publish:\n(?:.*\n)*?    needs: \[([^\]]+)\]", workflow, re.MULTILINE)
         assert needs is not None
         wanted = {name.strip() for name in needs.group(1).split(",")}
-        for job in ("lint", "test", "image", "web-images", "admin-image", "web-app-image", "backup-image", "stack"):
+        for job in (
+            "lint",
+            "test",
+            "image",
+            "web-images",
+            "admin-image",
+            "web-app-image",
+            "backup-image",
+            "statuspage-image",
+            "stack",
+        ):
             self.assertIn(job, wanted)
         # それぞれのイメージに、本番の compose と同じ付け方で起こす確かめがある。
         for script in (
@@ -93,6 +103,7 @@ class ComposeImagesTests(unittest.TestCase):
             "docker/admin-rs-smoke.sh",
             "docker/web-rs-smoke.sh",
             "docker/postgres-backup-smoke.sh",
+            "docker/statuspage-report-smoke.sh",
         ):
             self.assertIn(f"sh {script} ", workflow)
             self.assertTrue((ROOT / script).is_file(), script)
@@ -142,7 +153,7 @@ class ComposeImagesTests(unittest.TestCase):
             local = built[f"sycs-voldemort-{short}"]
             self.assertIn(f"export {prefix}_IMAGE={local} {prefix}_PULL_POLICY=never\n", smoke, name)
         # その成果物を、イメージを作るジョブが毎回（プルリクでも）渡している。
-        self.assertEqual(workflow.count("          name: image-stack-"), 4)
+        self.assertEqual(workflow.count("          name: image-stack-"), 5)
         self.assertIn("          pattern: image-stack-*\n", workflow)
 
     def test_the_restore_drill_follows_the_backup_document(self):

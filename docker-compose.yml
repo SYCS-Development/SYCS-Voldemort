@@ -550,6 +550,48 @@ services:
     pids_limit: 128
     mem_limit: 128m
 
+  # 公開の稼働状況ページ（Atlassian Statuspage）へ、死活と応答時間を送る。中身は docker/statuspage-report.sh
+  # （何を見て、何が見えないかは、そちらの冒頭と docs/MONITORING.ja.md の 7.）。イメージは CI が作って GHCR に
+  # 置いたもの。STATUSPAGE_IMAGE・STATUSPAGE_PULL_POLICY は Bot と同じ使い方。
+  #
+  # **STATUSPAGE_API_KEY が空なら、測るだけで外へは何も送らない**（既定。ページを持たないなら、何も設定しなくてよい）。
+  # 送る先は api.statuspage.io だけ。ホストに口は出さず、ボリュームも持たない（覚えるのは /tmp の中だけで、起き直したら
+  # Statuspage のいまの状態を読み直す）。
+  statuspage-report:
+    image: ${STATUSPAGE_IMAGE:-ghcr.io/sukun-inu/sycs-voldemort-statuspage-report:main}
+    pull_policy: ${STATUSPAGE_PULL_POLICY:-always}
+    container_name: sycs-voldemort-statuspage-report
+    restart: unless-stopped
+    # 起きる順だけ揃える。相手が落ちていても、ここは起きたまま「落ちている」と見るのが仕事。
+    depends_on:
+      sycs-voldemort-nginx:
+        condition: service_started
+    environment:
+      - TZ=Asia/Tokyo
+      # 鍵（Statuspage の自分のアイコン → API info で作る）と、ページの ID（管理画面の URL の /pages/ のあとの字）。
+      - STATUSPAGE_API_KEY=${STATUSPAGE_API_KEY:-}
+      - STATUSPAGE_PAGE_ID=${STATUSPAGE_PAGE_ID:-}
+      # コンポーネントの ID（Components の各行の Edit を開いた、いちばん下の Component API ID）。空のものは送らない。
+      - STATUSPAGE_COMPONENT_BOT=${STATUSPAGE_COMPONENT_BOT:-}
+      - STATUSPAGE_COMPONENT_ADMIN=${STATUSPAGE_COMPONENT_ADMIN:-}
+      - STATUSPAGE_COMPONENT_WEB=${STATUSPAGE_COMPONENT_WEB:-}
+      - STATUSPAGE_COMPONENT_CDN=${STATUSPAGE_COMPONENT_CDN:-}
+      # 応答時間のメトリクスの ID（Your page → System metrics の各行の Edit に出る metric_id）。空のものは送らない。
+      - STATUSPAGE_METRIC_ADMIN=${STATUSPAGE_METRIC_ADMIN:-}
+      - STATUSPAGE_METRIC_WEB=${STATUSPAGE_METRIC_WEB:-}
+      # 確かめる間隔（秒）。Statuspage は応答時間の点を 30 秒の刻みに丸めるので、30 より短くしても点は増えない。
+      - STATUSPAGE_INTERVAL_SECONDS=${STATUSPAGE_INTERVAL_SECONDS:-60}
+      # Web に名乗る Host。上の sycs-voldemort-web の ALLOWED_HOSTS に入っているものにすること（入っていないと、
+      # Web が 400 で断り、動いているのに「落ちた」と送る）。既定の localhost は、ALLOWED_HOSTS の既定に入っている。
+      - STATUSPAGE_WEB_HOST=${STATUSPAGE_WEB_HOST:-localhost}
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+    pids_limit: 32
+    mem_limit: 64m
+
 volumes:
   postgres_data:
   shared_secrets:

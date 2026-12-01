@@ -51,6 +51,10 @@ docker compose up -d
 管理画面は 1 プロセスで動きます（`ADMIN_WORKERS` を 2 以上にしても、起動のときに警告を 1 行出すだけで、
 1 プロセスのままです）。
 
+使う人に見せる公開の稼働状況ページ（Atlassian Statuspage）を持っているなら、`statuspage-report` が 1 分おきに
+死活と応答時間を送ります。**`STATUSPAGE_API_KEY` を入れるまでは、測るだけで外へは何も送りません。** 入れる値と、
+ここからは見えないもの（サーバーごと落ちたとき）は、同じ文書の 7. にあります。
+
 ### バックアップ
 
 `postgres-backup` が毎日 4 時（JST）に Postgres の 2 つの DB と、Postgres に
