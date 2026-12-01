@@ -97,6 +97,22 @@ nginx が返すものも、もとの Python のアプリと同じ見出し・同
 冒頭。わざと違えたところは [UPGRADE.ja.md](UPGRADE.ja.md) の 4.）。
 
 ### 依存の向き
+compose（いまの本番、1 台）と k8s（k3s。複数のノードへ分けるとき）は、同じ nginx のイメージを使い、環境変数だけを
+変える（既定は compose の値。compose は渡さない）。入口の `docker/nginx/15-sycs-env.envsh` が、テンプレートを埋める前に
+決め直して確かめる（[SETUP.ja.md](SETUP.ja.md) の 5.5）:
+
+- **上流の名前を引く DNS**（`SYCS_RESOLVER`）: 既定は Docker の 127.0.0.11。k8s では `auto` を渡し、`/etc/resolv.conf`
+  の最初の nameserver（クラスターの DNS）を使う。**nginx の resolver は resolv.conf の `search` を使わないので、k8s では
+  上流（`SYCS_ADMIN_UPSTREAM` など）を FQDN で書く**（`sycs-voldemort-admin.<名前空間>.svc.cluster.local:5001`。短い名前は
+  引けずに 502）。上流の名前はリクエストのたびに引く（上流が落ちていても nginx は起きる）のは compose と同じ
+- **働き手の数**（`SYCS_WORKER_PROCESSES`。既定 `auto`）: k8s で CPU の上限を付けるなら、上限に合わせた数を渡す
+  （`auto` はノードの CPU を数える）
+- **死活の確かめ口**（`SYCS_HEALTH_PORT`。既定 8081）: `/_nginx_health` に 204 を返すだけの口（上流には尋ねず、
+  アクセスログにも出さない）。k8s の probe 用で、compose ではホストに出さない
+- **信じるプロキシの帯域**は nginx には書いていない（`real_ip` は使わず、`X-Forwarded-For` に直の相手を足して渡すだけ。
+  決めるのはアプリの `TRUSTED_PROXY_CIDRS`・`METRICS_ALLOWED_CIDRS`）。k8s では nginx の Pod の帯域（k3s の既定
+  10.42.0.0/16）が既定の 172.16.0.0/12 に入らないので、アプリの側に足す
+
 
 ```
   apps/bot   ──▶  sycs-core, sycs-text, sycs-imaging

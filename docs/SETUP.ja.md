@@ -214,3 +214,18 @@ advisory lock を取れた 1 つだけが定期の仕事を受け持ちます（
   - `DJAUDIO_CACHE_DIR` を共有ストレージにする（または配信ノードを固定）
 
 ---
+### 5.5 nginx（`sycs-voldemort-nginx`。`docker/nginx/`）
+
+compose はふつう、上流の名前・許すホスト・HSTS だけを渡します（`docker-compose.yml` の `sycs-voldemort-nginx`）。
+下の表の後ろの 3 つは、k8s（k3s）で動かすときのためのもので、**compose では渡しません**（イメージの既定が、いままでの
+値です）。中身は `docker/nginx/sycs.conf.template` と `docker/nginx/15-sycs-env.envsh` の冒頭。
+
+| 変数 | 既定 | 説明 |
+|---|---|---|
+| `SYCS_ADMIN_UPSTREAM`・`SYCS_WEB_UPSTREAM`・`SYCS_CDN_UPSTREAM` | `sycs-voldemort-admin:5001` など | 上流（名前:口）。compose では `NGINX_ADMIN_UPSTREAM` などから渡す。**k8s では FQDN で書く**（`sycs-voldemort-admin.<名前空間>.svc.cluster.local:5001`。nginx の resolver は resolv.conf の `search` を使わないので、短い名前は引けずに 502） |
+| `SYCS_WEB_ALLOWED_HOSTS` | （compose は `ALLOWED_HOSTS` と同じ値） | nginx が自分で返す Web の答えで許すホスト |
+| `SYCS_SECURE_COOKIES` | `false` | 管理画面の `FLASK_SECURE_COOKIES` と同じ値 |
+| `SYCS_RESOLVER` | `127.0.0.11` | 上流の名前を引く DNS（Docker の中の DNS）。空か `auto` なら `/etc/resolv.conf` の最初の nameserver（IPv6 は `[ ]` で囲む）。k8s では `auto`。既定を `auto` にしないのは、compose の外（既定の bridge のネットワーク）で起こしたときに、ホストの DNS になってコンテナの名前が引けなくなるから |
+| `SYCS_WORKER_PROCESSES` | `auto` | nginx の働き手の数（`auto` か 1 以上の数。ほかは起動しない）。k8s で CPU の上限を付けるなら、その数に合わせる |
+| `SYCS_HEALTH_PORT` | `8081` | 死活の確かめ口（`GET /_nginx_health` に 204。上流には尋ねず、アクセスログにも出さない）。k8s の probe 用。1〜65535 で、5001・8000 以外。compose ではホストに出さない |
+
