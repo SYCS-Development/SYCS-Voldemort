@@ -1,5 +1,5 @@
-# source: adc3377f3d71cded1db1dbc729cba625e029b8c5
-# 自動で作ったもの（.github/workflows/k8s.yml の render）。手で直さない。元は deploy/k8s/overlays/prod-tunnel-cluster（main の adc3377f3d71cded1db1dbc729cba625e029b8c5）。
+# source: 1ebe7b24add1d0115a30f7afbb941c5869649b07
+# 自動で作ったもの（.github/workflows/k8s.yml の render）。手で直さない。元は deploy/k8s/overlays/prod-tunnel-cluster（main の 1ebe7b24add1d0115a30f7afbb941c5869649b07）。
 # Secret（sycs-postgres・sycs-app・sycs-cloudflared）と ConfigMap の sycs-site は入っていない（手で作る。docs/K8S.ja.md の 3.）。
 apiVersion: v1
 kind: Namespace
@@ -230,6 +230,11 @@ data:
   STATUSPAGE_COMPONENT_BOT: ""
   STATUSPAGE_COMPONENT_CDN: ""
   STATUSPAGE_COMPONENT_WEB: ""
+  STATUSPAGE_INCIDENT_BODY: ""
+  STATUSPAGE_INCIDENT_NAME: ""
+  STATUSPAGE_INCIDENT_NOTIFY: "false"
+  STATUSPAGE_INCIDENT_RESOLVED_BODY: ""
+  STATUSPAGE_INCIDENTS: "false"
   STATUSPAGE_INTERVAL_SECONDS: "60"
   STATUSPAGE_METRIC_ADMIN: ""
   STATUSPAGE_METRIC_DB: ""
@@ -245,7 +250,7 @@ kind: ConfigMap
 metadata:
   labels:
     app.kubernetes.io/part-of: sycs-voldemort
-  name: sycs-statuspage-report-env-htc4b76cb8
+  name: sycs-statuspage-report-env-6mm82gkbk7
   namespace: sycs
 ---
 apiVersion: v1
@@ -575,7 +580,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sukun-inu/sycs-voldemort-postgres-backup:sha-adc3377f3d71cded1db1dbc729cba625e029b8c5
+        image: ghcr.io/sukun-inu/sycs-voldemort-postgres-backup:sha-1ebe7b24add1d0115a30f7afbb941c5869649b07
         imagePullPolicy: Always
         name: postgres-backup
         resources:
@@ -684,11 +689,11 @@ spec:
               optional: true
         envFrom:
         - configMapRef:
-            name: sycs-statuspage-report-env-htc4b76cb8
+            name: sycs-statuspage-report-env-6mm82gkbk7
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sukun-inu/sycs-voldemort-statuspage-report:sha-adc3377f3d71cded1db1dbc729cba625e029b8c5
+        image: ghcr.io/sukun-inu/sycs-voldemort-statuspage-report:sha-1ebe7b24add1d0115a30f7afbb941c5869649b07
         imagePullPolicy: Always
         name: statuspage-report
         resources:
@@ -813,7 +818,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sukun-inu/sycs-voldemort-admin-rs:sha-adc3377f3d71cded1db1dbc729cba625e029b8c5
+        image: ghcr.io/sukun-inu/sycs-voldemort-admin-rs:sha-1ebe7b24add1d0115a30f7afbb941c5869649b07
         imagePullPolicy: Always
         livenessProbe:
           failureThreshold: 6
@@ -1096,7 +1101,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sukun-inu/sycs-voldemort-cdn-rs:sha-adc3377f3d71cded1db1dbc729cba625e029b8c5
+        image: ghcr.io/sukun-inu/sycs-voldemort-cdn-rs:sha-1ebe7b24add1d0115a30f7afbb941c5869649b07
         imagePullPolicy: Always
         livenessProbe:
           failureThreshold: 6
@@ -1202,7 +1207,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sukun-inu/sycs-voldemort-nginx:sha-adc3377f3d71cded1db1dbc729cba625e029b8c5
+        image: ghcr.io/sukun-inu/sycs-voldemort-nginx:sha-1ebe7b24add1d0115a30f7afbb941c5869649b07
         imagePullPolicy: Always
         lifecycle:
           preStop:
@@ -1327,7 +1332,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sukun-inu/sycs-voldemort-web-rs:sha-adc3377f3d71cded1db1dbc729cba625e029b8c5
+        image: ghcr.io/sukun-inu/sycs-voldemort-web-rs:sha-1ebe7b24add1d0115a30f7afbb941c5869649b07
         imagePullPolicy: Always
         livenessProbe:
           failureThreshold: 6
