@@ -57,3 +57,7 @@ memory/
 # 実在の利用者の声そのもので、1本 400MB を超える。git add . の巻き添えで
 # 公開リポジトリへ載る事故を、ここで止める。
 test-data/
+
+# k8s の ConfigMap の元（秘密でない設定だけ。秘密は Secret で渡す。tests/test_k8s_manifests.py が秘密の値が無いことを確かめる）
+!deploy/k8s/base/env/
+!deploy/k8s/base/env/*.env
