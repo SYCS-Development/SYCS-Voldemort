@@ -12,6 +12,7 @@ URL のまま届くようにする）。本物の Statuspage へは出ない。
                         （sycs_bot_gateway_latency_seconds）は、0（落ちた）でも出す。本物も、Bot が最後に報告した
                         数を 2 分残すので
     admin               down なら、ログイン画面が 503 を返す
+    web-delay-ms        /health が答える前に待つミリ秒（Web だけを遅くして、遅いほうを送ることを確かめる）
     component-<ID>      その ID のコンポーネントの、いまの状態（PATCH で書き換わる）
     requests.log        API（/v1/…）に来た要求。1 行に 1 つの JSON
 
@@ -22,6 +23,7 @@ import json
 import re
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -73,6 +75,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self.answer(200, "<title>ログイン - SYCS Voldemort</title>")
         elif self.path == "/health":
+            time.sleep(int(state("web-delay-ms", "0")) / 1000)
             # 本物の Web と同じく、許したホスト（localhost）でなければ 400 で断る。
             if self.headers.get("Host") == "localhost":
                 self.answer(200, '{"status":"ok"}', "application/json")

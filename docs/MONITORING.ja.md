@@ -213,6 +213,7 @@ docker compose logs sycs-voldemort | tail -30
 | 管理画面 | nginx を通したログイン画面が 200 を返すか | 状態・応答時間 |
 | Web | nginx を通した `/health` が 200 を返すか | 状態・応答時間 |
 | 配信 | 管理画面の `/metrics` の `sycs_up{app="cdn"}` | 状態 |
+| （部品なし）nginx | 上の管理画面と Web の応答時間のうち、遅いほう（どちらも nginx を通して呼んでいる） | グラフの点（サイトの応答時間を 1 本にまとめたいとき） |
 | （部品なし）Discord への ping | 管理画面の `/metrics` の `sycs_bot_gateway_latency_seconds`（Bot が測った、Discord のゲートウェイとの往復） | グラフの点 |
 | （部品なし）DB | Postgres につないで、軽い問い合わせを 1 つ流す | グラフの点（つなぎはじめてから答えが返るまで） |
 
@@ -260,12 +261,13 @@ Statuspage の側で、部品（Components）と応答時間の入れ物（Your 
 | `STATUSPAGE_COMPONENT_CDN` | （空） | 配信の部品の ID |
 | `STATUSPAGE_METRIC_ADMIN` | （空） | 管理画面の応答時間の ID（System metrics の Edit に出る `metric_id`）。空なら送らない |
 | `STATUSPAGE_METRIC_WEB` | （空） | Web の応答時間の ID |
+| `STATUSPAGE_METRIC_NGINX` | （空） | nginx（管理画面と Web のうち遅いほう）の応答時間の ID |
 | `STATUSPAGE_METRIC_GATEWAY` | （空） | Discord への ping の ID |
 | `STATUSPAGE_METRIC_DB` | （空） | DB の応答時間の ID |
 | `STATUSPAGE_INTERVAL_SECONDS` | `60` | 確かめる間隔。Statuspage は点を 30 秒の刻みに丸めるので、30 より短くしても点は増えない |
 | `STATUSPAGE_WEB_HOST` | `localhost` | Web に名乗る Host。**`ALLOWED_HOSTS` に入っているものにすること**（入っていないと Web が 400 で断り、動いているのに「落ちた」と送る） |
 
-**Statuspage の無料のプランは、メトリクスが 2 つまでです。** 上の 4 つのうち、出したい 2 つにだけ ID を入れます
+**Statuspage の無料のプランは、メトリクスが 2 つまでです。** 上の 5 つのうち、出したい 2 つにだけ ID を入れます
 （空のものは、測りはしますが送りません）。
 
 DB を見るために、`statuspage-report` は Postgres のパスワードのファイル（`shared_secrets`）を読み取り専用で

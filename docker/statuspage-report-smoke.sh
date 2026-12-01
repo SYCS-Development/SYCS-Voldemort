@@ -19,6 +19,7 @@
 #   - /metrics に行が無い（分からない）あいだは、落ちたことにも、戻ったことにもしない
 #   - Statuspage でメンテナンス中にしてあるあいだは書き換えず、外されたら送る
 #   - 落ちているあいだは、応答時間の点を送らない
+#   - nginx（サイト）の応答時間は、管理画面と Web のうち遅いほうを送る
 #   - Discord への ping は、Bot が動いていると見えた回にだけ送る（落ちたあとも /metrics に残る数を送らない）
 #   - DB につないで応答時間を送る。ロック待ちが続いたら詰まり気味と言い、解けたら解けたと言う。DB が止まったら、
 #     つながらないと言って点を送らない
@@ -162,6 +163,8 @@ wait_for 30 "鍵が空の構成で、状態を決めない" logged "配信: oper
 echo "1. 鍵が空: 既定の URL で届いて測り（DB にも、鍵の置き場のパスワードでつながる）、API は 1 度も呼ばない"
 
 # 2. 鍵あり。応答時間を送る。状態は Statuspage と同じ（operational）なので、書き換えない。
+#    Web だけを 300 ミリ秒遅くしておく（nginx の応答時間が、遅いほうになることを見るため）。
+set_state web-delay-ms 300
 start \
     -e STATUSPAGE_API_BASE=http://sycs-voldemort-nginx:5001/v1 \
     -e STATUSPAGE_API_KEY=smoke-only-key \
@@ -172,10 +175,16 @@ start \
     -e STATUSPAGE_COMPONENT_CDN=ccdn \
     -e STATUSPAGE_METRIC_ADMIN=madmin \
     -e STATUSPAGE_METRIC_WEB=mweb \
+    -e STATUSPAGE_METRIC_NGINX=mnginx \
     -e STATUSPAGE_METRIC_GATEWAY=mgateway \
     -e STATUSPAGE_METRIC_DB=mdb
 wait_for 30 "管理画面の応答時間が来ない" asked POST /metrics/madmin/data
 wait_for 30 "Web の応答時間が来ない" asked POST /metrics/mweb/data
+# nginx の応答時間は、遅いほう（300 ミリ秒遅くした Web）の数。管理画面のほう（数ミリ秒）が 1 つでも来ていたら落とす。
+wait_for 30 "nginx の応答時間が来ない" asked POST /metrics/mnginx/data
+requests | grep -F "$PAGE/metrics/mnginx/data" | grep -vqE '\\"value\\":[3-9][0-9][0-9]\}\}"\}$' &&
+    fail "nginx の応答時間が、遅いほう（300 ミリ秒より上）でない"
+set_state web-delay-ms 0
 # Discord への ping は、/metrics の 0.0432 秒が 43 ミリ秒になって来る。
 wait_for 30 "Discord への ping が 43 ミリ秒で来ない" asked POST /metrics/mgateway/data '\"value\":43}'
 wait_for 30 "DB の応答時間が来ない" asked POST /metrics/mdb/data
@@ -187,7 +196,7 @@ requests | grep -F "$PAGE/metrics/" | grep -vqE '"authorization": "OAuth smoke-o
 for id in cbot cadmin cweb ccdn; do
     asked GET "/components/$id" || fail "$id のいまの状態を読んでいない"
 done
-echo "2. 鍵あり: 応答時間・Discord への ping・DB の応答時間を鍵を付けて送り、状態は同じなので書き換えない"
+echo "2. 鍵あり: 応答時間（nginx は遅いほう）・Discord への ping・DB の応答時間を鍵を付けて送り、状態は同じなので書き換えない"
 
 # 3. /metrics に Bot の行が無い（分からない）。動いていたものを、落ちたことにしない。
 set_state bot absent
