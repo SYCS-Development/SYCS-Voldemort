@@ -8,7 +8,9 @@ URL のまま届くようにする）。本物の Statuspage へは出ない。
 
 状態はファイルで持つ（確かめる側が `docker exec` で書き換え、受けた要求を読む）。
 
-    bot                 /metrics の sycs_up{app="bot"} の値。absent なら行を出さない
+    bot                 /metrics の sycs_up{app="bot"} の値。absent なら行を出さない。Discord への ping
+                        （sycs_bot_gateway_latency_seconds）は、0（落ちた）でも出す。本物も、Bot が最後に報告した
+                        数を 2 分残すので
     admin               down なら、ログイン画面が 503 を返す
     component-<ID>      その ID のコンポーネントの、いまの状態（PATCH で書き換わる）
     requests.log        API（/v1/…）に来た要求。1 行に 1 つの JSON
@@ -81,6 +83,7 @@ class Handler(BaseHTTPRequestHandler):
             bot = state("bot", "1")
             if bot != "absent":
                 lines.append(f'sycs_up{{app="bot"}} {bot}')
+                lines.append('sycs_bot_gateway_latency_seconds{app="bot"} 0.0432')
             self.answer(200, "\n".join(lines) + "\n")
         else:
             self.answer(404, "not found")

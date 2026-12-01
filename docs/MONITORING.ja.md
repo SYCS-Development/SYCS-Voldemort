@@ -213,6 +213,8 @@ docker compose logs sycs-voldemort | tail -30
 | 管理画面 | nginx を通したログイン画面が 200 を返すか | 状態・応答時間 |
 | Web | nginx を通した `/health` が 200 を返すか | 状態・応答時間 |
 | 配信 | 管理画面の `/metrics` の `sycs_up{app="cdn"}` | 状態 |
+| （部品なし）Discord への ping | 管理画面の `/metrics` の `sycs_bot_gateway_latency_seconds`（Bot が測った、Discord のゲートウェイとの往復） | グラフの点 |
+| （部品なし）DB | Postgres につないで、軽い問い合わせを 1 つ流す | グラフの点（つなぎはじめてから答えが返るまで） |
 
 - **状態は、変わったときだけ送ります。** 3 回続けて落ちていたら `major_outage`、2 回続けて動いていたら
   `operational`。1 回の取りこぼし（再デプロイの数秒）では赤くしません
@@ -221,6 +223,12 @@ docker compose logs sycs-voldemort | tail -30
   （[Display historical uptime of components](https://support.atlassian.com/statuspage/docs/display-historical-uptime-of-components)）
 - **応答時間は、毎回 1 点送ります。** 落ちている回は送りません（0 や時間切れの秒数を送ると、グラフが「速くなった」
   「10 秒かかった」と読めてしまう。送らなければ、線がそこで途切れます）
+- **Discord への ping は、Bot が動いていると見えた回にだけ送ります。** Bot が落ちても、最後に報告した数は
+  `/metrics` に 2 分残ります。それを送ると、落ちているあいだも「速くつながっている」線が伸びます
+- **DB は、応答時間のほかに、詰まり気味かを見てログに言います**（Statuspage へは送りません）。つないでいる数が
+  上限（`max_connections`）の 8 割に届くか、ロック待ちが 1 件でもある状態が 2 回続いたら
+  `DB: 詰まり気味（つないでいる数 …/…・ロック待ち … 件）`、解けたら `DB: 詰まりが解けた（…）`。読み取り専用でつなぎ、
+  `pg_stat_activity` を読むだけで、表には触りません（5 秒で打ち切ります）
 - **Statuspage で「Under maintenance」にしてあるあいだは、書き換えません。** 予告した作業の前に手で
   メンテナンス中にしておけば、作業のあいだに赤くならず、稼働率も落ちません。外したら、次の回から送ります
 - **`/metrics` に行が無いあいだは、Bot と配信を動かしません。** 管理画面が落ちて読めない・Valkey が落ちている・
@@ -232,6 +240,9 @@ docker compose logs sycs-voldemort | tail -30
 - **サーバーごと落ちたとき（電源・回線・Docker）は、`statuspage-report` も一緒に止まるので、ページは最後に送った
   状態のまま残ります。** 応答時間のグラフが途切れることでしか分かりません。外から見張る仕組みは、いまはありません
 - 応答時間は、同じサーバーの中から測ったものです。見に来た人の回線と Cloudflare のぶんは入りません
+- DB の応答時間には、つなぐ時間（認証と、Postgres が接続 1 本のためにプロセスを起こす時間）が入っています。アプリは
+  つないだままの接続を使い回すので、アプリが 1 回の問い合わせで待つ時間より長く出ます。見るのは、数そのものより
+  「ふだんより伸びたか」です
 - 管理画面が落ちているあいだは `/metrics` を読めないので、Bot と配信は「分からない」のまま、最後の状態が残ります
 
 ### 7.3 設定
@@ -249,8 +260,16 @@ Statuspage の側で、部品（Components）と応答時間の入れ物（Your 
 | `STATUSPAGE_COMPONENT_CDN` | （空） | 配信の部品の ID |
 | `STATUSPAGE_METRIC_ADMIN` | （空） | 管理画面の応答時間の ID（System metrics の Edit に出る `metric_id`）。空なら送らない |
 | `STATUSPAGE_METRIC_WEB` | （空） | Web の応答時間の ID |
+| `STATUSPAGE_METRIC_GATEWAY` | （空） | Discord への ping の ID |
+| `STATUSPAGE_METRIC_DB` | （空） | DB の応答時間の ID |
 | `STATUSPAGE_INTERVAL_SECONDS` | `60` | 確かめる間隔。Statuspage は点を 30 秒の刻みに丸めるので、30 より短くしても点は増えない |
 | `STATUSPAGE_WEB_HOST` | `localhost` | Web に名乗る Host。**`ALLOWED_HOSTS` に入っているものにすること**（入っていないと Web が 400 で断り、動いているのに「落ちた」と送る） |
+
+**Statuspage の無料のプランは、メトリクスが 2 つまでです。** 上の 4 つのうち、出したい 2 つにだけ ID を入れます
+（空のものは、測りはしますが送りません）。
+
+DB を見るために、`statuspage-report` は Postgres のパスワードのファイル（`shared_secrets`）を読み取り専用で
+付けています。つなぎ先（`POSTGRES_HOST` など）は compose に書いてあり、ふつうは変えません。
 
 **鍵は、ページの中身を書き換えられる鍵です。** `.env` のほかには置かないでください（リポジトリ・チャット・
 スクリーンショット）。漏れたら、API info でその鍵を消して、作り直してください（消した鍵は使えなくなります）。
@@ -268,12 +287,14 @@ docker logs sycs-voldemort-statuspage-report | tail -20
 |---|---|
 | `STATUSPAGE_API_KEY が空なので、測るだけで Statuspage へは送らない` | 鍵を入れていない。測ってはいる |
 | `60 秒おきに確かめて、…のページ <ID> へ送る` | 送る構成で起きた |
-| `見えた状態: Bot=up 管理画面=up Web=up 配信=up（応答: …）` | いま見えているもの。**変わったときだけ**出る |
+| `見えた状態: Bot=up 管理画面=up Web=up 配信=up DB=up（応答: …）` | いま見えているもの。**変わったときだけ**出る。DB は `up`・`busy`（詰まり気味）・`down` |
+| `DB: 詰まり気味（つないでいる数 …/…・ロック待ち … 件）` | 7.1 のとおり。なったときと、解けたとき（`DB: 詰まりが解けた`）に 1 回ずつ出る |
+| `DB: つながらない（…）` | Postgres に届かないか、パスワードのファイルを読めない。かっこの中が psql の言った理由 |
 | `Bot: operational → major_outage を送った` | Statuspage を書き換えた |
 | `Bot: Statuspage はもう operational（送らない）` | 起きたときに読んだら、もう同じだった |
 | `…: Statuspage でメンテナンス中にしてあるので、… を送らない` | 7.1 のとおり、手を出していない |
 | `…を送れない（HTTP 401: …）` | 鍵が違う。API info の鍵を確かめる |
-| `…を送れない（HTTP 404: …）` | ページか部品の ID が違う |
+| `…を送れない（HTTP 404: …）` | ページか部品・メトリクスの ID が違う（Statuspage の側で消したものの ID が残っているときも） |
 | `/metrics を読めない（…）` | 管理画面に届かないか、403（下） |
 
 `/metrics` が 403 のときは、5. と同じで接続元が `METRICS_ALLOWED_CIDRS` に入っていません。`statuspage-report` は

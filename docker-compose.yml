@@ -555,15 +555,18 @@ services:
   # 置いたもの。STATUSPAGE_IMAGE・STATUSPAGE_PULL_POLICY は Bot と同じ使い方。
   #
   # **STATUSPAGE_API_KEY が空なら、測るだけで外へは何も送らない**（既定。ページを持たないなら、何も設定しなくてよい）。
-  # 送る先は api.statuspage.io だけ。ホストに口は出さず、ボリュームも持たない（覚えるのは /tmp の中だけで、起き直したら
-  # Statuspage のいまの状態を読み直す）。
+  # 送る先は api.statuspage.io だけ。ホストに口は出さず、自分のボリュームも持たない（覚えるのは /tmp の中だけで、
+  # 起き直したら Statuspage のいまの状態を読み直す）。付けるのは、Postgres のパスワードを読むための shared_secrets だけ。
   statuspage-report:
     image: ${STATUSPAGE_IMAGE:-ghcr.io/sukun-inu/sycs-voldemort-statuspage-report:main}
     pull_policy: ${STATUSPAGE_PULL_POLICY:-always}
     container_name: sycs-voldemort-statuspage-report
     restart: unless-stopped
-    # 起きる順だけ揃える。相手が落ちていても、ここは起きたまま「落ちている」と見るのが仕事。
+    # 起きる順だけ揃える。相手が落ちていても、ここは起きたまま「落ちている」と見るのが仕事（だから、Postgres が
+    # healthy になるのは待たない。待つのは、パスワードのファイルができることだけ）。
     depends_on:
+      postgres-secret-init:
+        condition: service_completed_successfully
       sycs-voldemort-nginx:
         condition: service_started
     environment:
@@ -579,11 +582,25 @@ services:
       # 応答時間のメトリクスの ID（Your page → System metrics の各行の Edit に出る metric_id）。空のものは送らない。
       - STATUSPAGE_METRIC_ADMIN=${STATUSPAGE_METRIC_ADMIN:-}
       - STATUSPAGE_METRIC_WEB=${STATUSPAGE_METRIC_WEB:-}
+      # Discord への ping（Bot が測った、ゲートウェイとの往復）と、DB の応答時間（つないで答えが返るまで）。
+      # **Statuspage の無料のプランは、メトリクスが 2 つまで。** 4 つのうち、出したい 2 つにだけ ID を入れる。
+      - STATUSPAGE_METRIC_GATEWAY=${STATUSPAGE_METRIC_GATEWAY:-}
+      - STATUSPAGE_METRIC_DB=${STATUSPAGE_METRIC_DB:-}
       # 確かめる間隔（秒）。Statuspage は応答時間の点を 30 秒の刻みに丸めるので、30 より短くしても点は増えない。
       - STATUSPAGE_INTERVAL_SECONDS=${STATUSPAGE_INTERVAL_SECONDS:-60}
       # Web に名乗る Host。上の sycs-voldemort-web の ALLOWED_HOSTS に入っているものにすること（入っていないと、
       # Web が 400 で断り、動いているのに「落ちた」と送る）。既定の localhost は、ALLOWED_HOSTS の既定に入っている。
       - STATUSPAGE_WEB_HOST=${STATUSPAGE_WEB_HOST:-localhost}
+      # DB が詰まっていないかを見るために、つなぐ先（バックアップと同じ書き方）。読み取り専用でつなぎ、
+      # pg_stat_activity を読むだけ（表には触らない）。
+      - POSTGRES_HOST=postgres
+      - POSTGRES_PORT=5432
+      - POSTGRES_USER=${POSTGRES_USER:-metal_user}
+      - POSTGRES_DB=${POSTGRES_DB:-metal_prices}
+      - POSTGRES_PASSWORD_FILE=/shared/postgres_password
+    volumes:
+      # Postgres のパスワードを読むためだけ。読み取り専用で付ける。
+      - shared_secrets:/shared:ro
     security_opt:
       - no-new-privileges:true
     read_only: true

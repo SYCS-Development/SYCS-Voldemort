@@ -17,8 +17,8 @@
 #   - 配信: 置き場のファイルが、nginx を通して落とせる（Rust の配信がリンクを確かめ、nginx が送る）
 #   - /metrics: サーバーの中（Netdata の立場）からは読めて、全部のプロセスの死活が 1。**外から来た要求
 #     （X-Forwarded-For に外の IP）は 403**（内部の数を外に出さない）
-#   - 稼働状況ページへ送る係（statuspage-report）: compose の名前のまま、管理画面・Web・/metrics に届いて測れている。
-#     鍵は空なので、測るだけで Statuspage へは出ない
+#   - 稼働状況ページへ送る係（statuspage-report）: compose の名前のまま、管理画面・Web・/metrics・Postgres に届いて
+#     測れている。鍵は空なので、測るだけで Statuspage へは出ない
 #   - バックアップ: 同じ Postgres・同じパスワードのファイルで、1 本取れている
 #   - 空の DB から立てても、表ができている（相場の DB は Rust の Web が、設定の表は Rust の管理画面が作る。Python は
 #     無い）。DB を読む API が答える
@@ -187,13 +187,14 @@ done
 # 外から来た要求（Cloudflare のトンネルは、見に来た人の IP を X-Forwarded-For に付ける）には見せない。
 fetch "$ADMIN/metrics" -H 'X-Forwarded-For: 203.0.113.5'
 status_is 403 "外からの /metrics"
-# 稼働状況ページへ送る係（statuspage-report）も、compose の名前のまま管理画面・Web・/metrics に届いている。ここで
-# 見ているのは、その係の既定の URL・Web に名乗る Host・/metrics の許可範囲（METRICS_ALLOWED_CIDRS）が、この compose と
-# 噛み合っていること。Bot は立てていないので、Bot の行は /metrics に無い（unknown）。
+# 稼働状況ページへ送る係（statuspage-report）も、compose の名前のまま管理画面・Web・/metrics・Postgres に届いている。
+# ここで見ているのは、その係の既定の URL・Web に名乗る Host・/metrics の許可範囲（METRICS_ALLOWED_CIDRS）・Postgres の
+# つなぎ先とパスワードのファイルが、この compose と噛み合っていること。Bot は立てていないので、Bot の行は /metrics に
+# 無い（unknown）。
 tries=0
-until docker logs sycs-voldemort-statuspage-report 2>&1 | grep -qF "見えた状態: Bot=unknown 管理画面=up Web=up 配信=up"; do
+until docker logs sycs-voldemort-statuspage-report 2>&1 | grep -qF "見えた状態: Bot=unknown 管理画面=up Web=up 配信=up DB=up"; do
     tries=$((tries + 1))
-    [ "$tries" -lt 40 ] || fail "statuspage-report: 40 秒待っても、管理画面・Web・配信が up に見えない: $(docker logs sycs-voldemort-statuspage-report 2>&1 | tail -n 5)"
+    [ "$tries" -lt 40 ] || fail "statuspage-report: 40 秒待っても、管理画面・Web・配信・DB が up に見えない: $(docker logs sycs-voldemort-statuspage-report 2>&1 | tail -n 5)"
     sleep 1
 done
 docker logs sycs-voldemort-statuspage-report 2>&1 | grep -qF "STATUSPAGE_API_KEY が空なので、測るだけで Statuspage へは送らない" \
