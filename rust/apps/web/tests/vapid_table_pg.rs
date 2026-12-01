@@ -207,7 +207,10 @@ async fn the_public_key_file_is_kept_as_it_is() {
     let got = load(dir.path(), &pool, no_generation).await;
     assert_eq!(got.origin, KeyOrigin::ImportedFiles);
     assert_eq!(got.config.public_key.as_deref(), Some("handed-out-before"));
-    assert_eq!(stored_public(&pool).await.as_deref(), Some("handed-out-before"));
+    assert_eq!(
+        stored_public(&pool).await.as_deref(),
+        Some("handed-out-before")
+    );
 }
 
 /// 表もファイルも空の 2 台が同時に起きても、同じ鍵に決まること（片方が作って置き、もう片方はそれを読む）。

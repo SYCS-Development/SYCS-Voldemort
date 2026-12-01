@@ -306,9 +306,9 @@ fn mirror_to_file(settings_dir: &Path, secret_file: &Path, secret: &str) {
             secret_file.display()
         ),
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
-        Err(e) => info!(
-            "表のセッションシークレットをファイルに書けませんでした（表の鍵で動きます）: {e}"
-        ),
+        Err(e) => {
+            info!("表のセッションシークレットをファイルに書けませんでした（表の鍵で動きます）: {e}")
+        }
     }
 }
 
@@ -349,7 +349,9 @@ pub async fn resolve_shared(
                     secret_file.display()
                 ),
                 Origin::Generated => {
-                    info!("セッションシークレットを生成して表（admin_session_secret）に保存しました");
+                    info!(
+                        "セッションシークレットを生成して表（admin_session_secret）に保存しました"
+                    );
                 }
                 _ => {}
             }

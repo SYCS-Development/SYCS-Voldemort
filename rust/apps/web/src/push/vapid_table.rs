@@ -384,7 +384,11 @@ mod tests {
     /// この表は Alembic の表の名前に入らない（版の確かめの「空の DB」「表が一部だけ」の見分けを変えない）。
     #[test]
     fn the_table_is_not_an_alembic_table() {
-        assert!(!crate::schema::alembic_tables().iter().any(|name| name == TABLE));
+        assert!(
+            !crate::schema::alembic_tables()
+                .iter()
+                .any(|name| name == TABLE)
+        );
     }
 
     /// 起動のときのやり直しは、全部届かなくても 20 秒より前に諦める（起動を長く止めない）。
@@ -405,7 +409,11 @@ mod tests {
         assert!(!keys.exists(), "無ければ置き場も作らない");
         let secret = SecretKey::from_slice(&[7u8; 32]).unwrap();
         fs::create_dir_all(&keys).unwrap();
-        fs::write(keys.join(PRIVATE_KEY_FILE), private_key_pem(&secret).unwrap()).unwrap();
+        fs::write(
+            keys.join(PRIVATE_KEY_FILE),
+            private_key_pem(&secret).unwrap(),
+        )
+        .unwrap();
         fs::write(keys.join(PUBLIC_KEY_FILE), " \r\n").unwrap();
         let files = read_key_files(&keys).unwrap().unwrap();
         assert_eq!(files.public_key, public_key_b64url(&secret));
@@ -422,10 +430,7 @@ mod tests {
             "公開鍵のファイルの中身は確かめずに使う（前と同じ）"
         );
         fs::write(keys.join(PRIVATE_KEY_FILE), "not a key").unwrap();
-        assert!(matches!(
-            read_key_files(&keys),
-            Err(VapidError::Key { .. })
-        ));
+        assert!(matches!(read_key_files(&keys), Err(VapidError::Key { .. })));
     }
 
     /// 表の鍵の `private_key`（生の 32 バイトの base64url）は、送るときの読み方で同じ秘密鍵に戻る。

@@ -168,10 +168,7 @@ async fn two_admins_starting_together_agree() {
     assert_eq!(origins, [Origin::Generated, Origin::Table]);
     assert_eq!(stored(&pool).await.as_deref(), Some(left.secret.as_str()));
     for dir in [a.path(), b.path()] {
-        assert_eq!(
-            std::fs::read_to_string(file_of(dir)).unwrap(),
-            left.secret
-        );
+        assert_eq!(std::fs::read_to_string(file_of(dir)).unwrap(), left.secret);
     }
 }
 
@@ -192,7 +189,10 @@ async fn the_table_wins_over_a_different_file() {
             origin: Origin::Table
         }
     );
-    assert_eq!(std::fs::read_to_string(file_of(dir.path())).unwrap(), key('f'));
+    assert_eq!(
+        std::fs::read_to_string(file_of(dir.path())).unwrap(),
+        key('f')
+    );
 }
 
 /// 環境変数があれば、表にもファイルにも触らないこと。
@@ -246,7 +246,10 @@ async fn without_the_database_nothing_new_is_kept() {
             origin: Origin::Temporary
         }
     );
-    assert!(!file_of(empty.path()).exists(), "その場限りの鍵はファイルに書かない");
+    assert!(
+        !file_of(empty.path()).exists(),
+        "その場限りの鍵はファイルに書かない"
+    );
     let broken = tempfile::tempdir().unwrap();
     std::fs::write(file_of(broken.path()), b"\xff\xfe abc").unwrap();
     assert!(

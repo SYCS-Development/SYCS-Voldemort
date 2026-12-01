@@ -369,7 +369,10 @@ pub fn private_key_pem(secret: &SecretKey) -> Result<String, String> {
 }
 
 /// 秘密鍵のファイルを新しく作る（0600。ほかのプロセスが先に作っていたら、そちらを読む）。答えは置いた鍵。
-pub(super) fn write_new_private_key(path: &Path, secret: &SecretKey) -> Result<SecretKey, VapidError> {
+pub(super) fn write_new_private_key(
+    path: &Path,
+    secret: &SecretKey,
+) -> Result<SecretKey, VapidError> {
     let pem = private_key_pem(secret).map_err(|reason| VapidError::Key {
         path: path.to_path_buf(),
         reason: format!("PKCS#8 の PEM にできません: {reason}"),
