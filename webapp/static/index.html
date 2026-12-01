@@ -210,8 +210,11 @@
 
             <!-- 金属ごとのカード。チャートの道具のボタンは data-chart（どの金属か）と data-chart-action（何をするか）で
                  app.js が探す。拡大表示のときは data-chart-block の塊ごとダイアログへ移し、data-maximized を付ける
-                 （付いている間だけ、グラフが縦いっぱいに伸びる）。 -->
-            <div class="grid gap-4">
+                 （付いている間だけ、グラフが縦いっぱいに伸びる）。
+                 カードを並べる格子は grid-cols-1、塊は min-w-0 にしておく: グラフは幅を px で持つので、列を決めない
+                 格子（列が中身の幅より縮まない）だと、拡大表示から戻したとき・窓を狭めたときに、グラフが大きいまま
+                 カードからはみ出す（縮んだことがグラフに伝わらない）。 -->
+            <div class="grid grid-cols-1 gap-4">
               <article class="group/metal card bg-base-100 shadow-sm" data-metal="gold">
                 <div class="card-body gap-3 p-4 sm:p-5">
                   <div class="flex flex-wrap items-center justify-between gap-2">
@@ -236,7 +239,7 @@
                     <span id="goldWidgetMeta" class="ms-auto text-xs text-base-content/60">-</span>
                   </div>
                   <div id="goldWidgetForecastNote" class="rounded-box bg-base-200 px-4 py-3 text-sm" hidden></div>
-                  <div class="group/chart flex flex-col data-maximized:min-h-0 data-maximized:flex-1" data-chart-block="gold">
+                  <div class="group/chart flex min-w-0 flex-col data-maximized:min-h-0 data-maximized:flex-1" data-chart-block="gold">
                     <div class="relative h-52 overflow-hidden sm:h-64 group-data-maximized/chart:min-h-0 group-data-maximized/chart:flex-1">
                       <div class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-2 bg-base-100/85 text-sm text-base-content/70 opacity-0 transition-opacity duration-150 group-aria-busy/metal:opacity-100 motion-reduce:transition-none" aria-hidden="true">
                         <span class="loading loading-spinner loading-sm motion-reduce:hidden" role="status" aria-hidden="true"></span>
@@ -278,7 +281,7 @@
                     <span id="silverWidgetMeta" class="ms-auto text-xs text-base-content/60">-</span>
                   </div>
                   <div id="silverWidgetForecastNote" class="rounded-box bg-base-200 px-4 py-3 text-sm" hidden></div>
-                  <div class="group/chart flex flex-col data-maximized:min-h-0 data-maximized:flex-1" data-chart-block="silver">
+                  <div class="group/chart flex min-w-0 flex-col data-maximized:min-h-0 data-maximized:flex-1" data-chart-block="silver">
                     <div class="relative h-52 overflow-hidden sm:h-64 group-data-maximized/chart:min-h-0 group-data-maximized/chart:flex-1">
                       <div class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-2 bg-base-100/85 text-sm text-base-content/70 opacity-0 transition-opacity duration-150 group-aria-busy/metal:opacity-100 motion-reduce:transition-none" aria-hidden="true">
                         <span class="loading loading-spinner loading-sm motion-reduce:hidden" role="status" aria-hidden="true"></span>
@@ -320,7 +323,7 @@
                     <span id="platinumWidgetMeta" class="ms-auto text-xs text-base-content/60">-</span>
                   </div>
                   <div id="platinumWidgetForecastNote" class="rounded-box bg-base-200 px-4 py-3 text-sm" hidden></div>
-                  <div class="group/chart flex flex-col data-maximized:min-h-0 data-maximized:flex-1" data-chart-block="platinum">
+                  <div class="group/chart flex min-w-0 flex-col data-maximized:min-h-0 data-maximized:flex-1" data-chart-block="platinum">
                     <div class="relative h-52 overflow-hidden sm:h-64 group-data-maximized/chart:min-h-0 group-data-maximized/chart:flex-1">
                       <div class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-2 bg-base-100/85 text-sm text-base-content/70 opacity-0 transition-opacity duration-150 group-aria-busy/metal:opacity-100 motion-reduce:transition-none" aria-hidden="true">
                         <span class="loading loading-spinner loading-sm motion-reduce:hidden" role="status" aria-hidden="true"></span>

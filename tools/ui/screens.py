@@ -438,6 +438,75 @@ def maximize_gold_chart(page) -> None:
     page.wait_for_timeout(600)
 
 
+# 金のグラフと、その入れ物（カード）の幅。グラフは幅を px で持つ（Lightweight Charts が、入れ物の大きさの変化を
+# 見て付け直す）ので、入れ物が縮んだことがグラフに伝わらないと、大きいままカードからはみ出す。
+CHART_WIDTHS = """() => {
+  const chart = document.querySelector("#goldChart");
+  const inner = chart.querySelector("table, canvas");
+  const card = document.querySelector('article[data-metal="gold"]');
+  const page = document.documentElement;
+  return {
+    chart: Math.round(chart.getBoundingClientRect().width),
+    inner: inner ? Math.round(inner.getBoundingClientRect().width) : 0,
+    card: Math.round(card.getBoundingClientRect().width),
+    column: Math.round(card.parentElement.getBoundingClientRect().width),
+    overflow: page.scrollWidth - page.clientWidth,
+  };
+}"""
+
+
+def chart_widths(page, when: str) -> dict:
+    """グラフの幅を測り、入れ物に収まっていなければ例外にする（その場面の失敗になる）。
+
+    見るのは 3 つ: グラフがカードより広くない・カードが、カードを並べる列より広くない（パソコンの幅では、はみ出した
+    カードが隣の列に重なるだけで、ページは横に伸びない。ページの幅だけ見ていると見逃す）・ページが横に伸びていない。
+    """
+    page.wait_for_timeout(600)
+    widths = page.evaluate(CHART_WIDTHS)
+    fits = widths["inner"] <= widths["chart"] + 1 and widths["chart"] <= widths["card"]
+    if not fits or widths["card"] > widths["column"] + 1 or widths["overflow"] > 1:
+        raise RuntimeError(f"{when}、グラフが入れ物に収まっていない: {widths}")
+    return widths
+
+
+def restore_gold_chart(page) -> None:
+    """金のグラフを拡大表示にしてから閉じ、元の幅に戻ることを確かめる（撮るのは、戻したあと）。
+
+    2026-12-01 に本番で、拡大表示から戻してもグラフが大きいまま、カードからはみ出した。カードを並べる格子が
+    中身の幅より縮まない作りで、入れ物が縮んだことがグラフに伝わっていなかった。
+    """
+    page.locator("#goldChart canvas").first.wait_for(state="attached", timeout=10000)
+    before = chart_widths(page, "開いた直後")
+    maximize_gold_chart(page)
+    page.keyboard.press("Escape")
+    page.locator("#chartMaximizeModal:not([open])").wait_for(state="attached", timeout=5000)
+    after = chart_widths(page, "拡大表示から戻したあと")
+    if abs(after["chart"] - before["chart"]) > 1:
+        raise RuntimeError(f"拡大表示から戻したグラフの幅が、開く前と違う: {before['chart']} → {after['chart']}")
+    page.mouse.move(1, 1)
+
+
+def narrow_window_and_back(page) -> None:
+    """画面を狭めて、グラフが一緒に縮むことを確かめ、元の幅に戻す（撮るのは、戻したあと）。
+
+    スマホを横から縦に回したとき・パソコンで窓を狭めたときに当たる。上と同じ原因で、縮まなかった。
+    """
+    page.locator("#goldChart canvas").first.wait_for(state="attached", timeout=10000)
+    before = chart_widths(page, "開いた直後")
+    size = page.viewport_size
+    # 本文の幅が実際に縮む所まで狭める（パソコンの幅は、本文の最大の幅〔1280px〕より狭く、2 列の並びのままの 1100px へ。
+    # スマホの幅は 360px へ）。
+    narrow = 360 if size["width"] < 600 else 1100
+    page.set_viewport_size({"width": narrow, "height": size["height"]})
+    narrowed = chart_widths(page, "画面を狭めたあと")
+    if narrowed["chart"] >= before["chart"]:
+        raise RuntimeError(f"画面を狭めても、グラフが縮んでいない: {before['chart']} → {narrowed['chart']}")
+    page.set_viewport_size(size)
+    after = chart_widths(page, "画面を戻したあと")
+    if abs(after["chart"] - before["chart"]) > 1:
+        raise RuntimeError(f"画面を戻したグラフの幅が、開いた直後と違う: {before['chart']} → {after['chart']}")
+
+
 def show_summary_view(page) -> None:
     """マーケットの表示を「最新価格」に切り替える。"""
     page.locator("#marketViewSummary").click()
@@ -743,6 +812,8 @@ ACTIONS = {
     "open_range_menu": open_range_menu,
     "open_notify_menu": open_notify_menu,
     "maximize_gold_chart": maximize_gold_chart,
+    "restore_gold_chart": restore_gold_chart,
+    "narrow_window": narrow_window_and_back,
     "show_summary_view": show_summary_view,
     "toggle_theme": toggle_theme,
     "open_forecast_details": open_forecast_details,
