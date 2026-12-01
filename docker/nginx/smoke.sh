@@ -11,6 +11,9 @@
 # static_files・web_shell の expected.json）と 1 つ残らず突き合わせる（docker/nginx/web_golden.py。runner の python3 で回す）。
 # 基準のうち、静的ファイルの中身で決まる値は、tools/web_goldens.py が今の webapp/static から作り直したもの。
 # 許すホストは基準と同じ並び（基準の env の ALLOWED_HOSTS。web_golden.py が違えば止まる）を nginx に渡す。
+#
+# そのあと、k8s で使う環境変数（SYCS_RESOLVER=auto・SYCS_WORKER_PROCESSES・SYCS_HEALTH_PORT。15-sycs-env.envsh）を
+# 渡した 2 つ目の nginx を起こし、resolv.conf から引いた DNS で配信に届くこと・働き手の数・死活の確かめ口を確かめる。
 set -eu
 
 NGINX_IMAGE=$1
@@ -19,13 +22,16 @@ NAME=sycs-smoke
 TOKEN=0123456789abcdef0123456789abcdef
 ADMIN=http://127.0.0.1:18501
 WEB=http://127.0.0.1:18502
+HEALTH=http://127.0.0.1:18503
+ENV_ADMIN=http://127.0.0.1:18504
+ENV_HEALTH=http://127.0.0.1:18505
 WEB_ALLOWED_HOSTS="testserver,localhost,127.0.0.1,::1"
 FIXTURES=rust/apps/web/tests/fixtures
 
 work=$(mktemp -d)
 
 cleanup() {
-    docker rm -fv "$NAME-nginx" "$NAME-cdn" >/dev/null 2>&1 || true
+    docker rm -fv "$NAME-nginx" "$NAME-env" "$NAME-cdn" >/dev/null 2>&1 || true
     docker network rm "$NAME" >/dev/null 2>&1 || true
     rm -rf "$work" 2>/dev/null || true
 }
@@ -37,6 +43,10 @@ fail() {
     docker logs "$NAME-nginx" 2>&1 | tail -n 40 || true
     echo "--- 配信のログ"
     docker logs "$NAME-cdn" 2>&1 | tail -n 40 || true
+    if docker inspect "$NAME-env" >/dev/null 2>&1; then
+        echo "--- 2 つ目の nginx（k8s の環境変数）のログ"
+        docker logs "$NAME-env" 2>&1 | tail -n 40 || true
+    fi
     exit 1
 }
 
@@ -58,7 +68,7 @@ docker run -d --name "$NAME-nginx" --network "$NAME" --read-only --tmpfs /tmp \
     -e SYCS_ADMIN_UPSTREAM="$NAME-no-admin:5001" \
     -e SYCS_WEB_UPSTREAM="$NAME-no-web:8000" \
     -e SYCS_WEB_ALLOWED_HOSTS="$WEB_ALLOWED_HOSTS" \
-    -p 127.0.0.1:18501:5001 -p 127.0.0.1:18502:8000 "$NGINX_IMAGE" >/dev/null
+    -p 127.0.0.1:18501:5001 -p 127.0.0.1:18502:8000 -p 127.0.0.1:18503:8081 "$NGINX_IMAGE" >/dev/null
 
 # 起きるまで待つ（配信の /dlaudio/health が nginx を通って 200 になるまで）。
 i=0
@@ -264,5 +274,67 @@ python3 docker/nginx/web_golden.py "$WEB" "$WEB_ALLOWED_HOSTS" \
 # 配信に届かないときの案内（CSS を /dlaudio/static/ の下から読むページ）は、ここでは確かめない。配信を止めても、
 # nginx は覚えている宛先へつなぎに行って 60 秒待つ（そのあと 504）ので、確かめるたびに 1 分かかる。返す仕組みは
 # 上の 2 つと同じ内側の場所で、/dlaudio/ がそのページを指していることは tests/test_error_pages.py が見る。
+
+# 15. 死活の確かめ口（既定の 8081）。上流に尋ねずに 204（管理画面も Web も居ないが 204）。ほかの道すじは 404。
+#     アクセスログには出さない。管理画面の口（5001）の /_nginx_health は、いままでどおり管理画面へ回る（居ないので 502）。
+fetch "$HEALTH/_nginx_health"
+status_is 204 "死活の確かめ口"
+[ ! -s "$work/body" ] || fail "死活の確かめ口: 本文がある"
+fetch "$HEALTH/"
+status_is 404 "死活の確かめ口のほかの道すじ"
+fetch "$ADMIN/_nginx_health"
+status_is 502 "管理画面の口の /_nginx_health"
+if docker logs "$NAME-nginx" 2>/dev/null | grep -q '"GET /_nginx_health HTTP/1.1" 204'; then
+    fail "死活の確かめ口: アクセスログに出ている"
+fi
+
+# 16. 既定のまま起こしたものは、いままでと同じ（DNS は Docker の 127.0.0.11・働き手の数は auto）。
+docker exec "$NAME-nginx" cat /tmp/nginx/sycs.conf > "$work/sycs.conf" || fail "埋めた設定が読めない"
+grep -qx 'resolver 127.0.0.11 valid=10s ipv6=off;' "$work/sycs.conf" || fail "既定の resolver が 127.0.0.11 ではない"
+docker exec "$NAME-nginx" cat /tmp/nginx/main/sycs-main.conf > "$work/sycs-main.conf" || fail "働き手の数の設定が無い"
+grep -qx 'worker_processes  auto;' "$work/sycs-main.conf" || fail "既定の働き手の数が auto ではない"
+
+# 17. k8s で渡す形: SYCS_RESOLVER=auto（resolv.conf の最初の nameserver）・働き手 3・死活の確かめ口 9091。
+#     上流の名前は、この DNS で引けること（配信の /dlaudio/health が 200 になること）で確かめる。
+docker run -d --name "$NAME-env" --network "$NAME" --read-only --tmpfs /tmp \
+    -v "$work/data:/app/data:ro" \
+    -e SYCS_RESOLVER=auto \
+    -e SYCS_WORKER_PROCESSES=3 \
+    -e SYCS_HEALTH_PORT=9091 \
+    -e SYCS_CDN_UPSTREAM="$NAME-cdn:5002" \
+    -e SYCS_ADMIN_UPSTREAM="$NAME-no-admin:5001" \
+    -e SYCS_WEB_UPSTREAM="$NAME-no-web:8000" \
+    -e SYCS_WEB_ALLOWED_HOSTS="$WEB_ALLOWED_HOSTS" \
+    -p 127.0.0.1:18504:5001 -p 127.0.0.1:18505:9091 "$NGINX_IMAGE" >/dev/null
+i=0
+until [ "$(curl -sS -o /dev/null -w '%{http_code}' "$ENV_HEALTH/_nginx_health" 2>/dev/null)" = 204 ]; do
+    i=$((i + 1))
+    [ "$i" -lt 30 ] || fail "2 つ目の nginx（k8s の環境変数）が起きない"
+    sleep 1
+done
+nameserver=$(docker exec "$NAME-env" awk '$1 == "nameserver" { print $2; exit }' /etc/resolv.conf) \
+    || fail "2 つ目の nginx の resolv.conf が読めない"
+[ -n "$nameserver" ] || fail "2 つ目の nginx の resolv.conf に nameserver が無い"
+case "$nameserver" in
+    *:*) nameserver="[$nameserver]" ;;
+esac
+docker exec "$NAME-env" cat /tmp/nginx/sycs.conf > "$work/sycs.conf" || fail "2 つ目の nginx の埋めた設定が読めない"
+grep -qxF "resolver $nameserver valid=10s ipv6=off;" "$work/sycs.conf" \
+    || fail "SYCS_RESOLVER=auto: resolver が resolv.conf の最初の nameserver（$nameserver）になっていない"
+docker logs "$NAME-env" 2>&1 | grep -q "SYCS_RESOLVER=auto なので" || fail "SYCS_RESOLVER=auto: 入口が決め直していない"
+fetch "$ENV_ADMIN/dlaudio/health"
+status_is 200 "SYCS_RESOLVER=auto で配信へ"
+docker exec "$NAME-env" cat /tmp/nginx/main/sycs-main.conf > "$work/sycs-main.conf" || fail "2 つ目の nginx の働き手の数の設定が無い"
+grep -qx 'worker_processes  3;' "$work/sycs-main.conf" || fail "SYCS_WORKER_PROCESSES=3 が設定に入っていない"
+workers=$(docker exec "$NAME-env" ps | grep -c '[n]ginx: worker process' || true)
+[ "$workers" = 3 ] || fail "SYCS_WORKER_PROCESSES=3: 働き手が $workers 個"
+fetch "$ENV_HEALTH/_nginx_health"
+status_is 204 "SYCS_HEALTH_PORT=9091 の死活の確かめ口"
+
+# 18. 決め直せない値では、nginx は起動しない（入口が止まる）。
+if docker run --rm --read-only --tmpfs /tmp -e SYCS_WORKER_PROCESSES=0 "$NGINX_IMAGE" nginx -t >"$work/bad.log" 2>&1; then
+    fail "SYCS_WORKER_PROCESSES=0 で起動した"
+fi
+grep -q "SYCS_WORKER_PROCESSES は auto か 1 以上の数" "$work/bad.log" || fail "SYCS_WORKER_PROCESSES=0: 止めた理由が出ていない"
 
 echo "nginx と配信: 全部思ったとおり"

@@ -15,6 +15,8 @@
 # `* text=auto` を書いていないのは、既存167ファイルの正規化が一度に走って
 # 巨大な差分になり、git blame が読めなくなるため。必要なものだけ指定する。
 *.sh text eol=lf
+# nginx の入口が読み込む script（docker/nginx/15-sycs-env.envsh）。中身は .sh と同じ sh。
+*.envsh text eol=lf
 
 # .python-version も LF で取り出す。CRLF になると、読む側（pyenv や
 # Dependabot）が版名を "3.11" として扱い、一致するものが無いと判断する。

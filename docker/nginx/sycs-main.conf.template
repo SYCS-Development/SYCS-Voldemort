@@ -1,0 +1,8 @@
+# nginx.conf の一番外側（main）に置く設定。公式イメージの入口が envsubst で SYCS_ で始まる環境変数を埋め、
+# /tmp/nginx/main/sycs-main.conf に書く（nginx.conf が include する）。nginx.conf そのものはテンプレートにしない
+# （/etc/nginx は読み取り専用。compose で read_only にしてある）。
+#
+#   SYCS_WORKER_PROCESSES  働き手の数（既定 auto = CPU の数。15-sycs-env.envsh が確かめる）。k8s で CPU の上限を
+#                          付けるときは、上限に合わせた数を渡す（auto はノードの CPU の数を数えるので、上限より多くなる）
+
+worker_processes  ${SYCS_WORKER_PROCESSES};

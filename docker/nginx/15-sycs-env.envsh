@@ -1,0 +1,85 @@
+#!/bin/sh
+# nginx のテンプレートに埋める環境変数（SYCS_RESOLVER・SYCS_WORKER_PROCESSES・SYCS_HEALTH_PORT）を、埋める前に
+# 決め直して確かめる。公式イメージの入口（/docker-entrypoint.sh）が、起動のたびに番号の順に扱う。
+#
+# 拡張子が .envsh なのは、入口が子のシェルで走らせず、入口のシェルの中で読む（. で読み込む）ため。ここで export した
+# 値を、次の 20-envsubst-on-templates.sh がテンプレートに埋める（.sh だと子のシェルなので、値が戻らない）。
+# 入口のシェルの中なので、ここで exit すると入口ごと止まる（nginx は起動しない）。置いた変数と関数は最後に消す。
+#
+#   SYCS_RESOLVER          空か auto なら、/etc/resolv.conf の最初の nameserver にする（IPv6 なら [ ] で囲む）。
+#                          ほかの値は、そのまま使う（いままでどおり。空白で区切って複数も書ける）
+#   SYCS_WORKER_PROCESSES  空なら auto。auto か 1 以上の数でなければ止まる
+#   SYCS_HEALTH_PORT       空なら 8081。1〜65535 の数で、5001・8000（管理画面と Web の口）でなければ止まる
+#
+# ■ 既定の resolver を auto にしない理由
+#
+# イメージの既定は、いままでどおり 127.0.0.11（Docker の中の DNS。Dockerfile の ENV）。compose で作るネットワークの
+# コンテナの resolv.conf も 127.0.0.11 なので、auto にしても compose では同じ値になる。それでも既定を変えないのは、
+# compose の外（docker run の既定のネットワーク〔bridge〕など）では resolv.conf がホストの DNS の写しになり、
+# コンテナの名前が引けなくなるから。決め打ちのままなら、どこで起こしても compose と同じ振る舞いのまま変わらない。
+# k8s（k3s）では SYCS_RESOLVER=auto を渡す（クラスターの DNS。k3s なら 10.43.0.10 が resolv.conf に書かれる）。
+#
+# **k8s では、上流（SYCS_ADMIN_UPSTREAM など）を FQDN で書くこと**（例: sycs-voldemort-admin.sycs.svc.cluster.local:5001）。
+# nginx の resolver は resolv.conf の search を使わないので、短い名前（sycs-voldemort-admin）は引けない（502 になる）。
+#
+# 確かめ方: tests/test_nginx_env.py が、作った resolv.conf を読ませて決め直しを確かめる（SYCS_RESOLV_CONF で読む
+# ファイルを替える。テストのためだけのもので、本番では渡さない）。CI の docker/nginx/smoke.sh が、本物のイメージで
+# auto と worker の数と死活の口を確かめる。
+
+sycs_env_fail() {
+    echo "15-sycs-env.envsh: $*" >&2
+    exit 1
+}
+
+case "${SYCS_RESOLVER-}" in
+    '' | auto)
+        sycs_env_resolv_conf=${SYCS_RESOLV_CONF:-/etc/resolv.conf}
+        [ -r "$sycs_env_resolv_conf" ] \
+            || sycs_env_fail "SYCS_RESOLVER=auto だが、$sycs_env_resolv_conf が読めない"
+        # 最初の nameserver（# と ; の注釈の行は、1 つ目の語が nameserver にならないので当たらない）。
+        sycs_env_ns=$(awk '$1 == "nameserver" && NF >= 2 { print $2; exit }' "$sycs_env_resolv_conf" | tr -d '\r')
+        [ -n "$sycs_env_ns" ] \
+            || sycs_env_fail "SYCS_RESOLVER=auto だが、$sycs_env_resolv_conf に nameserver が無い"
+        case "$sycs_env_ns" in
+            *%*)
+                # fe80::1%eth0 の形（リンクローカルとインターフェースの名前）。nginx の resolver は読めない。
+                sycs_env_fail "resolv.conf の最初の nameserver（$sycs_env_ns）は、nginx の resolver に書けない形（% 付き）。SYCS_RESOLVER に直に書くこと"
+                ;;
+            *:*)
+                # IPv6 は [ ] で囲む（囲まないと、nginx は最後の : の後ろをポートとして読む）。
+                sycs_env_ns="[$sycs_env_ns]"
+                ;;
+        esac
+        SYCS_RESOLVER=$sycs_env_ns
+        echo "15-sycs-env.envsh: SYCS_RESOLVER=auto なので、$sycs_env_resolv_conf の最初の nameserver（$SYCS_RESOLVER）を使う"
+        ;;
+esac
+export SYCS_RESOLVER
+
+SYCS_WORKER_PROCESSES=${SYCS_WORKER_PROCESSES:-auto}
+case "$SYCS_WORKER_PROCESSES" in
+    auto) ;;
+    '' | *[!0-9]* | 0*)
+        sycs_env_fail "SYCS_WORKER_PROCESSES は auto か 1 以上の数（いまは「$SYCS_WORKER_PROCESSES」）"
+        ;;
+esac
+export SYCS_WORKER_PROCESSES
+
+SYCS_HEALTH_PORT=${SYCS_HEALTH_PORT:-8081}
+case "$SYCS_HEALTH_PORT" in
+    '' | *[!0-9]* | 0*)
+        sycs_env_fail "SYCS_HEALTH_PORT は 1〜65535 の数（いまは「$SYCS_HEALTH_PORT」）"
+        ;;
+esac
+# 桁が多すぎると $(( )) があふれるので、先に桁で弾く。
+[ "${#SYCS_HEALTH_PORT}" -le 5 ] && [ "$SYCS_HEALTH_PORT" -le 65535 ] \
+    || sycs_env_fail "SYCS_HEALTH_PORT は 1〜65535 の数（いまは「$SYCS_HEALTH_PORT」）"
+case "$SYCS_HEALTH_PORT" in
+    5001 | 8000)
+        sycs_env_fail "SYCS_HEALTH_PORT（$SYCS_HEALTH_PORT）は、管理画面か Web の口と同じ。別の口にすること"
+        ;;
+esac
+export SYCS_HEALTH_PORT
+
+unset sycs_env_resolv_conf sycs_env_ns
+unset -f sycs_env_fail
