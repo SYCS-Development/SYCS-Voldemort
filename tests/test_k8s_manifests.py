@@ -552,6 +552,16 @@ class CiTests(unittest.TestCase):
         )
         self.assertIn("lack app.kubernetes.io/part-of=sycs-voldemort", read(ROOT / "tools" / "k8s" / "render-prod.sh"))
 
+    def test_the_single_stores_are_left_out_of_the_reloader(self):
+        """1 つしかない Postgres と Valkey は、オブジェクト自身の注釈で Reloader から外す。"""
+        for name, kind in (("postgres", "StatefulSet"), ("valkey", "Deployment")):
+            with self.subTest(name):
+                self.assertRegex(
+                    read(BASE / f"{name}.yaml"),
+                    rf"kind: {kind}\nmetadata:\n  name: {name}\n(?:  .*\n)*?"
+                    r"  annotations:\n    reloader\.stakater\.com/auto: \"false\"\nspec:\n",
+                )
+
 
 if __name__ == "__main__":
     unittest.main()

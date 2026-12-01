@@ -20,6 +20,10 @@ metadata:
   name: valkey
   labels:
     app.kubernetes.io/name: valkey
+  # Reloader（本番の k3s に入れてある。docs/K8S.ja.md の 11.）の対象から外す。1 つしかないので、ConfigMap の sycs-site を
+  # 書き換えるたびに入れ替わると、その間 Bot が止まる。値を変えたら、手で入れ替える。
+  annotations:
+    reloader.stakater.com/auto: "false"
 spec:
   replicas: 1
   selector:
