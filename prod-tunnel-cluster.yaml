@@ -1,0 +1,1732 @@
+# source: 2a1909df85655b6619aa4903b7960a0233115197
+# 自動で作ったもの（.github/workflows/k8s.yml の render）。手で直さない。元は deploy/k8s/overlays/prod-tunnel-cluster（main の 2a1909df85655b6619aa4903b7960a0233115197）。
+# Secret（sycs-postgres・sycs-app・sycs-cloudflared）と ConfigMap の sycs-site は入っていない（手で作る。docs/K8S.ja.md の 3.）。
+apiVersion: v1
+kind: Namespace
+metadata:
+  labels:
+    app.kubernetes.io/part-of: sycs-voldemort
+  name: sycs
+---
+apiVersion: v1
+data:
+  ADMIN_ASSET_VERSION: 20260509-favicon-seo
+  ADMIN_CPU_ALERT_PERCENT: "90"
+  ADMIN_DOWNTIME_GRACE_SECONDS: "120"
+  ADMIN_MEMORY_ALERT_PERCENT: "90"
+  ADMIN_MONITOR_INTERVAL_SECONDS: "30"
+  ADMIN_PORT: "5001"
+  ADMIN_TPS_ALERT_PERCENT: "100"
+  ADMIN_TPS_TARGET: "50"
+  BACKUP_STATUS_FILE: /backups/status.json
+  DB_MAX_OVERFLOW: "10"
+  DB_POOL_RECYCLE: "1800"
+  DB_POOL_SIZE: "5"
+  DB_POOL_TIMEOUT: "30"
+  DEV_USER_ID: ""
+  DISCORD_REDIRECT_URI: http://localhost:5001/admin/callback
+  FLASK_SECURE_COOKIES: "false"
+  LOG_DB_RETENTION_DAYS: "1460"
+  LOG_RETENTION_DAYS: "3"
+  METRICS_ALLOWED_CIDRS: 127.0.0.1/32,::1/128,172.16.0.0/12,10.42.0.0/16
+  METRICS_FORGET_AFTER_SECONDS: "3600"
+  METRICS_REPORT_INTERVAL_SECONDS: "30"
+  METRICS_STALE_AFTER_SECONDS: "90"
+  POSTGRES_DB: metal_prices
+  POSTGRES_HOST: postgres
+  POSTGRES_PASSWORD_FILE: /shared/postgres_password
+  POSTGRES_PORT: "5432"
+  POSTGRES_USER: metal_user
+  RUNTIME_POSTGRES_DB: sycs_runtime
+  SETTINGS_DIR: /app/data
+  SETTINGS_LOCK_TIMEOUT_SECONDS: "10"
+  TRUSTED_PROXY_CIDRS: 127.0.0.1/32,::1/128,172.16.0.0/12,10.42.0.0/16
+  TTS_BASE_URL: http://localhost:8080
+  TZ: Asia/Tokyo
+  USER_STATE_POSTGRES_DB: user_state_audit
+  VALKEY_URL: redis://valkey:6379/0
+kind: ConfigMap
+metadata:
+  labels:
+    app.kubernetes.io/part-of: sycs-voldemort
+  name: sycs-admin-env-kgk7t256k4
+  namespace: sycs
+---
+apiVersion: v1
+data:
+  BOT_BACKGROUND_WORKER: "true"
+  BOT_LEADER_ELECTION: "true"
+  BOT_LEADER_GRACE_SECONDS: "45"
+  BOT_STATUS_INTERVAL_SECONDS: "20"
+  BOT_SYNC_COMMANDS: "true"
+  DJAUDIO_BASE_URL: http://localhost:5001
+  DJAUDIO_CACHE_MAX_TOTAL_BYTES: "1073741824"
+  DJAUDIO_MAX_FILE_BYTES: "209715200"
+  GROQ_MAX_RETRY_AFTER_SECONDS: "30"
+  LOG_RETENTION_DAYS: "3"
+  METRICS_REPORT_INTERVAL_SECONDS: "30"
+  NEW_ACCOUNT_THRESHOLD_DAYS: "7"
+  POSTGRES_HOST: postgres
+  POSTGRES_PASSWORD_FILE: /shared/postgres_password
+  POSTGRES_PORT: "5432"
+  POSTGRES_USER: metal_user
+  RUNTIME_POSTGRES_DB: sycs_runtime
+  SECURITY_TIMEOUT_DANGER_SECONDS: "86400"
+  SECURITY_TIMEOUT_SPAM_SECONDS: "600"
+  SETTINGS_DIR: /app/data
+  SETTINGS_LOCK_TIMEOUT_SECONDS: "10"
+  SPAM_FLOOD_COUNT: "8"
+  SPAM_FLOOD_WINDOW_SECONDS: "10"
+  SPAM_REPEAT_COUNT: "3"
+  SPAM_REPEAT_WINDOW_SECONDS: "60"
+  TTS_BASE_URL: http://localhost:8080
+  TZ: Asia/Tokyo
+  USER_STATE_AUTO_REPAIR_ENABLED: "true"
+  USER_STATE_AUTO_REPAIR_INTERVAL_SECONDS: "1800"
+  USER_STATE_AUTO_REPAIR_MAX_ROWS_PER_GUILD: "50000"
+  USER_STATE_AUTO_REPAIR_START_DELAY_SECONDS: "180"
+  USER_STATE_AUTO_REPAIR_WRITE_EVENTS: "true"
+  USER_STATE_CLEANUP_INTERVAL_SECONDS: "21600"
+  USER_STATE_POSTGRES_DB: user_state_audit
+  USER_STATE_RETENTION_DAYS: "3650"
+  USER_STATE_SYNC_DELAY_SECONDS: "20"
+  USER_STATE_SYNC_GUILD_PAUSE_SECONDS: "1.0"
+  USER_STATE_SYNC_MAX_MEMBERS_PER_GUILD: "0"
+  USER_STATE_SYNC_ON_READY: "true"
+  VALKEY_URL: redis://valkey:6379/0
+  VC_RAID_NEW_JOIN_HOURS: "24"
+  VC_RAID_THRESHOLD: "5"
+  VC_RAID_WINDOW_SECONDS: "20"
+  VT_ANALYSIS_TIMEOUT_SECONDS: "300"
+  VT_MAX_DOWNLOAD_BYTES: "20971520"
+kind: ConfigMap
+metadata:
+  labels:
+    app.kubernetes.io/part-of: sycs-voldemort
+  name: sycs-bot-env-kkgcc7t4t9
+  namespace: sycs
+---
+apiVersion: v1
+data:
+  CDN_PORT: "5002"
+  FLASK_SECURE_COOKIES: "false"
+  LOG_RETENTION_DAYS: "3"
+  METRICS_REPORT_INTERVAL_SECONDS: "30"
+  POSTGRES_HOST: postgres
+  POSTGRES_PASSWORD_FILE: /shared/postgres_password
+  POSTGRES_PORT: "5432"
+  POSTGRES_USER: metal_user
+  RUNTIME_POSTGRES_DB: sycs_runtime
+  SETTINGS_DIR: /app/data
+  TRUSTED_PROXY_CIDRS: 127.0.0.1/32,::1/128,172.16.0.0/12,10.42.0.0/16
+  TZ: Asia/Tokyo
+  VALKEY_URL: redis://valkey:6379/0
+kind: ConfigMap
+metadata:
+  labels:
+    app.kubernetes.io/part-of: sycs-voldemort
+  name: sycs-cdn-env-h2f4978t75
+  namespace: sycs
+---
+apiVersion: v1
+data:
+  SYCS_ADMIN_UPSTREAM: sycs-voldemort-admin.sycs.svc.cluster.local:5001
+  SYCS_CDN_UPSTREAM: sycs-voldemort-cdn.sycs.svc.cluster.local:5002
+  SYCS_HEALTH_PORT: "8081"
+  SYCS_RESOLVER: auto
+  SYCS_SECURE_COOKIES: "false"
+  SYCS_WEB_ALLOWED_HOSTS: metals.kawasaki-n3t.f5.si,localhost,127.0.0.1,::1
+  SYCS_WEB_UPSTREAM: sycs-voldemort-web.sycs.svc.cluster.local:8000
+  SYCS_WORKER_PROCESSES: "2"
+  TZ: Asia/Tokyo
+kind: ConfigMap
+metadata:
+  labels:
+    app.kubernetes.io/part-of: sycs-voldemort
+  name: sycs-nginx-env-tt299g6c4m
+  namespace: sycs
+---
+apiVersion: v1
+data:
+  BACKUP_DIR: /backups
+  BACKUP_FILES: "false"
+  BACKUP_HOUR_JST: "4"
+  BACKUP_RETENTION_DAYS: "14"
+  BACKUP_RUN_ON_START: if-stale
+  BACKUP_STALE_HOURS: "20"
+  DATA_DIR: /app/data
+  POSTGRES_DB: metal_prices
+  POSTGRES_HOST: postgres
+  POSTGRES_PASSWORD_FILE: /shared/postgres_password
+  POSTGRES_PORT: "5432"
+  POSTGRES_USER: metal_user
+  RUNTIME_POSTGRES_DB: sycs_runtime
+  SECRETS_DIR: /shared
+  TZ: Asia/Tokyo
+  USER_STATE_POSTGRES_DB: user_state_audit
+kind: ConfigMap
+metadata:
+  labels:
+    app.kubernetes.io/part-of: sycs-voldemort
+  name: sycs-postgres-backup-env-8298f9gcmk
+  namespace: sycs
+---
+apiVersion: v1
+data:
+  PGDATA: /var/lib/postgresql/data/pgdata
+  POSTGRES_DB: metal_prices
+  POSTGRES_PASSWORD_FILE: /shared/postgres_password
+  POSTGRES_USER: metal_user
+  TZ: Asia/Tokyo
+kind: ConfigMap
+metadata:
+  labels:
+    app.kubernetes.io/part-of: sycs-voldemort
+  name: sycs-postgres-env-9b7gt5h6gt
+  namespace: sycs
+---
+apiVersion: v1
+data:
+  ensure-databases.sh: "#!/bin/sh\n# 本体（metal_prices。postgres のイメージが作る）のほかの DB を、無ければ作る（何度流しても同じ）。\n#
+    docker-compose.yml の postgres-user-state-init と同じ中身を、k8s では Postgres を使う Pod の
+    initContainer で流す\n# （compose の depends_on の代わり。アプリは、これが終わってから起きる）。\n#\n#   user_state_audit
+    \ 設定・利用者の状態・管理画面から Bot への依頼（名前は USER_STATE_POSTGRES_DB）\n#   sycs_runtime      プロセスをまたいで受け渡す状態（名前は
+    RUNTIME_POSTGRES_DB）\n#\n# compose と違うのは 2 つだけ:\n#   - Postgres が答えるまで待つ（compose
+    は service_healthy で待っていた）。5 秒おきに 60 回（5 分）で諦めて落ちる\n#     （initContainer が落ちると、kubelet
+    が間を空けてやり直す）\n#   - いくつもの Pod が同時に流すので、CREATE DATABASE が「もうある」で落ちたら、読み直して、あれば成功とみなす\nset
+    -eu\n\nUSER_STATE_DB=\"${USER_STATE_POSTGRES_DB:-user_state_audit}\"\nRUNTIME_DB=\"${RUNTIME_POSTGRES_DB:-sycs_runtime}\"\nPG_HOST=\"${POSTGRES_HOST:-postgres}\"\nPG_PORT=\"${POSTGRES_PORT:-5432}\"\nPG_USER=\"${POSTGRES_USER:-metal_user}\"\n\nfor
+    DB_NAME in \"$USER_STATE_DB\" \"$RUNTIME_DB\"; do\n\tcase \"$DB_NAME\" in\n\t\t''
+    | *[!A-Za-z0-9_]*)\n\t\t\techo \"Invalid database name (USER_STATE_POSTGRES_DB
+    / RUNTIME_POSTGRES_DB): $DB_NAME\" >&2\n\t\t\texit 1\n\t\t\t;;\n\tesac\ndone\n\nPGPASSWORD=\"$(cat
+    \"${POSTGRES_PASSWORD_FILE:-/shared/postgres_password}\")\"\nexport PGPASSWORD\n\ntries=0\nuntil
+    pg_isready -q -h \"$PG_HOST\" -p \"$PG_PORT\" -U \"$PG_USER\" -d postgres; do\n\ttries=$((tries
+    + 1))\n\tif [ \"$tries\" -ge 60 ]; then\n\t\techo \"PostgreSQL ($PG_HOST:$PG_PORT)
+    did not answer for 5 minutes.\" >&2\n\t\texit 1\n\tfi\n\techo \"Waiting for PostgreSQL
+    ($PG_HOST:$PG_PORT)...\"\n\tsleep 5\ndone\n\nexists() {\n\t[ \"$(psql -h \"$PG_HOST\"
+    -p \"$PG_PORT\" -U \"$PG_USER\" -d postgres -tAc \"SELECT 1 FROM pg_database WHERE
+    datname='$1'\")\" = \"1\" ]\n}\n\nfor DB_NAME in \"$USER_STATE_DB\" \"$RUNTIME_DB\";
+    do\n\tif exists \"$DB_NAME\"; then\n\t\techo \"Database already exists: $DB_NAME\"\n\telif
+    psql -h \"$PG_HOST\" -p \"$PG_PORT\" -U \"$PG_USER\" -d postgres -c \"CREATE DATABASE
+    \\\"$DB_NAME\\\"\"; then\n\t\techo \"Created database: $DB_NAME\"\n\telif exists
+    \"$DB_NAME\"; then\n\t\techo \"Database was created by another pod at the same
+    time: $DB_NAME\"\n\telse\n\t\techo \"Could not create database: $DB_NAME\" >&2\n\t\texit
+    1\n\tfi\ndone\n"
+kind: ConfigMap
+metadata:
+  labels:
+    app.kubernetes.io/part-of: sycs-voldemort
+  name: sycs-postgres-init-675gb67k8c
+  namespace: sycs
+---
+apiVersion: v1
+data:
+  POSTGRES_DB: metal_prices
+  POSTGRES_HOST: postgres
+  POSTGRES_PASSWORD_FILE: /shared/postgres_password
+  POSTGRES_PORT: "5432"
+  POSTGRES_USER: metal_user
+  STATUSPAGE_ADMIN_URL: http://sycs-voldemort-nginx.sycs.svc.cluster.local:5001/admin/login
+  STATUSPAGE_COMPONENT_ADMIN: ""
+  STATUSPAGE_COMPONENT_BOT: ""
+  STATUSPAGE_COMPONENT_CDN: ""
+  STATUSPAGE_COMPONENT_WEB: ""
+  STATUSPAGE_INTERVAL_SECONDS: "60"
+  STATUSPAGE_METRIC_ADMIN: ""
+  STATUSPAGE_METRIC_DB: ""
+  STATUSPAGE_METRIC_GATEWAY: ""
+  STATUSPAGE_METRIC_NGINX: ""
+  STATUSPAGE_METRIC_WEB: ""
+  STATUSPAGE_METRICS_URL: http://sycs-voldemort-admin.sycs.svc.cluster.local:5001/metrics
+  STATUSPAGE_PAGE_ID: ""
+  STATUSPAGE_WEB_HOST: localhost
+  STATUSPAGE_WEB_URL: http://sycs-voldemort-nginx.sycs.svc.cluster.local:8000/health
+  TZ: Asia/Tokyo
+kind: ConfigMap
+metadata:
+  labels:
+    app.kubernetes.io/part-of: sycs-voldemort
+  name: sycs-statuspage-report-env-htc4b76cb8
+  namespace: sycs
+---
+apiVersion: v1
+data:
+  TZ: Asia/Tokyo
+kind: ConfigMap
+metadata:
+  labels:
+    app.kubernetes.io/part-of: sycs-voldemort
+  name: sycs-valkey-env-kg5tt2t6ft
+  namespace: sycs
+---
+apiVersion: v1
+data:
+  ALLOWED_HOSTS: metals.kawasaki-n3t.f5.si,localhost,127.0.0.1,::1
+  API_CALCULATE_RATE_LIMIT_PER_MINUTE: "60"
+  API_RATE_LIMIT_PER_MINUTE: "120"
+  API_RESPONSE_CACHE_SECONDS: "20"
+  APP_PUBLIC_PATH: /
+  APP_ROOT_PATH: ""
+  DB_MAX_OVERFLOW: "10"
+  DB_POOL_RECYCLE: "1800"
+  DB_POOL_SIZE: "5"
+  DB_POOL_TIMEOUT: "30"
+  FORECAST_ACCURACY_BAD_MAE_PCT: "6.0"
+  FORECAST_ACCURACY_GOOD_MAE_PCT: "1.5"
+  FORECAST_CONFIDENCE_CAP_WITHOUT_ACCURACY: "0.75"
+  FORECAST_FX_BETA_MIN_SAMPLES: "40"
+  FORECAST_INTERVAL_PROB: "0.8"
+  FORECAST_INTERVAL_WIDTH_MULTIPLIER: "1.35"
+  FORECAST_INTERVAL_WIDTH_MULTIPLIER_MIN: "1.10"
+  FORECAST_LLM_MAX_COMPLETION_TOKENS: "3000"
+  FORECAST_LLM_REASONING_EFFORT: low
+  FORECAST_REFRESH_MINUTE_JST: "5"
+  FORECAST_SUMMARY_MAX_COMPLETION_TOKENS: "3000"
+  FORECAST_TILT_MAX_PCT_PER_DAY: "0.15"
+  FORECAST_WIDTH_REFERENCE_PCT: "12.0"
+  LOG_RETENTION_DAYS: "3"
+  METAL_AUTO_REPAIR_ENABLED: "true"
+  METAL_AUTO_REPAIR_FORCE_FORECAST_REFRESH: "false"
+  METAL_AUTO_REPAIR_INTERVAL_MINUTES: "30"
+  METRICS_REPORT_INTERVAL_SECONDS: "30"
+  POSTGRES_DB: metal_prices
+  POSTGRES_HOST: postgres
+  POSTGRES_PASSWORD_FILE: /shared/postgres_password
+  POSTGRES_PORT: "5432"
+  POSTGRES_USER: metal_user
+  PURITY_OPTIONS_CACHE_SECONDS: "3600"
+  PUSH_ALLOWED_ENDPOINT_SUFFIXES: ""
+  PUSH_MAX_SUBSCRIPTIONS: "50000"
+  PUSH_NOTIFY_HOUR_JST: "11"
+  PUSH_NOTIFY_MINUTE_JST: "0"
+  PUSH_PUBLIC_KEY_CACHE_SECONDS: "3600"
+  REQUIRE_CF_CONNECTING_IP: "false"
+  RUNTIME_POSTGRES_DB: sycs_runtime
+  STARTUP_TEST_FORCE_SNAPSHOT_REFRESH: "true"
+  STARTUP_TEST_MODE: "false"
+  STARTUP_TEST_REQUIRE_DOCKER: "true"
+  STARTUP_TEST_RUN_MIDNIGHT_JOB_ON_BOOT: "false"
+  STARTUP_TEST_RUN_PUSH_ON_BOOT: "false"
+  TRUST_CF_HEADERS: "false"
+  TRUSTED_PROXY_CIDRS: 127.0.0.1/32,::1/128,172.16.0.0/12,10.42.0.0/16
+  TZ: Asia/Tokyo
+  VALKEY_URL: redis://valkey:6379/0
+  VAPID_AUTO_GENERATE: "true"
+  VAPID_KEYS_DIR: /shared/vapid
+  VAPID_SUBJECT: mailto:admin@example.com
+  WEB_SCHEDULER_ENABLED: "true"
+kind: ConfigMap
+metadata:
+  labels:
+    app.kubernetes.io/part-of: sycs-voldemort
+  name: sycs-web-env-bmg4h7ggf2
+  namespace: sycs
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/name: postgres
+    app.kubernetes.io/part-of: sycs-voldemort
+  name: postgres
+  namespace: sycs
+spec:
+  clusterIP: None
+  ports:
+  - name: postgres
+    port: 5432
+    targetPort: postgres
+  selector:
+    app.kubernetes.io/name: postgres
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/name: admin
+  name: sycs-metrics
+  namespace: sycs
+spec:
+  clusterIP: 10.43.200.10
+  ports:
+  - name: http
+    port: 5001
+    targetPort: http
+  selector:
+    app.kubernetes.io/name: admin
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/name: admin
+    app.kubernetes.io/part-of: sycs-voldemort
+  name: sycs-voldemort-admin
+  namespace: sycs
+spec:
+  ports:
+  - name: http
+    port: 5001
+    targetPort: http
+  selector:
+    app.kubernetes.io/name: admin
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/name: cdn
+    app.kubernetes.io/part-of: sycs-voldemort
+  name: sycs-voldemort-cdn
+  namespace: sycs
+spec:
+  ports:
+  - name: http
+    port: 5002
+    targetPort: http
+  selector:
+    app.kubernetes.io/name: cdn
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/name: nginx
+    app.kubernetes.io/part-of: sycs-voldemort
+  name: sycs-voldemort-nginx
+  namespace: sycs
+spec:
+  ports:
+  - name: admin
+    port: 5001
+    targetPort: admin
+  - name: web
+    port: 8000
+    targetPort: web
+  selector:
+    app.kubernetes.io/name: nginx
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/name: web
+    app.kubernetes.io/part-of: sycs-voldemort
+  name: sycs-voldemort-web
+  namespace: sycs
+spec:
+  ports:
+  - name: http
+    port: 8000
+    targetPort: http
+  selector:
+    app.kubernetes.io/name: web
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/name: valkey
+    app.kubernetes.io/part-of: sycs-voldemort
+  name: valkey
+  namespace: sycs
+spec:
+  ports:
+  - name: valkey
+    port: 6379
+    targetPort: valkey
+  selector:
+    app.kubernetes.io/name: valkey
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  labels:
+    app.kubernetes.io/name: postgres-backup
+    app.kubernetes.io/part-of: sycs-voldemort
+  name: postgres-backups
+  namespace: sycs
+spec:
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 6Gi
+  storageClassName: local-path
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/name: cloudflared
+  name: cloudflared
+  namespace: sycs
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cloudflared
+  strategy:
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+    type: RollingUpdate
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: cloudflared
+    spec:
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - podAffinityTerm:
+              labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: cloudflared
+              topologyKey: kubernetes.io/hostname
+            weight: 100
+      automountServiceAccountToken: false
+      containers:
+      - args:
+        - tunnel
+        - --metrics
+        - 0.0.0.0:2000
+        - run
+        env:
+        - name: TUNNEL_TOKEN
+          valueFrom:
+            secretKeyRef:
+              key: token
+              name: sycs-cloudflared
+        image: cloudflare/cloudflared:2026.11.0
+        livenessProbe:
+          failureThreshold: 6
+          httpGet:
+            path: /ready
+            port: metrics
+          initialDelaySeconds: 30
+          periodSeconds: 20
+          timeoutSeconds: 3
+        name: cloudflared
+        ports:
+        - containerPort: 2000
+          name: metrics
+        readinessProbe:
+          failureThreshold: 3
+          httpGet:
+            path: /ready
+            port: metrics
+          periodSeconds: 10
+          timeoutSeconds: 3
+        resources:
+          limits:
+            memory: 128Mi
+          requests:
+            cpu: 20m
+            memory: 32Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        volumeMounts:
+        - mountPath: /tmp
+          name: tmp
+      enableServiceLinks: false
+      securityContext:
+        runAsGroup: 65532
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      volumes:
+      - emptyDir:
+          medium: Memory
+          sizeLimit: 8Mi
+        name: tmp
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/name: postgres-backup
+    app.kubernetes.io/part-of: sycs-voldemort
+  name: postgres-backup
+  namespace: sycs
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: postgres-backup
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: postgres-backup
+        app.kubernetes.io/part-of: sycs-voldemort
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - envFrom:
+        - configMapRef:
+            name: sycs-postgres-backup-env-8298f9gcmk
+        - configMapRef:
+            name: sycs-site
+            optional: true
+        image: ghcr.io/sukun-inu/sycs-voldemort-postgres-backup:sha-2a1909df85655b6619aa4903b7960a0233115197
+        imagePullPolicy: Always
+        name: postgres-backup
+        resources:
+          limits:
+            memory: 256Mi
+          requests:
+            cpu: 10m
+            memory: 32Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        volumeMounts:
+        - mountPath: /backups
+          name: backups
+        - mountPath: /tmp
+          name: tmp
+        - mountPath: /shared/postgres_password
+          name: postgres-password
+          readOnly: true
+          subPath: postgres_password
+      enableServiceLinks: false
+      initContainers:
+      - command:
+        - sh
+        - /sycs/ensure-databases.sh
+        envFrom:
+        - configMapRef:
+            name: sycs-postgres-backup-env-8298f9gcmk
+        - configMapRef:
+            name: sycs-site
+            optional: true
+        image: postgres:16-alpine
+        name: ensure-databases
+        resources:
+          limits:
+            memory: 64Mi
+          requests:
+            cpu: 10m
+            memory: 16Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        volumeMounts:
+        - mountPath: /sycs
+          name: postgres-init
+          readOnly: true
+        - mountPath: /shared/postgres_password
+          name: postgres-password
+          readOnly: true
+          subPath: postgres_password
+      nodeSelector:
+        sycs-voldemort/backup: "true"
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      volumes:
+      - name: backups
+        persistentVolumeClaim:
+          claimName: postgres-backups
+      - emptyDir:
+          sizeLimit: 1Gi
+        name: tmp
+      - configMap:
+          name: sycs-postgres-init-675gb67k8c
+        name: postgres-init
+      - name: postgres-password
+        secret:
+          defaultMode: 256
+          secretName: sycs-postgres
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/name: statuspage-report
+    app.kubernetes.io/part-of: sycs-voldemort
+  name: statuspage-report
+  namespace: sycs
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: statuspage-report
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: statuspage-report
+        app.kubernetes.io/part-of: sycs-voldemort
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - env:
+        - name: STATUSPAGE_API_KEY
+          valueFrom:
+            secretKeyRef:
+              key: STATUSPAGE_API_KEY
+              name: sycs-app
+              optional: true
+        envFrom:
+        - configMapRef:
+            name: sycs-statuspage-report-env-htc4b76cb8
+        - configMapRef:
+            name: sycs-site
+            optional: true
+        image: ghcr.io/sukun-inu/sycs-voldemort-statuspage-report:sha-2a1909df85655b6619aa4903b7960a0233115197
+        imagePullPolicy: Always
+        name: statuspage-report
+        resources:
+          limits:
+            memory: 64Mi
+          requests:
+            cpu: 10m
+            memory: 16Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        volumeMounts:
+        - mountPath: /tmp
+          name: tmp
+        - mountPath: /shared/postgres_password
+          name: postgres-password
+          readOnly: true
+          subPath: postgres_password
+      enableServiceLinks: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      volumes:
+      - emptyDir:
+          medium: Memory
+          sizeLimit: 8Mi
+        name: tmp
+      - name: postgres-password
+        secret:
+          defaultMode: 256
+          secretName: sycs-postgres
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/name: admin
+    app.kubernetes.io/part-of: sycs-voldemort
+  name: sycs-voldemort-admin
+  namespace: sycs
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: admin
+  strategy:
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+    type: RollingUpdate
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: admin
+        app.kubernetes.io/part-of: sycs-voldemort
+    spec:
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - podAffinityTerm:
+              labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: admin
+              topologyKey: kubernetes.io/hostname
+            weight: 100
+      automountServiceAccountToken: false
+      containers:
+      - env:
+        - name: DISCORD_BOT_TOKEN
+          valueFrom:
+            secretKeyRef:
+              key: DISCORD_BOT_TOKEN
+              name: sycs-app
+        - name: DISCORD_CLIENT_ID
+          valueFrom:
+            secretKeyRef:
+              key: DISCORD_CLIENT_ID
+              name: sycs-app
+              optional: true
+        - name: DISCORD_CLIENT_SECRET
+          valueFrom:
+            secretKeyRef:
+              key: DISCORD_CLIENT_SECRET
+              name: sycs-app
+              optional: true
+        - name: ADMIN_FLASK_SECRET_KEY
+          valueFrom:
+            secretKeyRef:
+              key: ADMIN_FLASK_SECRET_KEY
+              name: sycs-app
+              optional: true
+        - name: METALPRICE_API_KEY
+          valueFrom:
+            secretKeyRef:
+              key: METALPRICE_API_KEY
+              name: sycs-app
+              optional: true
+        - name: OPENAI_API_KEY
+          valueFrom:
+            secretKeyRef:
+              key: OPENAI_API_KEY
+              name: sycs-app
+              optional: true
+        - name: GROQ_API_KEY
+          valueFrom:
+            secretKeyRef:
+              key: GROQ_API_KEY
+              name: sycs-app
+              optional: true
+        - name: VIRUSTOTAL_API_KEY
+          valueFrom:
+            secretKeyRef:
+              key: VIRUSTOTAL_API_KEY
+              name: sycs-app
+              optional: true
+        envFrom:
+        - configMapRef:
+            name: sycs-admin-env-kgk7t256k4
+        - configMapRef:
+            name: sycs-site
+            optional: true
+        image: ghcr.io/sukun-inu/sycs-voldemort-admin-rs:sha-2a1909df85655b6619aa4903b7960a0233115197
+        imagePullPolicy: Always
+        livenessProbe:
+          failureThreshold: 6
+          httpGet:
+            httpHeaders:
+            - name: Host
+              value: localhost
+            path: /health
+            port: http
+          initialDelaySeconds: 30
+          periodSeconds: 20
+          timeoutSeconds: 5
+        name: admin
+        ports:
+        - containerPort: 5001
+          name: http
+        readinessProbe:
+          failureThreshold: 3
+          httpGet:
+            httpHeaders:
+            - name: Host
+              value: localhost
+            path: /health
+            port: http
+          periodSeconds: 10
+          timeoutSeconds: 3
+        resources:
+          limits:
+            memory: 768Mi
+          requests:
+            cpu: 50m
+            memory: 128Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        volumeMounts:
+        - mountPath: /app/data
+          name: data
+        - mountPath: /tmp
+          name: tmp
+        - mountPath: /shared/postgres_password
+          name: postgres-password
+          readOnly: true
+          subPath: postgres_password
+      enableServiceLinks: false
+      initContainers:
+      - command:
+        - sh
+        - /sycs/ensure-databases.sh
+        envFrom:
+        - configMapRef:
+            name: sycs-admin-env-kgk7t256k4
+        - configMapRef:
+            name: sycs-site
+            optional: true
+        image: postgres:16-alpine
+        name: ensure-databases
+        resources:
+          limits:
+            memory: 64Mi
+          requests:
+            cpu: 10m
+            memory: 16Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        volumeMounts:
+        - mountPath: /sycs
+          name: postgres-init
+          readOnly: true
+        - mountPath: /shared/postgres_password
+          name: postgres-password
+          readOnly: true
+          subPath: postgres_password
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      volumes:
+      - emptyDir:
+          sizeLimit: 512Mi
+        name: data
+      - emptyDir:
+          medium: Memory
+          sizeLimit: 64Mi
+        name: tmp
+      - configMap:
+          name: sycs-postgres-init-675gb67k8c
+        name: postgres-init
+      - name: postgres-password
+        secret:
+          defaultMode: 256
+          secretName: sycs-postgres
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/name: bot
+    app.kubernetes.io/part-of: sycs-voldemort
+  name: sycs-voldemort-bot
+  namespace: sycs
+spec:
+  minReadySeconds: 10
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: bot
+  strategy:
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+    type: RollingUpdate
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: bot
+        app.kubernetes.io/part-of: sycs-voldemort
+    spec:
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - podAffinityTerm:
+              labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: bot
+              topologyKey: kubernetes.io/hostname
+            weight: 100
+      automountServiceAccountToken: false
+      containers:
+      - env:
+        - name: DISCORD_BOT_TOKEN
+          valueFrom:
+            secretKeyRef:
+              key: DISCORD_BOT_TOKEN
+              name: sycs-app
+        - name: METALPRICE_API_KEY
+          valueFrom:
+            secretKeyRef:
+              key: METALPRICE_API_KEY
+              name: sycs-app
+              optional: true
+        - name: GROQ_API_KEY
+          valueFrom:
+            secretKeyRef:
+              key: GROQ_API_KEY
+              name: sycs-app
+              optional: true
+        - name: VIRUSTOTAL_API_KEY
+          valueFrom:
+            secretKeyRef:
+              key: VIRUSTOTAL_API_KEY
+              name: sycs-app
+              optional: true
+        envFrom:
+        - configMapRef:
+            name: sycs-bot-env-kkgcc7t4t9
+        - configMapRef:
+            name: sycs-site
+            optional: true
+        image: ghcr.io/sukun-inu/sycs-voldemort-bot-rs:sha-2a1909df85655b6619aa4903b7960a0233115197
+        imagePullPolicy: Always
+        name: bot
+        resources:
+          limits:
+            memory: 1Gi
+          requests:
+            cpu: 100m
+            memory: 256Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        volumeMounts:
+        - mountPath: /app/data
+          name: data
+        - mountPath: /tmp
+          name: tmp
+        - mountPath: /shared/postgres_password
+          name: postgres-password
+          readOnly: true
+          subPath: postgres_password
+      enableServiceLinks: false
+      initContainers:
+      - command:
+        - sh
+        - /sycs/ensure-databases.sh
+        envFrom:
+        - configMapRef:
+            name: sycs-bot-env-kkgcc7t4t9
+        - configMapRef:
+            name: sycs-site
+            optional: true
+        image: postgres:16-alpine
+        name: ensure-databases
+        resources:
+          limits:
+            memory: 64Mi
+          requests:
+            cpu: 10m
+            memory: 16Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        volumeMounts:
+        - mountPath: /sycs
+          name: postgres-init
+          readOnly: true
+        - mountPath: /shared/postgres_password
+          name: postgres-password
+          readOnly: true
+          subPath: postgres_password
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 30
+      volumes:
+      - emptyDir:
+          sizeLimit: 512Mi
+        name: data
+      - emptyDir:
+          sizeLimit: 2Gi
+        name: tmp
+      - configMap:
+          name: sycs-postgres-init-675gb67k8c
+        name: postgres-init
+      - name: postgres-password
+        secret:
+          defaultMode: 256
+          secretName: sycs-postgres
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/name: cdn
+    app.kubernetes.io/part-of: sycs-voldemort
+  name: sycs-voldemort-cdn
+  namespace: sycs
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cdn
+  strategy:
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+    type: RollingUpdate
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: cdn
+        app.kubernetes.io/part-of: sycs-voldemort
+    spec:
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - podAffinityTerm:
+              labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: cdn
+              topologyKey: kubernetes.io/hostname
+            weight: 100
+      automountServiceAccountToken: false
+      containers:
+      - envFrom:
+        - configMapRef:
+            name: sycs-cdn-env-h2f4978t75
+        - configMapRef:
+            name: sycs-site
+            optional: true
+        image: ghcr.io/sukun-inu/sycs-voldemort-cdn-rs:sha-2a1909df85655b6619aa4903b7960a0233115197
+        imagePullPolicy: Always
+        livenessProbe:
+          failureThreshold: 6
+          httpGet:
+            httpHeaders:
+            - name: Host
+              value: localhost
+            path: /health
+            port: http
+          initialDelaySeconds: 15
+          periodSeconds: 20
+          timeoutSeconds: 5
+        name: cdn
+        ports:
+        - containerPort: 5002
+          name: http
+        readinessProbe:
+          failureThreshold: 3
+          httpGet:
+            httpHeaders:
+            - name: Host
+              value: localhost
+            path: /health
+            port: http
+          periodSeconds: 10
+          timeoutSeconds: 3
+        resources:
+          limits:
+            memory: 256Mi
+          requests:
+            cpu: 20m
+            memory: 32Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        volumeMounts:
+        - mountPath: /app/data
+          name: data
+        - mountPath: /tmp
+          name: tmp
+        - mountPath: /shared/postgres_password
+          name: postgres-password
+          readOnly: true
+          subPath: postgres_password
+      enableServiceLinks: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      volumes:
+      - emptyDir:
+          sizeLimit: 256Mi
+        name: data
+      - emptyDir:
+          medium: Memory
+          sizeLimit: 32Mi
+        name: tmp
+      - name: postgres-password
+        secret:
+          defaultMode: 256
+          secretName: sycs-postgres
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/name: nginx
+    app.kubernetes.io/part-of: sycs-voldemort
+  name: sycs-voldemort-nginx
+  namespace: sycs
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: nginx
+  strategy:
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+    type: RollingUpdate
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: nginx
+        app.kubernetes.io/part-of: sycs-voldemort
+    spec:
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - podAffinityTerm:
+              labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: nginx
+              topologyKey: kubernetes.io/hostname
+            weight: 100
+      automountServiceAccountToken: false
+      containers:
+      - envFrom:
+        - configMapRef:
+            name: sycs-nginx-env-tt299g6c4m
+        - configMapRef:
+            name: sycs-site
+            optional: true
+        image: ghcr.io/sukun-inu/sycs-voldemort-nginx:sha-2a1909df85655b6619aa4903b7960a0233115197
+        imagePullPolicy: Always
+        lifecycle:
+          preStop:
+            exec:
+              command:
+              - sleep
+              - "5"
+        livenessProbe:
+          failureThreshold: 3
+          httpGet:
+            path: /_nginx_health
+            port: health
+          initialDelaySeconds: 10
+          periodSeconds: 20
+          timeoutSeconds: 3
+        name: nginx
+        ports:
+        - containerPort: 5001
+          name: admin
+        - containerPort: 8000
+          name: web
+        - containerPort: 8081
+          name: health
+        readinessProbe:
+          failureThreshold: 2
+          httpGet:
+            path: /_nginx_health
+            port: health
+          periodSeconds: 5
+          timeoutSeconds: 2
+        resources:
+          limits:
+            memory: 128Mi
+          requests:
+            cpu: 20m
+            memory: 32Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            add:
+            - CHOWN
+            - SETUID
+            - SETGID
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        volumeMounts:
+        - mountPath: /tmp
+          name: tmp
+      enableServiceLinks: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      volumes:
+      - emptyDir:
+          sizeLimit: 1Gi
+        name: tmp
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/name: web
+    app.kubernetes.io/part-of: sycs-voldemort
+  name: sycs-voldemort-web
+  namespace: sycs
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: web
+  strategy:
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+    type: RollingUpdate
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: web
+        app.kubernetes.io/part-of: sycs-voldemort
+    spec:
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - podAffinityTerm:
+              labelSelector:
+                matchLabels:
+                  app.kubernetes.io/name: web
+              topologyKey: kubernetes.io/hostname
+            weight: 100
+      automountServiceAccountToken: false
+      containers:
+      - env:
+        - name: METALPRICE_API_KEY
+          valueFrom:
+            secretKeyRef:
+              key: METALPRICE_API_KEY
+              name: sycs-app
+              optional: true
+        - name: GROQ_API_KEY
+          valueFrom:
+            secretKeyRef:
+              key: GROQ_API_KEY
+              name: sycs-app
+              optional: true
+        - name: VAPID_PUBLIC_KEY
+          valueFrom:
+            secretKeyRef:
+              key: VAPID_PUBLIC_KEY
+              name: sycs-app
+              optional: true
+        - name: VAPID_PRIVATE_KEY
+          valueFrom:
+            secretKeyRef:
+              key: VAPID_PRIVATE_KEY
+              name: sycs-app
+              optional: true
+        envFrom:
+        - configMapRef:
+            name: sycs-web-env-bmg4h7ggf2
+        - configMapRef:
+            name: sycs-site
+            optional: true
+        image: ghcr.io/sukun-inu/sycs-voldemort-web-rs:sha-2a1909df85655b6619aa4903b7960a0233115197
+        imagePullPolicy: Always
+        livenessProbe:
+          failureThreshold: 6
+          httpGet:
+            httpHeaders:
+            - name: Host
+              value: localhost
+            path: /health
+            port: http
+          initialDelaySeconds: 30
+          periodSeconds: 20
+          timeoutSeconds: 5
+        name: web
+        ports:
+        - containerPort: 8000
+          name: http
+        readinessProbe:
+          failureThreshold: 3
+          httpGet:
+            httpHeaders:
+            - name: Host
+              value: localhost
+            path: /health
+            port: http
+          periodSeconds: 10
+          timeoutSeconds: 3
+        resources:
+          limits:
+            memory: 1Gi
+          requests:
+            cpu: 50m
+            memory: 128Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        volumeMounts:
+        - mountPath: /app/data
+          name: data
+        - mountPath: /tmp
+          name: tmp
+        - mountPath: /shared/postgres_password
+          name: postgres-password
+          readOnly: true
+          subPath: postgres_password
+      enableServiceLinks: false
+      initContainers:
+      - command:
+        - sh
+        - /sycs/ensure-databases.sh
+        envFrom:
+        - configMapRef:
+            name: sycs-web-env-bmg4h7ggf2
+        - configMapRef:
+            name: sycs-site
+            optional: true
+        image: postgres:16-alpine
+        name: ensure-databases
+        resources:
+          limits:
+            memory: 64Mi
+          requests:
+            cpu: 10m
+            memory: 16Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        volumeMounts:
+        - mountPath: /sycs
+          name: postgres-init
+          readOnly: true
+        - mountPath: /shared/postgres_password
+          name: postgres-password
+          readOnly: true
+          subPath: postgres_password
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      volumes:
+      - emptyDir:
+          sizeLimit: 512Mi
+        name: data
+      - emptyDir:
+          medium: Memory
+          sizeLimit: 64Mi
+        name: tmp
+      - configMap:
+          name: sycs-postgres-init-675gb67k8c
+        name: postgres-init
+      - name: postgres-password
+        secret:
+          defaultMode: 256
+          secretName: sycs-postgres
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/name: valkey
+    app.kubernetes.io/part-of: sycs-voldemort
+  name: valkey
+  namespace: sycs
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: valkey
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: valkey
+        app.kubernetes.io/part-of: sycs-voldemort
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - args:
+        - valkey-server
+        - --appendonly
+        - "no"
+        - --save
+        - ""
+        - --maxmemory
+        - 256mb
+        - --maxmemory-policy
+        - allkeys-lru
+        envFrom:
+        - configMapRef:
+            name: sycs-valkey-env-kg5tt2t6ft
+        - configMapRef:
+            name: sycs-site
+            optional: true
+        image: valkey/valkey:8-alpine
+        livenessProbe:
+          exec:
+            command:
+            - valkey-cli
+            - ping
+          failureThreshold: 6
+          initialDelaySeconds: 10
+          periodSeconds: 20
+          timeoutSeconds: 3
+        name: valkey
+        ports:
+        - containerPort: 6379
+          name: valkey
+        readinessProbe:
+          exec:
+            command:
+            - valkey-cli
+            - ping
+          failureThreshold: 5
+          periodSeconds: 10
+          timeoutSeconds: 3
+        resources:
+          limits:
+            memory: 384Mi
+          requests:
+            cpu: 50m
+            memory: 64Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            add:
+            - CHOWN
+            - SETUID
+            - SETGID
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        volumeMounts:
+        - mountPath: /data
+          name: data
+        - mountPath: /tmp
+          name: tmp
+      enableServiceLinks: false
+      nodeSelector:
+        sycs-voldemort/data: "true"
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      volumes:
+      - emptyDir:
+          sizeLimit: 16Mi
+        name: data
+      - emptyDir:
+          medium: Memory
+          sizeLimit: 16Mi
+        name: tmp
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  labels:
+    app.kubernetes.io/name: postgres
+    app.kubernetes.io/part-of: sycs-voldemort
+  name: postgres
+  namespace: sycs
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: postgres
+  serviceName: postgres
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: postgres
+        app.kubernetes.io/part-of: sycs-voldemort
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - args:
+        - postgres
+        - -c
+        - max_locks_per_transaction=256
+        envFrom:
+        - configMapRef:
+            name: sycs-postgres-env-9b7gt5h6gt
+        - configMapRef:
+            name: sycs-site
+            optional: true
+        image: postgres:16-alpine
+        lifecycle:
+          preStop:
+            exec:
+              command:
+              - sh
+              - -c
+              - pg_ctl stop -D "$PGDATA" -m fast -w -t 50
+        livenessProbe:
+          exec:
+            command:
+            - sh
+            - -c
+            - pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"
+          failureThreshold: 6
+          initialDelaySeconds: 60
+          periodSeconds: 20
+          timeoutSeconds: 5
+        name: postgres
+        ports:
+        - containerPort: 5432
+          name: postgres
+        readinessProbe:
+          exec:
+            command:
+            - sh
+            - -c
+            - pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"
+          failureThreshold: 5
+          periodSeconds: 10
+          timeoutSeconds: 5
+        resources:
+          limits:
+            memory: 2Gi
+          requests:
+            cpu: 100m
+            memory: 256Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        volumeMounts:
+        - mountPath: /var/lib/postgresql/data
+          name: data
+        - mountPath: /var/run/postgresql
+          name: run
+        - mountPath: /tmp
+          name: tmp
+        - mountPath: /dev/shm
+          name: shm
+        - mountPath: /shared/postgres_password
+          name: postgres-password
+          readOnly: true
+          subPath: postgres_password
+      enableServiceLinks: false
+      nodeSelector:
+        sycs-voldemort/data: "true"
+      securityContext:
+        fsGroup: 70
+        runAsGroup: 70
+        runAsNonRoot: true
+        runAsUser: 70
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 60
+      volumes:
+      - emptyDir:
+          medium: Memory
+          sizeLimit: 1Mi
+        name: run
+      - emptyDir:
+          sizeLimit: 1Gi
+        name: tmp
+      - emptyDir:
+          medium: Memory
+          sizeLimit: 256Mi
+        name: shm
+      - name: postgres-password
+        secret:
+          defaultMode: 288
+          secretName: sycs-postgres
+  volumeClaimTemplates:
+  - metadata:
+      name: data
+    spec:
+      accessModes:
+      - ReadWriteOnce
+      resources:
+        requests:
+          storage: 14Gi
+      storageClassName: local-path
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  labels:
+    app.kubernetes.io/name: cloudflared
+  name: cloudflared
+  namespace: sycs
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cloudflared
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  labels:
+    app.kubernetes.io/name: admin
+    app.kubernetes.io/part-of: sycs-voldemort
+  name: sycs-voldemort-admin
+  namespace: sycs
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: admin
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  labels:
+    app.kubernetes.io/name: bot
+    app.kubernetes.io/part-of: sycs-voldemort
+  name: sycs-voldemort-bot
+  namespace: sycs
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: bot
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  labels:
+    app.kubernetes.io/name: cdn
+    app.kubernetes.io/part-of: sycs-voldemort
+  name: sycs-voldemort-cdn
+  namespace: sycs
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cdn
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  labels:
+    app.kubernetes.io/name: nginx
+    app.kubernetes.io/part-of: sycs-voldemort
+  name: sycs-voldemort-nginx
+  namespace: sycs
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: nginx
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  labels:
+    app.kubernetes.io/name: web
+    app.kubernetes.io/part-of: sycs-voldemort
+  name: sycs-voldemort-web
+  namespace: sycs
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: web
