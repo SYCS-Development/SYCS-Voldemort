@@ -1,0 +1,138 @@
+# Postgres（docker-compose.yml の postgres）。1 つだけ。自動の切り替え（HA）はしない（決めたこと。docs/K8S.ja.md）。
+# データは local-path の PVC（最初に置かれたノードのディスク。Pod はそのノードから動かない）。どのノードに置くかは
+# overlays/prod が名札（sycs-voldemort/data=true）で決める。
+#
+# compose との違い:
+#   - パスワードは、compose では postgres-secret-init が初回に作ってボリュームに置いた。k8s では Secret の sycs-postgres
+#     （キー postgres_password）を、同じ /shared/postgres_password に 1 ファイルだけ付ける（POSTGRES_PASSWORD_FILE は同じ）
+#   - postgres の利用者（uid 70）のまま起こす（root から降りる段を飛ばす。権限を 1 つも足さずに済む）。データは
+#     PGDATA（ボリュームの下の pgdata。env/postgres.env）
+#   - 止めるときは preStop で fast の停止を頼む（k8s の SIGTERM は smart の停止で、アプリのつなぎっぱなしの接続が
+#     切れるまで待ち、猶予を過ぎて SIGKILL になる。compose はイメージの STOPSIGNAL〔SIGINT = fast〕で止めていた）
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  labels:
+    app.kubernetes.io/name: postgres
+spec:
+  # headless（StatefulSet の名前を引くため）。アプリは compose と同じ POSTGRES_HOST=postgres で引く。
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: postgres
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  labels:
+    app.kubernetes.io/name: postgres
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: postgres
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: postgres
+    spec:
+      automountServiceAccountToken: false
+      # Service の名前から作られる環境変数（POSTGRES_PORT=tcp://… など）を入れない。compose の POSTGRES_PORT と同じ
+      # 名前がぶつかる（アプリの Pod も全部同じ）。
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70
+        runAsGroup: 70
+        # Secret のファイルを postgres の利用者が読めるように（下の defaultMode 0440 と組み）。
+        fsGroup: 70
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          envFrom:
+            - configMapRef:
+                name: sycs-postgres-env
+            - configMapRef:
+                name: sycs-site
+                optional: true
+          ports:
+            - name: postgres
+              containerPort: 5432
+          # compose の healthcheck と同じ（pg_isready -U <利用者> -d <DB>）。
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"']
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 5
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"']
+            initialDelaySeconds: 60
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", 'pg_ctl stop -D "$PGDATA" -m fast -w -t 50']
+          resources:
+            # compose には上限が無い。OOM で落ちると全部が止まるので、ほかより広く取る。
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 2Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: run
+              mountPath: /var/run/postgresql
+            - name: tmp
+              mountPath: /tmp
+            - name: shm
+              mountPath: /dev/shm
+            - name: postgres-password
+              mountPath: /shared/postgres_password
+              subPath: postgres_password
+              readOnly: true
+      volumes:
+        - name: run
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 1Gi
+        # 並列の問い合わせが使う共有メモリ（コンテナの既定は 64MB）。
+        - name: shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 256Mi
+        - name: postgres-password
+          secret:
+            secretName: sycs-postgres
+            defaultMode: 288 # 0440
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: local-path
+        resources:
+          requests:
+            storage: 20Gi

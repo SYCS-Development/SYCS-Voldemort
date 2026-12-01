@@ -1,0 +1,549 @@
+# k8s（k3s）で動かす
+
+[← README.ja.md に戻る](../README.ja.md)
+
+いまの本番は `docker-compose.yml`（1 台の VM）で動いています。この文書は、同じものを k3s に載せて、ノード（物理の
+マシンの上の VM）を足せば増やせる形にするときの手順です。**本番はまだ compose のままです**（k3s の側ができあがり
+しだい、すぐ移します。移すのは本人）。マニフェストは `deploy/k8s/`、CI の確かめは `K8s / k8s manifests`
+（[CI.ja.md](CI.ja.md)）と `tests/test_k8s_manifests.py` です。
+
+決めた形は次のとおりです:
+
+- **ノードは 3 台**（物理 3 台。それぞれ VM 1 つ）。3 台とも k3s の server（組み込みの etcd）にして、操作の面
+  （API・スケジューラー）を 1 台止まっても動く形にします。アプリもこの 3 台に載ります
+- **Cloudflare のトンネルはクラスターの中**（cloudflared の Deployment。`overlays/prod-tunnel-cluster`）
+- **ログは DB の表 `app_log` に長く残す**。ノードのディスクが 1 台 32GB なので、入る年数を計算して **4 年**
+  （1 日 1 万行の仮定。本番で測って直す。2.4）。ファイルのログは 3 日だけ
+
+どれか 1 台が止まっても、Bot・管理画面・Web・配信・nginx・cloudflared は残りのノードで動き続けます。
+**Postgres と Valkey は 1 つのノードに固定**し、自動では切り替えません。Postgres のノードが止まっている間は、Bot も
+止まります（担当を確かめられないので、二重につながない側に倒してある。[DESIGN.ja.md](DESIGN.ja.md) の 4.5）。
+
+---
+
+## 1. compose と何が違うか
+
+| | compose | k8s（`deploy/k8s/`） |
+|---|---|---|
+| 並べ方 | どれも 1 つ | Bot・管理画面・Web・配信・nginx・cloudflared は 2 つ（3 台のうち別々のノードへ。preferred なのでノードが減っても並ぶ）。Postgres・Valkey・バックアップ・Statuspage への報告は 1 つ |
+| Bot | 1 つ | 2 つ。Discord につなぐのは担当の 1 つだけ（待機の Bot は担当が止まると代わる）。入れ替えは 1 つ足してから 1 つ止める（`maxSurge 1`・`maxUnavailable 0`）。止める猶予は 30 秒（compose の `docker stop` は 10 秒） |
+| Postgres のパスワード | `postgres-secret-init` が初回に作り、ボリューム `shared_secrets` に置く | Secret の `sycs-postgres`（キー `postgres_password`）を、同じ `/shared/postgres_password` に 1 ファイルだけ付ける。`POSTGRES_PASSWORD_FILE` は同じ |
+| DB を作る（`user_state_audit`・`sycs_runtime`） | `postgres-user-state-init` | Postgres を使う Pod（Bot・管理画面・Web・バックアップ）の initContainer `ensure-databases`（`deploy/k8s/base/postgres/ensure-databases.sh`。同じ中身。何度流しても同じ） |
+| `/app/data`（`app_data`） | 全部のコンテナで 1 つのボリュームを分け合う | **Pod ごとの emptyDir**（Pod を作り直すと消える）。分け合っていたもの（鍵・監視の控え・配信の音声・ログ）は、もう Postgres の表にある |
+| ログ | ファイル（`data/logs/`）に 10 年（`LOG_RETENTION_DAYS`）。DB の `app_log` は 30 日（`LOG_DB_RETENTION_DAYS`） | ファイルは 3 日（`overlays/prod` で `LOG_RETENTION_DAYS=3`）で、Pod と一緒に消える。**長く残るのは DB の `app_log`（4 年。`overlays/prod` で `LOG_DB_RETENTION_DAYS=1460`）**と、Pod が生きている間の `kubectl logs`。`app_log` はバックアップに入らない（2.4） |
+| DB へ移す前の配信のリンク（`data/djaudio_cache/`） | 期限まで nginx が送る | 無い。移す時点で、DB へ移す前のリンクはもう残っていないので、気にしなくてよい |
+| バックアップ | DB のダンプ＋置き場のファイルの tar | DB のダンプだけ（`BACKUP_FILES=false`。鍵は DB の表にある）。置き場は PVC の `postgres-backups`（**Postgres と別のノード**のディスク。2.3） |
+| 管理画面の `/backups` | 読み取り専用で付ける | 付けない（バックアップの結果は `sycs_runtime` の `backup_run` 表から読む） |
+| Web の `/shared/vapid` | 書ける形で付ける | 付けない（鍵は `metal_prices` の `web_vapid_key` 表から読む。ファイルの写しは書けずにログに 1 行出るだけ） |
+| 上限 | `mem_limit`・`pids_limit` | メモリの上限は同じ値（`resources.limits.memory`）。Postgres は compose に上限が無いので 2Gi。**pids の上限は書いていない**（Pod ごとには書けない。kubelet の設定になる） |
+| 守り | `read_only`・`no-new-privileges`・`/tmp` だけ tmpfs | `readOnlyRootFilesystem`・`allowPrivilegeEscalation: false`・権限を全部落とす（nginx と Valkey は、入口が利用者を替えるのに要る `CHOWN`・`SETUID`・`SETGID` だけ戻す）・`/tmp` は emptyDir（Bot はディスク。yt-dlp が書き出して実行し、MP3 も置く）・API の鍵を持たせない・Service の環境変数を入れない（`POSTGRES_PORT=tcp://…` がぶつかる） |
+| Postgres | root で起き、postgres に降りる | 初めから postgres（uid 70）。データは `PGDATA=/var/lib/postgresql/data/pgdata`。止めるときは preStop で fast の停止 |
+| 回数の制限 | 管理画面のログインの試行などは、プロセスの中で数える | 同じ。Pod ごとに数えるので、2 つあれば実質 2 倍まで通る（これで構わないと決めた）。Web の回数の制限は Valkey で数えるので変わらない |
+| 前に立つもの | nginx（ホストの 5001・8001） | nginx（2 つ）。Ingress と k3s の Traefik は使わない。外とつなぐのはクラスターの中の cloudflared（4.） |
+
+環境変数は、サービスごとに `deploy/k8s/base/env/<名前>.env`（compose の `environment` と同じ名前・同じ既定）から
+ConfigMap を作ります。compose の既定を変えたら、こちらも同じに直してください（`tests/test_k8s_manifests.py` が
+突き合わせて、ずれていれば落ちます）。k8s でわざと変えた値（nginx の上流を FQDN に・`SYCS_RESOLVER=auto`・
+`BACKUP_FILES=false` など）は、そのファイルの注釈とテストの `CHANGED`・`ADDED` にあります。本番だけで変えた値
+（信じる帯域に Pod の帯域を足す・ログの期限・配信の音声の上限・PVC の大きさ）は `overlays/prod` にあります。
+
+**心拍の名前について。** Web を 2 つ並べると、どちらもプロセスの番号が 1 なので、心拍の名前を台ごとにする変更
+（`hb:<app>:<台>`。[MONITORING.ja.md](MONITORING.ja.md) の 3.）が入った版でないと、2 つの心拍が 1 つに重なります。
+その版より前のイメージで k8s に載せないこと。
+
+---
+
+## 2. k3s を立てる
+
+入れる版は **v1.37.2+k3s1**（CI の kubeconform も、この版の形で確かめています。上げるときは
+`.github/workflows/k8s.yml` の `KUBERNETES_VERSION` も合わせる）。
+
+3 台とも server にします（組み込みの etcd を 3 台で持つ）。etcd は多数決なので、**3 台のうち 2 台が動いていれば、
+API もスケジューラーも動き続け、止まったノードの Pod をほかのノードで起こし直せます**。2 台が同時に止まると API は
+止まります（そのときも、動いている Pod は動き続ける）。アプリは server の上でそのまま動きます（agent は置かない）。
+
+### 2.1 1 台目（`--cluster-init`）
+
+```sh
+curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION=v1.37.2+k3s1 sh -s - server \
+  --cluster-init \
+  --disable traefik \
+  --disable servicelb \
+  --write-kubeconfig-mode 0600
+
+sudo cat /var/lib/rancher/k3s/server/token   # 2・3 台目に渡す（秘密。どこにも貼らない）
+```
+
+- `--disable traefik`: Ingress は使わない（外とつなぐのは 4. の cloudflared）
+- `--disable servicelb`: ノードに口を開かない（トンネルはクラスターの中。4. の控えの (a) を使うときだけ要る）
+- Pod の帯域（`--cluster-cidr`）は既定の `10.42.0.0/16`、Service の帯域（`--service-cidr`）は既定の `10.43.0.0/16`
+  のまま使います（`overlays/prod` の信じる帯域と、Netdata の口の `10.43.200.10` がこれを前提にしている）
+- 3 台とも、k3s を入れる前に journald を 500MB で止めます（ディスクが 32GB しかない。2.4）:
+  `/etc/systemd/journald.conf` に `SystemMaxUse=500M` を書き、`sudo systemctl restart systemd-journald`
+
+### 2.2 2 台目・3 台目（`--server`）
+
+```sh
+curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION=v1.37.2+k3s1 K3S_TOKEN=<1 台目の token> sh -s - server \
+  --server https://<1 台目の IP>:6443 \
+  --disable traefik \
+  --disable servicelb \
+  --write-kubeconfig-mode 0600
+```
+
+- 指定（`--disable`・帯域）は 3 台とも同じにします（違うと加われない・振る舞いがずれる）
+- `--server` は加わるときに 1 度使うだけです。加わったあとは、1 台目が止まっても残りの 2 台で動きます
+- 1 台ずつ足し、`kubectl get nodes` で前の 1 台が Ready になってから次を足します。3 台とも `control-plane,etcd` の
+  役で並べば済み
+
+ノードどうしで通す口: 6443/tcp（API）・2379〜2380/tcp（etcd）・8472/udp（flannel の VXLAN）・10250/tcp（kubelet）。
+外（インターネット）へは開きません（Cloudflare のトンネルが外とつなぐ）。
+
+**2 台しか無いときの形（控え）。** etcd の多数決は 2 台では成り立たない（1 台止まると止まる）ので、1 台目を
+`--cluster-init` を付けない server にし、2 台目は agent（`K3S_URL=https://<server の IP>:6443 K3S_TOKEN=<node-token> sh -`）
+にします。server が止まっている間も動いている Pod は動き続けますが、止まった Pod を別のノードで起こし直すことは
+できません。
+
+### 2.3 Postgres とバックアップを置くノードを決める
+
+```sh
+kubectl label node <データのノード> sycs-voldemort/data=true
+kubectl label node <バックアップのノード> sycs-voldemort/backup=true
+```
+
+**2 つの名札は、別々のノードに 1 つずつ**付けます（同じノードに付けない）。
+
+- **データのノード**（`data=true`）: Postgres・Valkey が置かれます。Postgres の PVC は k3s の local-path（そのノードの
+  `/var/lib/rancher/k3s/storage/`）に作られ、一度作るとそのノードから動きません。本番のデータ（ログを含む。2.4）は
+  このノードのディスクにあります
+- **バックアップのノード**（`backup=true`）: バックアップ（`postgres-backup`）が置かれ、PVC `postgres-backups` も
+  そのノードのディスクに作られます。`pg_dump` は Service の `postgres` へ網越しにつなぎます。データのノードの
+  ディスクを失っても、バックアップは残ります（compose の 1 台では同じディスクだった）。ただし 2 台とも同じ場所の
+  マシンなので、外への持ち出しは別に要ります（[BACKUP.ja.md](BACKUP.ja.md)。`docker exec` を
+  `kubectl -n sycs exec deploy/postgres-backup` に読み替える）
+- バックアップのノードが止まっている間は、バックアップが取られません（Postgres とアプリは動き続ける）。起きたときに
+  if-stale で取り直します。`/metrics` の `sycs_backup_status` で分かる
+
+Bot・管理画面・Web・配信・nginx・cloudflared（2 つずつ）は、別々のノードへ散ります（preferred の anti-affinity）。
+3 台のうちどの 2 台に載るかは決めていません（名札のノードにも載る）。1 台止まると、そこにあった Pod は残りの
+ノードで起こし直されます。
+
+### 2.4 ディスク（1 台 32GB）の内訳と、ログを何年残せるか
+
+ノードのディスクは **3 台とも 32GB** です。k8s では、ファイルのログ（`/app/data/logs/`）は Pod の emptyDir に書かれ、
+Pod と一緒に消えます（ノードの中にしか無く、Pod ごとにばらばら）。そこで、**長く残すのは DB の表 `app_log`
+だけ**にし（各アプリ〔Bot・管理画面・Web・配信〕がファイルと同じ行を送る。`sycs_runtime`）、ファイルのログは
+**3 日**（`overlays/prod` の `LOG_RETENTION_DAYS=3`。emptyDir の上限は 512Mi、配信は 256Mi）にしています。
+compose の既定（ファイル 3650 日・`app_log` 30 日）は変えません（compose ではファイルが 10 年残る）。
+
+`app_log` の期限（`LOG_DB_RETENTION_DAYS`）は、データのノード（名札 `sycs-voldemort/data=true`）の 32GB から、ほかに
+要るものを引いた残りで決めます。バックアップは別のノード（名札 `sycs-voldemort/backup=true`。2.3）に置くので、
+データのノードの 32GB には入りません。**下の値は見積もりと仮の値です。移す前に 2.5 で本番を測り、この表を直します。**
+
+**どのノードにもあるもの**（GB）:
+
+| 内訳 | 見積もり | 考え方 |
+|---|---|---|
+| OS | 3.0 | Debian 12 / Ubuntu Server の最小（1.5〜2）＋カーネルと apt の更新の余白 |
+| `/var/log` | 1.5 | journald を 500MB で止める（`/etc/systemd/journald.conf` の `SystemMaxUse=500M`。既定はディスクの 10%＝3.2GB）＋コンテナのログ（kubelet の既定は 1 コンテナ 10MiB × 5 本。20 コンテナほどで最大 1GB） |
+| k3s 本体 | 1.0 | `/var/lib/rancher/k3s/data`（1 版 0.3〜0.5。上げると前の版も残る） |
+| 組み込みの etcd | 1.0 | DB は数百 MB。スナップショットは k3s の既定で 12 時間ごと・5 個（`/var/lib/rancher/k3s/server/db/snapshots`） |
+| コンテナのイメージ | 4.0 | このリポジトリの 7 つは GHCR の圧縮で計 638MB（`main`。bot 379・postgres-backup 116〔postgres:16-alpine と層を分け合う〕・admin 39・web 38・cdn 35・nginx 22・statuspage-report 9）。ほかに postgres・valkey・cloudflared・k3s の部品で 0.3GB ほど。containerd は圧縮のままのものと展開したもの（圧縮の 2〜3 倍）を両方持つので、一揃いで 2.5GB ほど。`main` を取り直すと前の版が残る（kubelet が古いイメージを消すのは、ディスクの使用が 85% を超えてから）ので、2 世代ぶん |
+| アプリの emptyDir | 1.5 | ふだんの見込み。上限の合計は 1 ノードに 1 つずつで 4.8（ファイルのログ 512Mi × 3＋256Mi・Bot の `/tmp` 2Gi〔DJAudio の 200MiB × 同時 3 つ × 変換の前後 2 本 ≈ 1.2GB〕・nginx の `/tmp` 1Gi） |
+| kubelet が Pod を追い出す線 | 1.6 | k3s の既定で、空きが 5% を切ると Pod を追い出す（**Postgres も追い出される**）。使えない分 |
+| **計** | **13.6** | 名札の無い 3 台目は、残り 18GB ほどが空く |
+
+**データのノードだけにあるもの**（GB）:
+
+| 内訳 | 見積もり | 考え方 |
+|---|---|---|
+| Postgres の `/tmp` | 0.3 | 上限は 1Gi。ふつうは空 |
+| `metal_prices`・`user_state_audit` | 1.0 | **仮の値**（いまの大きさは分からない。2.5 で測る） |
+| 配信の音声（`sycs_runtime` の `djaudio_chunk`） | 2.0 | 合計の上限 `DJAUDIO_CACHE_MAX_TOTAL_BYTES` を `overlays/prod` で **1GiB** にした（compose の既定 5GiB は 32GB には大きすぎる。1 つの上限 200MiB の 5 つぶん）。消したあとの空きはすぐには縮まないので 2 倍 |
+| WAL | 1.5 | `max_wal_size` の既定 1GB と、それを一時的に超える分 |
+| `sycs_runtime` のほかの表 | 0.2 | 心拍・担当・バックアップの結果など |
+| 余白 | 3.0 | ディスクの 10% ほど（急な増え・VACUUM・版上げ） |
+| **計** | **8.0** | |
+
+**バックアップのノードだけにあるもの**（GB）:
+
+| 内訳 | 見積もり | 考え方 |
+|---|---|---|
+| バックアップの `/tmp` | 0.3 | 上限は 1Gi。ふつうは空 |
+| バックアップ（PVC `postgres-backups`） | 4.5 | 1 日のダンプ **仮 0.3GB**（`app_log` と配信の音声は中身を外すので小さい）× 15 本（`BACKUP_RETENTION_DAYS` の既定 14 日＋今日） |
+| 余白 | 3.0 | ディスクの 10% ほど |
+| **計** | **7.8** | 使用は 16.8GB（追い出しの線と余白を除く。53%）。80% までに、あと 8.8GB ある |
+
+**ログに充てられる大きさ** L ＝ 32 − 13.6 − 8.0 ＝ **10.4GB**（データのノード）。
+
+**1 年あたりのログの量**（[UPGRADE.ja.md](UPGRADE.ja.md) の `app_log` の行の見積もり: 1 行およそ 0.5KB〔JSON の 1 行＋列＋
+索引 2 つ〕）。1 日の行数 N（全部のアプリの合計）は**仮に 1 万行**とします（UPGRADE.ja.md の例の小さいほう。本番は
+まだ測っていない）:
+
+| 1 日の行数 N | 1 年の `app_log` | 10.4GB に入る年数 |
+|---|---|---|
+| 5 千行 | 0.9GB | 11 年ほど |
+| **1 万行（仮定）** | **1.8GB** | **5.7 年ほど** |
+| 2 万行 | 3.7GB | 2.8 年ほど |
+| 5 万行 | 9.1GB | 1.1 年ほど |
+
+**結論: 10 年は入りません。** 1 日 1 万行の仮定で、入るのは 5.7 年ほど。`overlays/prod` の `LOG_DB_RETENTION_DAYS`
+は、これより短い **1460 日（4 年。7.3GB）** にしています。満ちたときのデータのノードの使用は 24.3GB（追い出しの線と
+余白を除く。76%）で、Netdata の既定のディスクの警告（使用 80%）の下に収まります（5 年にすると 26.1GB・82% で
+超える）。Postgres のデータの PVC は、`metal_prices`・`user_state_audit` 1.0＋配信の音声 2.0＋WAL 1.5＋ほかの表 0.2
+＋`app_log` 7.3 ＝ 12.0GB に余白を足して **14Gi**、バックアップの PVC は 4.5GB に余白を足して **6Gi** にしています
+（どちらも `overlays/prod`。base は 20Gi）。
+
+**測った値で直す式:**
+
+```
+LOG_DB_RETENTION_DAYS ＝ L ÷ (N × r)
+  L ＝ 32GB − どのノードにもあるもの − データのノードだけにあるもの（2.5 で測った値で上の表を直したもの）
+  N ＝ 1 日の行数（全部のアプリの合計。2.5）
+  r ＝ 1 行の大きさ（索引込み。2.5 で測る。測れなければ 0.5KB）
+```
+
+例: L ＝ 10.4GB・N ＝ 1 万・r ＝ 0.5KB なら 10.4GB ÷ 5MB ＝ 2080 日。そこから、満ちたときの使用が 80% の下に収まる
+日数に丸める。直すときは:
+
+1. `overlays/prod/kustomization.yaml` の `LOG_DB_RETENTION_DAYS` と、Postgres の PVC（`metal_prices` などの実の
+   大きさ＋配信の音声 2.0＋WAL 1.5＋ほかの表＋N × r × 日数）を直す
+2. **PVC は、apply する前に決める**（StatefulSet の `volumeClaimTemplates` は作ったあとに変えられない。もう作ったあと
+   なら、local-path は大きさを守らないので、PVC の値はそのままでよい。効くのはノードの空き）
+3. 期限を延ばしても、もう落とした日は戻らない。縮めると、次の 1 日 1 回の手入れで期限を過ぎた日が落ちる
+
+- **local-path は大きさを守りません**（上限にも予約にもならない）。PVC の値は「そのノードのディスクに、これだけ
+  空けておく」という目安で、実際に効くのはノードのディスクの空きです。空きが 5% を切ると kubelet が Pod を
+  追い出し、Postgres も止まります。Netdata のディスクの警告を見る
+- 移したあとは、翌日から大きさを見る（2.5 の SQL）。1 日の増えかた × `LOG_DB_RETENTION_DAYS` が、L に収まるか
+
+**`app_log` はバックアップに入りません。** バックアップ（`docker/postgres-backup.sh` の `pg_dump`）は `app_log*` の
+中身を外して、表の形だけを取ります。compose ではファイルのログがボリュームに残っていましたが、k8s では
+ログの写しはどこにもありません。**データのノードのディスク（Postgres の PVC）を失えば、ログも全部失います**
+（DB をバックアップから戻しても、ログは空で戻る）。バックアップの扱いはいまは変えていません（9.）。
+
+**区分けの数について（確かめていない）。** `app_log` は日ごとに区分けするので、4 年で区分けが 1460 個ほどになります。
+開発者パネルの読み（`log_db.rs` の `RECENT_SQL`）は時刻の範囲で絞っていないので、読むたびに全部の区分けを開きます。
+区分けが増えるほど重くなり、数千になると Postgres のロックの表（`max_locks_per_transaction`。既定 64）が足りなく
+なるおそれがあります（9.）。
+
+### 2.5 本番で大きさを測る（compose のいまの本番で）
+
+移す前に、いまの compose の本番で次を測り、**2.4 の 2 つの表と式を、測った値で直します**。
+
+```sh
+# ノードのディスク（いまの VM。k3s のノードの見当に）
+df -h /
+
+# DB ごとの大きさ
+docker exec sycs-voldemort-postgres psql -U metal_user -d postgres -c \
+  "SELECT datname, pg_size_pretty(pg_database_size(datname)) FROM pg_database
+   WHERE datname IN ('metal_prices', 'user_state_audit', 'sycs_runtime')"
+
+# sycs_runtime の中: 配信の音声・app_log（区分けの合計）・WAL
+docker exec sycs-voldemort-postgres psql -U metal_user -d sycs_runtime -c \
+  "SELECT pg_size_pretty(pg_total_relation_size('djaudio_chunk')) AS djaudio,
+          pg_size_pretty((SELECT sum(pg_total_relation_size(inhrelid)) FROM pg_inherits
+                          WHERE inhparent = 'app_log'::regclass)) AS app_log,
+          pg_size_pretty((SELECT sum(size) FROM pg_ls_waldir())) AS wal"
+
+# app_log の 1 日の行数（N）と、1 行の大きさ（r。索引込み）
+docker exec sycs-voldemort-postgres psql -U metal_user -d sycs_runtime -c \
+  "SELECT time::date AS day, count(*) FROM app_log GROUP BY 1 ORDER BY 1 DESC LIMIT 8"
+docker exec sycs-voldemort-postgres psql -U metal_user -d sycs_runtime -c \
+  "SELECT pg_size_pretty(sum(pg_total_relation_size(inhrelid)) / NULLIF((SELECT count(*) FROM app_log), 0))
+   FROM pg_inherits WHERE inhparent = 'app_log'::regclass"
+
+# ファイルのログ（1 日の行数の確かめにも。zcat … | wc -l は UPGRADE.ja.md の app_log の行）
+docker exec sycs-voldemort du -sh /app/data/logs
+
+# バックアップの置き場（1 日のダンプの大きさ × 15 本）
+docker exec sycs-voldemort-postgres-backup sh -c 'du -sh /backups; ls -lh /backups | tail -n 8'
+
+# イメージの大きさ（展開した大きさ）
+docker image ls --format '{{.Repository}}:{{.Tag}} {{.Size}}' | grep -E 'sycs-voldemort|postgres|valkey|cloudflared'
+```
+
+- 1 日の行数は、ちょうど 1 日ぶんある日（今日でない日）を使う。`app_log` が始まって 1 日経っていなければ、ファイル
+  （`zcat /app/data/logs/bot.jsonl.<昨日の日付>.gz | wc -l`。admin・web・cdn も）を足す
+- 1 行の大きさは、行が少ないうちは空の区分けの分で大きく出る。数日ぶん溜まってから測る
+- `metal_prices`・`user_state_audit` は、今後も増える（相場の履歴など）。1 か月あけて 2 回測り、増えかたも 2.4 に足す
+
+### 2.6 Docker と同じ VM に入れるとき
+
+k3s は Docker とは別の containerd で動くので、同じ VM に並べられます。(b) ではノードに口を開かないので、compose の
+nginx（ホストの 5001・8001）とぶつかりません。
+
+イメージ（`ghcr.io/sukun-inu/…`）は、いまの compose と同じく、ログインせずに取ってくる前提です。GHCR の
+パッケージを非公開にしたら、`imagePullSecrets` が要ります。
+
+---
+
+## 3. Secret と ConfigMap を作る
+
+**値はリポジトリにも、この文書にも書きません。** いまの compose のホストにある `.env` と、Postgres のボリュームから
+取ります。どれも名前空間 `sycs` に作ります（無ければ `kubectl create namespace sycs`）。
+
+### 3.1 `sycs-postgres`（Postgres のパスワード）
+
+compose と同じパスワードにします（compose が初回に作って、ボリュームに置いたもの）。compose のホストで:
+
+```sh
+docker exec sycs-voldemort-postgres cat /shared/postgres_password > postgres_password
+chmod 600 postgres_password
+kubectl -n sycs create secret generic sycs-postgres --from-file=postgres_password=postgres_password
+shred -u postgres_password
+```
+
+新しく作るなら `tr -dc 'A-Za-z0-9' </dev/urandom | head -c 48 > postgres_password`（compose の
+`postgres-secret-init` と同じ作り方）。**Postgres が一度データを作ったあとにこの Secret を変えても、Postgres の
+パスワードは変わりません**（初回だけ読む。変えるときは `ALTER USER` も要る）。
+
+### 3.2 `sycs-app`（アプリの秘密）
+
+compose で既定の無い `${…}` だったもの（と、Statuspage の鍵）です。compose の `.env` を読んで作ります
+（`.env` に無いものは空の値になり、compose で空だったときと同じに扱われます）:
+
+```sh
+set -a; . ./.env; set +a
+kubectl -n sycs create secret generic sycs-app \
+  --from-literal=DISCORD_BOT_TOKEN="$DISCORD_BOT_TOKEN" \
+  --from-literal=DISCORD_CLIENT_ID="$DISCORD_CLIENT_ID" \
+  --from-literal=DISCORD_CLIENT_SECRET="$DISCORD_CLIENT_SECRET" \
+  --from-literal=ADMIN_FLASK_SECRET_KEY="$ADMIN_FLASK_SECRET_KEY" \
+  --from-literal=METALPRICE_API_KEY="$METALPRICE_API_KEY" \
+  --from-literal=OPENAI_API_KEY="$OPENAI_API_KEY" \
+  --from-literal=GROQ_API_KEY="$GROQ_API_KEY" \
+  --from-literal=VIRUSTOTAL_API_KEY="$VIRUSTOTAL_API_KEY" \
+  --from-literal=VAPID_PUBLIC_KEY="$VAPID_PUBLIC_KEY" \
+  --from-literal=VAPID_PRIVATE_KEY="$VAPID_PRIVATE_KEY" \
+  --from-literal=STATUSPAGE_API_KEY="$STATUSPAGE_API_KEY"
+```
+
+| キー | 使う Pod |
+|---|---|
+| `DISCORD_BOT_TOKEN` | Bot・管理画面（**これだけは必須**。無いと Pod が起きない） |
+| `DISCORD_CLIENT_ID`・`DISCORD_CLIENT_SECRET`・`ADMIN_FLASK_SECRET_KEY`・`OPENAI_API_KEY` | 管理画面 |
+| `METALPRICE_API_KEY`・`GROQ_API_KEY` | Bot・管理画面・Web |
+| `VIRUSTOTAL_API_KEY` | Bot・管理画面 |
+| `VAPID_PUBLIC_KEY`・`VAPID_PRIVATE_KEY` | Web（ふつうは空。入れると表の鍵より勝つ） |
+| `STATUSPAGE_API_KEY` | Statuspage への報告（空なら送らない） |
+
+`ADMIN_FLASK_SECRET_KEY` も、ふつうは空です（入れると表の鍵より勝つ。[DESIGN.ja.md](DESIGN.ja.md) の 2.4）。
+変えたら、使う Pod を起こし直します（`kubectl -n sycs rollout restart deployment`）。
+
+### 3.3 `sycs-cloudflared`（トンネルのトークン）
+
+```sh
+kubectl -n sycs create secret generic sycs-cloudflared --from-literal=token="<トンネルのトークン>"
+```
+
+トークンは Cloudflare の画面（Zero Trust → Networks → Tunnels → トンネル → Configure の、インストールのコマンドに
+出る `eyJ…`）。いまホストの cloudflared が使っているトンネルと同じものにします。シェルの履歴に残したくなければ、
+`--from-file=token=<ファイル>` にします。
+
+### 3.4 `sycs-site`（サイトごとの秘密でない値。無くてもよい）
+
+compose の `.env` の**秘密でない行**のうち、既定から変えているものを置きます。どの Pod も環境変数の最後にこれを
+読むので、`deploy/k8s/base/env/` の既定より勝ちます（秘密は 3.2 が勝つ）。
+
+```sh
+kubectl -n sycs create configmap sycs-site --from-env-file=site.env
+```
+
+`site.env` の例（値は本番のものに）:
+
+```sh
+DISCORD_REDIRECT_URI=https://<管理画面のホスト>/admin/callback
+DJAUDIO_BASE_URL=https://<管理画面のホスト>
+FLASK_SECURE_COOKIES=true
+# nginx が読む名前は compose と違う（compose は FLASK_SECURE_COOKIES・ALLOWED_HOSTS から渡していた）
+SYCS_SECURE_COOKIES=true
+```
+
+**入れてはいけないもの**: `TRUSTED_PROXY_CIDRS`・`METRICS_ALLOWED_CIDRS`（compose の値のままだと Pod の帯域が
+抜けて、nginx を信じなくなる）・`LOG_DB_RETENTION_DAYS`・`LOG_RETENTION_DAYS`・`DJAUDIO_CACHE_MAX_TOTAL_BYTES`（compose の
+`.env` の値で、`overlays/prod` の 32GB に合わせた値を上書きしてしまう）・`POSTGRES_HOST`・`VALKEY_URL`・`NGINX_*_UPSTREAM`・`*_IMAGE`（k8s では
+意味が違うか、`overlays/prod` で決めている）。`ALLOWED_HOSTS` を変えるときは、nginx の `SYCS_WEB_ALLOWED_HOSTS` も
+同じ値にします（compose は 1 つの値を両方に渡していた）。変えたら `kubectl -n sycs rollout restart deployment` で
+読み直させます（この ConfigMap は名前にハッシュが付かないので、変えても Pod は入れ替わらない）。
+
+---
+
+## 4. Cloudflare のトンネル（クラスターの中の cloudflared）
+
+外から届くのは nginx だけです（Ingress は使わない）。nginx の Service（`sycs-voldemort-nginx`。ClusterIP）の口は
+5001（管理画面と配信）と 8000（Web）。**トンネルはクラスターの中で動かすと決めました**（(b)。apply するのは
+`deploy/k8s/overlays/prod-tunnel-cluster`）。cloudflared を 2 つ（別のノード）動かし、Cloudflare の画面の行き先を
+nginx の ClusterIP の名前にします。
+
+- ノードが 1 台止まっても、残った cloudflared が外とつながったまま
+- ノードに口を開かない（LAN から 5001・8001 は開けない）
+- `/metrics` は外からは 403 のまま（cloudflared が付ける `X-Forwarded-For` で、外の IP に戻る）
+
+### 4.1 つなぎ方
+
+1. 3.3 の Secret を作る
+2. `kubectl apply -k deploy/k8s/overlays/prod-tunnel-cluster`
+3. Cloudflare の画面（Zero Trust → Networks → Tunnels → トンネル → Public Hostname）で、それぞれのホスト名の
+   Service を次にする:
+   - 管理画面（と配信）: `http://sycs-voldemort-nginx.sycs.svc.cluster.local:5001`
+   - Web: `http://sycs-voldemort-nginx.sycs.svc.cluster.local:8000`
+4. `kubectl -n sycs get pods -l app.kubernetes.io/name=cloudflared` が 2 つとも Ready（`/ready` が 200 =
+   Cloudflare とつながっている）
+5. 画面のトンネルの Connectors に、2 つ（それぞれ別のノード）が並ぶ。ホストの cloudflared は、外から届くのを
+   確かめてから止める（同じトンネルなら、止めるまで 3 つめのつなぎ手として並ぶだけ）
+
+### 4.2 控え: (a) ホストの cloudflared のまま
+
+`deploy/k8s/overlays/prod-tunnel-host` は、k3s の ServiceLB で全部のノードの 5001・8001 を nginx へつなぎ
+（Service `sycs-voldemort-nginx-public`）、ホストの cloudflared の設定を変えずに使う形です。本番では使いません。
+cloudflared の動くホストが止まると外から届かず、ServiceLB を通った接続は Pod の帯域から来たように見えるので LAN から
+`/metrics` が読めます。使うなら、k3s を `--disable servicelb` なしで立て、compose の nginx を止めてから apply します。
+
+---
+
+## 5. compose から移す
+
+k3s の側（2.〜4.）ができあがったら、すぐ移します。移す前の配信のリンク（DB へ移す前の `data/djaudio_cache/`）は
+もう無いので、気にしなくてよい。DB にある DJAudio のリンクは、DB と一緒に移ります。
+
+**書き込む側を止めてから DB を写します。** 止めずに写すと、写したあとに compose の側で書かれたもの（設定の変更・
+DJAudio のリンク）が失われます。所要はおよそ 15 分（その間 Bot は止まり、画面は 502）。
+
+1. **前提を確かめる。** compose で動いている版が、鍵（管理画面のセッションの秘密鍵・VAPID の鍵）を表に置く版
+   以降であること（`docker exec sycs-voldemort-postgres psql -U metal_user -d user_state_audit -c 'SELECT origin FROM admin_session_secret'`
+   と `… -d metal_prices -c 'SELECT origin FROM web_vapid_key'` に 1 行ずつ）。**表に鍵が無いまま移すと、k8s の
+   管理画面と Web が新しい鍵を作り、全員のログインが切れ、登録済みの端末に通知が届かなくなります**。あわせて、
+   2.5 で本番の大きさと 1 日の行数を測り、2.4 の表と `overlays/prod` の `LOG_DB_RETENTION_DAYS`・PVC の大きさを
+   直しておく（PVC は apply したあとに変えられない）
+2. 3. の Secret と ConfigMap を作る
+3. compose の書き込む側を止める（Postgres は動かしたまま）:
+   ```sh
+   docker compose stop sycs-voldemort sycs-voldemort-admin sycs-voldemort-web sycs-voldemort-cdn \
+     statuspage-report postgres-backup
+   ```
+4. 3 つの DB を写す（compose のホストで。ロールは k8s の Postgres が同じ名前で作るので要らない）:
+   ```sh
+   for db in metal_prices user_state_audit sycs_runtime; do
+     docker exec sycs-voldemort-postgres pg_dump -U metal_user -d "$db" -Fc > "$db.dump"
+   done
+   ```
+   `sycs_runtime` には DJAudio の音声（compose の上限は 5GiB）と、compose の `app_log`（30 日ぶん）が入っています。
+   k8s の上限は 1GiB（2.4）なので、1GiB より多く写すと、移したあと Bot が期限の近いものから消して 1GiB まで減らし、
+   消した分のディスクは Postgres の中に空きとして残ります。2.5 で測った `djaudio` が 1GiB を超えていれば、
+   `--exclude-table-data=djaudio_chunk --exclude-table-data=djaudio_entry` を足して音声を写さない（その分のリンクは
+   切れる）か、移したあとに一度 `kubectl -n sycs exec postgres-0 -- psql -U metal_user -d sycs_runtime -c 'VACUUM FULL djaudio_chunk'`
+   を流してディスクを返す（その間、配信は待たされる）
+5. k8s に apply して、**すぐ** Postgres のほかを 0 にする（アプリは initContainer で Postgres が答えるのを待って
+   いるので、すぐ止めれば DB に触らない）:
+   ```sh
+   kubectl apply -k deploy/k8s/overlays/prod-tunnel-cluster
+   kubectl -n sycs scale deployment --all --replicas=0
+   kubectl -n sycs rollout status statefulset/postgres
+   ```
+6. 空の DB を作って（もうあれば「already exists」で止まるだけ）、写したものを戻す:
+   ```sh
+   for db in user_state_audit sycs_runtime; do
+     kubectl -n sycs exec postgres-0 -- psql -U metal_user -d postgres -c "CREATE DATABASE \"$db\"" || true
+   done
+   for db in metal_prices user_state_audit sycs_runtime; do
+     kubectl -n sycs exec -i postgres-0 -- \
+       pg_restore -U metal_user -d "$db" --clean --if-exists --no-owner --single-transaction < "$db.dump"
+   done
+   ```
+7. もう一度 apply して、数を元に戻す（`kubectl apply -k deploy/k8s/overlays/prod-tunnel-cluster`。`replicas` が
+   マニフェストの値に戻る）
+8. 4.1 の 3.〜5. でトンネルを切り替える
+9. 7. の確かめをする。済んだら compose の残り（Postgres・nginx・Valkey）を止める。**compose のボリュームは
+   消さない**（8. の戻し先。compose の 30 日より前のログは、compose のボリュームのファイル〔`data/logs/`〕にだけ
+   ある。k8s へは移らない）
+
+VAPID の鍵とセッションの秘密鍵は DB の表に入っているので、DB を写せば付いてきます（ファイルを移す手順は要らない）。
+
+---
+
+## 6. Netdata の `/metrics`
+
+Netdata は VM（k3s のノード）の上で動き、管理画面の `/metrics` を読みます。k8s では、決め打ちの ClusterIP の
+Service `sycs-metrics`（`10.43.200.10:5001`。`deploy/k8s/overlays/prod/metrics-service.yaml`）を読みます。
+ノードの外（LAN）には開きません。ノードから ClusterIP へ出た接続は、kube-proxy がノードの `10.42.x.x` に付け替える
+ので、管理画面から見ると Pod の帯域（`METRICS_ALLOWED_CIDRS` に足してある）から来ます。
+
+`/etc/netdata/go.d/prometheus.conf` の `url` を変えるだけです（ほかは `docker/netdata-go.d-prometheus.conf` のまま）:
+
+```yaml
+jobs:
+  - name: sycs
+    url: http://10.43.200.10:5001/metrics
+```
+
+- `10.43.200.10` をほかの Service が使っていて apply が落ちたら、`metrics-service.yaml` の `clusterIP` を空いている値に
+  変え、Netdata の `url` も合わせる
+- Netdata が k3s のノードでない所で動くなら、ClusterIP には届きません。そのときは `sycs-metrics` を NodePort にして、
+  ノードの IP とその口を読ませます。ただし NodePort は LAN に開き、ノードを通ると Pod の帯域に見えるので、LAN から
+  `/metrics` が読めるようになります（4.2 の (a) と同じ弱み）
+- `sycs_up{app}` は、その app の台のうち 1 台でも生きていれば 1。台ごとは `sycs_instance_up{app,instance}`
+  （`instance` は Pod の名前）
+
+---
+
+## 7. 確かめること
+
+| 確かめること | どう確かめるか |
+|---|---|
+| k3s が 3 台 | `kubectl get nodes` に 3 台とも Ready・役は `control-plane,etcd` |
+| 全部が起きている | `kubectl -n sycs get pods -o wide` で、Bot・管理画面・Web・配信・nginx・cloudflared が 2 つずつ別のノードに、Postgres・Valkey がデータのノードに、バックアップがバックアップのノードに、Statuspage への報告が 1 つ、どれも Ready |
+| Bot の担当は 1 つ | `kubectl -n sycs exec postgres-0 -- psql -U metal_user -d sycs_runtime -c 'SELECT * FROM bot_leader'` の `holder` が Bot の Pod の 1 つ。その Pod のログ（`kubectl -n sycs logs <Pod>`）に `Bot の担当になりました`、もう 1 つは待っている。Discord で Bot がオンライン |
+| 担当が代わる | 担当の Pod を消す（`kubectl -n sycs delete pod <担当の Pod>`）。もう 1 つのログに `前の担当（…）は自分から下りていました` と `Bot の担当になりました` が出て、Bot が 10 秒ほどでオンラインに戻る |
+| 画面と API | 外から管理画面にログインできる（セッションが続く。ログインし直さずに開ける）。Web の画面と `/api` が答える。DJAudio に URL を貼ってリンクを開ける |
+| ログが表に入り、期限が決めた値 | `kubectl -n sycs exec postgres-0 -- psql -U metal_user -d sycs_runtime -c 'SELECT source, count(*), max(time) FROM app_log GROUP BY 1'` に bot・admin・web・cdn（`max` がいま）。管理画面の Pod の環境に `LOG_DB_RETENTION_DAYS=1460` と `LOG_RETENTION_DAYS=3`（`kubectl -n sycs exec deploy/sycs-voldemort-admin -- env \| grep LOG_`）。翌日、`df -h /` と 2.5 の SQL で、データのノードの増えかたが 2.4 の見積もりに収まる。開発者パネルの「ログ」が読める |
+| 監視 | 6. の `url` で `sycs_up` が `bot`・`admin`・`web`・`cdn` とも 1。外から `https://<管理画面のホスト>/metrics` が 403 |
+| ノードを 1 つ止める | Postgres の無いノードを `kubectl drain <ノード> --ignore-daemonsets --delete-emptydir-data` で空ける。PDB があるので 2 つの Pod が同時には止まらず、外から使い続けられる。空けたノードの Pod は残りの 2 台へ移る。`kubectl get nodes` は残りの server から答える。済んだら `kubectl uncordon <ノード>` |
+| バックアップ | `kubectl -n sycs logs deploy/postgres-backup` に `バックアップを完了した`（起動時の if-stale か、4 時）。`/metrics` の `sycs_backup_status` が 1 |
+
+---
+
+## 8. 戻し方（k8s → compose）
+
+compose のボリュームを残しておけば、compose に戻せます。**k8s で動いた間に書かれたもの（設定の変更・利用者の状態・
+相場・DJAudio のリンク・ログ）は、写して戻さないと失われます。** compose の `app_log` の期限は 30 日なので、戻すと
+30 日より前のログは次の手入れで落ちます（ファイルには戻らない）。残すなら、戻す前に `app_log` を別に書き出します。
+
+1. k8s の書き込む側を止める: `kubectl -n sycs scale deployment --all --replicas=0`（Postgres は動かしたまま）
+2. k8s の DB を写す:
+   ```sh
+   for db in metal_prices user_state_audit sycs_runtime; do
+     kubectl -n sycs exec postgres-0 -- pg_dump -U metal_user -d "$db" -Fc > "$db.dump"
+   done
+   ```
+3. compose の Postgres だけを起こして戻す（[BACKUP.ja.md](BACKUP.ja.md) の 3.1 と同じ `pg_restore --clean --if-exists
+   --no-owner --single-transaction`。ダンプは `docker cp` で `postgres-backup` のコンテナへ入れる）
+4. トンネルを戻す: Cloudflare の画面の行き先を、ホストの cloudflared の `http://localhost:5001`・`http://localhost:8001`
+   に戻して、ホストの cloudflared を起こす（控えの (a) を使っていたなら `kubectl -n sycs delete svc sycs-voldemort-nginx-public`
+   でノードの 5001・8001 を空ける）
+5. `docker compose up -d`
+6. k8s を消す: `kubectl delete -k deploy/k8s/overlays/<使った overlay>`。Postgres のデータの PVC
+   （`data-postgres-0`。StatefulSet が作ったもの）は残り、バックアップの PVC（`postgres-backups`）は消えます。
+   バックアップを残すなら、先に中身を持ち出す（[BACKUP.ja.md](BACKUP.ja.md)）。データの PVC も要らなくなったら
+   `kubectl -n sycs delete pvc data-postgres-0`
+
+---
+
+## 9. 本人に決めてもらうこと
+
+数字は 2.4 の仮定（1 日 1 万行・1 日のダンプ 0.3GB）のまま。バックアップのノードは、使用 80% まで、いまの 4.5GB に
+加えてあと 8.8GB（バックアップに使えるのは合わせて 13.3GB）入ります。
+
+- **バックアップを何日ぶん持つか。** いまは 14 日（`BACKUP_RETENTION_DAYS` の既定）で 4.5GB。13.3GB まで使うなら、
+  0.3GB × 44 本で **43 日ほど**まで延ばせる（`overlays/prod` で `sycs-postgres-backup-env` に足す。PVC も 14Gi ほどに）。
+  まだ変えていない
+- **`app_log` をバックアップに入れるか。** いまは `docker/postgres-backup.sh` が `app_log*` の中身を外すので、
+  データのノードのディスクを失うとログも全部失う（2.4）。入れると、1 本のダンプに `app_log` が足される。4 年ぶん
+  （7.3GB。索引を除いた中身は 5GB ほど）を `pg_dump -Fc` の圧縮で 1/5 と仮に置くと（**JSON の圧縮の効きは
+  測っていない**）、1 本 1.0GB＋ほか 0.3GB ＝ 1.3GB。13.3GB に入るのは 10 本で、**持てるのは 9 日ほど**（14 日は
+  19.5GB で入らない）。入れない・入れて持つ日数を減らす・ログだけ別に持ち出す、のどれにするか。まだ変えていない
+- **ログを 4 年より長く残したいか。** 32GB のままでは、1 日 1 万行の仮定で 5.7 年ほどが上限（2.4。80% を超えてよければ）。
+  長く残すなら、データのノードのディスクを増やすか、古いログをノードの外へ持ち出すか
+- **区分けが増えたときの読み**（2.4。確かめていない）。開発者パネルの読みに時刻の範囲を付けるか（アプリの変更）、
+  Postgres の `max_locks_per_transaction` を上げるか。期限を延ばすほど効いてくるもの

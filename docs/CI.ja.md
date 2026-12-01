@@ -28,6 +28,8 @@ push / pull request
   │                                                               │
   │  Mutation   プルリクエストが足したか変えた一覧だけ（分担して並べる）  │
   │                                                               │
+  │  K8s        deploy/k8s/ を組み立てて、k8s の形を確かめる          │
+  │                                                               │
   │  Merge gate 上が全部通ったか                                    │
   └───────────────────────────────────────────────────────────────┘
         │
@@ -49,6 +51,7 @@ push / pull request
 | `Rust / image: admin` | `rust.yml` | 管理画面（Rust）のイメージを作り、本番の CPU のふりで起動し、本番の compose と同じ付け方（読み取り専用・`command` は付けない）で起こして、ログイン画面が返ることを確かめる | 2 分半 |
 | `Rust / image: web` | `rust.yml` | Web（Rust）のイメージを作り、本番の CPU のふりで起動し、本番の compose と同じ付け方（読み取り専用・`command` は付けない）で起こして、`/health` と API が答え、VAPID の鍵を作れることを確かめる | 2 分 |
 | `Rust / publish to GHCR (…)` | `rust.yml` | main への push のときだけ。Rust の検査が全部通ってから、イメージを GHCR に置く | 1 分 |
+| `K8s / k8s manifests` | `k8s.yml` | k8s（k3s）のマニフェスト（`deploy/k8s/`）の base と全部の overlay を、版を決めて sha256 を比べた kustomize で組み立て、kubeconform（`-strict`。k8s の版は docs/K8S.ja.md で入れる k3s と同じ）で形を確かめる。クラスターは立てない。compose との噛み合わせは `tests/test_k8s_manifests.py`（Python (tools) の unittest）が見る | 測っていない |
 | `Mutation / rust (<一覧> i/n)`・`Mutation / python (<一覧> i/n)` | `mutate.yml` | 変異テスト（コードをわざと壊して、テストが落ちること）。一覧を分担に割る | Rust は 1 台 3〜4 分。Python は測っていない |
 | `Merge gate` | `ci.yml` | 上が全部通ったか。**main に入れてよいかは、これ 1 つを見る** | 数秒 |
 

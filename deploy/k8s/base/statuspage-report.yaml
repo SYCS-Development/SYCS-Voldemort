@@ -1,0 +1,73 @@
+# 公開の稼働状況ページ（Atlassian Statuspage）へ死活と応答時間を送る（docker-compose.yml の statuspage-report。
+# 中身は docker/statuspage-report.sh）。**必ず 1 つだけ**（2 つあると、同じ変化を二重に送る）。入れ替えも、古いものを
+# 止めてから新しいものを起こす（Recreate）。確かめる先は FQDN（env/statuspage-report.env）。
+#
+# STATUSPAGE_API_KEY（Secret の sycs-app）が無ければ、測るだけで外へは何も送らない（compose と同じ）。
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: statuspage-report
+  labels:
+    app.kubernetes.io/name: statuspage-report
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: statuspage-report
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: statuspage-report
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: statuspage-report
+          image: ghcr.io/sukun-inu/sycs-voldemort-statuspage-report:main
+          imagePullPolicy: Always
+          envFrom:
+            - configMapRef:
+                name: sycs-statuspage-report-env
+            - configMapRef:
+                name: sycs-site
+                optional: true
+          # 秘密。compose では既定が空の ${STATUSPAGE_API_KEY:-}（空なら送らない）。
+          env:
+            - name: STATUSPAGE_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: sycs-app
+                  key: STATUSPAGE_API_KEY
+                  optional: true
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: postgres-password
+              mountPath: /shared/postgres_password
+              subPath: postgres_password
+              readOnly: true
+      volumes:
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 8Mi
+        - name: postgres-password
+          secret:
+            secretName: sycs-postgres
+            defaultMode: 256 # 0400

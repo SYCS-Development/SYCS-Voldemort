@@ -1,0 +1,102 @@
+# Valkey（docker-compose.yml の valkey）。1 つだけ。永続化しない（compose と同じ。理由は compose の冒頭のコメント）。
+# 止まっても、アプリはプロセスの中で数えて動き続ける（キャッシュの二段目・回数の制限・心拍の置き場）。
+apiVersion: v1
+kind: Service
+metadata:
+  name: valkey
+  labels:
+    app.kubernetes.io/name: valkey
+spec:
+  selector:
+    app.kubernetes.io/name: valkey
+  ports:
+    - name: valkey
+      port: 6379
+      targetPort: valkey
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: valkey
+  labels:
+    app.kubernetes.io/name: valkey
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: valkey
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: valkey
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: valkey
+          image: valkey/valkey:8-alpine
+          # compose の command と同じ（上限は VALKEY_MAXMEMORY の既定 256mb）。
+          args:
+            - valkey-server
+            - --appendonly
+            - "no"
+            - --save
+            - ""
+            - --maxmemory
+            - 256mb
+            - --maxmemory-policy
+            - allkeys-lru
+          envFrom:
+            - configMapRef:
+                name: sycs-valkey-env
+            - configMapRef:
+                name: sycs-site
+                optional: true
+          ports:
+            - name: valkey
+              containerPort: 6379
+          # compose の healthcheck と同じ。
+          readinessProbe:
+            exec:
+              command: ["valkey-cli", "ping"]
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 5
+          livenessProbe:
+            exec:
+              command: ["valkey-cli", "ping"]
+            initialDelaySeconds: 10
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 384Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+              # イメージの入口は root で起き、作業の置き場（/data）の持ち主を valkey に直してから valkey の利用者へ
+              # 降りる。その 2 つに要る権限だけを戻す（compose は権限を落としていない）。
+              add: ["CHOWN", "SETUID", "SETGID"]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        # 永続化しないので、書くものは無い（入口が持ち主を直すためだけの、空の置き場）。
+        - name: data
+          emptyDir:
+            sizeLimit: 16Mi
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 16Mi

@@ -1,0 +1,135 @@
+# 前に立つ nginx（docker-compose.yml の sycs-voldemort-nginx。docker/nginx/）。2 つ並べる。外から届くのはここだけ
+# （Ingress は使わない。k3s の Traefik も使わない）。外への出し方（Cloudflare のトンネル）は components/ の 2 つの
+# どちらか（docs/K8S.ja.md の 4.）。
+#
+#   - 上流は FQDN（env/nginx.env）。名前はクラスターの DNS で、リクエストのたびに引く（上流が落ちていても起きる）
+#   - probe は 8081 の /_nginx_health（上流には尋ねない。204）
+#   - preStop で 5 秒待つ: Pod が止まり始めてから、Service の宛先から外れるまでの間に来た接続を落とさないため
+#
+# Service の口は compose のコンテナの口と同じ 5001（管理画面と配信）・8000（Web）。compose はホストの 8001 を
+# コンテナの 8000 へつないでいた。ホストの口は components/tunnel-host が開く（そちらでは 5001 と 8001）。
+#
+# compose との違い: DB へ移す前の配信の古い置き場（app_data の読み取り専用）は付けない（Pod ごとの置き場には何も
+# 無いので、付けても同じ）。
+apiVersion: v1
+kind: Service
+metadata:
+  name: sycs-voldemort-nginx
+  labels:
+    app.kubernetes.io/name: nginx
+spec:
+  selector:
+    app.kubernetes.io/name: nginx
+  ports:
+    - name: admin
+      port: 5001
+      targetPort: admin
+    - name: web
+      port: 8000
+      targetPort: web
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sycs-voldemort-nginx
+  labels:
+    app.kubernetes.io/name: nginx
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: nginx
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: nginx
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: nginx
+      containers:
+        - name: nginx
+          image: ghcr.io/sukun-inu/sycs-voldemort-nginx:main
+          imagePullPolicy: Always
+          envFrom:
+            - configMapRef:
+                name: sycs-nginx-env
+            - configMapRef:
+                name: sycs-site
+                optional: true
+          ports:
+            - name: admin
+              containerPort: 5001
+            - name: web
+              containerPort: 8000
+            - name: health
+              containerPort: 8081
+          readinessProbe:
+            httpGet:
+              path: /_nginx_health
+              port: health
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 2
+          livenessProbe:
+            httpGet:
+              path: /_nginx_health
+              port: health
+            initialDelaySeconds: 10
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", "5"]
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+              # 親は root で起き、一時の置き場（/tmp）の持ち主を nginx に直して、働き手を nginx の利用者で起こす
+              # （nginx.conf の user nginx）。その 2 つに要る権限だけを戻す（compose は権限を落としていない）。
+              add: ["CHOWN", "SETUID", "SETGID"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        # ディスク（medium を付けない）。上流の答えが大きいと、nginx が一時のファイルに溜める。
+        - name: tmp
+          emptyDir:
+            sizeLimit: 1Gi
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: sycs-voldemort-nginx
+  labels:
+    app.kubernetes.io/name: nginx
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: nginx

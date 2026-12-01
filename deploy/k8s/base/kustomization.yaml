@@ -1,0 +1,59 @@
+# k8s（k3s）で動かすときの土台。docker-compose.yml の全サービスを、同じイメージ・同じ環境変数の名前と既定・同じ守り
+# （読み取り専用の root・特権を上げない・/tmp だけ書ける）で書き直したもの。説明と手順は docs/K8S.ja.md。
+#
+# ここには、どのクラスターでも同じものだけを置く。k3s と本番に決め打ちのもの（イメージの版・Pod の帯域・ノードの
+# 名札・Netdata が読む ClusterIP・Cloudflare のトンネルの形）は overlays/ と components/ に置く。ここだけを
+# apply しても、nginx の後ろのアプリは nginx を信じるプロキシと見なさない（帯域が compose の 172.16.0.0/12 のまま）。
+#
+# 秘密（Secret）はリポジトリに入れない。sycs-postgres・sycs-app（・sycs-cloudflared）は、apply の前に
+# kubectl create secret で作る（docs/K8S.ja.md の 3.）。
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: sycs
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: sycs-voldemort
+    includeSelectors: false
+    includeTemplates: true
+
+resources:
+  - namespace.yaml
+  - postgres.yaml
+  - valkey.yaml
+  - postgres-backup.yaml
+  - bot.yaml
+  - admin.yaml
+  - web.yaml
+  - cdn.yaml
+  - nginx.yaml
+  - statuspage-report.yaml
+
+# 環境変数は、サービスごとに 1 つの ConfigMap（中身は env/ のファイル。compose の environment と同じ名前と既定）。
+# 名前の後ろに中身のハッシュが付くので、値を変えて apply すると、その Pod が入れ替わる。
+#
+# サイトごとの秘密でない値（compose の .env の秘密でない行。DISCORD_REDIRECT_URI など）は、運用する人が作る
+# ConfigMap の sycs-site に置く（無くてもよい。どの Pod も envFrom の最後に読むので、ここの既定より勝つ）。
+configMapGenerator:
+  - name: sycs-postgres-env
+    envs: [env/postgres.env]
+  - name: sycs-valkey-env
+    envs: [env/valkey.env]
+  - name: sycs-postgres-backup-env
+    envs: [env/postgres-backup.env]
+  - name: sycs-bot-env
+    envs: [env/bot.env]
+  - name: sycs-admin-env
+    envs: [env/admin.env]
+  - name: sycs-web-env
+    envs: [env/web.env]
+  - name: sycs-cdn-env
+    envs: [env/cdn.env]
+  - name: sycs-nginx-env
+    envs: [env/nginx.env]
+  - name: sycs-statuspage-report-env
+    envs: [env/statuspage-report.env]
+  # Postgres を使う Pod の initContainer が流す、DB を作るスクリプト（compose の postgres-user-state-init）。
+  - name: sycs-postgres-init
+    files: [postgres/ensure-databases.sh]

@@ -1,0 +1,25 @@
+# Netdata（VM の上。k3s のノードそのもの）が管理画面の /metrics を読む口。ClusterIP を決め打ちにして、Netdata の
+# 設定に書けるようにする（k3s の既定の --service-cidr 10.43.0.0/16 の中）。ノードの外（LAN）には開かない。
+#
+# ノードから ClusterIP へ出た接続は、kube-proxy がノードの cni0 か flannel.1 の 10.42.x.x に付け替えるので、管理画面
+# から見ると Pod の帯域から来る（overlays/prod の METRICS_ALLOWED_CIDRS に入っている）。
+#
+#   Netdata の設定（/etc/netdata/go.d/prometheus.conf）の url: http://10.43.200.10:5001/metrics
+#
+# **10.43.200.10 をほかの Service が先に使っていると、apply が落ちる。** そのときは、空いている値に変えて Netdata の
+# 設定も合わせる（docs/K8S.ja.md の 6.）。
+apiVersion: v1
+kind: Service
+metadata:
+  name: sycs-metrics
+  labels:
+    app.kubernetes.io/name: admin
+spec:
+  type: ClusterIP
+  clusterIP: 10.43.200.10
+  selector:
+    app.kubernetes.io/name: admin
+  ports:
+    - name: http
+      port: 5001
+      targetPort: http

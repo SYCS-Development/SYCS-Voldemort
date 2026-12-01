@@ -1,0 +1,14 @@
+# 本番（k3s）・(b) cloudflared をクラスターの中で 2 つ動かす（components/tunnel-cluster）。ノードに口を開かない。
+# **本番はこれ（決めたこと）。** docs/K8S.ja.md の 4.
+#   kubectl apply -k deploy/k8s/overlays/prod-tunnel-cluster
+# 先に Secret の sycs-cloudflared（キー token）を作ること（docs/K8S.ja.md の 3.）。
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: sycs
+
+resources:
+  - ../prod
+
+components:
+  - ../../components/tunnel-cluster

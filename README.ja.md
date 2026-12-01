@@ -48,6 +48,8 @@ Rust のコードの説明は [rust/README.ja.md](rust/README.ja.md) にあり�
 
 本番は Docker Compose で動かします（`docker-compose.yml`）。環境変数は [docs/SETUP.ja.md](docs/SETUP.ja.md)、
 上げ方・確かめ方・戻し方は [docs/UPGRADE.ja.md](docs/UPGRADE.ja.md) にあります。
+k8s（k3s）で複数のノードに分けて動かすときのマニフェストは `deploy/k8s/`、手順は [docs/K8S.ja.md](docs/K8S.ja.md) にあります
+（本番はまだ compose です）。
 
 ---
 
@@ -69,6 +71,7 @@ Rust のコードの説明は [rust/README.ja.md](rust/README.ja.md) にあり�
 | [docs/ADMIN.ja.md](docs/ADMIN.ja.md) | 管理UIの使い方、データの保存先 |
 | [docs/BACKUP.ja.md](docs/BACKUP.ja.md) | 何が保護されていて何が保護されていないか、戻し方、復元リハーサル |
 | [docs/UPGRADE.ja.md](docs/UPGRADE.ja.md) | 本番を上げるとき。今どの版で動いているか、何が変わるか、上げたあとの確認、戻し方 |
+| [docs/K8S.ja.md](docs/K8S.ja.md) | k8s（k3s）で複数のノードに分けて動かすとき。compose との違い、k3s の立て方（3 台とも server）、ディスク（1 台 32GB）の内訳とログを残せる年数、Secret の作り方、Cloudflare のトンネル（クラスターの中）、移し方と戻し方 |
 | [docs/MONITORING.ja.md](docs/MONITORING.ja.md) | Netdata から何が見えるか、立てるべきアラーム、読めないときの切り分け。公開の稼働状況ページ（Statuspage）へ何を送るか |
 | [docs/TROUBLESHOOTING.ja.md](docs/TROUBLESHOOTING.ja.md) | よくある詰まりどころ、ディレクトリ概要 |
 | [docs/CI.ja.md](docs/CI.ja.md) | CI（GitHub Actions）のしくみ。何がいつ回り、何が自動で、落ちたら何を見るか |

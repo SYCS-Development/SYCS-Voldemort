@@ -1,0 +1,12 @@
+# (b) Cloudflare のトンネルの cloudflared を、クラスターの中で 2 つ動かす（別のノードへ分ける）。どちらかのノードが
+# 落ちても、残った cloudflared が外とつながったまま。nginx の口はノードに開かない（ClusterIP だけ）。
+#
+# トンネルは Cloudflare の画面で作る（remote-managed）。トークンは Secret の sycs-cloudflared（キー token）。
+# 公開のホスト名の行き先（Service）は、画面で次のように書く（docs/K8S.ja.md の 4.）:
+#   管理画面: http://sycs-voldemort-nginx.sycs.svc.cluster.local:5001
+#   Web:      http://sycs-voldemort-nginx.sycs.svc.cluster.local:8000
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+resources:
+  - cloudflared.yaml

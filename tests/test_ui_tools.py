@@ -281,11 +281,11 @@ class WiringTests(unittest.TestCase):
             with self.subTest(path.name):
                 self.assertNotRegex(body, r"(?i)playwright|chromium|tools/ui/(screens|compare|requirements)")
 
-    def test_the_gate_asks_for_the_four_checks(self):
-        """Merge gate が求めるのは、整形・Python・Rust・変異の 4 つ（撮るジョブを足して、ここに入れない）。"""
+    def test_the_gate_asks_for_the_five_checks(self):
+        """Merge gate が求めるのは、整形・Python・Rust・変異・k8s の 5 つ（撮るジョブを足して、ここに入れない）。"""
         ci = read(".github/workflows/ci.yml")
         needs = re.findall(r"^    needs: \[([^\]]+)\]$", ci[ci.index("  gate:") :], re.MULTILINE)
-        self.assertEqual(needs, ["format, python, rust, mutation"])
+        self.assertEqual(needs, ["format, python, rust, mutation, k8s"])
 
     def test_dependabot_leaves_the_requirements_alone(self):
         """Dependabot は tools/ui/ を見張らない（上げても、CI では何も確かめられない。使う人が手で上げる）。"""
