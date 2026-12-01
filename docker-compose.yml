@@ -644,6 +644,15 @@ services:
       # Web に名乗る Host。上の sycs-voldemort-web の ALLOWED_HOSTS に入っているものにすること（入っていないと、
       # Web が 400 で断り、動いているのに「落ちた」と送る）。既定の localhost は、ALLOWED_HOSTS の既定に入っている。
       - STATUSPAGE_WEB_HOST=${STATUSPAGE_WEB_HOST:-localhost}
+      # インシデント（障害の告知）。true なら、部品を major_outage にしたときに起こし、戻ったら resolved にする
+      # （docs/MONITORING.ja.md の 7.5）。既定は false（部品の色を変えるだけ）。
+      - STATUSPAGE_INCIDENTS=${STATUSPAGE_INCIDENTS:-false}
+      # インシデントを起こした・閉じたことを、購読者（メールなど）へ知らせるか。
+      - STATUSPAGE_INCIDENT_NOTIFY=${STATUSPAGE_INCIDENT_NOTIFY:-false}
+      # インシデントの題・最初の文・閉じたときの文。{components} が落ちた部品の名前になる。空なら既定の日本語。
+      - STATUSPAGE_INCIDENT_NAME=${STATUSPAGE_INCIDENT_NAME:-}
+      - STATUSPAGE_INCIDENT_BODY=${STATUSPAGE_INCIDENT_BODY:-}
+      - STATUSPAGE_INCIDENT_RESOLVED_BODY=${STATUSPAGE_INCIDENT_RESOLVED_BODY:-}
       # DB が詰まっていないかを見るために、つなぐ先（バックアップと同じ書き方）。読み取り専用でつなぎ、
       # pg_stat_activity を読むだけ（表には触らない）。
       - POSTGRES_HOST=postgres

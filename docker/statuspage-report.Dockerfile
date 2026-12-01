@@ -15,6 +15,8 @@
 #   coreutils            DB につなぐのにかかった時間を、ミリ秒で測る（date +%s%N）。busybox の date は %N を空に
 #                        するので、秒までしか測れない
 #   tzdata               ログの時刻を TZ（Asia/Tokyo）で出す
+#   jq                   インシデント（障害の告知）を読み書きする。未解決のものの一覧から自分が起こしたものを探し、
+#                        文面（日本語・利用者が変えられる）を JSON に埋める。sed では安全に組めない
 #
 # 土台は、compose がもう使っている alpine:3.21 に揃えた（取ってくるイメージの種類を増やさない）。
 #
@@ -25,7 +27,7 @@
 # 代わりに、compose の側でルートを読み取り専用にし、権限を足せないようにしてある（read_only・no-new-privileges）。
 FROM alpine:3.21
 
-RUN apk add --no-cache curl postgresql16-client coreutils tzdata
+RUN apk add --no-cache curl postgresql16-client coreutils tzdata jq
 
 COPY docker/statuspage-report.sh /usr/local/bin/statuspage-report.sh
 

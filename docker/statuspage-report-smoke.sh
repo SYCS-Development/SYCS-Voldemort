@@ -23,6 +23,8 @@
 #   - Discord への ping は、Bot が動いていると見えた回にだけ送る（落ちたあとも /metrics に残る数を送らない）
 #   - DB につないで応答時間を送る。ロック待ちが続いたら詰まり気味と言い、解けたら解けたと言う。DB が止まったら、
 #     つながらないと言って点を送らない
+#   - インシデントは、STATUSPAGE_INCIDENTS=true のときだけ。major_outage にしたときに起こし（印・通知・部品の名前）、
+#     同時に落ちたものは同じインシデントに足し、作り直したあとも二重に起こさず、部品が全部戻ったら resolved にする
 #   - 鍵と DB のパスワードをログに出さない。docker stop で、すぐ終わる
 set -eu
 
@@ -239,6 +241,7 @@ set_state admin up
 wait_for 30 "管理画面の operational が来ない" asked PATCH /components/cadmin operational
 asked PATCH /components/cweb && fail "ずっと動いていた Web を書き換えた"
 asked PATCH /components/ccdn && fail "ずっと動いていた配信を書き換えた"
+[ "$(count "$PAGE/incidents")" = "0" ] || fail "STATUSPAGE_INCIDENTS を入れていないのに、インシデントを読み書きした"
 echo "6. メンテナンスを外すと送り、戻ると operational を送る（動いていたものは 1 度も書き換えない）"
 
 # 7. DB のロック待ち。1 本が表を掴んだまま 20 秒眠り、もう 1 本がそれを待つ。2 回続けて見えたら詰まり気味と言い、
@@ -262,7 +265,58 @@ sleep 6
 [ "$(count "$PAGE/metrics/mdb/data")" = "$points" ] || fail "DB が止まっているあいだに、応答時間の点を送った"
 echo "8. DB が止まったら、つながらないと言って点を送らない"
 
-# 9. 鍵と DB のパスワードをログに出さない。docker stop で、すぐ終わる（trap が無いと、10 秒待たされて SIGKILL で落ちる）。
+# 9. インシデント（STATUSPAGE_INCIDENTS=true・通知あり）。Bot が落ちたら起こし、管理画面も落ちたら同じものに足す。
+#    落ちているあいだに作り直しても、二重に起こさない。Bot だけ戻っても閉じず、管理画面も戻ったら resolved にする。
+incident_posts() {
+    count "\"method\": \"POST\", \"path\": \"$PAGE/incidents\""
+}
+incidents_json() {
+    docker exec "$MOCK" cat /state/incidents.json
+}
+set_state bot 1
+set_state admin up
+start_incidents() {
+    start \
+        -e STATUSPAGE_API_BASE=http://sycs-voldemort-nginx:5001/v1 \
+        -e STATUSPAGE_API_KEY=smoke-only-key \
+        -e STATUSPAGE_PAGE_ID=smokepage \
+        -e STATUSPAGE_COMPONENT_BOT=cbot \
+        -e STATUSPAGE_COMPONENT_ADMIN=cadmin \
+        -e STATUSPAGE_COMPONENT_WEB=cweb \
+        -e STATUSPAGE_COMPONENT_CDN=ccdn \
+        -e STATUSPAGE_INCIDENTS=true \
+        -e STATUSPAGE_INCIDENT_NOTIFY=true
+}
+start_incidents
+wait_for 30 "インシデントを起こす構成で起きない" logged "部品を major_outage にしたらインシデントを起こし、戻ったら resolved にする（購読者への通知: true）"
+wait_for 30 "未解決のインシデントを読みに来ない" asked GET /incidents/unresolved
+[ "$(incident_posts)" = "0" ] || fail "全部動いているのに、インシデントを起こした"
+set_state bot 0
+wait_for 30 "Bot が落ちても、インシデントを起こさない" asked POST /incidents major_outage
+[ "$(incident_posts)" = "1" ] || fail "インシデントを 1 つより多く起こした"
+for want in investigating cbot deliver_notifications\\\":true statuspage-report; do
+    asked POST /incidents "$want" || fail "起こしたインシデントに $want が無い"
+done
+incidents_json | grep -qF '"name": "部品cbot が使えなくなっています"' || fail "インシデントの題が、既定の文面と部品の名前になっていない"
+set_state admin down
+wait_for 30 "管理画面も落ちたのに、インシデントに足さない" asked PATCH /incidents/inc1 cadmin
+[ "$(incident_posts)" = "1" ] || fail "同時に落ちたものを、別のインシデントにした"
+start_incidents
+wait_for 30 "作り直したあと、Bot が落ちているのを読まない" logged "Bot: Statuspage はもう major_outage（送らない）"
+wait_for 30 "作り直したあと、管理画面が落ちているのを読まない" logged "管理画面: Statuspage はもう major_outage（送らない）"
+sleep 3
+[ "$(incident_posts)" = "1" ] || fail "作り直したあと、同じ障害でインシデントを起こし直した"
+set_state bot 1
+wait_for 30 "Bot が戻ったのに operational を送らない" logged "Bot: major_outage → operational を送った"
+sleep 3
+asked PATCH /incidents/inc1 resolved && fail "管理画面がまだ落ちているのに、インシデントを閉じた"
+set_state admin up
+wait_for 30 "全部戻ったのに、インシデントを閉じない" asked PATCH /incidents/inc1 resolved
+incidents_json | grep -qF '"status": "resolved"' || fail "インシデントが resolved になっていない"
+logged "インシデント（inc1）を resolved にした（通知 true）" || fail "閉じたことを言っていない"
+echo "9. インシデント: 落ちたら起こし（印・通知・部品の名前）、同時のものは足し、作り直しても二重にせず、全部戻ったら閉じる"
+
+# 10. 鍵と DB のパスワードをログに出さない。docker stop で、すぐ終わる（trap が無いと、10 秒待たされて SIGKILL で落ちる）。
 docker logs "$NAME" 2>&1 | grep -qF smoke-only-key && fail "鍵がログに出ている"
 docker logs "$NAME" 2>&1 | grep -qF smoke-only-password && fail "DB のパスワードがログに出ている"
 before=$(date +%s)
@@ -271,6 +325,6 @@ took=$(($(date +%s) - before))
 [ "$took" -lt 8 ] || fail "docker stop に $took 秒かかった（SIGTERM で終わっていない）"
 code=$(docker inspect -f '{{.State.ExitCode}}' "$NAME")
 [ "$code" = "0" ] || fail "終了コードが $code（0 のはず）"
-echo "9. 鍵と DB のパスワードはログに出ず、docker stop ですぐ終わる（終了コード 0）"
+echo "10. 鍵と DB のパスワードはログに出ず、docker stop ですぐ終わる（終了コード 0）"
 
 echo "OK"
