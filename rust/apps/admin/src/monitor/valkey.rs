@@ -43,10 +43,19 @@ pub struct Scan {
 /// [`MetricsStore::scan`] の future。
 pub type ScanFuture<'a> = Pin<Box<dyn Future<Output = Scan> + Send + 'a>>;
 
+/// [`MetricsStore::forget`] の future（消した数。届かなければ理由の文）。
+pub type ForgetFuture<'a> = Pin<Box<dyn Future<Output = Result<usize, String>> + Send + 'a>>;
+
 /// メトリクスの置き場を読む口（本番は [`ValkeyStore`]。テストは決まったものを返す偽物）。
 pub trait MetricsStore: Send + Sync {
     /// `metrics` の下を全部読む。失敗しても panic しない（読めた分と「使えない」を返す）。
     fn scan(&self) -> ScanFuture<'_>;
+
+    /// 鍵（`sycs:metrics:` を外したもの）を消す。古い台の心拍を忘れるのに使う（監視の担当だけ）。既定は何もしない
+    /// （つなぎ先の無い置き場・テストの偽物）。
+    fn forget<'a>(&'a self, _keys: &'a [String]) -> ForgetFuture<'a> {
+        Box::pin(async { Ok(0) })
+    }
 }
 
 /// つなぐ先が無い置き場（`VALKEY_URL` が無いとき。何も読まず、いつも「使えない」）。
@@ -253,6 +262,25 @@ async fn scan_pages(
 }
 
 impl MetricsStore for ValkeyStore {
+    fn forget<'a>(&'a self, keys: &'a [String]) -> ForgetFuture<'a> {
+        Box::pin(async move {
+            if keys.is_empty() {
+                return Ok(0);
+            }
+            if !self.available() {
+                return Err("Valkey を使えない（つなぎ先が無いか、遮断器が開いている）".to_string());
+            }
+            let mut conn = self.connection().await?;
+            let full: Vec<String> = keys.iter().map(|key| full_key(key.as_str())).collect();
+            let removed: usize = redis::cmd("DEL")
+                .arg(&full)
+                .query_async(&mut conn)
+                .await
+                .map_err(|e| e.to_string())?;
+            Ok(removed)
+        })
+    }
+
     fn scan(&self) -> ScanFuture<'_> {
         Box::pin(async move {
             let mut items = BTreeMap::new();

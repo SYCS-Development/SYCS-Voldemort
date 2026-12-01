@@ -114,6 +114,7 @@ docker compose up -d
 | `BOT_STATUS_INTERVAL_SECONDS` | 任意 | ステータス欄（Ping・CPU・MEM）を書き換える間隔（既定 `20`、下限 `5`）。変わったときだけ送る |
 | `BOT_SYNC_COMMANDS` | 任意 | 起動のたびにスラッシュコマンドの定義を Discord に登録し直すか（既定 `true`） |
 | `METRICS_REPORT_INTERVAL_SECONDS` | 任意 | 死活と数を Valkey へ置く間隔（既定 `30`、下限 `1`。管理画面・Web・配信も同じ変数） |
+| `METRICS_INSTANCE` | 任意 | 死活の心拍（`sycs:metrics:hb:<app>:<台>`）の台の名前（管理画面・Web・配信も同じ変数）。無ければ `HOSTNAME`（compose はコンテナの ID、k8s は Pod 名）、それも無ければ前の版の名前（`bot`・`web-<PID>` など）。**compose・k8s では設定しない**。[MONITORING.ja.md](MONITORING.ja.md) の 3. |
 | `TRUSTED_PROXY_CIDRS` | 任意 | （管理画面・Web・配信が読む。Bot は読まない）`X-Forwarded-For` を信じてよいプロキシの帯域（既定 `127.0.0.1/32,::1/128,172.16.0.0/12`）。既定に Docker のブリッジ帯域が入っているのは、compose 構成ではプロキシから見た接続元がブリッジゲートウェイ（`172.19.0.1` 等）になるため。**LAN でよく使う `192.168.0.0/16` と `10.0.0.0/8` は入れていません**（ポートを公開するので、同じ LAN から直接叩いて偽装できてしまうため）。その構成なら明示してください。信頼していない相手から `X-Forwarded-For` が来たときは、何を足せばよいかを1回だけ警告に出します。|
 | `DJAUDIO_BASE_URL` | DJAudio時推奨 | MP3 配信 URL ベース。未設定時は `http://localhost:5001` になり配信リンクが外部から開けなくなるため、本番では必ず外部到達可能な URL を設定すること（未設定/localhostのままだと起動時ログと `/djaudio status` に警告が出る） |
 | `DJAUDIO_FFMPEG_PATH` | 任意 | ffmpeg 実行ファイルを明示指定（イメージには apt の ffmpeg が入っているので、ふつうは要らない） |
@@ -148,6 +149,7 @@ docker compose up -d
 | `FLASK_SECURE_COOKIES` | 推奨 | `true/false`（既定 `false`）。https で公開しているなら `true`（Cookie に Secure が付き、HSTS を出す）。配信と nginx にも同じ値が渡る |
 | `TRUSTED_PROXY_CIDRS` | 任意 | 上の表を参照。nginx のコンテナの帯域が入っていること |
 | `METRICS_ALLOWED_CIDRS` | 任意 | `/metrics` を読める接続元（既定 `127.0.0.1/32,::1/128,172.16.0.0/12`）。[MONITORING.ja.md](MONITORING.ja.md) の 5. |
+| `METRICS_FORGET_AFTER_SECONDS` | 任意 | 最後の報告からこれより古い台の心拍を、監視の担当が Valkey から消す（既定 `3600`、下限 `60`）。app のいちばん新しい台は残す（`sycs_up` を 0 で見せ続けるため）。[MONITORING.ja.md](MONITORING.ja.md) の 3. |
 | `USER_STATE_POSTGRES_DSN` | 任意 | ユーザー状態監査DB接続先をDSNで直指定 |
 | `USER_STATE_POSTGRES_HOST`/`USER_STATE_POSTGRES_PORT`/`USER_STATE_POSTGRES_DB`/`USER_STATE_POSTGRES_USER` | 任意 | ユーザー状態監査DB接続先（既定DB名: `user_state_audit`） |
 | `USER_STATE_POSTGRES_PASSWORD` or `USER_STATE_POSTGRES_PASSWORD_FILE` | 任意 | ユーザー状態監査DBパスワード |

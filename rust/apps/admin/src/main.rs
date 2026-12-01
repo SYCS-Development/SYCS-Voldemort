@@ -7,7 +7,7 @@
 //!   `sycs_admin::secret::resolve_shared`）
 //! - `user_state_audit` の Postgres: `USER_STATE_POSTGRES_*`・`POSTGRES_*`（Python と同じ順。つなぐのは最初に
 //!   使うとき）。束の大きさは `USER_STATE_DB_POOL_*`・`DB_POOL_*`（`sycs_admin::db`）。利用者の状態（A4）が読む
-//! - 死活と数: Valkey へ（`VALKEY_URL`。`hb:admin`・`c:*`）
+//! - 死活と数: Valkey へ（`VALKEY_URL`。`hb:admin:<台>`・`c:*`）
 //! - 信頼するプロキシ: `TRUSTED_PROXY_CIDRS`（Python と同じ読み方）
 //! - `ADMIN_WORKERS` は読まない（1 プロセスで動く。Python も 1 固定で使っている）
 //! - テンプレート: `ADMIN_TEMPLATES_DIR`（既定 `webapp_admin/templates`）と `ADMIN_STATIC_DIR`（既定
@@ -25,7 +25,7 @@
 //!   （`sycs_admin::dev::remote`）
 //!
 //! - 監視（A7）: `/admin/api/metrics`・`/admin/api/incidents`・`/metrics`（`METRICS_PATH`・`METRICS_ALLOWED_CIDRS`・
-//!   `METRICS_STALE_AFTER_SECONDS`・`BACKUP_STATUS_FILE`。Valkey は `VALKEY_URL`・`VALKEY_TIMEOUT_SECONDS`・
+//!   `METRICS_STALE_AFTER_SECONDS`・`METRICS_FORGET_AFTER_SECONDS`・`BACKUP_STATUS_FILE`。Valkey は `VALKEY_URL`・`VALKEY_TIMEOUT_SECONDS`・
 //!   `VALKEY_BREAKER_COOLDOWN_SECONDS`）と、監視の巡回（`ADMIN_MONITOR_INTERVAL_SECONDS`・`ADMIN_DOWNTIME_GRACE_SECONDS`・
 //!   `ADMIN_*_ALERT_PERCENT`・`ADMIN_MONITOR_ALERT_COOLDOWN_SECONDS`・`ADMIN_TPS_TARGET`）。どれも Python と同じ読み方
 //!   （`sycs_admin::monitor`）。`METRICS_PATH` が `/` で始まらなければ起動しない（Python も起動しない）

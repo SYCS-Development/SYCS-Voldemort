@@ -21,7 +21,7 @@ use serenity::all::ShardManager;
 use songbird::SerenityInit;
 use sqlx::postgres::PgPoolOptions;
 use sycs_core::env::Env;
-use sycs_core::metrics::Reporter;
+use sycs_core::metrics::{Reporter, instance_name};
 use sycs_core::settings::{CacheOptions, SettingsCache};
 use tokio::sync::watch;
 use tracing::{error, info, warn};
@@ -152,10 +152,11 @@ async fn main() -> ExitCode {
         config.clone(),
         pool,
         settings,
-        Arc::new(Reporter::new(
-            &config.process_name,
-            config.valkey_url.as_deref(),
-        )),
+        // 心拍（hb:bot:<台>）を書くのは、ゲートウェイにつないだ担当だけ（ready のあと。handler.rs）。
+        Arc::new(
+            Reporter::new(&config.process_name, config.valkey_url.as_deref())
+                .with_instance(&instance_name(&env, &config.process_name)),
+        ),
         djaudio_store,
     ));
     let mut client = match Client::builder(&config.token, config::intents())

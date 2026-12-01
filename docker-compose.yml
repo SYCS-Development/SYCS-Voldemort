@@ -366,6 +366,8 @@ services:
       - METRICS_REPORT_INTERVAL_SECONDS=${METRICS_REPORT_INTERVAL_SECONDS:-30}
       # 心拍がこれより古いアプリは sycs_up=0 になる。報告間隔の3倍を目安にする。
       - METRICS_STALE_AFTER_SECONDS=${METRICS_STALE_AFTER_SECONDS:-90}
+      # 心拍がこれより古い台（作り直す前のコンテナ）の鍵を消す。アプリのいちばん新しい台は残す。
+      - METRICS_FORGET_AFTER_SECONDS=${METRICS_FORGET_AFTER_SECONDS:-3600}
       - BACKUP_STATUS_FILE=/backups/status.json
       - ADMIN_TPS_TARGET=${ADMIN_TPS_TARGET:-50}
       - ADMIN_MONITOR_INTERVAL_SECONDS=${ADMIN_MONITOR_INTERVAL_SECONDS:-30}
@@ -449,7 +451,7 @@ services:
       - DB_POOL_RECYCLE=${DB_POOL_RECYCLE:-1800}
       # 応答のキャッシュの二段目と、回数の制限の置き場（無くても動く。届かない間はプロセスの中で数える）。
       - VALKEY_URL=${VALKEY_URL:-redis://valkey:6379/0}
-      # 死活と数を、web-<PID> という名前で報告する（1 プロセスなので、いつも web-1）。
+      # 死活と数を web という名前で報告する（心拍の台はコンテナの HOSTNAME。METRICS_INSTANCE は渡さない）。
       - METRICS_REPORT_INTERVAL_SECONDS=${METRICS_REPORT_INTERVAL_SECONDS:-30}
       - API_RATE_LIMIT_PER_MINUTE=${API_RATE_LIMIT_PER_MINUTE:-120}
       - API_CALCULATE_RATE_LIMIT_PER_MINUTE=${API_CALCULATE_RATE_LIMIT_PER_MINUTE:-60}

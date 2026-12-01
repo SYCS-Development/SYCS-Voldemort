@@ -22,6 +22,13 @@
 //! - 心拍は表 `monitor_heartbeat` とファイルの両方に書く（表に書けなくても警告だけ。ファイルは古い版へ戻したときの
 //!   読み先）
 //!
+//! ■ 古い台の心拍を消す
+//!
+//! 担当は巡回のたびに、Valkey の心拍（`hb:<アプリ>:<台>`）のうち、最後の報告から `METRICS_FORGET_AFTER_SECONDS`
+//! （既定 3600 秒）より古く、同じアプリにもっと新しい心拍があるものを消す（[`forget_old_heartbeats`]。k8s で入れ
+//! 替わった Pod・compose で作り直したコンテナ・前の版の台の無い鍵）。アプリのいちばん新しい心拍は残す（心拍に期限を
+//! 付けないのと同じ理由。止まったアプリは消えずに `sycs_up` 0 で見える）。
+//!
 //! 受け渡しの DB が無いとき（テスト）は、いままでどおり、この台が担当を決めずに回す。
 //!
 //! Python は巡回をスレッドで回すが、Rust は tokio のタスクで回す（測るときの 0.1 秒も sleep で待つ）。1 回の失敗で
@@ -43,6 +50,7 @@ use crate::app::AdminApp;
 use crate::metrics::{Incidents, NewIncident, iso};
 use crate::monitor::Settings;
 use crate::monitor::dashboard::{self, Meter, py_number};
+use crate::monitor::prometheus;
 use crate::monitor::pyfloat::{fixed, general};
 use crate::monitor::runtime;
 use crate::python;
@@ -252,6 +260,28 @@ pub async fn tick(app: &AdminApp) -> Result<(), String> {
     Ok(())
 }
 
+/// 古い台の心拍を消す（[`prometheus::forgettable_heartbeats`]。担当だけが呼ぶ）。Valkey を読めない・消せないときは
+/// 何もしない（次の巡回でまた試す）。
+pub async fn forget_old_heartbeats(app: &AdminApp) {
+    let monitor = app.monitor();
+    let scan = monitor.store().scan().await;
+    if !scan.available {
+        return;
+    }
+    let forget_after = monitor.settings().forget_after_seconds;
+    let stale = prometheus::forgettable_heartbeats(&scan, monitor.now(), forget_after);
+    if stale.is_empty() {
+        return;
+    }
+    match monitor.store().forget(&stale).await {
+        Ok(removed) => info!(
+            "{forget_after:.0} 秒より古い台の心拍を {removed} 件消しました: {}",
+            stale.join(", ")
+        ),
+        Err(e) => warn!("古い台の心拍を消せませんでした（次の巡回でまた試します）: {e}"),
+    }
+}
+
 /// 最初の取り込み（受け渡しの DB が無ければ何もしない）。済んだ（または、もう済んでいた）か。
 pub async fn import(app: &AdminApp) -> bool {
     let Some(store) = app.runtime() else {
@@ -403,6 +433,7 @@ impl Patrol {
         if let Err(e) = tick(app).await {
             warn!("監視の巡回の 1 回に失敗しました（次の回で続けます）: {e}");
         }
+        forget_old_heartbeats(app).await;
     }
 
     /// 担当を降りる（ロックを外す。持っていなければ何もしない）。

@@ -10,9 +10,20 @@
 //!
 //! | 鍵 | 中身 | 期限 |
 //! |---|---|---|
-//! | `hb:<アプリ>` | 最後に報告した時刻（エポック秒） | **付けない**（死活は消えるのではなく 0 になる） |
+//! | `hb:<アプリ>:<台>` | 最後に報告した時刻（エポック秒） | **付けない**（死活は消えるのではなく 0 になる） |
 //! | `g:<アプリ>:<名前>` | 瞬間値（ゲージ） | 120 秒（死んだプロセスの最後の値が残り続けないように） |
 //! | `c:<名前>\|<ラベル>` | 累積値（カウンタ）を INCRBY で足す | **付けない**（消えると「減った」と読まれる） |
+//!
+//! 心拍の「台」（instance）は `METRICS_INSTANCE`、無ければ `HOSTNAME`（compose はコンテナの ID、k8s は Pod 名）、
+//! それも無ければ、いままでの名前（`bot`・`admin`・`cdn`・`web-<PID>`）（[`instance_name`]）。k8s ではどの Pod も
+//! PID が 1 なので、台を入れないと Web の心拍が全部 `web-1` に重なる。管理画面の `/metrics` は、アプリごとに
+//! いちばん新しい台で `sycs_up{app}` を出し（1 台でも生きていれば 1）、台ごとは `sycs_instance_up{app,instance}`。
+//! 古い台の鍵は、管理画面の監視の担当が `METRICS_FORGET_AFTER_SECONDS`（既定 3600）で消す（アプリの最後の 1 台は
+//! 消さない。消すと `sycs_up` の行ごと無くなり、止まっているのが 0 で見えなくなる）。
+//!
+//! 移り変わり: 台の無い前の版の鍵（`hb:bot`・`hb:admin`・`hb:cdn`・`hb:web-<PID>`）も読む（[`parse_heartbeat`]。
+//! `web-<PID>` は `web` として読む）。上げた直後に前の鍵が古くなっても、新しい鍵があるので `sycs_up` は 0 に
+//! 落ちず、前の鍵は 1 時間で消える。
 //!
 //! **名前に `sycs_` を付けないこと。** `/metrics` が出すときに頭へ付ける。付けて数えると
 //! `sycs_sycs_events` のように二重になり、Netdata 側の設定が拾わない（確かめるときに
@@ -42,6 +53,38 @@ pub const TIMEOUT: Duration = Duration::from_millis(500);
 
 /// ラベル（並びは鍵の名前順に固定する）。
 pub type Labels = BTreeMap<String, String>;
+
+/// 心拍の台の名前を選ぶ環境変数（無ければ `HOSTNAME`）。
+pub const INSTANCE_ENV: &str = "METRICS_INSTANCE";
+
+/// 心拍の台の名前（`METRICS_INSTANCE`、無ければ `HOSTNAME`、それも無ければ `fallback`〔いままでの名前〕）。
+///
+/// compose では `METRICS_INSTANCE` を渡さない（`HOSTNAME` がコンテナの ID になる）。k8s では `HOSTNAME` が Pod 名。
+pub fn instance_name(env: &crate::env::Env, fallback: &str) -> String {
+    env.raw(INSTANCE_ENV)
+        .or_else(|| env.raw("HOSTNAME"))
+        .unwrap_or_else(|| fallback.to_string())
+}
+
+/// 心拍の鍵（`sycs:metrics:` の下。`hb:<アプリ>:<台>`）。
+pub fn heartbeat_key(app: &str, instance: &str) -> String {
+    format!("hb:{app}:{instance}")
+}
+
+/// 心拍の鍵（`hb:` を外したもの）→（アプリ, 台）。台が無ければ前の版の鍵（`hb:<名前>`）。
+///
+/// 前の版の Web は `web-<PID>` という名前で書いていたので、`web-` に数字だけが続く名前は `web` と読む（上げた直後に
+/// `web-1` の行が 0 になって残らないように。いまの Web は `hb:web:<台>` に書く）。
+pub fn parse_heartbeat(name: &str) -> (&str, Option<&str>) {
+    if let Some((app, instance)) = name.split_once(':') {
+        return (app, Some(instance));
+    }
+    let pid = name.strip_prefix("web-").unwrap_or("");
+    if !pid.is_empty() && pid.bytes().all(|b| b.is_ascii_digit()) {
+        return ("web", None);
+    }
+    (name, None)
+}
 
 /// 実際に Valkey へ渡す鍵。
 pub fn full_key(key: &str) -> String {
@@ -115,6 +158,7 @@ impl CounterBuffer {
 /// Valkey へ報告する口。1 プロセスに 1 つ。
 pub struct Reporter {
     app: String,
+    instance: String,
     url: Option<String>,
     conn: tokio::sync::Mutex<Option<ConnectionManager>>,
     counters: CounterBuffer,
@@ -123,19 +167,32 @@ pub struct Reporter {
 impl Reporter {
     /// 作る。つなぎに行くのは最初の報告のとき（つなげないことで起動を止めない）。
     ///
-    /// `valkey_url` が `None`（`VALKEY_URL` が未設定）なら、何もしない報告口になる。
+    /// `valkey_url` が `None`（`VALKEY_URL` が未設定）なら、何もしない報告口になる。心拍の台はアプリの名前
+    /// （[`Reporter::with_instance`] で変える）。
     pub fn new(app: &str, valkey_url: Option<&str>) -> Self {
         Self {
             app: app.to_string(),
+            instance: app.to_string(),
             url: valkey_url.map(str::to_string),
             conn: tokio::sync::Mutex::new(None),
             counters: CounterBuffer::default(),
         }
     }
 
-    /// 環境変数 `VALKEY_URL` から作る。
+    /// 環境変数 `VALKEY_URL` から作る。心拍の台は [`instance_name`]（無ければアプリの名前）。
     pub fn from_env(app: &str, env: &crate::env::Env) -> Self {
-        Self::new(app, env.raw("VALKEY_URL").as_deref())
+        Self::new(app, env.raw("VALKEY_URL").as_deref()).with_instance(&instance_name(env, app))
+    }
+
+    /// 心拍の台を決める（[`heartbeat_key`]）。
+    pub fn with_instance(mut self, instance: &str) -> Self {
+        self.instance = instance.to_string();
+        self
+    }
+
+    /// 心拍を書く鍵（`hb:<アプリ>:<台>`）。
+    pub fn heartbeat_key(&self) -> String {
+        heartbeat_key(&self.app, &self.instance)
     }
 
     async fn open(url: &str) -> redis::RedisResult<ConnectionManager> {
@@ -205,7 +262,7 @@ impl Reporter {
             .unwrap_or_default()
             .as_secs_f64();
         let () = conn
-            .set(full_key(&format!("hb:{}", self.app)), format!("{now:.6}"))
+            .set(full_key(&self.heartbeat_key()), format!("{now:.6}"))
             .await?;
         for (name, value) in gauges {
             let () = conn
@@ -275,6 +332,45 @@ mod tests {
         assert_eq!(full_key("hb:bot"), "sycs:metrics:hb:bot");
         assert_eq!((KEY_PREFIX, NAMESPACE), ("sycs", "metrics"));
         assert_eq!(GAUGE_TTL_SECONDS, 120);
+    }
+
+    /// 心拍の鍵は `hb:<アプリ>:<台>`。台は METRICS_INSTANCE → HOSTNAME → いままでの名前の順に選ぶ。
+    #[test]
+    fn heartbeats_are_keyed_by_app_and_instance() {
+        let env = |pairs: &'static [(&'static str, &'static str)]| {
+            crate::env::Env::from_fn(move |key| {
+                pairs
+                    .iter()
+                    .find(|(name, _)| *name == key)
+                    .map(|(_, value)| (*value).to_string())
+            })
+        };
+        let both = env(&[("METRICS_INSTANCE", " web-a "), ("HOSTNAME", "3f2c9a")]);
+        assert_eq!(instance_name(&both, "web-1"), "web-a");
+        assert_eq!(instance_name(&env(&[("HOSTNAME", "3f2c9a")]), "bot"), "3f2c9a");
+        let blank = env(&[("METRICS_INSTANCE", "  "), ("HOSTNAME", "")]);
+        assert_eq!(instance_name(&blank, "web-7"), "web-7");
+        assert_eq!(heartbeat_key("web", "web-6d8f-x2"), "hb:web:web-6d8f-x2");
+        let reporter = Reporter::from_env("bot", &env(&[("HOSTNAME", "sycs-bot-0")]));
+        assert_eq!(reporter.heartbeat_key(), "hb:bot:sycs-bot-0");
+        assert_eq!(Reporter::new("cdn", None).heartbeat_key(), "hb:cdn:cdn");
+        let web = Reporter::new("web", None).with_instance("web-12");
+        assert_eq!(full_key(&web.heartbeat_key()), "sycs:metrics:hb:web:web-12");
+    }
+
+    /// 前の版の鍵（台の無いもの）も読めること。`web-<PID>` は `web` として読む（上げた直後に `web-1` の行が 0 で
+    /// 残らないように）。台に `:` が入っていても、アプリは最初の `:` まで。
+    #[test]
+    fn heartbeat_keys_of_the_previous_version_are_read() {
+        assert_eq!(parse_heartbeat("bot:sycs-bot-0"), ("bot", Some("sycs-bot-0")));
+        assert_eq!(parse_heartbeat("web:a:b"), ("web", Some("a:b")));
+        assert_eq!(parse_heartbeat("bot"), ("bot", None));
+        assert_eq!(parse_heartbeat("web-1"), ("web", None));
+        assert_eq!(parse_heartbeat("web-123"), ("web", None));
+        assert_eq!(parse_heartbeat("web-"), ("web-", None));
+        assert_eq!(parse_heartbeat("web-a1"), ("web-a1", None));
+        assert_eq!(parse_heartbeat("web"), ("web", None));
+        assert_eq!(parse_heartbeat(""), ("", None));
     }
 
     /// 整数は小数点なしで書くこと（Python の _format_value と同じ）。

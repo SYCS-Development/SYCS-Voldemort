@@ -56,8 +56,9 @@ sudo -u netdata /usr/libexec/netdata/plugins.d/go.d.plugin -d -m prometheus
 
 | メトリクス | 種別 | 意味 |
 |---|---|---|
-| `sycs_up{app}` | gauge | **1 なら報告が届いている、0 なら止まっている** |
-| `sycs_heartbeat_age_seconds{app}` | gauge | 最後の報告からの経過秒数 |
+| `sycs_up{app}` | gauge | **1 なら報告が届いている、0 なら止まっている**（その app の台のうち 1 台でも届いていれば 1） |
+| `sycs_heartbeat_age_seconds{app}` | gauge | いちばん新しい台の、最後の報告からの経過秒数 |
+| `sycs_instance_up{app,instance}` | gauge | 台ごとの 1/0（下の「台ごとの心拍」）。**アラームは張らない** |
 | `sycs_shared_cache_available` | gauge | Valkey へ書き読みできているか |
 | `sycs_backup_status` | gauge | **1 なら最後のバックアップが成功、0 ならそれ以外**（失敗・1 度も動いていない・状態が読めない・最後の成功が `BACKUP_ALERT_STALE_HOURS` より古い）。バックアップを見る構成でだけ出る（下の「バックアップの状態の読み先」） |
 | `sycs_backup_age_seconds` | gauge | 最後のバックアップが**成功した**ときだけ出る、その時刻からの経過秒数 |
@@ -71,9 +72,34 @@ sudo -u netdata /usr/libexec/netdata/plugins.d/go.d.plugin -d -m prometheus
 | `sycs_bot_gateway_latency_seconds` | gauge | Discord ゲートウェイまでの往復（秒） |
 | `sycs_web_cache_items_*` | gauge | Web のプロセスの中の一次キャッシュ件数（`history`・`latest`・`calculate`・`forecast`） |
 
-`app` に入る値は `bot`、`admin`、`cdn`（配信）、`web-<PID>` です。Web は 1 プロセスで、コンテナの中の
-PID なので、いつも `web-1` です（もとの Python の web はワーカーごとに別の名前でした。入れ替えたときは、
-止めた側の名前が 0 のまま残ります。消し方は [UPGRADE.ja.md](UPGRADE.ja.md) の 2. の「後片付け」）。
+`app` に入る値は `bot`、`admin`、`cdn`（配信）、`web` です（前の版の Web は `web-<PID>`〔いつも `web-1`〕でした。
+いまは `web` の 1 系列で、Web のゲージ〔`sycs_web_cache_items_*`〕の `app` も `web` です）。
+
+### 台ごとの心拍（`sycs_instance_up`）
+
+各プロセスは Valkey の `sycs:metrics:hb:<app>:<台>` に心拍を書きます。台（`instance`）は `METRICS_INSTANCE`、
+無ければ `HOSTNAME`（compose ではコンテナの ID、k8s では Pod 名）、それも無ければ前の版の名前（`bot`・`admin`・
+`cdn`・`web-<PID>`）です。**compose では `METRICS_INSTANCE` を渡しません**（`HOSTNAME` で足ります）。k8s では
+`HOSTNAME` に Pod 名が入る前提です（どの Pod も PID が 1 なので、台を入れないと Web が全部 `web-1` に重なります）。
+
+- `sycs_up{app}` は、その app の台のうち**いちばん新しい心拍**で決まります（1 台でも生きていれば 1）。名前と
+  形（`sycs_up{app="bot"} 1`）は前と同じで、`docker/statuspage-report.sh` と Netdata のアラームはそのまま読めます
+- Bot は、Discord のゲートウェイにつないだ担当の 1 台だけが心拍を書きます（待っている Bot は書きません）。
+  `sycs_up{app="bot"}` は「ゲートウェイにつながった Bot がいる」の意味のままです
+- コンテナを作り直す・Pod が入れ替わると、前の台は `sycs_instance_up` が 0 のまま残り、管理画面の監視の担当が
+  `METRICS_FORGET_AFTER_SECONDS`（既定 3600 秒）を過ぎたところで鍵を消します（巡回のたび。`admin.log` に
+  `古い台の心拍を … 件消しました`）。**その app のいちばん新しい台は、どれだけ古くても消しません**（消すと
+  `sycs_up` の行ごと無くなり、止まっているのが 0 で見えなくなるため。下の「0 で表している理由」）。
+  そのため、`sycs_instance_up` にはアラームを張らないでください（入れ替えのたびに 1 時間 0 が出ます）
+- 前の版の鍵（台の無い `hb:bot`・`hb:admin`・`hb:cdn`・`hb:web-1` など）も同じ app として読むので、上げた直後に
+  `sycs_up` は 0 に落ちません。前の版の鍵は 1 時間で消えます（手で消さなくてよい）
+
+確かめるには:
+
+```bash
+docker exec sycs-voldemort-valkey valkey-cli --scan --pattern 'sycs:metrics:hb:*'
+curl -s http://127.0.0.1:5001/metrics | grep -E '^sycs_(instance_)?up'
+```
 
 ### バックアップの状態の読み先
 
@@ -228,6 +254,8 @@ docker compose logs sycs-voldemort | tail -30
 | `METRICS_ALLOWED_CIDRS` | `127.0.0.1/32,::1/128,172.16.0.0/12` | `/metrics` を読める接続元 |
 | `METRICS_REPORT_INTERVAL_SECONDS` | `30` | 各プロセスが報告する間隔 |
 | `METRICS_STALE_AFTER_SECONDS` | `90` | これより古い心拍は `sycs_up=0`。報告間隔の 3 倍が目安 |
+| `METRICS_FORGET_AFTER_SECONDS` | `3600` | （管理画面）これより古い台の心拍の鍵を消す（app のいちばん新しい台は残す）。下限 60 |
+| `METRICS_INSTANCE` | （無し） | （各アプリ）心拍の台の名前。無ければ `HOSTNAME`。compose・k8s では設定しない |
 | （ゲージの寿命） | `120` 秒 | 過ぎると系列が消える。変える環境変数は無い（`rust/crates/sycs-core/src/metrics.rs` の `GAUGE_TTL_SECONDS`。もとの Python の `METRICS_GAUGE_TTL_SECONDS` は読まない） |
 | `METRICS_PATH` | `/metrics` | 公開パス |
 | `BACKUP_STATUS_FILE` | `/backups/status.json` | 表 `backup_run` に行が無いあいだの、`sycs_backup_status` と `sycs_backup_age_seconds` の元。**表に行が無く、置き場のディレクトリも無いときは、どちらも出さない**（バックアップを見ない構成で鳴らしようのないアラートを作らないため）。最初の取り込みでも読む |

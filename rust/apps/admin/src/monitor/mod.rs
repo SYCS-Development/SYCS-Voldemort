@@ -13,7 +13,7 @@
 //!   回す（[`runtime`]。表に行が無い・届かないときは、いままでのファイルを読む）
 //! - ホストの読み方は [`host`]（psutil の写し）、Python の小数の書き方は [`pyfloat`]（どちらも共有の土台 `sycs_core` に
 //!   ある。Bot のステータス欄も同じ読み方で CPU とメモリを測るので、B12 で移した）
-//! - メトリクスの報告（`hb:admin` と要求の数）は A1 が `main.rs` で始めている（`sycs_web::metrics::spawn_reporter`。
+//! - メトリクスの報告（`hb:admin:<台>` と要求の数）は A1 が `main.rs` で始めている（`sycs_web::metrics::spawn_reporter`。
 //!   Python の `report_forever("admin")` と同じく、ゲージは無い）
 //!
 //! 設定（環境変数）は起動のときに 1 回だけ読む（Python は要求のたびに読むが、プロセスの中で変わらない）。
@@ -65,6 +65,9 @@ pub struct Settings {
     pub allowed: Vec<Network>,
     /// `METRICS_STALE_AFTER_SECONDS`（既定 90、下限 5）。
     pub stale_after_seconds: f64,
+    /// `METRICS_FORGET_AFTER_SECONDS`（既定 3600、下限 60）。最後の報告からこれより古い台の心拍を、監視の担当が消す
+    /// （同じアプリにもっと新しい心拍があるときだけ。[`prometheus::forgettable_heartbeats`]）。
+    pub forget_after_seconds: f64,
     /// `BACKUP_STATUS_FILE`（既定 `/backups/status.json`）。
     pub backup_status_file: PathBuf,
     /// `BACKUP_ALERT_STALE_HOURS`（既定 26、下限 1）を秒にしたもの。表 `backup_run` の最後の成功がこれより古ければ
@@ -102,6 +105,12 @@ impl Settings {
             stale_after_seconds: env
                 .float("METRICS_STALE_AFTER_SECONDS", 90.0, Some(5.0), None)
                 .max(1.0),
+            forget_after_seconds: env.float(
+                "METRICS_FORGET_AFTER_SECONDS",
+                3600.0,
+                Some(60.0),
+                None,
+            ),
             backup_status_file: env
                 .path("BACKUP_STATUS_FILE", prometheus::DEFAULT_BACKUP_STATUS_FILE),
             backup_stale_seconds: env.float("BACKUP_ALERT_STALE_HOURS", 26.0, Some(1.0), None)
@@ -269,6 +278,7 @@ mod tests {
         assert_eq!(defaults.downtime_grace_seconds, 120.0);
         assert_eq!(defaults.alert_cooldown_seconds, 300.0);
         assert_eq!(defaults.stale_after_seconds, 90.0);
+        assert_eq!(defaults.forget_after_seconds, 3600.0);
         assert_eq!(defaults.backup_stale_seconds, 26.0 * 3600.0);
         assert_eq!(defaults.allowed.len(), 3);
         assert_eq!(
@@ -279,10 +289,12 @@ mod tests {
             "ADMIN_TPS_TARGET" => Some("0".to_string()),
             "ADMIN_MONITOR_INTERVAL_SECONDS" => Some("1".to_string()),
             "METRICS_STALE_AFTER_SECONDS" => Some("2".to_string()),
+            "METRICS_FORGET_AFTER_SECONDS" => Some("1".to_string()),
             _ => None,
         });
         assert_eq!(low.tps_target, 0.01);
         assert_eq!(low.interval_seconds, 5.0);
         assert_eq!(low.stale_after_seconds, 5.0);
+        assert_eq!(low.forget_after_seconds, 60.0);
     }
 }

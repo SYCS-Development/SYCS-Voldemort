@@ -82,7 +82,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self.answer(400, "bad host")
         elif self.path == "/metrics":
-            lines = ['sycs_up{app="admin"} 1', 'sycs_up{app="cdn"} 1', 'sycs_up{app="web-1"} 1']
+            lines = ['sycs_up{app="admin"} 1', 'sycs_up{app="cdn"} 1', 'sycs_up{app="web"} 1']
             bot = state("bot", "1")
             if bot != "absent":
                 lines.append(f'sycs_up{{app="bot"}} {bot}')
