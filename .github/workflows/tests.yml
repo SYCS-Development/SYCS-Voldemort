@@ -77,6 +77,11 @@ jobs:
             echo "--- $f"
             sh -n "$f"
           done
+          # CI の道具のうち bash で書いたもの（k8s の本番の展開。プロセス置換を使うので sh -n には掛けない）。
+          for f in tools/k8s/*.sh; do
+            echo "--- $f"
+            bash -n "$f"
+          done
 
       - name: Run the tests
         run: python -m unittest discover -s tests -t .

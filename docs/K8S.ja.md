@@ -544,3 +544,47 @@ compose のボリュームを残しておけば、compose に戻せます。**k8
 **区分けが増えたときの読み:** 開発者パネルのログの読みは時刻で絞らないので、毎回すべての日の区分けと索引にロックを
 取る（4 年で約 1460 個 × 表と索引）。Postgres のロックの枠（`max_locks_per_transaction` × 接続の数。既定 64）を
 `deploy/k8s/base/postgres.yaml` で 256 に広げてある。compose は期限が 30 日なので既定のまま
+
+---
+
+## 10. Portainer の GitOps で更新する
+
+本番の k3s は、Portainer（環境「K3S-本番環境」。Agent で登録）が Git から取ってきて apply します。Portainer の
+Kubernetes の Git デプロイは **kustomize を読めず**、1 枚のマニフェストのファイルしか読まないので、CI が
+`overlays/prod-tunnel-cluster` を展開したものをブランチ **`deploy/prod`** に置きます。
+
+| | |
+|---|---|
+| 作るもの | `.github/workflows/ci.yml` の `K8s deploy`（中身は `k8s.yml` の render と `tools/k8s/render-prod.sh`） |
+| いつ | main への push で、**Merge gate が通ったあと**（= Rust の publish が、その commit のイメージを GHCR に置いたあと）。merge からおよそ CI 1 回ぶん |
+| どこへ | ブランチ `deploy/prod` の `prod-tunnel-cluster.yaml`（main と履歴を分けた、このファイルだけのブランチ。main の保護にも CI の起動にも掛からない） |
+| イメージ | 自分たちの 7 つ（Bot・管理画面・Web・配信・nginx・バックアップ・Statuspage への報告）は `:sha-<コミット>`（その commit で publish が置いた名札。変わらない）。postgres・valkey・cloudflared は overlay の固定の版のまま |
+| 積まないとき | 中身が前と同じとき。イメージは、中身（層と設定）が前に置いたものと同じなら、前の参照のままにする（文書だけの commit で Pod を入れ替えない）。前に積んだ commit より古い commit の run が遅れて終わったときも積まない |
+| 確かめていること | イメージの参照のほかは、overlay をそのまま展開したものと同じ（StatefulSet の `volumeClaimTemplates` のように、作ったあとに変えられないものが違うと apply が落ちる）。参照したイメージが GHCR にある。Secret と ConfigMap の `sycs-site` が入っていない。kubeconform の形の検査。pull request では、イメージを `:main` にして同じ確かめだけをする（積まない） |
+
+**展開したものに入らないもの:** Secret の `sycs-postgres`・`sycs-app`・`sycs-cloudflared` と、ConfigMap の
+`sycs-site`。これまでどおり手で作ります（3.）。Portainer が消すことも上書きすることもありません。
+
+### 10.1 Portainer に登録する
+
+1. Portainer で環境「K3S-本番環境」を選び、**Applications → Create from manifest**
+2. Namespace は `sycs`（マニフェストの中にも書いてある）。**Build method** を **Git repository** に
+3. Repository URL: `https://github.com/sukun-inu/SYCS-Voldemort`（公開なので認証は要らない）
+4. Repository reference: `refs/heads/deploy/prod`
+5. Manifest path: `prod-tunnel-cluster.yaml`
+6. **GitOps updates** を入れる。どちらか:
+   - **Polling**: 間隔は 5 分ほど（`deploy/prod` は main への merge のたびにしか変わらない）
+   - **Webhook**: Portainer が出す URL を、GitHub のリポジトリの Settings → Webhooks に `push` で足す
+     （main への push でも呼ばれるが、`deploy/prod` が変わっていなければ Portainer は何もしない）
+7. 作ると、Portainer が `kubectl apply` と同じことをします。いまある `kubectl apply -k` で作ったものは、そのまま
+   引き継がれます（中身はイメージの参照のほかは同じ。最初の展開でイメージが `:main` から `:sha-<コミット>` に
+   変わるので、自分たちの Deployment は 1 度ずつ入れ替わります）
+
+### 10.2 戻す・止める
+
+- **版を戻す:** `deploy/prod` は 1 commit が 1 回の展開です。`git revert` で戻すか、Portainer の画面で
+  Repository reference を戻したい commit（`deploy/prod` の履歴の SHA）にします。次に main へ merge すると、
+  また新しい展開が積まれます
+- **自動の更新を止める:** Portainer の GitOps updates を切る（CI は積み続けるが、apply されない）
+- **手で apply する（Portainer を通さない）:** これまでどおり `kubectl apply -k deploy/k8s/overlays/prod-tunnel-cluster`。
+  イメージは `:main` に戻るので、Portainer の側を使うなら、そのあと Portainer から 1 度入れ直す

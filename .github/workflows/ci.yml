@@ -8,6 +8,7 @@ name: CI
 #   Mutation               プルリクエストが足したか変えた変異の一覧だけ
 #   K8s                    k8s（k3s）のマニフェスト（deploy/k8s/）を kustomize で組み立て、kubeconform で形を確かめる
 #   Merge gate             上が全部通ったか。main に入れてよいかは、これ 1 つを見る
+#   K8s deploy             main への push で、Merge gate のあと。本番の k8s を 1 枚の YAML に展開してブランチ deploy/prod に積む
 #
 # 全体の説明（何が自動で、落ちたら何をするか）は docs/CI.ja.md。
 #
@@ -155,6 +156,23 @@ jobs:
   k8s:
     name: K8s
     uses: ./.github/workflows/k8s.yml
+
+  k8s-deploy:
+    name: K8s deploy
+    # main への push で、全部通ったあと（Merge gate。Rust の publish が sha-<コミット> のイメージを GHCR に置いたあと）に、
+    # 本番の overlay を 1 枚の YAML に展開してブランチ deploy/prod に積む。Portainer の GitOps がそれを読んで
+    # k3s に apply する（docs/K8S.ja.md の 10.）。Merge gate の後ろなので、main に入れてよいかの判断には入らない。
+    # 同時に 2 つ積まないように 1 本ずつ（待っている古い方は、新しい方に置き換わって止まる）。
+    needs: [gate]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    concurrency:
+      group: k8s-deploy-prod
+      cancel-in-progress: false
+    uses: ./.github/workflows/k8s.yml
+    with:
+      deploy: true
+    permissions:
+      contents: write
 
   gate:
     name: Merge gate
