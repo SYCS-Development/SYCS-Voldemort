@@ -148,7 +148,7 @@ compose（いまの本番、1 台）と k8s（k3s。複数のノードへ分け�
 | 置き場 | 中身 | 読み書きする側 |
 |---|---|---|
 | `data/djaudio_cache/` | 配信するファイルと `<token>.json` の情報 | Bot が書き、配信が確かめて nginx が送る。開発者パネルが一覧・削除 |
-| `data/admin_monitor/heartbeat.json`・`incidents.jsonl` | 管理画面の死活とインシデント | 管理画面 |
+| `data/admin_monitor/heartbeat.json`・`incidents.jsonl` | 管理画面の死活とインシデントの写し（正は `sycs_runtime` の `monitor_heartbeat`・`admin_incident` 表。→ 2.2・6.6） | 管理画面（書き続ける。表に行が無い・届かないときと、古い版へ戻したときに読まれる。最初の巡回で 1 回だけ表へ取り込む） |
 | `data/.admin_session_secret` | セッション署名キーの写し（正は `user_state_audit` の `admin_session_secret` 表。→ 2.2） | 管理画面（表が空なら取り込む。無ければ表の鍵で作る。古い版へ戻すときに読まれる） |
 | `data/logs/` | 各プロセスのログ（日付で1日1ファイル・既定10年保管・回した分は gzip。`sycs_core::log`） | それぞれ |
 | `data/settings.json` | 2026-11-25 より前の設定の置き場の名残。**どのプロセスも読まない**（→ 2.3） | — |
@@ -189,8 +189,12 @@ compose（いまの本番、1 台）と k8s（k3s。複数のノードへ分け�
 何台にも分けて別のノードで動かす（k3s）と成り立たない。Postgres なら、どのノードからも同じものが見える。
 いまの compose（1 台）でも、そのまま動く。
 
-- まだ表は無い（移すものごとに、使うアプリが無ければ作る。上の 3 つと同じ決まり）。移す予定のものは、
-  DJAudio の音声（`djaudio_entry`・`djaudio_chunk`）・監視の控え・ログ（`app_log`。日ごとに分けた表）など
+- 表は、移すものごとに、使うアプリが無ければ作る（上の 3 つと同じ決まり）。いまあるのは `bot_leader`
+  （ゲートウェイにつなぐ Bot の担当の記録。1 行だけ。→ 4.5）と、管理画面の監視の控え（→ 6.6）:
+  `monitor_heartbeat`（心拍。1 行）・`admin_incident`（インシデント。`incidents.jsonl` の 1 行を `line` にそのまま。
+  `seq` の順に最後の 2000 行）・`backup_run`（バックアップ 1 回の結果。`status.json` と同じ文字を `status` に）・
+  `runtime_import`（ファイルからの最初の取り込みを済ませた印）。移す予定のものは、DJAudio の音声
+  （`djaudio_entry`・`djaudio_chunk`）・ログ（`app_log`。日ごとに分けた表）など
 - 置くのは `metal_prices`・`user_state_audit` と同じクラスタ。つなぎ方は共通の `POSTGRES_*`（ユーザー名・
   パスワード・ホスト・ポート）と `RUNTIME_POSTGRES_DB`（`rust/crates/sycs-core/src/db.rs` の `runtime_url`・
   `runtime_pool`。束は 3 本と小さい）。`USER_STATE_POSTGRES_*` は見ない
@@ -203,7 +207,7 @@ compose（いまの本番、1 台）と k8s（k3s。複数のノードへ分け�
   DB へ移しても毎日のダンプを膨らませない。戻したあとは、その表が空になるだけ（[BACKUP.ja.md](BACKUP.ja.md) の 1.）
 
 担当を 1 つに決める仕組み（advisory lock。→ 3.2）は `sycs_core::leader` にあり、Web のほかのアプリも
-同じ形で使える。
+同じ形で使える（Bot はこれで、ゲートウェイにつなぐのを 1 つにしている。→ 4.5）。
 
 データベースそのものは compose が作る（`postgres` の `POSTGRES_DB` と、`postgres-user-state-init`）。
 表は、それを使うアプリが**無ければ作る**。
@@ -216,6 +220,7 @@ compose（いまの本番、1 台）と k8s（k3s。複数のノードへ分け�
 | `bot_settings_guild`・`bot_settings_state` | Bot と管理画面（`sycs_core::settings::ensure_tables`） | 起動して設定を読む前 |
 | `admin_session_secret` | 管理画面（`rust/apps/admin/src/secret.rs`） | 起動のとき（環境変数の鍵が無ければ） |
 | `web_vapid_key` | Web（`rust/apps/web/src/push/vapid_table.rs`） | 起動のとき（環境変数の鍵が無く、自動で作るとき）。`IF NOT EXISTS` |
+| `monitor_heartbeat`・`admin_incident`・`backup_run`・`runtime_import`（`sycs_runtime`） | 管理画面（`rust/apps/admin/src/monitor/runtime.rs`）。`backup_run` はバックアップ（`docker/postgres-backup.sh`）も | 最初に使うとき。`IF NOT EXISTS` を、取引の advisory lock（鍵 721045602）の中で（同時に作りに行っても落ちない）。`backup_run` の文は 2 か所にあり、同じであることを管理画面のテストが確かめる |
 
 どのアプリも、ほかのアプリを待たずに立ち上がれるようにするため（Bot だけを別ホストで動かす構成でも、
 空の DB から立てても動く）。作る文は 1 か所にだけ置き、テストの表も同じ文で作る（同じ表の文を 2 か所に置くと
@@ -384,8 +389,9 @@ Web は鍵と「担当になったら動かす・降りたら止める」だけ�
 
 ### 3.3 管理画面は 1 プロセス
 
-管理画面は 1 プロセスで動く。メトリクス（TPS）・監視の巡回・回数の制限（ログインの試行など）は
-どれもプロセスの中で数えるので、複数動かすと表示値がズレ、監視の巡回が多重に走る。もとの Python には
+管理画面は 1 プロセスで動く。メトリクス（TPS）・回数の制限（ログインの試行など）はプロセスの中で数えるので、
+複数動かすと表示値がズレる。監視の巡回は、担当の 1 台だけが回す（`sycs_runtime` の advisory lock。→ 6.6）ので、
+何台並べても多重には走らない。もとの Python には
 ワーカー数（`ADMIN_WORKERS`）と、回数の制限を Redis で共有する口があったが、Rust には無い（`ADMIN_WORKERS` を
 2 以上にしても、起動のときに警告を 1 行出すだけ）。複数のコンテナにするなら、セッション署名キー
 （`ADMIN_FLASK_SECRET_KEY`）を全部で同じにすること（[SETUP.ja.md](SETUP.ja.md) の 5.4）。
@@ -397,7 +403,8 @@ Web は鍵と「担当になったら動かす・降りたら止める」だけ�
 ### 4.1 構成
 
 ```
-  src/main.rs         ログ、設定の読み込み（読めるまで Discord につながない）、serenity の Client と
+  src/main.rs         ログ、設定の読み込み（読めるまで Discord につながない）、ゲートウェイにつなぐ担当の決め方
+                      （担当になれるまでつながない。→ 4.5。src/gateway_leader.rs）、serenity の Client と
                       songbird（音声）の組み立て、止め方（SIGTERM・Ctrl+C でシャードを閉じる）
     └─ src/handler.rs   イベントの受け口（serenity の EventHandler）と、常駐の仕事の始め方。
                         AppState が全部の部品（設定・DB・メトリクス・各機能の状態）を持つ
@@ -436,6 +443,9 @@ Web は鍵と「担当になったら動かす・降りたら止める」だけ�
 | `interaction_create` | スラッシュコマンド・画面の部品・引数の補完 |
 | `guild_create` | そのサーバーの全メンバーを読み込む（読み込まないと、起動してから一度も見ていない人が抜けたときに、退出のログもお別れも出せない） |
 
+どれも Discord につないでから（ready のあとで）始める。担当を待っている Bot（→ 4.5）は、どれも動かさない
+（心拍〔Valkey の `hb:bot`〕も書かない）。下の「全部」は、Discord につないだ Bot の全部のこと。
+
 | 常駐の仕事 | 間隔 | 動かすプロセス |
 |---|---|---|
 | 心拍と数（`report_metrics_forever`） | `METRICS_REPORT_INTERVAL_SECONDS`（既定 30 秒） | 全部 |
@@ -451,9 +461,10 @@ ready は再接続のたびに来るので、常駐の仕事を始めるのは 1
 serenity の ready はサーバーの情報が届く前に来るので、チャンネルを確かめる仕事は、全サーバーを読み終えて
 から（来なければ 10 秒で見切って）始める。
 
-`BOT_BACKGROUND_WORKER=false` にすると常駐の仕事を持たない Bot にできる。
-同じ Bot を複数インスタンス立てるときに、片方だけが定期処理を担当する構成が
-作れる。
+`BOT_BACKGROUND_WORKER=false` にすると常駐の仕事を持たない Bot にできる。担当を決める（4.5。既定）なら、
+Discord につなぐのは担当の 1 つだけなので、Bot を並べても全部真のままにする（偽の Bot が担当になると、どこでも
+常駐の仕事が動かない）。担当を決めずに（`BOT_LEADER_ELECTION=false`）並べるときに、片方だけが定期処理を
+担当する構成を作るためのもの。
 
 ### 4.3 付随処理で本筋を止めない
 
@@ -482,6 +493,48 @@ serenity の ready はサーバーの情報が届く前に来るので、チャ�
 
 権限判定は `commands/guards.rs`。サーバーの持ち主か、持っているロール・@everyone のどれかに
 管理者の権限があれば管理者とみなす（discord.py の `guild_permissions.administrator` と同じ決め方）。
+
+### 4.5 ゲートウェイにつなぐ Bot は 1 つ
+
+同じトークンで 2 つの Bot がゲートウェイにつなぐと、どちらにも同じイベントが届き、ログ・通知・措置が二重になる。
+Bot を複数のノードに置き（k3s。片方が止まれば、もう片方が代わる）、入れ替えの間に古い Bot と新しい Bot が並んでも
+二重にならないよう、**つなぐ前に担当を 1 つに決める**（`rust/apps/bot/src/gateway_leader.rs`。いまの compose の
+Bot 1 つでも、そのまま動く）。決め方は、Web の定期の仕事（3.2）と同じ advisory lock（`sycs_core::leader`。鍵は
+`721045701`。DB は `sycs_runtime`）と、前の担当の記録（表 `bot_leader`。1 行だけ）。
+
+```
+bot_leader(id smallint PRIMARY KEY CHECK (id = 1), holder text, renewed_at timestamptz, released boolean)
+```
+
+1. 設定を読めたら（それまではつながない。→ 4.1）、ロックを取りに行く。**取れるまではつながない**（5 秒おきに
+   取り直す。`sycs_runtime` に届かない間も同じで、届かないことをログに出し続ける）
+2. 取れたら `bot_leader` を読む。前の担当が「下りた」（`released`）と書いて抜けていれば、すぐつなぐ。書かずに
+   居なくなっていれば（落ちた・殺された）、前の担当の最後の確かめ（`renewed_at`）から `BOT_LEADER_GRACE_SECONDS`
+   （既定 45 秒）経つまで待つ。前の担当が自分から抜ける時間を空けるため。待つ間もロックは持ち続ける
+3. つなぐ直前に、自分（`holder`。`HOSTNAME`。compose はコンテナの ID、k8s は Pod 名）を書く
+4. つないでいる間は 10 秒ごとに確かめる（ロックの接続が生きているか〔切れていたら取り直す〕と、`renewed_at` を
+   書き直せたか）。**（`BOT_LEADER_GRACE_SECONDS` − 10 秒）のあいだ確かめられなければ、Discord から抜けて
+   プロセスを終える**（終了コード `3`。compose・k8s が起こし直し、1. に回る）。表の持ち主が自分でなくなって
+   いたら、すぐ抜ける
+5. 止める合図（SIGTERM）では、ゲートウェイを閉じる → 「下りた」と書く → ロックを外す、の順。次の Bot は待たない
+
+**二重を防ぐ側に倒してある**（本人の決め）。`sycs_runtime` に届かないと担当が確かめられないので、Postgres が
+止まっている間は Bot も止まる（Postgres が短く再起動しただけなら、35 秒のうちに取り直せれば止まらない）。担当は
+最後に確かめが通った時刻から 35 秒で抜け始め、次の担当はその確かめの `renewed_at` から 45 秒経つまでつながないので、
+抜けるのに 10 秒使える。
+
+待たずにつなぐのは、記録が無い（初めて。いまの本番から上げた最初の起動）・「下りた」と書いてある・前の担当が
+自分と同じホスト名（同じコンテナ・Pod の前のプロセスで、もう居ない。compose の `restart` で起き直したとき）・
+`renewed_at` から 45 秒以上経っている、のとき。だから compose の上げ直し（止める合図で「下りた」と書く）でも、
+落ちて起き直したとき（同じコンテナ）でも、Bot は余計に待たない。待つのは、前の担当が「下りた」と書けずに
+殺され（`docker stop` の 10 秒を過ぎた・`kill -9`）、別のコンテナ・Pod として起きたときだけ。
+
+- 常駐の仕事（4.2）と管理画面からの依頼の巡回は、どれも Discord につないでから始めるので、担当だけが動かす。
+  待機している Bot は、設定を読み込んで（変更も受け取り続けて）待つだけで、心拍も書かない
+- `BOT_ONLY_GUILD_ID`（本番の Bot のトークンで手元から確かめる柵）を付けた Bot は、担当の決め方に加わらない
+  （本番と同じ `sycs_runtime` につながっていると、担当を取り違える）。`BOT_LEADER_ELECTION=false` でも切れる
+- 同じホスト名の Bot を並べてはいけない（「同じホスト名＝前のプロセスはもう居ない」とみなすため）。compose は
+  `container_name` で Bot を 1 つにしているので、並べるのは k8s（Pod 名は別）
 
 ---
 
@@ -695,9 +748,26 @@ Discord の ID（スノーフレーク）は19桁ある。JavaScript の数値�
 `src/metrics.rs` がリクエスト数（TPS）と 5xx・拾えなかった例外のインシデントを、`src/monitor/` がホストの
 CPU / メモリ（`sycs_core::host`。psutil と同じ読み方）・SLA・Netdata が読む `/metrics` を持つ。
 監視の巡回（`monitor/watch.rs`。tokio のタスク）が定期的にサンプルを取り、閾値を超えたら「インシデント」
-として記録する。`data/admin_monitor/heartbeat.json` に死活を書く。
+として記録し、死活（心拍）を書く。
 
-いずれもプロセスの中の値なので、管理画面を複数動かすと値がズレる（→ 3.3）。
+心拍とインシデントは `sycs_runtime` の表（`monitor_heartbeat`・`admin_incident`。→ 2.2）に置く
+（`monitor/runtime.rs`）。管理画面を何台並べても、どの台の 5xx も 1 か所に揃い、どの台が答えても同じ SLA になる:
+
+- **巡回は担当の 1 台だけ**（`sycs_core::leader`。鍵 721045601。間隔ごとに担当かを確かめ、担当が止まればほかの台が
+  引き継ぐ）。担当になったときに、前の心拍（表）からの空白が猶予を超えていれば停止を書く。つまり停止は「どの台も
+  巡回していなかった長さ」。`sycs_runtime` に届かない間は、どの台も巡回しない
+- 5xx と例外は、要求を受けた台が書く（ファイルにはその場で、表へは背景の書き手が。書けなければ警告だけ）
+- **読む側は、表の行（`ORDER BY seq`）を改行でつないだ文字を、ファイルを読んでいたときと同じ関数に通す**ので、
+  答えは変わらない。表に行が無い・届かない（3 秒）ときはファイルを読む。ファイルにも書き続ける（`data/admin_monitor/`。
+  古い版へ戻したときの読み先）
+- 最初の取り込み: 担当が、表 `runtime_import` に印が無ければ、`incidents.jsonl`（最後の 2000 行を順のまま。取り込んだ
+  行は `seq` を負にして、取り込みより前に表へ書かれた行の前に並べる。同じ `id` は 1 回）・`heartbeat.json`・
+  バックアップの `status.json` を 1 回だけ表へ移す（印と中身は同じ取引。ファイルは消さない）。ファイルが無くても
+  印は入れる（compose の 1 台で済ませてから何台にも広げる）
+- バックアップの結果（`/metrics` の `sycs_backup_*`）も、`backup_run` 表に行があれば表を読む
+  （[MONITORING.ja.md](MONITORING.ja.md) の 3.）
+
+TPS と回数の制限はプロセスの中の値なので、管理画面を複数動かすと値がズレる（→ 3.3）。
 `/metrics` の出し方は [MONITORING.ja.md](MONITORING.ja.md)。
 
 ### 6.7 フロントエンド

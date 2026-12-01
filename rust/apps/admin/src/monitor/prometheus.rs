@@ -21,8 +21,10 @@
 //!   `sycs_heartbeat_age_seconds{app}`
 //! - `sycs_shared_cache_available`（Valkey を読めたか。**必ず出す**）
 //! - `g:<アプリ>:<名前>` → `sycs_<名前>{app}`（ゲージ）、`c:<名前>|<ラベル>` → `sycs_<名前>{…}`（カウンタ）
-//! - その場で測るもの: `sycs_admin_request_tps`・`sycs_admin_uptime_seconds`、バックアップの状態のファイル
-//!   （`BACKUP_STATUS_FILE`）の置き場があれば `sycs_backup_status`、最後が成功なら `sycs_backup_age_seconds`
+//! - その場で測るもの: `sycs_admin_request_tps`・`sycs_admin_uptime_seconds` と、バックアップの状態
+//!   （[`BackupSource`]）。最後が成功なら `sycs_backup_age_seconds`。`sycs_backup_status` は、受け渡しの DB の表
+//!   `backup_run` に行があれば必ず出し（最後が成功で、`BACKUP_ALERT_STALE_HOURS`〔既定 26〕時間より新しければ 1）、
+//!   無ければいままでどおり、状態のファイル（`BACKUP_STATUS_FILE`）の置き場があるときだけ出す（最後が成功なら 1）
 //!
 //! 名前ごとに `# HELP`・`# TYPE` を 1 回、系列はラベルの順。値は整数なら小数点なし（[`pyfloat::format_value`]）。
 //!
@@ -41,6 +43,7 @@ use crate::app::{AdminApp, Reply, Req};
 use crate::errors::{Crash, Failure};
 use crate::monitor::dashboard::py_number;
 use crate::monitor::pyfloat::{self, py_max};
+use crate::monitor::runtime;
 use crate::monitor::valkey::Scan;
 use crate::python;
 
@@ -116,7 +119,12 @@ pub fn client_allowed(client: Option<&str>, allowed: &[Network]) -> bool {
 pub fn backup_age_seconds(path: &Path, now: f64) -> Option<f64> {
     let bytes = std::fs::read(path).ok()?;
     let text = String::from_utf8(bytes).ok()?;
-    let status = serde_json::from_str::<Value>(&text).ok()?;
+    backup_age_of(&text, now)
+}
+
+/// [`backup_age_seconds`] の、状態の文字（`status.json` の中身。表 `backup_run` の `status` も同じ文字）から先。
+pub fn backup_age_of(text: &str, now: f64) -> Option<f64> {
+    let status = serde_json::from_str::<Value>(text).ok()?;
     let status = status.as_object()?;
     if status.get("result").and_then(Value::as_str) != Some("ok") {
         return None;
@@ -147,8 +155,48 @@ pub struct Extra {
     pub help: &'static str,
 }
 
-/// `_extra_series`（秒あたりの要求の数・起きてからの秒数・バックアップの経過秒数と状態）。
+/// バックアップの状態をどこから読むか。
+#[derive(Clone, Copy, Debug)]
+pub enum BackupSource<'a> {
+    /// 状態のファイル（`BACKUP_STATUS_FILE`。表 `backup_run` に行が無いあいだ。Python と同じ判断）。
+    File(&'a Path),
+    /// 表 `backup_run` の最後の行の `status`（行がある＝設定済み。`stale_after` 秒より古い成功は状態 0）。
+    Table {
+        /// 最後の行の `status`（`status.json` と同じ文字）。
+        status: &'a str,
+        /// これより古い成功は、止まっているとみなす（秒）。
+        stale_after: f64,
+    },
+}
+
+/// バックアップの経過秒数（最後が成功のときだけ）と状態（出さないときは `None`）。
+pub fn backup_series(source: BackupSource<'_>, now: f64) -> (Option<f64>, Option<f64>) {
+    match source {
+        BackupSource::File(path) => {
+            let age = backup_age_seconds(path, now);
+            let status =
+                backup_is_configured(path).then_some(if age.is_some() { 1.0 } else { 0.0 });
+            (age, status)
+        }
+        BackupSource::Table {
+            status,
+            stale_after,
+        } => {
+            let age = backup_age_of(status, now);
+            let fresh = age.is_some_and(|age| age <= stale_after);
+            (age, Some(if fresh { 1.0 } else { 0.0 }))
+        }
+    }
+}
+
+/// `_extra_series`（秒あたりの要求の数・起きてからの秒数・バックアップの経過秒数と状態。バックアップは状態の
+/// ファイルから）。
 pub fn extra_series(tps: f64, uptime: f64, backup_status_file: &Path, now: f64) -> Vec<Extra> {
+    extra_series_from(tps, uptime, BackupSource::File(backup_status_file), now)
+}
+
+/// [`extra_series`] の、バックアップの状態の読み先を選べるもの。
+pub fn extra_series_from(tps: f64, uptime: f64, backup: BackupSource<'_>, now: f64) -> Vec<Extra> {
     let gauge = |name: &'static str, value: f64, help: &'static str| Extra {
         name,
         value,
@@ -159,12 +207,11 @@ pub fn extra_series(tps: f64, uptime: f64, backup_status_file: &Path, now: f64) 
         gauge("admin_request_tps", tps, TPS_HELP),
         gauge("admin_uptime_seconds", uptime, UPTIME_HELP),
     ];
-    let age = backup_age_seconds(backup_status_file, now);
+    let (age, status) = backup_series(backup, now);
     if let Some(age) = age {
         extra.push(gauge("backup_age_seconds", age, BACKUP_AGE_HELP));
     }
-    if backup_is_configured(backup_status_file) {
-        let status = if age.is_some() { 1.0 } else { 0.0 };
+    if let Some(status) = status {
         extra.push(gauge("backup_status", status, BACKUP_STATUS_HELP));
     }
     extra
@@ -319,11 +366,20 @@ pub async fn metrics_endpoint(app: Arc<AdminApp>, req: Req) -> Result<Reply, Fai
             FORBIDDEN.to_vec(),
         ));
     }
+    // 表 backup_run に行があれば表（どの台でも同じ答え）、無い・読めなければ状態のファイル。
+    let latest = runtime::latest_backup(app.runtime()).await;
+    let backup = match latest.as_deref() {
+        Some(status) => BackupSource::Table {
+            status,
+            stale_after: settings.backup_stale_seconds,
+        },
+        None => BackupSource::File(&settings.backup_status_file),
+    };
     let now = monitor.now();
-    let extra = extra_series(
+    let extra = extra_series_from(
         app.metrics().request_tps(now),
         py_max(0.0, now - monitor.started_at()),
-        &settings.backup_status_file,
+        backup,
         now,
     );
     let scan = monitor.store().scan().await;
@@ -350,6 +406,54 @@ mod tests {
         assert!(client_allowed(Some("10.9.9.9"), &custom));
         assert_eq!(allowed_networks(Some("   ")).len(), 3);
         assert!(allowed_networks(Some("nonsense")).is_empty());
+    }
+
+    /// 表 backup_run の最後の行から読むときは、行があれば状態を必ず出し、古すぎる成功は 0 にすること。ファイルの
+    /// ときは、いままでどおり置き場があるときだけ出すこと。
+    #[test]
+    fn backup_rows_are_stale_after_the_limit() {
+        let ok = "{\"result\": \"ok\", \"finished_at_epoch\": 1000}";
+        let table = |status, stale_after| BackupSource::Table {
+            status,
+            stale_after,
+        };
+        assert_eq!(
+            backup_series(table(ok, 100.0), 1050.0),
+            (Some(50.0), Some(1.0))
+        );
+        assert_eq!(
+            backup_series(table(ok, 100.0), 1100.0),
+            (Some(100.0), Some(1.0))
+        );
+        assert_eq!(
+            backup_series(table(ok, 100.0), 1101.0),
+            (Some(101.0), Some(0.0))
+        );
+        let failed = "{\"result\": \"error\", \"finished_at_epoch\": 1000}";
+        assert_eq!(
+            backup_series(table(failed, 100.0), 1050.0),
+            (None, Some(0.0))
+        );
+        assert_eq!(
+            backup_series(table("broken", 100.0), 1050.0),
+            (None, Some(0.0))
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("status.json");
+        assert_eq!(
+            backup_series(BackupSource::File(&file), 1050.0),
+            (None, Some(0.0))
+        );
+        std::fs::write(&file, ok).unwrap();
+        assert_eq!(
+            backup_series(BackupSource::File(&file), 1_000_000.0),
+            (Some(999_000.0), Some(1.0))
+        );
+        let missing = dir.path().join("nowhere/status.json");
+        assert_eq!(
+            backup_series(BackupSource::File(&missing), 1050.0),
+            (None, None)
+        );
     }
 
     /// 本文の並び（心拍 → 使えるか → ゲージ → カウンタ → その場で測るもの）と、ラベルの逃がし方。

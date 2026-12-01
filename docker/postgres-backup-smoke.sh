@@ -16,6 +16,8 @@
 #   - 受け渡しの DB（sycs_runtime）: まだ無ければ（init が古い版のまま）飛ばして警告を出し、結果は ok のまま。作って
 #     取り直すと 3 本目のダンプができ、大きい表（djaudio_chunk・app_log*）は形だけで中身が入らない。中身を外す指定が
 #     まだ無い表（djaudio_entry）を指していても落ちない
+#   - 結果を受け渡しの DB の表 backup_run にも 1 行足す（管理画面の /metrics が読む）。DB がまだ無いときは、警告を
+#     出すだけで結果は ok のまま。DB を作ったあとは、表を作って 1 行入れ、その status が status.json と同じ
 #
 # Postgres は、このスクリプトが同じネットワークに立てる（本番と同じ postgres:16-alpine）。外へは出ない。
 set -eu
@@ -134,6 +136,13 @@ if docker exec "$NAME" sh -c 'ls /backups/sycs_runtime-*.dump >/dev/null 2>&1'; 
 fi
 docker logs "$NAME" 2>&1 | grep -q "受け渡しの DB がまだ無いので飛ばす: sycs_runtime" \
     || fail "受け渡しの DB が無いことを、警告に出していない"
+# 結果を表に書けないこと（DB が無い）は警告だけで、結果は ok のまま（上で確かめた）。
+tries=0
+until docker logs "$NAME" 2>&1 | grep -q "表 backup_run に書けなかった"; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 30 ] || fail "受け渡しの DB が無いのに、結果を表に書けなかったことを警告に出していない"
+    sleep 1
+done
 echo "3. DB 2 つ・ロール・設定と鍵の 4 つを取った（受け渡しの DB は、まだ無いので飛ばした。結果は ok）"
 
 # 取ったものを読み返せて、中身が入っている（確かめ用の表・設定のファイル・鍵。ログと音声のキャッシュは入れない）。
@@ -180,5 +189,27 @@ if echo "$runtime" | grep -q 'TABLE DATA public djaudio_chunk\|TABLE DATA public
     fail "受け渡しの DB のダンプに、外したはずの中身（DJAudio の音声かログ）が入っている: $runtime"
 fi
 echo "5. 受け渡しの DB を作ると 3 本目のダンプができ、音声とログの表は形だけ（中身は外した。無い表の指定でも落ちない）"
+
+# 6. 結果が受け渡しの DB の表 backup_run に入る（表はバックアップの側が作る）。status は status.json と同じ文字。
+#    最初の回（DB が無かった）の分は入らないので、取り直した 1 回分の 1 行だけ。
+tries=0
+until [ "$(docker exec "$PG" psql -U metal_user -d sycs_runtime -tAc 'SELECT count(*) FROM backup_run' 2>/dev/null)" = "1" ]; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 30 ] || fail "30 秒待っても、結果が表 backup_run に 1 行入らない"
+    sleep 1
+done
+row=$(docker exec "$PG" psql -U metal_user -d sycs_runtime -tA -F ' ' \
+    -c 'SELECT result, finished_at_epoch > 0 FROM backup_run ORDER BY seq DESC LIMIT 1') \
+    || fail "表 backup_run を読めない"
+[ "$row" = "ok t" ] || fail "表 backup_run の最後の行が ok でない: $row"
+recorded=$(docker exec "$PG" psql -U metal_user -d sycs_runtime -tA \
+    -c 'SELECT status FROM backup_run ORDER BY seq DESC LIMIT 1') || fail "表 backup_run の status を読めない"
+status=$(docker exec "$NAME" cat /backups/status.json)
+[ "$recorded" = "$status" ] || fail "表 backup_run の status が status.json と違う: $recorded"
+epoch=$(echo "$status" | sed -n 's/^  "finished_at_epoch": \([0-9]*\),$/\1/p')
+[ -n "$epoch" ] || fail "status.json に finished_at_epoch が無い: $status"
+[ "$(docker exec "$PG" psql -U metal_user -d sycs_runtime -tAc 'SELECT finished_at_epoch::bigint FROM backup_run')" = "$epoch" ] \
+    || fail "表 backup_run の finished_at_epoch が status.json と違う（status.json は $epoch）"
+echo "6. 結果が受け渡しの DB の表 backup_run に入った（status は status.json と同じ。DB が無かったときは警告だけ）"
 
 echo "OK: バックアップのイメージは、compose と同じ付け方で動く"

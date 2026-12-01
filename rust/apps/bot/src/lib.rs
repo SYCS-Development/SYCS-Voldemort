@@ -17,6 +17,7 @@ pub mod earthquake_feed;
 pub mod earthquake_map;
 pub mod earthquake_text;
 pub mod email_date;
+pub mod gateway_leader;
 // Groq の呼び出し。Web の予測も使うので共有の土台へ移した（W3-6。JSON で答えさせる呼び方を足した）。
 // Bot の中からは、いままでと同じ `crate::groq` の名前で使う（Bot の道の振る舞いは移す前と同じ）。
 pub use sycs_core::groq;

@@ -21,7 +21,7 @@
 |---|---|---|
 | `metal_prices-<日時>.dump` | 本体 DB（金属価格・予測・Push 購読・**Push の VAPID の鍵**〔`web_vapid_key`〕） | 価格履歴と予測を作り直せない。購読者一覧が消える |
 | `user_state_audit-<日時>.dump` | **サーバーごとの設定**（`bot_settings_guild`）・利用者の状態と履歴・管理画面から Bot への依頼・管理画面のセッションの秘密鍵（`admin_session_secret`） | **サーバーごとの設定が全部消える。** 参加履歴・ロール変遷の記録が消える |
-| `sycs_runtime-<日時>.dump` | プロセスをまたいで受け渡す状態（[DESIGN.ja.md](DESIGN.ja.md) の 2.2。いまはまだ空）。**大きくて消えてよい表（`djaudio_chunk`・`djaudio_entry`・`app_log*`）は、表の形だけで中身は入っていない**（下の「入っていないもの」） | 受け渡し中のものが消える（移したものごとに、文書に足す）。DB がまだ無い（初期化のコンテナが古い版のまま）ときは、このファイルだけ作らず、警告を出して結果は `ok` のまま |
+| `sycs_runtime-<日時>.dump` | プロセスをまたいで受け渡す状態（[DESIGN.ja.md](DESIGN.ja.md) の 2.2。管理画面の心拍・インシデント・バックアップの結果〔`backup_run`〕など）。**大きくて消えてよい表（`djaudio_chunk`・`djaudio_entry`・`app_log*`）は、表の形だけで中身は入っていない**（下の「入っていないもの」） | 受け渡し中のものが消える（移したものごとに、文書に足す）。管理画面のインシデントの履歴（SLA の元）とバックアップの結果の履歴が消える（戻さなくても、管理画面は空の表から書き始める。置き場のファイルが残っていても、取り込みの印〔`runtime_import`〕が残っていれば取り込み直さない）。DB がまだ無い（初期化のコンテナが古い版のまま）ときは、このファイルだけ作らず、警告を出して結果は `ok` のまま |
 | `globals-<日時>.sql` | ロール（利用者と権限） | ロールを足しているとき、空のクラスタへ戻すと所有者を復元できない（足していなければ要らない。3.3） |
 | `files-<日時>.tar.gz` | VAPID の鍵と、置き場（`/app/data`）のファイル（管理画面のセッションの秘密鍵・インシデントの記録など） | **Push は購読者全員に取り直してもらう以外に戻す道が無い。** 管理画面は全員がログインし直しになり、インシデントの履歴が消える |
 
@@ -65,6 +65,19 @@ docker compose exec postgres-backup cat /backups/status.json
 います。`finished_at_epoch` は Netdata が `sycs_backup_age_seconds` として読み、
 「48 時間バックアップが取れていない」で鳴らせるようにするために置いてあります
 （[docs/MONITORING.ja.md](MONITORING.ja.md)）。
+
+同じ結果は、受け渡しの DB（`sycs_runtime`）の表 `backup_run` にも 1 行ずつ入ります（`status` 列が `status.json` と
+同じ文字。管理画面はこちらを読みます。MONITORING.ja.md の 3. の「バックアップの状態の読み先」）。表に書けなくても
+（DB がまだ無い・届かない）、バックアップは失敗扱いにせず、ログに
+`結果を受け渡しの DB（sycs_runtime）の表 backup_run に書けなかった` を出すだけです。
+
+```bash
+# これまでの結果（新しい順）
+docker compose exec postgres psql -U metal_user -d sycs_runtime \
+  -c 'SELECT seq, result, finished_at_epoch, recorded_at FROM backup_run ORDER BY seq DESC LIMIT 10'
+```
+
+表には、管理画面が最初の巡回で `status.json` から取り込んだ 1 行（`seq` が -1）が先頭に入ります。
 
 失敗した回でも、**成功したファイルはそのまま残ります。** 3 つ取れて 1 つ落ちた
 なら、その 3 つは使えます。`status.json` の `files` に入っているものが、その回に
@@ -137,7 +150,8 @@ docker run --rm \
 docker compose start sycs-voldemort-web sycs-voldemort-admin
 ```
 
-インシデントの履歴も戻すなら、同じコンテナの中で
+インシデントの履歴は、いまの版は `sycs_runtime` のダンプ（表 `admin_incident`）に入っています（3.1 で戻す）。
+古い版へ戻して使うときだけ、同じコンテナの中で
 `cp -rp /tmp/restore/data/admin_monitor /app/data/` を足します。`data/settings.json` は戻しません
 （1. のとおり、いまは読まれません）。
 

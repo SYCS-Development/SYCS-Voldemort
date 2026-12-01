@@ -58,9 +58,19 @@ pub struct BotConfig {
     /// 常駐の仕事（スティッキーの巡回・ニュース・地震の電文の受け取り・利用者の状態の同期と定期の修復）を
     /// このプロセスが持つか（`BOT_BACKGROUND_WORKER`、既定は真）。
     ///
-    /// Python の Bot と同じ変数。Bot を複数並べるときは 1 つだけ真にする（全部が受け取ると、同じ地震を
-    /// 台数ぶん通知する）。**本番の Python の Bot と並べて動かすときも偽にすること**（二重に通知する）。
+    /// Python の Bot と同じ変数。常駐の仕事は Discord につないでから始めるので、担当を決める
+    /// （[`BotConfig::elects_leader`]）なら、動かすのはゲートウェイにつないだ 1 つ（担当）だけ。Bot を複数並べても
+    /// 全部を真のままにする（偽にしたプロセスが担当になると、どこでも常駐の仕事が動かない）。担当を決めずに
+    /// 並べるときは、1 つだけ真にする（全部が受け取ると、同じ地震を台数ぶん通知する）。
     pub background_worker: bool,
+    /// Bot を何台動かしても、Discord のゲートウェイにつなぐのを 1 つにするか（`BOT_LEADER_ELECTION`、既定は真）。
+    ///
+    /// 真なら、つなぐ前に `sycs_runtime` で担当を決める（[`crate::gateway_leader`]）。`BOT_ONLY_GUILD_ID` を
+    /// 付けたプロセスは、これに関係なく加わらない（[`BotConfig::elects_leader`]）。
+    pub leader_election: bool,
+    /// 前の担当が「下りた」と書かずに居なくなったとき、つなぐまで空ける時間（`BOT_LEADER_GRACE_SECONDS`、既定 45 秒・
+    /// 下限 30・上限 600）。担当は、これより 10 秒短い間 DB で確かめられなければ、Discord から抜けて止まる。
+    pub leader_grace: Duration,
     /// 利用者の状態の記録（履歴を残す日数・掃除の間隔）。
     pub user_state: UserStateConfig,
     /// 利用者の状態の同期・定期の修復・Bot が抜けたサーバーの設定の掃除（`USER_STATE_SYNC_ON_READY` など）。
@@ -147,6 +157,13 @@ impl BotConfig {
                 .ok()
                 .filter(|id| *id > 0),
             background_worker: env.boolean("BOT_BACKGROUND_WORKER", true),
+            leader_election: env.boolean("BOT_LEADER_ELECTION", true),
+            leader_grace: seconds(env.float(
+                "BOT_LEADER_GRACE_SECONDS",
+                crate::gateway_leader::DEFAULT_GRACE_SECONDS,
+                Some(crate::gateway_leader::MIN_GRACE_SECONDS),
+                Some(crate::gateway_leader::MAX_GRACE_SECONDS),
+            )),
             user_state: UserStateConfig::from_env(env),
             user_state_sync: UserStateSyncConfig::from_env(env),
             commands_enabled: env.boolean("BOT_COMMANDS_ENABLED", true),
@@ -191,6 +208,15 @@ impl BotConfig {
     /// 欄に確かめ用の機械の CPU・MEM が出る（本番の Bot と交互に書き換え合う）。Python には無い柵。
     pub fn writes_status(&self) -> bool {
         self.only_guild_id.is_none()
+    }
+
+    /// つなぐ前に、ゲートウェイにつなぐ担当を決めるか（[`crate::gateway_leader`]）。
+    ///
+    /// `BOT_ONLY_GUILD_ID`（本番の Bot のトークンで手元から確かめる柵）のときは、`BOT_LEADER_ELECTION` に関係なく
+    /// 加わらない。手元の確かめが本番と同じ受け渡しの DB につながっていると、担当を取り違える（本番の Bot が担当を
+    /// 取れずに待つ・手元の確かめが本番の Bot の代わりに担当になる）。
+    pub fn elects_leader(&self) -> bool {
+        self.leader_election && self.only_guild_id.is_none()
     }
 }
 
@@ -338,6 +364,37 @@ mod tests {
         ]))
         .unwrap();
         assert!(!checking.writes_status());
+    }
+
+    /// 既定では担当を決めてからつなぐ（待つのは 45 秒）。BOT_LEADER_ELECTION=false で切れ、BOT_ONLY_GUILD_ID を
+    /// 付けた手元の確かめは、BOT_LEADER_ELECTION に関係なく加わらない（本番の Bot と担当を取り違えない）。
+    #[test]
+    fn leader_election_is_on_by_default_but_never_for_a_local_check() {
+        let production = BotConfig::from_env(&env(&[("DISCORD_BOT_TOKEN", "t")])).unwrap();
+        assert!(production.leader_election && production.elects_leader());
+        assert_eq!(production.leader_grace, Duration::from_secs(45));
+        let off = BotConfig::from_env(&env(&[
+            ("DISCORD_BOT_TOKEN", "t"),
+            ("BOT_LEADER_ELECTION", "false"),
+        ]))
+        .unwrap();
+        assert!(!off.elects_leader());
+        let checking = BotConfig::from_env(&env(&[
+            ("DISCORD_BOT_TOKEN", "t"),
+            ("BOT_ONLY_GUILD_ID", "1399617700363370556"),
+            ("BOT_LEADER_ELECTION", "true"),
+        ]))
+        .unwrap();
+        assert!(!checking.elects_leader());
+        // 待つ長さは 30〜600 秒に収める（短すぎると、担当が抜け終わる前に次がつなぐ）。
+        for (raw, expected) in [("5", 30), ("60", 60), ("99999", 600)] {
+            let c = BotConfig::from_env(&env(&[
+                ("DISCORD_BOT_TOKEN", "t"),
+                ("BOT_LEADER_GRACE_SECONDS", raw),
+            ]))
+            .unwrap();
+            assert_eq!(c.leader_grace, Duration::from_secs(expected), "{raw}");
+        }
     }
 
     /// 特権の intent は members と message_content だけで、presences は申し出ないこと。

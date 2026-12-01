@@ -55,6 +55,20 @@ class AdminCutoverWiringTests(unittest.TestCase):
         self.assertNotIn("ADMIN_TEMPLATES_DIR", service)
         self.assertNotIn("ADMIN_STATIC_DIR", service)
 
+    def test_the_monitor_tables_share_the_backup_database_name(self):
+        """管理画面は、バックアップが結果を書くのと同じ受け渡しの DB（RUNTIME_POSTGRES_DB）を読む。
+
+        名前がずれると、管理画面は表 backup_run を空と読み、バックアップの状態をファイルから出し続ける（巡回の担当の
+        ロックも、別の DB で取ることになる）。init が作る DB とも同じ既定にする。
+        """
+        line = "      - RUNTIME_POSTGRES_DB=${RUNTIME_POSTGRES_DB:-sycs_runtime}\n"
+        self.assertIn(line, admin_service())
+        text = COMPOSE.read_text(encoding="utf-8")
+        backup = re.search(r"^  postgres-backup:\n(.*?)^  [a-z-]+:\n", text, re.MULTILINE | re.DOTALL)
+        assert backup is not None
+        self.assertIn(line, backup.group(1))
+        self.assertIn('RUNTIME_DB="${RUNTIME_POSTGRES_DB:-sycs_runtime}"', text)
+
     def test_nginx_is_the_only_way_in(self):
         """管理画面はホストに口を出さない。外からは nginx（上流は sycs-voldemort-admin:5001）を通してだけ届く。"""
         self.assertNotRegex(admin_service(), r"(?m)^    ports:")
