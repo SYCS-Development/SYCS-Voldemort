@@ -13,6 +13,9 @@
 #   - 本物の Postgres 16 から、DB 2 つ（本体・利用者の状態）とロールを取り、読み返せる（pg_restore --list）
 #   - 設定の置き場（/app/data）と VAPID の鍵（/shared/vapid）もまとめて取る
 #   - 結果の控え（status.json）に ok と、取ったファイル 4 つを書く（管理画面の sycs_backup_status が読むもの）
+#   - 受け渡しの DB（sycs_runtime）: まだ無ければ（init が古い版のまま）飛ばして警告を出し、結果は ok のまま。作って
+#     取り直すと 3 本目のダンプができ、大きい表（djaudio_chunk・app_log*）は形だけで中身が入らない。中身を外す指定が
+#     まだ無い表（djaudio_entry）を指していても落ちない
 #
 # Postgres は、このスクリプトが同じネットワークに立てる（本番と同じ postgres:16-alpine）。外へは出ない。
 set -eu
@@ -91,6 +94,7 @@ docker run -d --name "$NAME" --network "$NET" --read-only --tmpfs /tmp \
     -e POSTGRES_USER=metal_user \
     -e POSTGRES_DB=metal_prices \
     -e USER_STATE_POSTGRES_DB=user_state_audit \
+    -e RUNTIME_POSTGRES_DB=sycs_runtime \
     -e POSTGRES_PASSWORD_FILE=/shared/postgres_password \
     -e BACKUP_DIR=/backups \
     -e BACKUP_RETENTION_DAYS=14 \
@@ -125,7 +129,12 @@ for pattern in 'metal_prices-*.dump' 'user_state_audit-*.dump' 'globals-*.sql' '
     echo "$status" | grep -q "\"name\": \"$prefix-" || fail "status.json に $prefix のファイルが書かれていない"
 done
 [ "$(docker exec "$NAME" sh -c 'ls /backups/*.part 2>/dev/null | wc -l')" = "0" ] || fail "書きかけ（.part）が残っている"
-echo "3. DB 2 つ・ロール・設定と鍵の 4 つを取った"
+if docker exec "$NAME" sh -c 'ls /backups/sycs_runtime-*.dump >/dev/null 2>&1'; then
+    fail "まだ無い受け渡しの DB のダンプがある"
+fi
+docker logs "$NAME" 2>&1 | grep -q "受け渡しの DB がまだ無いので飛ばす: sycs_runtime" \
+    || fail "受け渡しの DB が無いことを、警告に出していない"
+echo "3. DB 2 つ・ロール・設定と鍵の 4 つを取った（受け渡しの DB は、まだ無いので飛ばした。結果は ok）"
 
 # 取ったものを読み返せて、中身が入っている（確かめ用の表・設定のファイル・鍵。ログと音声のキャッシュは入れない）。
 docker exec "$NAME" sh -c 'pg_restore --list /backups/metal_prices-*.dump | grep -q "TABLE DATA public smoke_prices"' \
@@ -139,5 +148,37 @@ if echo "$listing" | grep -q 'logs/\|djaudio_cache/'; then
     fail "ログか音声のキャッシュまで入っている: $listing"
 fi
 echo "4. 取ったものを読み返せる（表・設定・鍵が入っている。ログと音声のキャッシュは入っていない）"
+
+# 5. 受け渡しの DB を作って（本番は init のコンテナが作る）、取り直す。中身を外す表（DJAudio の音声・日ごとに分けた
+#    ログ）と、残す表を置く。djaudio_entry は作らない（中身を外す指定が、無い表を指していても落ちないこと）。
+docker exec "$PG" psql -U metal_user -d metal_prices -v ON_ERROR_STOP=1 -q \
+    -c 'CREATE DATABASE sycs_runtime' || fail "受け渡しの DB を作れない"
+docker exec "$PG" psql -U metal_user -d sycs_runtime -v ON_ERROR_STOP=1 -q \
+    -c 'CREATE TABLE smoke_runtime (id int PRIMARY KEY)' \
+    -c 'INSERT INTO smoke_runtime VALUES (1)' \
+    -c 'CREATE TABLE djaudio_chunk (token text NOT NULL, seq int NOT NULL, data bytea NOT NULL)' \
+    -c "INSERT INTO djaudio_chunk VALUES ('t', 0, 'audio')" \
+    -c 'CREATE TABLE app_log (day date NOT NULL, line text NOT NULL) PARTITION BY RANGE (day)' \
+    -c "CREATE TABLE app_log_20261201 PARTITION OF app_log FOR VALUES FROM ('2026-12-01') TO ('2026-12-02')" \
+    -c "INSERT INTO app_log VALUES ('2026-12-01', 'log line')" || fail "確かめ用の表（受け渡し）を作れない"
+docker restart "$NAME" >/dev/null || fail "バックアップのコンテナを起こし直せない"
+tries=0
+until docker exec "$NAME" grep -q '"name": "sycs_runtime-' /backups/status.json 2>/dev/null; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 60 ] || fail "60 秒待っても、受け渡しの DB のダンプが status.json に書かれない"
+    sleep 1
+done
+status=$(docker exec "$NAME" cat /backups/status.json)
+echo "$status" | grep -q '"result": "ok"' || fail "取り直した status.json の result が ok でない: $status"
+runtime=$(docker exec "$NAME" sh -c 'pg_restore --list "$(ls -t /backups/sycs_runtime-*.dump | head -n 1)"') \
+    || fail "受け渡しの DB のダンプを読み返せない"
+echo "$runtime" | grep -q "TABLE DATA public smoke_runtime" || fail "受け渡しの DB のダンプに、残す表の中身が無い: $runtime"
+for table in djaudio_chunk app_log app_log_20261201; do
+    echo "$runtime" | grep -q "TABLE public $table " || fail "受け渡しの DB のダンプに、$table の形が無い: $runtime"
+done
+if echo "$runtime" | grep -q 'TABLE DATA public djaudio_chunk\|TABLE DATA public app_log'; then
+    fail "受け渡しの DB のダンプに、外したはずの中身（DJAudio の音声かログ）が入っている: $runtime"
+fi
+echo "5. 受け渡しの DB を作ると 3 本目のダンプができ、音声とログの表は形だけ（中身は外した。無い表の指定でも落ちない）"
 
 echo "OK: バックアップのイメージは、compose と同じ付け方で動く"

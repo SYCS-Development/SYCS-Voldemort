@@ -11,7 +11,7 @@
 #
 # 見ること:
 #
-#   - 初期化のコンテナ（パスワード・利用者の状態の DB）が終わり、ほかが全部起きたままでいる
+#   - 初期化のコンテナ（パスワード・利用者の状態と受け渡しの DB）が終わり、ほかが全部起きたままでいる
 #   - 管理画面: nginx を通して、ログイン画面と静的ファイルが返る
 #   - Web: nginx を通して、画面（index.html）・静的ファイル・/health・API・通知の公開鍵が返る。/docs は出さない
 #   - 配信: 置き場のファイルが、nginx を通して落とせる（Rust の配信がリンクを確かめ、nginx が送る）
@@ -212,7 +212,10 @@ docker exec sycs-voldemort-postgres-backup cat /backups/status.json | grep -q '"
     || fail "バックアップの result が ok でない: $(docker exec sycs-voldemort-postgres-backup cat /backups/status.json)"
 docker exec sycs-voldemort-postgres-backup sh -c 'ls /backups/user_state_audit-*.dump >/dev/null' \
     || fail "利用者の状態の DB のバックアップが無い"
-echo "6. バックアップが 1 本取れている（DB 2 つ）"
+# 受け渡しの DB（sycs_runtime）は、init のコンテナが作っていて、3 本目のダンプになっている。
+docker exec sycs-voldemort-postgres-backup sh -c 'ls /backups/sycs_runtime-*.dump >/dev/null' \
+    || fail "受け渡しの DB のバックアップが無い（init が作っていない？）"
+echo "6. バックアップが 1 本取れている（DB 3 つ）"
 
 # 7. 空の DB から立てても、表ができている（Python は無い。相場の DB は Rust の Web が、設定の表は Rust の管理画面が、
 #    起動のときに作る）。定期の仕事を止めた Web（WEB_SCHEDULER_ENABLED=false）でも作ること。
@@ -294,8 +297,9 @@ compose exec -T postgres-backup sh -c '
 compose exec -T postgres-backup sh -c '
     set -eu
     export PGPASSWORD="$(cat /shared/postgres_password)"
-    for db in metal_prices user_state_audit; do
+    for db in metal_prices user_state_audit sycs_runtime; do
         f="$(ls -t /backups/$db-*.dump | head -n 1)"
+        [ -n "$f" ] || { echo "ダンプが無いので飛ばす: $db"; continue; }
         echo "戻す: $f"
         pg_restore -h postgres -U metal_user -d "$db" --clean --if-exists --no-owner --single-transaction "$f"
     done' || fail "DB を戻せない"

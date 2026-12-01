@@ -29,6 +29,7 @@ POSTGRES_PORT="${POSTGRES_PORT:-5432}"
 POSTGRES_USER="${POSTGRES_USER:-metal_user}"
 POSTGRES_DB="${POSTGRES_DB:-metal_prices}"
 USER_STATE_POSTGRES_DB="${USER_STATE_POSTGRES_DB:-user_state_audit}"
+RUNTIME_POSTGRES_DB="${RUNTIME_POSTGRES_DB:-sycs_runtime}"
 BACKUP_DIR="${BACKUP_DIR:-/backups}"
 BACKUP_RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-14}"
 BACKUP_HOUR_JST="${BACKUP_HOUR_JST:-4}"
@@ -49,7 +50,8 @@ warn() {
 	echo "[postgres-backup] $(date '+%Y-%m-%d %H:%M:%S') $*" >&2
 }
 
-# 1つのデータベースを取る。成功したら標準出力にファイル名を返す。
+# 1つのデータベースを取る。成功したら標準出力にファイル名を返す。3つ目からの引数は、そのまま pg_dump に渡す
+# （中身を外す表の指定。run_backup の受け渡しの DB）。
 #
 # **この関数の中で log() を呼ばないこと。** 呼び出し側は標準出力を $( ) で
 # 捕まえてファイル名として使うので、log の1行がファイル名に混ざる。進捗を
@@ -65,10 +67,11 @@ warn() {
 dump_one() {
 	db="$1"
 	stamp="$2"
+	shift 2
 	out="$BACKUP_DIR/$db-$stamp.dump"
 	part="$out.part"
 
-	if ! pg_dump -h "$POSTGRES_HOST" -p "$POSTGRES_PORT" -U "$POSTGRES_USER" -d "$db" -Fc -f "$part"; then
+	if ! pg_dump -h "$POSTGRES_HOST" -p "$POSTGRES_PORT" -U "$POSTGRES_USER" -d "$db" -Fc "$@" -f "$part"; then
 		warn "pg_dump が失敗した: $db"
 		rm -f "$part"
 		return 1
@@ -88,6 +91,15 @@ dump_one() {
 	# ままなので、この関数が途中で死んでも「バックアップに見えるゴミ」は残らない。
 	mv "$part" "$out"
 	echo "$out"
+}
+
+# データベースがあるか。あれば 0、無ければ 1、確かめられなければ（つながらない など）2。
+#
+# 受け渡しの DB（sycs_runtime）は、init のコンテナ（compose の postgres-user-state-init）が作る。init が古い版の
+# ままのホスト（DB がまだ無い）で、バックアップ全体を「失敗」にしないために、取る前に確かめる。
+db_exists() {
+	found="$(psql -h "$POSTGRES_HOST" -p "$POSTGRES_PORT" -U "$POSTGRES_USER" -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = '$1'")" || return 2
+	[ "$found" = "1" ]
 }
 
 # ロール（利用者と権限）だけを別に取る。
@@ -277,6 +289,44 @@ run_backup() {
 			failed="$failed $db"
 		fi
 	done
+
+	# 受け渡しの DB（sycs_runtime。docs/DESIGN.ja.md）。大きくて、消えても困らない表は、表の形だけ取って中身を外す:
+	#
+	#   djaudio_chunk・djaudio_entry  DJAudio の音声（数日で消える。また作れる。置き場の djaudio_cache/ を外すのと同じ）
+	#   app_log*                      ログ（日ごとに分けた表。置き場の logs/ を外すのと同じ。保持が長く、巨大）
+	#
+	# --exclude-table-data-and-children は、区分けした表（親）を指すと子の中身もまとめて外す（PG16 から）。
+	# **まだ無い表を指しても pg_dump は落ちない**（落ちるのは -t・-n などの「取る」指定が何にも当たらないときだけ。
+	# 外す指定は当たらなくてよい。docker/postgres-backup-smoke.sh が、無い表を指したまま取れることを確かめている）。
+	# app_log* はシェルに展開させない（引用符の中）。pg_dump の側で、名前の型として読む。
+	#
+	# DB がまだ無ければ（init が古い版のまま）、飛ばして警告だけ出す（ほかのダンプは取り、結果は ok のまま）。
+	# 有るか確かめられなければ取りに行く（つながらないなら pg_dump が落ち、失敗として残る）。
+	runtime_state=0
+	case "$RUNTIME_POSTGRES_DB" in
+	'' | *[!A-Za-z0-9_]*)
+		# 名前は SQL の文字に入れるので、compose の init と同じ字だけを許す（init はこの名前では作らずに落ちている）。
+		runtime_state=3
+		;;
+	*)
+		db_exists "$RUNTIME_POSTGRES_DB" || runtime_state=$?
+		;;
+	esac
+	if [ "$runtime_state" = "3" ]; then
+		warn "受け渡しの DB の名前が不正: $RUNTIME_POSTGRES_DB（RUNTIME_POSTGRES_DB）"
+		failed="$failed runtime"
+	elif [ "$runtime_state" = "1" ]; then
+		warn "受け渡しの DB がまだ無いので飛ばす: $RUNTIME_POSTGRES_DB（compose の postgres-user-state-init が作る。再デプロイで init を流すこと）"
+	elif path="$(dump_one "$RUNTIME_POSTGRES_DB" "$stamp" \
+		--exclude-table-data-and-children=djaudio_chunk \
+		--exclude-table-data-and-children=djaudio_entry \
+		'--exclude-table-data-and-children=app_log*')"; then
+		log "取得した: $(basename "$path")"
+		[ -z "$entries" ] || entries="$entries, "
+		entries="$entries$(status_entry "$path")"
+	else
+		failed="$failed $RUNTIME_POSTGRES_DB"
+	fi
 
 	if path="$(dump_globals "$stamp")"; then
 		log "取得した: $(basename "$path")"

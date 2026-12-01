@@ -15,12 +15,13 @@
 
 ## 1. 何が入っていて、何が入っていないか
 
-1 回の実行で 4 ファイルできます。
+1 回の実行で 5 ファイルできます。
 
 | ファイル | 中身 | 無いと何が困るか |
 |---|---|---|
 | `metal_prices-<日時>.dump` | 本体 DB（金属価格・予測・Push 購読・**Push の VAPID の鍵**〔`web_vapid_key`〕） | 価格履歴と予測を作り直せない。購読者一覧が消える |
 | `user_state_audit-<日時>.dump` | **サーバーごとの設定**（`bot_settings_guild`）・利用者の状態と履歴・管理画面から Bot への依頼・管理画面のセッションの秘密鍵（`admin_session_secret`） | **サーバーごとの設定が全部消える。** 参加履歴・ロール変遷の記録が消える |
+| `sycs_runtime-<日時>.dump` | プロセスをまたいで受け渡す状態（[DESIGN.ja.md](DESIGN.ja.md) の 2.2。いまはまだ空）。**大きくて消えてよい表（`djaudio_chunk`・`djaudio_entry`・`app_log*`）は、表の形だけで中身は入っていない**（下の「入っていないもの」） | 受け渡し中のものが消える（移したものごとに、文書に足す）。DB がまだ無い（初期化のコンテナが古い版のまま）ときは、このファイルだけ作らず、警告を出して結果は `ok` のまま |
 | `globals-<日時>.sql` | ロール（利用者と権限） | ロールを足しているとき、空のクラスタへ戻すと所有者を復元できない（足していなければ要らない。3.3） |
 | `files-<日時>.tar.gz` | VAPID の鍵と、置き場（`/app/data`）のファイル（管理画面のセッションの秘密鍵・インシデントの記録など） | **Push は購読者全員に取り直してもらう以外に戻す道が無い。** 管理画面は全員がログインし直しになり、インシデントの履歴が消える |
 
@@ -40,6 +41,8 @@
 |---|---|
 | `logs/` | 保持 10 年で巨大。消えても運用は続けられる |
 | `djaudio_cache/` | 再取得できる |
+| `sycs_runtime` の `djaudio_chunk`・`djaudio_entry` の中身 | DJAudio の音声（数日で消える。再取得できる）。`djaudio_cache/` を外すのと同じ。表の形は入るので、戻すと空の表になる |
+| `sycs_runtime` の `app_log*` の中身 | ログ（日ごとに分けた表）。`logs/` を外すのと同じ。表の形は入る |
 | `postgres_password` | 空のクラスタへ戻すときは新しいものを振るので要らない。持ち出す tar に秘密を増やすだけになる |
 
 > **`files-*.tar.gz` には VAPID の秘密鍵と、管理画面のセッションの秘密鍵が入ります。** `globals-*.sql` には、
@@ -147,7 +150,7 @@ docker compose start sycs-voldemort-web sycs-voldemort-admin
 # 1. リポジトリと環境変数を用意し、DB とバックアップ用コンテナだけ先に起こす。
 #    **起動のときのバックアップは止める**（BACKUP_RUN_ON_START=never）。止めないと、起こした直後に
 #    空の DB のバックアップが取られ、それが「いちばん新しい」ものになって、下の手順が空のダンプを戻す。
-#    この時点で postgres は空、user_state_audit は init コンテナが作る。パスワードは新しく振られる。
+#    この時点で postgres は空、user_state_audit と sycs_runtime は init コンテナが作る。パスワードは新しく振られる。
 BACKUP_RUN_ON_START=never docker compose up -d postgres postgres-backup
 
 # 2. 持ち出した tar を postgres_backups ボリュームへ戻す
@@ -166,13 +169,15 @@ docker compose exec postgres-backup sh -c '
   grep -v "^ALTER ROLE metal_user " "$(ls -t /backups/globals-*.sql | head -n 1)" \
     | psql -h postgres -U metal_user -d postgres'
 
-# 4. 中身を戻す。metal_prices と user_state_audit は image と init コンテナが
-#    作っているので createdb は要らない（3.1 と同じコマンド）。
+# 4. 中身を戻す。metal_prices と user_state_audit と sycs_runtime は image と init コンテナが
+#    作っているので createdb は要らない（3.1 と同じコマンド）。sycs_runtime のダンプは、それを取るように
+#    なる前のバックアップには無い（その DB は空のまま始まるだけ）。
 docker compose exec postgres-backup sh -c '
   set -eu
   export PGPASSWORD="$(cat /shared/postgres_password)"
-  for db in metal_prices user_state_audit; do
+  for db in metal_prices user_state_audit sycs_runtime; do
     f="$(ls -t /backups/$db-*.dump | head -n 1)"
+    [ -n "$f" ] || { echo "ダンプが無いので飛ばす: $db"; continue; }
     echo "戻す: $f"
     pg_restore -h postgres -U metal_user -d "$db" \
       --clean --if-exists --no-owner --single-transaction "$f"

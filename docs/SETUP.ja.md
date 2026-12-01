@@ -94,6 +94,7 @@ docker compose up -d
 | `USER_STATE_POSTGRES_DSN` | 任意 | ユーザー状態監査DB接続先をDSNで直指定 |
 | `USER_STATE_POSTGRES_HOST`/`USER_STATE_POSTGRES_PORT`/`USER_STATE_POSTGRES_DB`/`USER_STATE_POSTGRES_USER` | 任意 | ユーザー状態監査DB接続先（既定DB名: `user_state_audit`） |
 | `USER_STATE_POSTGRES_PASSWORD` or `USER_STATE_POSTGRES_PASSWORD_FILE` | 任意 | ユーザー状態監査DBパスワード |
+| `RUNTIME_POSTGRES_DB` | 任意 | プロセスをまたいで受け渡す状態の DB の名前（既定 `sycs_runtime`。英数字と `_` だけ。[DESIGN.ja.md](DESIGN.ja.md) の 2.2）。compose の初期化のコンテナ（`postgres-user-state-init`）が無ければ作り、バックアップが取る。つなぎ方は共通の `POSTGRES_*`（`USER_STATE_POSTGRES_*` は見ない）。**いまはまだ、どのアプリも使っていない** |
 | `USER_STATE_SYNC_ON_READY` | 任意 | 起動時にDiscord状態をDBへ同期（既定 `true`。`BOT_BACKGROUND_WORKER=true` のノードだけが行う） |
 | `USER_STATE_SYNC_DELAY_SECONDS` | 任意 | 起動時同期の遅延秒（既定 `20`） |
 | `USER_STATE_SYNC_GUILD_PAUSE_SECONDS` | 任意 | ギルド間同期の待機秒（既定 `1.0`） |

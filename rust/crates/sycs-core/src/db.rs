@@ -12,10 +12,16 @@
 //! Python と違うところ: 空文字は「未設定」として扱う（envutil の規則）。Python の
 //! user_state_db はユーザー名・ホスト・ポートを素の `os.getenv` で読むので、空文字の
 //! ときに既定値へ倒れない。本番の compose はどれも値を入れているので、食い違わない。
+//!
+//! もう 1 つ、プロセスをまたいで受け渡す状態の DB（`sycs_runtime`）への接続先と束も、ここで組み立てる
+//! （[`runtime_url`]・[`runtime_pool`]。Python には無い）。
 
 use std::fs;
+use std::time::Duration;
 
 use percent_encoding::{AsciiSet, CONTROLS, utf8_percent_encode};
+use sqlx::PgPool;
+use sqlx::postgres::PgPoolOptions;
 use tracing::warn;
 
 use crate::env::Env;
@@ -67,21 +73,59 @@ pub fn user_state_url(env: &Env) -> String {
     if let Some(dsn) = env.raw("USER_STATE_POSTGRES_DSN") {
         return without_driver(&dsn);
     }
-    let pick = |own: &str, shared: &str, default: &str| {
-        env.raw(own)
-            .or_else(|| env.raw(shared))
+    let db = env.string("USER_STATE_POSTGRES_DB", "user_state_audit");
+    url_from_parts(env, Some("USER_STATE_POSTGRES"), &db)
+}
+
+/// プロセスをまたいで受け渡す状態の DB（`sycs_runtime`）の名前の既定。`RUNTIME_POSTGRES_DB` で変えられる。
+pub const RUNTIME_DB_DEFAULT: &str = "sycs_runtime";
+
+/// [`runtime_pool`] の束の大きさ。小さくしておく（担当の advisory lock〔[`crate::leader`]〕を取ったプロセスは、1 本を
+/// 持ち続ける。残りで受け渡しの読み書きをする）。
+pub const RUNTIME_POOL_MAX_CONNECTIONS: u32 = 3;
+
+/// [`runtime_pool`] で、空きの接続を待つ上限。
+const RUNTIME_POOL_ACQUIRE_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// プロセスをまたいで受け渡す状態の DB（`sycs_runtime`。コンテナ同士がファイルで受け渡していたものの置き場。
+/// docs/DESIGN.ja.md）への接続先（`postgresql://…`）。
+///
+/// 置くのは、compose の `postgres`（`metal_prices` と `user_state_audit` と同じクラスタ）。init のコンテナ
+/// （`postgres-user-state-init`）が `POSTGRES_USER` で作り、バックアップも同じ接続で取るので、ユーザー名・パスワード・
+/// ホスト・ポートは共通の `POSTGRES_*`（パスワードは `POSTGRES_PASSWORD` → `POSTGRES_PASSWORD_FILE`）から拾う。
+/// 変えられるのは DB の名前（`RUNTIME_POSTGRES_DB`。既定 [`RUNTIME_DB_DEFAULT`]）だけ。`USER_STATE_POSTGRES_*` は
+/// 見ない（`user_state_audit` だけを別の置き場へ向けるための設定なので）。
+pub fn runtime_url(env: &Env) -> String {
+    let db = env.string("RUNTIME_POSTGRES_DB", RUNTIME_DB_DEFAULT);
+    url_from_parts(env, None, &db)
+}
+
+/// [`runtime_url`] への接続の束（まだつながない。つなぐのは最初に使うとき）。接続先の文字が読めなければ失敗。
+pub fn runtime_pool(env: &Env) -> Result<PgPool, sqlx::Error> {
+    PgPoolOptions::new()
+        .max_connections(RUNTIME_POOL_MAX_CONNECTIONS)
+        .acquire_timeout(RUNTIME_POOL_ACQUIRE_TIMEOUT)
+        .connect_lazy(&runtime_url(env))
+}
+
+/// 要素（ユーザー名・パスワード・ホスト・ポート）を、`own`（例 `USER_STATE_POSTGRES`）の `<own>_USER` などが
+/// あればそれ、無ければ共通の `POSTGRES_*`、どちらも無ければ既定値の順に拾い、`db` へつなぐ URL にする。
+/// パスワードは `<own>_PASSWORD` → `<own>_PASSWORD_FILE` → `POSTGRES_PASSWORD` → `POSTGRES_PASSWORD_FILE` の順。
+fn url_from_parts(env: &Env, own: Option<&str>, db: &str) -> String {
+    let own_raw = |suffix: &str| own.and_then(|prefix| env.raw(&format!("{prefix}_{suffix}")));
+    let pick = |suffix: &str, default: &str| {
+        own_raw(suffix)
+            .or_else(|| env.raw(&format!("POSTGRES_{suffix}")))
             .unwrap_or_else(|| default.to_string())
     };
-    let user = pick("USER_STATE_POSTGRES_USER", "POSTGRES_USER", "postgres");
-    let password = env
-        .raw("USER_STATE_POSTGRES_PASSWORD")
-        .or_else(|| read_secret_file(env.raw("USER_STATE_POSTGRES_PASSWORD_FILE")))
+    let user = pick("USER", "postgres");
+    let password = own_raw("PASSWORD")
+        .or_else(|| read_secret_file(own_raw("PASSWORD_FILE")))
         .or_else(|| env.raw("POSTGRES_PASSWORD"))
         .or_else(|| read_secret_file(env.raw("POSTGRES_PASSWORD_FILE")))
         .unwrap_or_else(|| "postgres".to_string());
-    let host = pick("USER_STATE_POSTGRES_HOST", "POSTGRES_HOST", "localhost");
-    let port = pick("USER_STATE_POSTGRES_PORT", "POSTGRES_PORT", "5432");
-    let db = env.string("USER_STATE_POSTGRES_DB", "user_state_audit");
+    let host = pick("HOST", "localhost");
+    let port = pick("PORT", "5432");
     format!(
         "postgresql://{}:{}@{host}:{port}/{db}",
         utf8_percent_encode(&user, USERINFO),
@@ -183,5 +227,57 @@ mod tests {
             ("POSTGRES_PASSWORD", "from-env"),
         ]);
         assert!(user_state_url(&e).contains(":from-env@"));
+    }
+
+    /// 受け渡しの DB は、本番の compose と同じ渡し方（共通の POSTGRES_* とパスワードファイル）で、同じクラスタの
+    /// sycs_runtime へつなぐこと。
+    #[test]
+    fn the_runtime_database_is_on_the_shared_cluster() {
+        let mut secret = tempfile::NamedTempFile::new().unwrap();
+        writeln!(secret, "s3cretPassw0rd").unwrap();
+        let e = env(&[
+            ("POSTGRES_HOST", "postgres"),
+            ("POSTGRES_PORT", "5432"),
+            ("POSTGRES_USER", "metal_user"),
+            ("POSTGRES_PASSWORD_FILE", secret.path().to_str().unwrap()),
+            ("USER_STATE_POSTGRES_DB", "user_state_audit"),
+        ]);
+        assert_eq!(
+            runtime_url(&e),
+            "postgresql://metal_user:s3cretPassw0rd@postgres:5432/sycs_runtime"
+        );
+    }
+
+    /// 受け渡しの DB は、名前だけ RUNTIME_POSTGRES_DB で変えられ、user_state_audit 専用の設定（DSN・ホスト・
+    /// パスワード）は見ないこと。
+    #[test]
+    fn the_runtime_database_ignores_the_user_state_settings() {
+        let e = env(&[
+            ("RUNTIME_POSTGRES_DB", "runtime_b"),
+            ("POSTGRES_HOST", "shared"),
+            ("POSTGRES_PASSWORD", "a@b"),
+            ("USER_STATE_POSTGRES_DSN", "postgresql://u:p@elsewhere:1/d"),
+            ("USER_STATE_POSTGRES_HOST", "dedicated"),
+            ("USER_STATE_POSTGRES_PASSWORD", "dedicated-pw"),
+        ]);
+        assert_eq!(
+            runtime_url(&e),
+            "postgresql://postgres:a%40b@shared:5432/runtime_b"
+        );
+        // 何も無ければ既定（user_state_url と同じ既定の要素）。
+        assert_eq!(
+            runtime_url(&env(&[])),
+            "postgresql://postgres:postgres@localhost:5432/sycs_runtime"
+        );
+    }
+
+    /// 受け渡しの DB の束は、つながずに作れて、大きさが小さいこと。
+    #[tokio::test]
+    async fn the_runtime_pool_is_small_and_lazy() {
+        let e = env(&[("POSTGRES_HOST", "127.0.0.1"), ("POSTGRES_PORT", "9")]);
+        let pool = runtime_pool(&e).unwrap();
+        assert_eq!(pool.options().get_max_connections(), 3);
+        assert_eq!(pool.size(), 0);
+        pool.close().await;
     }
 }
