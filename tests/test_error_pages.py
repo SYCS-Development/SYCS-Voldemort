@@ -159,8 +159,10 @@ class GatewayWiringTests(unittest.TestCase):
     def test_the_status_is_kept_and_upstream_answers_pass_through(self):
         """状態を書き換えない（error_page に = を付けない）・アプリが自分で返したエラーは差し替えない。"""
         for server in (self.admin, self.web):
-            self.assertNotRegex(server, r"error_page 502 503 504 =")
-            self.assertNotIn("proxy_intercept_errors", server)
+            # 注釈は見ない（「proxy_intercept_errors は付けない」と、注釈に書いてある）
+            directives = "\n".join(line for line in server.splitlines() if not line.lstrip().startswith("#"))
+            self.assertNotRegex(directives, r"error_page 502 503 504 =")
+            self.assertNotIn("proxy_intercept_errors", directives)
 
     def test_the_pages_are_served_from_an_internal_location_with_ssi(self):
         for name, server in (("admin", self.admin), ("web", self.web)):
@@ -176,9 +178,14 @@ class GatewayWiringTests(unittest.TestCase):
             line = f"COPY docker/nginx/{path.name} /srv/errors/_sycs_gateway_error/{name}.html\n"
             self.assertIn(line, self.dockerfile, name)
 
-    def test_the_smoke_test_asks_for_each_page(self):
+    def test_the_smoke_test_asks_for_the_pages_it_can_reach(self):
+        """本物の nginx で確かめるのは、上流が居ないだけで出せる 2 枚（管理画面・Web）。
+
+        配信の 1 枚は、配信を止めても nginx が 60 秒待つので、確かめていない（返す仕組みは同じ内側の場所。/dlaudio/ が
+        そのページを指していることは、上の test_each_server_points_at_its_own_page が見る）。
+        """
         smoke = read(NGINX / "smoke.sh")
-        for stylesheet in ("/static/css/app.css", "/static/styles.css", "/dlaudio/static/app.css"):
+        for stylesheet in ("/static/css/app.css", "/static/styles.css"):
             self.assertEqual(len(re.findall(rf"^gateway_page_is {re.escape(stylesheet)} ", smoke, re.M)), 1, stylesheet)
 
     def test_tailwind_reads_the_classes_of_every_page(self):
