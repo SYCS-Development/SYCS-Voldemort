@@ -67,7 +67,8 @@ pub const METRIC_PREFIX: &str = "sycs";
 
 const UP_HELP: &str = "1 なら報告が届いている、0 なら止まっている";
 const AGE_HELP: &str = "最後の報告からの経過秒数";
-const INSTANCE_UP_HELP: &str = "1 ならその台の報告が届いている、0 なら止まっている（古い台は消える）";
+const INSTANCE_UP_HELP: &str =
+    "1 ならその台の報告が届いている、0 なら止まっている（古い台は消える）";
 const SHARED_CACHE_HELP: &str = "共有キャッシュ（Valkey）へ書き読みできているか";
 const TPS_HELP: &str = "管理画面の直近の秒間リクエスト数";
 const UPTIME_HELP: &str = "管理画面のプロセスが起きてからの秒数";

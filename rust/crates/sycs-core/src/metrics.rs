@@ -347,7 +347,10 @@ mod tests {
         };
         let both = env(&[("METRICS_INSTANCE", " web-a "), ("HOSTNAME", "3f2c9a")]);
         assert_eq!(instance_name(&both, "web-1"), "web-a");
-        assert_eq!(instance_name(&env(&[("HOSTNAME", "3f2c9a")]), "bot"), "3f2c9a");
+        assert_eq!(
+            instance_name(&env(&[("HOSTNAME", "3f2c9a")]), "bot"),
+            "3f2c9a"
+        );
         let blank = env(&[("METRICS_INSTANCE", "  "), ("HOSTNAME", "")]);
         assert_eq!(instance_name(&blank, "web-7"), "web-7");
         assert_eq!(heartbeat_key("web", "web-6d8f-x2"), "hb:web:web-6d8f-x2");
@@ -362,7 +365,10 @@ mod tests {
     /// 残らないように）。台に `:` が入っていても、アプリは最初の `:` まで。
     #[test]
     fn heartbeat_keys_of_the_previous_version_are_read() {
-        assert_eq!(parse_heartbeat("bot:sycs-bot-0"), ("bot", Some("sycs-bot-0")));
+        assert_eq!(
+            parse_heartbeat("bot:sycs-bot-0"),
+            ("bot", Some("sycs-bot-0"))
+        );
         assert_eq!(parse_heartbeat("web:a:b"), ("web", Some("a:b")));
         assert_eq!(parse_heartbeat("bot"), ("bot", None));
         assert_eq!(parse_heartbeat("web-1"), ("web", None));
