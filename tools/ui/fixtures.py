@@ -575,6 +575,10 @@ def web_scenes(root: Path) -> list[dict]:
         {"name": "web-range-menu", "url": f"{WEB_ORIGIN}/", "full_page": False, "actions": ["open_range_menu"]},
         {"name": "web-notify-menu", "url": f"{WEB_ORIGIN}/", "full_page": False, "actions": ["open_notify_menu"]},
         {"name": "web-chart-maximize", "url": f"{WEB_ORIGIN}/", "full_page": False, "actions": ["maximize_gold_chart"]},
+        # 拡大表示から戻したあと・画面を狭めて戻したあと（グラフが元の幅に戻り、カードに収まっていることを、操作の中で
+        # 測って確かめる。絵は、開いた直後と同じになるはず）。
+        {"name": "web-chart-restored", "url": f"{WEB_ORIGIN}/", "full_page": False, "actions": ["restore_gold_chart"]},
+        {"name": "web-window-narrowed", "url": f"{WEB_ORIGIN}/", "full_page": False, "actions": ["narrow_window"]},
         {"name": "web-summary-view", "url": f"{WEB_ORIGIN}/", "full_page": True, "actions": ["show_summary_view"]},
         # 配色の切り替えボタンを押したあと（OS の配色の逆になる。グラフの色も付け直る）。
         {"name": "web-theme-toggle", "url": f"{WEB_ORIGIN}/", "full_page": False, "actions": ["toggle_theme"]},

@@ -847,6 +847,40 @@ def _expected(body: bytes = b"hello") -> dict:
     }
 
 
+class WebChartLayoutTests(unittest.TestCase):
+    """貴金属サイトのグラフが、入れ物の幅に合わせて縮めること（ブラウザ無しで確かめられる分）。
+
+    グラフ（Lightweight Charts）は幅を px で持ち、入れ物の大きさの変化を見て付け直す。入れ物が「中身の幅より
+    縮まない」作りだと、縮んだことがグラフに伝わらず、大きいままカードからはみ出す。2026-12-01 に本番で、拡大表示から
+    戻したとき・窓を狭めたときに起きた（画面を Tailwind で作り直したとき、カードを並べる格子の列を決めていなかった）。
+    動きそのものは、手元のブラウザで撮る道具の場面（web-chart-restored・web-window-narrowed）が測る。
+    """
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        """ページを読む。"""
+        cls.page = (STATIC / "index.html").read_text(encoding="utf-8")
+
+    def test_the_cards_sit_in_a_track_that_can_shrink(self):
+        """グラフのカードを並べる格子に grid-cols-1 が付いていること（列が minmax(0, 1fr) になり、中身より縮む）。"""
+        grid = re.search(r'<div class="([^"]*)">\s*<article class="[^"]*" data-metal="gold">', self.page)
+        self.assertIsNotNone(grid, "金のカードを包む格子が見つからない")
+        classes = grid.group(1).split()
+        self.assertIn("grid", classes)
+        self.assertIn("grid-cols-1", classes)
+
+    def test_every_chart_block_can_shrink(self):
+        """グラフの塊（拡大表示のときにダイアログへ移すもの）に min-w-0 が付いていること。
+
+        ダイアログの中では、塊は横に並べる入れ物の中に置かれる。min-w-0 が無いと、拡大表示のまま窓を狭めても縮まない。
+        """
+        blocks = re.findall(r'<div class="([^"]*)" data-chart-block="(\w+)">', self.page)
+        self.assertEqual(sorted(name for _, name in blocks), ["gold", "platinum", "silver"])
+        for classes, name in blocks:
+            with self.subTest(name):
+                self.assertIn("min-w-0", classes.split())
+
+
 NGINX_PAIRS = [
     ("cache-control", "no-store"),
     ("content-length", "5"),
