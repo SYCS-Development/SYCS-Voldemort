@@ -1,0 +1,70 @@
+name: K8s
+
+# k8s（k3s）のマニフェスト（deploy/k8s/）の検査。CI（ci.yml）から呼ばれる。main への push と、すべての pull request で回る。
+#
+# kustomize で土台（base）と全部の overlay を組み立て、kubeconform で k8s の形（API の版・項目の名前と型・知らない
+# 項目が無いこと）を確かめる。**クラスターは立てない**（apply も dry-run もしない。届くのは GitHub の外の
+# スキーマの置き場だけ）。compose と環境変数が揃っているか・守りが付いているか・秘密がリポジトリに無いかは、
+# tests/test_k8s_manifests.py（Python (tools) の unittest）が文字のまま見る。
+#
+# 道具は版を決めた単体のバイナリを取ってきて、sha256 を比べてから使う（tools/tailwind/pin.json と同じ考え方。
+# 違えば落ちる）。上げるときは、版と sha256 を一緒に書き換える（sha256 は、それぞれのリリースの checksums）。
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  manifests:
+    name: k8s manifests
+    runs-on: ubuntu-latest
+    env:
+      KUSTOMIZE_VERSION: "5.8.3"
+      KUSTOMIZE_SHA256: "cb9e31198d3f63b44848bd0afc4c8efc56e6cfef9c93a4a39a211940e6decd61"
+      KUBECONFORM_VERSION: "0.8.0"
+      KUBECONFORM_SHA256: "9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883"
+      # 確かめる k8s の版。docs/K8S.ja.md で入れる k3s（v1.37.2+k3s1）と同じ版にする（k3s を上げたら、ここも）。
+      KUBERNETES_VERSION: "1.37.2"
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Download kustomize and kubeconform (pinned, sha256-checked)
+        run: |
+          set -eu
+          bin="$RUNNER_TEMP/k8s-tools"
+          mkdir -p "$bin"
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o kustomize.tar.gz \
+            "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv${KUSTOMIZE_VERSION}/kustomize_v${KUSTOMIZE_VERSION}_linux_amd64.tar.gz"
+          echo "${KUSTOMIZE_SHA256}  kustomize.tar.gz" | sha256sum -c -
+          curl -fsSL -o kubeconform.tar.gz \
+            "https://github.com/yannh/kubeconform/releases/download/v${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz"
+          echo "${KUBECONFORM_SHA256}  kubeconform.tar.gz" | sha256sum -c -
+          tar -xzf kustomize.tar.gz -C "$bin" kustomize
+          tar -xzf kubeconform.tar.gz -C "$bin" kubeconform
+          echo "$bin" >> "$GITHUB_PATH"
+
+      - name: Show the tool versions
+        run: |
+          kustomize version
+          kubeconform -v
+
+      - name: Build every kustomization and validate it
+        # base と、overlays/ の下の全部（トンネルの 2 つの形のどちらも）。どれか 1 つでも組み立てられないか、形が
+        # 違えば落ちる。-strict は知らない項目（綴りの誤り）も落とす。-summary は数をログに出す。
+        run: |
+          set -eu
+          found=0
+          for dir in deploy/k8s/base deploy/k8s/overlays/*/; do
+            dir=${dir%/}
+            found=$((found + 1))
+            echo "::group::$dir"
+            kustomize build "$dir" > "$RUNNER_TEMP/rendered.yaml"
+            grep -c '^kind: ' "$RUNNER_TEMP/rendered.yaml" || true
+            kubeconform -strict -summary -kubernetes-version "$KUBERNETES_VERSION" "$RUNNER_TEMP/rendered.yaml"
+            echo "::endgroup::"
+          done
+          # overlay が無くなっていたら（道を変えたのに、ここを直し忘れた）、何も確かめずに通ってしまうので落とす。
+          test "$found" -ge 4

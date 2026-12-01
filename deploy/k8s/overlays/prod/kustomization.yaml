@@ -1,0 +1,119 @@
+# 本番（k3s）の決め打ち。トンネルの形はここには書かない。apply するのは、これを土台にした次のもの:
+#
+#   overlays/prod-tunnel-cluster  (b) cloudflared をクラスターの中で 2 つ動かす（**本番はこれ。決めたこと**）
+#   overlays/prod-tunnel-host     (a) ホストの cloudflared のまま。nginx をノードの 5001・8001 に出す（控え）
+#
+# 手順は docs/K8S.ja.md。
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: sycs
+
+resources:
+  - ../../base
+  - metrics-service.yaml
+
+# イメージの版。いまの compose と同じ main（再デプロイのたびに取り直す。imagePullPolicy: Always）。版を決め打ちに
+# するとき・戻すときは newTag を sha-<コミット> にする（compose の *_IMAGE と同じ使い方。docs/UPGRADE.ja.md）。
+images:
+  - name: ghcr.io/sukun-inu/sycs-voldemort-bot-rs
+    newTag: main
+  - name: ghcr.io/sukun-inu/sycs-voldemort-admin-rs
+    newTag: main
+  - name: ghcr.io/sukun-inu/sycs-voldemort-web-rs
+    newTag: main
+  - name: ghcr.io/sukun-inu/sycs-voldemort-cdn-rs
+    newTag: main
+  - name: ghcr.io/sukun-inu/sycs-voldemort-nginx
+    newTag: main
+  - name: ghcr.io/sukun-inu/sycs-voldemort-postgres-backup
+    newTag: main
+  - name: ghcr.io/sukun-inu/sycs-voldemort-statuspage-report
+    newTag: main
+
+# 信じるプロキシの帯域と、/metrics を読ませる帯域に、k3s の Pod の帯域（既定の --cluster-cidr。10.42.0.0/16）を足す。
+# nginx も cloudflared も Netdata の読みも（ClusterIP を通ると、ノードの cni0 か flannel.1 の 10.42.x.x になる）、
+# アプリから見るとこの帯域から来る。
+# **外の帯域（Cloudflare・家の LAN など）を足さないこと。** 足すと X-Forwarded-For を偽るだけで別人になりすませ、
+# 内部の数が外から読める（tests/test_k8s_manifests.py が、私用・ループバックの帯域しか無いことを確かめる）。
+#
+# ノードのディスクは 1 台 32GB（docs/K8S.ja.md の 2.4 の内訳）。その中に収めるための値:
+#   LOG_RETENTION_DAYS=3              ファイルのログ（Pod ごとの emptyDir。Pod と一緒に消える）は 3 日ぶんだけ。
+#                                     長く残すのは DB の app_log。compose の既定（3650）は変えない
+#   LOG_DB_RETENTION_DAYS=1460        DB の表 app_log の期限（4 年）。1 日 1 万行の仮定で、データのノードに入るのは
+#                                     5.7 年ほど。使用をノードの 80%（Netdata の警告）の下に収めるため 4 年にした。
+#                                     期限を過ぎた日を落とすのは管理画面なので、管理画面にだけ渡す。
+#                                     本番で行数を測って直す（式は docs/K8S.ja.md の 2.4）。compose の既定（30）は変えない
+#   DJAUDIO_CACHE_MAX_TOTAL_BYTES     配信の音声（DB の djaudio_chunk）の合計の上限を 1GiB に（compose の既定は 5GiB）。
+#                                     1 つの上限（DJAUDIO_MAX_FILE_BYTES。200MiB）より大きいこと
+configMapGenerator:
+  - name: sycs-admin-env
+    behavior: merge
+    literals:
+      - "TRUSTED_PROXY_CIDRS=127.0.0.1/32,::1/128,172.16.0.0/12,10.42.0.0/16"
+      - "METRICS_ALLOWED_CIDRS=127.0.0.1/32,::1/128,172.16.0.0/12,10.42.0.0/16"
+      - "LOG_RETENTION_DAYS=3"
+      - "LOG_DB_RETENTION_DAYS=1460"
+  - name: sycs-bot-env
+    behavior: merge
+    literals:
+      - "LOG_RETENTION_DAYS=3"
+      - "DJAUDIO_CACHE_MAX_TOTAL_BYTES=1073741824"
+  - name: sycs-web-env
+    behavior: merge
+    literals:
+      - "TRUSTED_PROXY_CIDRS=127.0.0.1/32,::1/128,172.16.0.0/12,10.42.0.0/16"
+      - "LOG_RETENTION_DAYS=3"
+  - name: sycs-cdn-env
+    behavior: merge
+    literals:
+      - "TRUSTED_PROXY_CIDRS=127.0.0.1/32,::1/128,172.16.0.0/12,10.42.0.0/16"
+      - "LOG_RETENTION_DAYS=3"
+
+patches:
+  # Postgres・Valkey は、名札 sycs-voldemort/data=true を付けた 1 つのノードに置く（自動の切り替えはしない）。
+  # Postgres の PVC（local-path）は、そのノードのディスクに作られる。
+  # バックアップは、名札 sycs-voldemort/backup=true を付けた **別の** ノードに置く（データのノードのディスクを失っても
+  # バックアップが残る。データのノードの 32GB を食わない）。pg_dump は Service の postgres へ網越しにつなぐ。
+  # バックアップの PVC（local-path）は、バックアップのノードのディスクに作られる。
+  # 付け方: kubectl label node <ノード> sycs-voldemort/data=true と、別のノードに sycs-voldemort/backup=true
+  # （docs/K8S.ja.md の 2.3）
+  - target:
+      group: apps
+      name: (postgres|valkey)
+    patch: |-
+      - op: add
+        path: /spec/template/spec/nodeSelector
+        value:
+          sycs-voldemort/data: "true"
+  - target:
+      group: apps
+      name: postgres-backup
+    patch: |-
+      - op: add
+        path: /spec/template/spec/nodeSelector
+        value:
+          sycs-voldemort/backup: "true"
+  # PVC の大きさは、データのノードとバックアップのノードの 32GB の内訳（docs/K8S.ja.md の 2.4）に合わせる
+  # （base はどちらも 20Gi）。
+  #   Postgres のデータ 14Gi  = metal_prices・user_state_audit（仮 1GB）＋配信の音声（1GiB と削除のあとの膨らみで 2GB）
+  #                             ＋WAL（1.5GB）＋app_log（4 年。約 7.3GB）＋その他（0.2GB）＝ 12.0GB に余白
+  #   バックアップ      6Gi   = 1 日のダンプ（仮 0.3GB。app_log と配信の音声は外す）× 15 本（BACKUP_RETENTION_DAYS 14 ＋今日）
+  # local-path は大きさを守らない（上限にも予約にもならない）。この値は「名札のノードのディスクに、これだけ空けて
+  # おく」という目安で、実際に効くのはノードのディスクの空き。StatefulSet の volumeClaimTemplates は作ったあとに
+  # 変えられないので、apply する前に決める。
+  - target:
+      group: apps
+      kind: StatefulSet
+      name: postgres
+    patch: |-
+      - op: replace
+        path: /spec/volumeClaimTemplates/0/spec/resources/requests/storage
+        value: 14Gi
+  - target:
+      kind: PersistentVolumeClaim
+      name: postgres-backups
+    patch: |-
+      - op: replace
+        path: /spec/resources/requests/storage
+        value: 6Gi

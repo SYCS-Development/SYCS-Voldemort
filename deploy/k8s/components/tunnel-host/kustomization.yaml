@@ -1,0 +1,13 @@
+# (a) Cloudflare のトンネルは、いまと同じホストの cloudflared のまま。nginx を、k3s の ServiceLB で全部のノードの
+# 5001（管理画面と配信）と 8001（Web）に出す（compose の ports と同じ口。cloudflared の設定は変えずに済む）。
+#
+# **ノードが 1 つのときの形。** cloudflared が動くホストが落ちると、ほかのノードが生きていても外から届かない。
+# 本番は (b)（components/tunnel-cluster）に決めたので、これは控え。もう 1 つの弱み: ServiceLB を通った接続は、nginx からは
+# Pod の帯域（10.42.x.x）に見えるので、LAN から直に 5001 を開いた人も「信じるプロキシ」になり、/metrics が読める
+# （compose では LAN の人は 403）。docs/K8S.ja.md の 4.
+# docs の立て方（--disable servicelb）のままでは ServiceLB が無く、口が開かない。使うなら k3s の指定から外す。
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+resources:
+  - nginx-public.yaml

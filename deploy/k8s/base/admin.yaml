@@ -1,0 +1,217 @@
+# 管理画面（docker-compose.yml の sycs-voldemort-admin。Rust の rust/apps/admin）。2 つ並べる。
+# セッションの鍵は user_state_audit の表、監視の控えは sycs_runtime の表にあり、監視の巡回は担当 1 つだけが回すので、
+# どちらの Pod に当たっても同じ（docs/DESIGN.ja.md の 2.4・6.6）。外からは nginx を通してだけ届く。
+#
+# compose との違い: バックアップの置き場（/backups）は付けない。バックアップの結果は sycs_runtime の backup_run 表から
+# 読む（status.json を読むのは、表が空のあいだだけ。BACKUP_STATUS_FILE は compose と同じ値のまま、ファイルが無い）。
+apiVersion: v1
+kind: Service
+metadata:
+  name: sycs-voldemort-admin
+  labels:
+    app.kubernetes.io/name: admin
+spec:
+  selector:
+    app.kubernetes.io/name: admin
+  ports:
+    - name: http
+      port: 5001
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sycs-voldemort-admin
+  labels:
+    app.kubernetes.io/name: admin
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: admin
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: admin
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: admin
+      initContainers:
+        # compose の depends_on（postgres が healthy・postgres-user-state-init が済んだ）の代わり。
+        - name: ensure-databases
+          image: postgres:16-alpine
+          command: ["sh", "/sycs/ensure-databases.sh"]
+          envFrom:
+            - configMapRef:
+                name: sycs-admin-env
+            - configMapRef:
+                name: sycs-site
+                optional: true
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: postgres-init
+              mountPath: /sycs
+              readOnly: true
+            - name: postgres-password
+              mountPath: /shared/postgres_password
+              subPath: postgres_password
+              readOnly: true
+      containers:
+        - name: admin
+          image: ghcr.io/sukun-inu/sycs-voldemort-admin-rs:main
+          imagePullPolicy: Always
+          envFrom:
+            - configMapRef:
+                name: sycs-admin-env
+            - configMapRef:
+                name: sycs-site
+                optional: true
+          # 秘密（compose で既定の無い ${…} だったもの）。Secret の sycs-app から。
+          env:
+            - name: DISCORD_BOT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: sycs-app
+                  key: DISCORD_BOT_TOKEN
+            - name: DISCORD_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: sycs-app
+                  key: DISCORD_CLIENT_ID
+                  optional: true
+            - name: DISCORD_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: sycs-app
+                  key: DISCORD_CLIENT_SECRET
+                  optional: true
+            - name: ADMIN_FLASK_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: sycs-app
+                  key: ADMIN_FLASK_SECRET_KEY
+                  optional: true
+            - name: METALPRICE_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: sycs-app
+                  key: METALPRICE_API_KEY
+                  optional: true
+            - name: OPENAI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: sycs-app
+                  key: OPENAI_API_KEY
+                  optional: true
+            - name: GROQ_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: sycs-app
+                  key: GROQ_API_KEY
+                  optional: true
+            - name: VIRUSTOTAL_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: sycs-app
+                  key: VIRUSTOTAL_API_KEY
+                  optional: true
+          ports:
+            - name: http
+              containerPort: 5001
+          # /health は DB にもキャッシュにも触らない（プロセスが答えるか）。
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+              httpHeaders:
+                - name: Host
+                  value: localhost
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+              httpHeaders:
+                - name: Host
+                  value: localhost
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 768Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /app/data
+            - name: tmp
+              mountPath: /tmp
+            - name: postgres-password
+              mountPath: /shared/postgres_password
+              subPath: postgres_password
+              readOnly: true
+      volumes:
+        # ファイルのログだけ（overlays/prod の LOG_RETENTION_DAYS=3 で 3 日ぶん）。ノードのディスクは 32GB（docs/K8S.ja.md の 2.4）。
+        - name: data
+          emptyDir:
+            sizeLimit: 512Mi
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 64Mi
+        - name: postgres-init
+          configMap:
+            name: sycs-postgres-init
+        - name: postgres-password
+          secret:
+            secretName: sycs-postgres
+            defaultMode: 256 # 0400
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: sycs-voldemort-admin
+  labels:
+    app.kubernetes.io/name: admin
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: admin

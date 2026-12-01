@@ -70,9 +70,10 @@ jobs:
         # 置いたのは、ここで検査に掛けられるようにするためでもある（YAML の中の
         # シェルは構文検査に掛けられない）。検査できる形にしたなら、必ず検査する。
         # docker/nginx/ の下（nginx の入口の追加と、nginx と配信をつないで確かめるもの）も見る。入口の追加のうち
-        # .envsh（入口のシェルの中で読まれるもの）は、名前が .sh で終わらないので別に拾う。
+        # .envsh（入口のシェルの中で読まれるもの）は、名前が .sh で終わらないので別に拾う。k8s の initContainer が流す
+        # DB を作るスクリプト（deploy/k8s/base/postgres/）も見る。
         run: |
-          for f in docker/*.sh docker/*/*.sh docker/*/*.envsh; do
+          for f in docker/*.sh docker/*/*.sh docker/*/*.envsh deploy/k8s/base/*/*.sh; do
             echo "--- $f"
             sh -n "$f"
           done

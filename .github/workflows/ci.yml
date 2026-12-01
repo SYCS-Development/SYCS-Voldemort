@@ -6,6 +6,7 @@ name: CI
 #   Python (tools)         残った Python（CI の道具とそのテスト）の lint・整形・unittest
 #   Rust                   lint・test・イメージを並べる。main なら、通ってから GHCR に置く
 #   Mutation               プルリクエストが足したか変えた変異の一覧だけ
+#   K8s                    k8s（k3s）のマニフェスト（deploy/k8s/）を kustomize で組み立て、kubeconform で形を確かめる
 #   Merge gate             上が全部通ったか。main に入れてよいかは、これ 1 つを見る
 #
 # 全体の説明（何が自動で、落ちたら何をするか）は docs/CI.ja.md。
@@ -151,12 +152,16 @@ jobs:
     with:
       list: changed
 
+  k8s:
+    name: K8s
+    uses: ./.github/workflows/k8s.yml
+
   gate:
     name: Merge gate
     # 上の検査が全部通ったか。main に入れてよいかは、この検査 1 つを見る（main のルールセットが求めるのも
     # これだけ）。ジョブを足したり割ったりしても、needs に書いてあれば、求める検査の名前は変わらない。
     if: always()
-    needs: [format, python, rust, mutation]
+    needs: [format, python, rust, mutation, k8s]
     runs-on: ubuntu-latest
     permissions:
       contents: read

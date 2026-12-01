@@ -1,0 +1,18 @@
+# ノードの口（k3s の ServiceLB が、全部のノードで開く）。compose の ports（5001:5001・8001:8000）と同じ。
+apiVersion: v1
+kind: Service
+metadata:
+  name: sycs-voldemort-nginx-public
+  labels:
+    app.kubernetes.io/name: nginx
+spec:
+  type: LoadBalancer
+  selector:
+    app.kubernetes.io/name: nginx
+  ports:
+    - name: admin
+      port: 5001
+      targetPort: admin
+    - name: web
+      port: 8001
+      targetPort: web
