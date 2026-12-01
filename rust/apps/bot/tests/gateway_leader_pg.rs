@@ -136,7 +136,10 @@ async fn win_within(election: &Election, limit: Duration) -> (Duration, Leadersh
             Err(NotYet::Unreachable(e)) => panic!("DB に届かない: {e}"),
             Err(_) => {}
         }
-        assert!(Instant::now() < deadline, "{limit:?} のうちに担当になれない");
+        assert!(
+            Instant::now() < deadline,
+            "{limit:?} のうちに担当になれない"
+        );
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
 }
@@ -147,8 +150,18 @@ async fn win_within(election: &Election, limit: Duration) -> (Duration, Leadersh
 async fn only_one_of_two_may_connect() {
     let schema = new_schema("two").await;
     let key = NEXT_KEY.fetch_add(1, Ordering::SeqCst);
-    let a = Election::new(pool_in(&schema).await, key, "bot-a".into(), timing(30_000, 20_000));
-    let b = Election::new(pool_in(&schema).await, key, "bot-b".into(), timing(30_000, 20_000));
+    let a = Election::new(
+        pool_in(&schema).await,
+        key,
+        "bot-a".into(),
+        timing(30_000, 20_000),
+    );
+    let b = Election::new(
+        pool_in(&schema).await,
+        key,
+        "bot-b".into(),
+        timing(30_000, 20_000),
+    );
     let (first, second) = tokio::join!(a.try_once(), b.try_once());
     let (winner, loser) = match (first, second) {
         (Ok(w), Err(l)) | (Err(l), Ok(w)) => (w, l),
@@ -158,7 +171,10 @@ async fn only_one_of_two_may_connect() {
     assert!(matches!(loser, NotYet::Busy), "{loser:?}");
     assert!(winner.holds_lock());
     let checker = pool_in(&schema).await;
-    assert_eq!(row(&checker).await, Some((winner.holder().to_string(), false)));
+    assert_eq!(
+        row(&checker).await,
+        Some((winner.holder().to_string(), false))
+    );
     // 持っている間は、何度取りに行っても待機のまま。
     for election in [&a, &b] {
         if election.holder() != winner.holder() {
@@ -174,15 +190,28 @@ async fn only_one_of_two_may_connect() {
 async fn a_released_holder_lets_the_next_connect_at_once() {
     let schema = new_schema("released").await;
     let key = NEXT_KEY.fetch_add(1, Ordering::SeqCst);
-    let a = Election::new(pool_in(&schema).await, key, "bot-a".into(), timing(30_000, 20_000));
-    let b = Election::new(pool_in(&schema).await, key, "bot-b".into(), timing(30_000, 20_000));
+    let a = Election::new(
+        pool_in(&schema).await,
+        key,
+        "bot-a".into(),
+        timing(30_000, 20_000),
+    );
+    let b = Election::new(
+        pool_in(&schema).await,
+        key,
+        "bot-b".into(),
+        timing(30_000, 20_000),
+    );
     let checker = pool_in(&schema).await;
     let leader_a = a.try_once().await.expect("最初の 1 つは待たずにつなぐ");
     assert!(matches!(b.try_once().await, Err(NotYet::Busy)));
     leader_a.release().await;
     assert_eq!(row(&checker).await, Some(("bot-a".to_string(), true)));
     let (took, leader_b) = win_within(&b, Duration::from_secs(5)).await;
-    assert!(took < Duration::from_secs(5), "下りた担当のあとで待った: {took:?}");
+    assert!(
+        took < Duration::from_secs(5),
+        "下りた担当のあとで待った: {took:?}"
+    );
     assert!(leader_b.holds_lock());
     assert_eq!(row(&checker).await, Some(("bot-b".to_string(), false)));
 }
@@ -194,8 +223,18 @@ async fn a_released_holder_lets_the_next_connect_at_once() {
 async fn an_unreleased_holder_makes_the_next_wait_for_grace() {
     let schema = new_schema("unreleased").await;
     let key = NEXT_KEY.fetch_add(1, Ordering::SeqCst);
-    let a = Election::new(pool_in(&schema).await, key, "bot-a".into(), timing(5_000, 4_000));
-    let b = Election::new(pool_in(&schema).await, key, "bot-b".into(), timing(5_000, 4_000));
+    let a = Election::new(
+        pool_in(&schema).await,
+        key,
+        "bot-a".into(),
+        timing(5_000, 4_000),
+    );
+    let b = Election::new(
+        pool_in(&schema).await,
+        key,
+        "bot-b".into(),
+        timing(5_000, 4_000),
+    );
     let checker = pool_in(&schema).await;
     let leader_a = a.try_once().await.expect("最初の 1 つは待たずにつなぐ");
     let gone = cut_holder(key).await;
@@ -224,14 +263,27 @@ async fn the_same_host_or_a_stale_record_does_not_wait() {
     let schema = new_schema("samehost").await;
     let key = NEXT_KEY.fetch_add(1, Ordering::SeqCst);
     let checker = pool_in(&schema).await;
-    let first = Election::new(pool_in(&schema).await, key, "pod-0".into(), timing(30_000, 20_000));
+    let first = Election::new(
+        pool_in(&schema).await,
+        key,
+        "pod-0".into(),
+        timing(30_000, 20_000),
+    );
     let leader = first.try_once().await.unwrap();
     cut_holder(key).await;
     drop(leader);
     // 同じ名前で起こし直した（前のプロセスはもう居ない）。
-    let again = Election::new(pool_in(&schema).await, key, "pod-0".into(), timing(30_000, 20_000));
+    let again = Election::new(
+        pool_in(&schema).await,
+        key,
+        "pod-0".into(),
+        timing(30_000, 20_000),
+    );
     let (took, leader) = win_within(&again, Duration::from_secs(5)).await;
-    assert!(took < Duration::from_secs(5), "同じホスト名で待った: {took:?}");
+    assert!(
+        took < Duration::from_secs(5),
+        "同じホスト名で待った: {took:?}"
+    );
     cut_holder(key).await;
     drop(leader);
     // 最後の確かめが 1 時間前の記録（もう抜けている）。
@@ -243,9 +295,17 @@ async fn the_same_host_or_a_stale_record_does_not_wait() {
     assert_eq!(previous.holder, "pod-0");
     assert!(!previous.released);
     assert!(previous.since_renewed >= Duration::from_secs(3_500));
-    let other = Election::new(pool_in(&schema).await, key, "pod-1".into(), timing(30_000, 20_000));
+    let other = Election::new(
+        pool_in(&schema).await,
+        key,
+        "pod-1".into(),
+        timing(30_000, 20_000),
+    );
     let (took, _leader) = win_within(&other, Duration::from_secs(5)).await;
-    assert!(took < Duration::from_secs(5), "古い記録のあとで待った: {took:?}");
+    assert!(
+        took < Duration::from_secs(5),
+        "古い記録のあとで待った: {took:?}"
+    );
     assert_eq!(row(&checker).await, Some(("pod-1".to_string(), false)));
 }
 
@@ -256,7 +316,12 @@ async fn the_holder_keeps_confirming_and_survives_a_short_cut() {
     let schema = new_schema("keep").await;
     let key = NEXT_KEY.fetch_add(1, Ordering::SeqCst);
     let checker = pool_in(&schema).await;
-    let a = Election::new(pool_in(&schema).await, key, "bot-a".into(), timing(10_000, 3_000));
+    let a = Election::new(
+        pool_in(&schema).await,
+        key,
+        "bot-a".into(),
+        timing(10_000, 3_000),
+    );
     let mut leader = a.try_once().await.unwrap();
     sqlx::query("UPDATE bot_leader SET renewed_at = now() - interval '1 minute' WHERE id = 1")
         .execute(&checker)
@@ -276,7 +341,10 @@ async fn the_holder_keeps_confirming_and_survives_a_short_cut() {
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    assert!(holders(key).await.is_empty(), "切った接続がロックを持ったまま");
+    assert!(
+        holders(key).await.is_empty(),
+        "切った接続がロックを持ったまま"
+    );
     assert_eq!(leader.confirm().await, Confirmed::Yes);
     assert!(leader.holds_lock());
     let now_holding = holders(key).await;
@@ -298,8 +366,18 @@ async fn the_holder_keeps_confirming_and_survives_a_short_cut() {
 async fn the_holder_gives_up_when_it_cannot_confirm() {
     let schema = new_schema("giveup").await;
     let key = NEXT_KEY.fetch_add(1, Ordering::SeqCst);
-    let a = Election::new(pool_in(&schema).await, key, "bot-a".into(), timing(15_000, 2_000));
-    let b = Election::new(pool_in(&schema).await, key, "bot-b".into(), timing(15_000, 2_000));
+    let a = Election::new(
+        pool_in(&schema).await,
+        key,
+        "bot-a".into(),
+        timing(15_000, 2_000),
+    );
+    let b = Election::new(
+        pool_in(&schema).await,
+        key,
+        "bot-b".into(),
+        timing(15_000, 2_000),
+    );
     let mut leader_a = a.try_once().await.unwrap();
     let gone = cut_holder(key).await;
     // b がロックを取り、a の記録（下りたと書いていない）を見て grace（15 秒）待ち始める。
@@ -328,7 +406,12 @@ async fn the_holder_steps_down_when_the_record_names_another() {
     let schema = new_schema("replaced").await;
     let key = NEXT_KEY.fetch_add(1, Ordering::SeqCst);
     let checker = pool_in(&schema).await;
-    let a = Election::new(pool_in(&schema).await, key, "bot-a".into(), timing(10_000, 5_000));
+    let a = Election::new(
+        pool_in(&schema).await,
+        key,
+        "bot-a".into(),
+        timing(10_000, 5_000),
+    );
     let mut leader = a.try_once().await.unwrap();
     sqlx::query("UPDATE bot_leader SET holder = 'bot-z' WHERE id = 1")
         .execute(&checker)
@@ -341,5 +424,8 @@ async fn the_holder_steps_down_when_the_record_names_another() {
     assert_eq!(lost, Lost::Replaced);
     leader.release().await;
     assert_eq!(row(&checker).await, Some(("bot-z".to_string(), false)));
-    assert!(holders(key).await.is_empty(), "下りたのにロックを持ったまま");
+    assert!(
+        holders(key).await.is_empty(),
+        "下りたのにロックを持ったまま"
+    );
 }

@@ -259,7 +259,9 @@ impl Role for GatewayRole {
     fn on_acquired(&mut self, gained: Gained) {
         match gained {
             Gained::Regained => warn!("Bot の担当のロックを取り直しました"),
-            Gained::TookOver => warn!("Bot の担当のロックを、ほかの Bot が離したあとに取り直しました"),
+            Gained::TookOver => {
+                warn!("Bot の担当のロックを、ほかの Bot が離したあとに取り直しました")
+            }
         }
     }
 

@@ -221,7 +221,9 @@ async fn beat(app: &AdminApp) -> Result<(), String> {
     if let Some(store) = app.runtime() {
         match tokio::time::timeout(runtime::WRITE_TIMEOUT, store.write_heartbeat(&body)).await {
             Ok(Ok(())) => {}
-            Ok(Err(e)) => warn!("心拍を受け渡しの DB に書けませんでした（ファイルには書きます）: {e}"),
+            Ok(Err(e)) => {
+                warn!("心拍を受け渡しの DB に書けませんでした（ファイルには書きます）: {e}")
+            }
             Err(_) => warn!(
                 "心拍を受け渡しの DB に書くのに時間がかかりすぎました（ファイルには書きます）"
             ),
@@ -267,7 +269,9 @@ pub async fn import(app: &AdminApp) -> bool {
             true
         }
         Ok(Err(e)) => {
-            warn!("監視の控えのファイルを受け渡しの DB へ取り込めませんでした（次の巡回でまた試します）: {e}");
+            warn!(
+                "監視の控えのファイルを受け渡しの DB へ取り込めませんでした（次の巡回でまた試します）: {e}"
+            );
             false
         }
         Err(_) => {

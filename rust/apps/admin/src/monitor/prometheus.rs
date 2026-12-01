@@ -174,7 +174,8 @@ pub fn backup_series(source: BackupSource<'_>, now: f64) -> (Option<f64>, Option
     match source {
         BackupSource::File(path) => {
             let age = backup_age_seconds(path, now);
-            let status = backup_is_configured(path).then_some(if age.is_some() { 1.0 } else { 0.0 });
+            let status =
+                backup_is_configured(path).then_some(if age.is_some() { 1.0 } else { 0.0 });
             (age, status)
         }
         BackupSource::Table {
@@ -416,22 +417,43 @@ mod tests {
             status,
             stale_after,
         };
-        assert_eq!(backup_series(table(ok, 100.0), 1050.0), (Some(50.0), Some(1.0)));
-        assert_eq!(backup_series(table(ok, 100.0), 1100.0), (Some(100.0), Some(1.0)));
-        assert_eq!(backup_series(table(ok, 100.0), 1101.0), (Some(101.0), Some(0.0)));
+        assert_eq!(
+            backup_series(table(ok, 100.0), 1050.0),
+            (Some(50.0), Some(1.0))
+        );
+        assert_eq!(
+            backup_series(table(ok, 100.0), 1100.0),
+            (Some(100.0), Some(1.0))
+        );
+        assert_eq!(
+            backup_series(table(ok, 100.0), 1101.0),
+            (Some(101.0), Some(0.0))
+        );
         let failed = "{\"result\": \"error\", \"finished_at_epoch\": 1000}";
-        assert_eq!(backup_series(table(failed, 100.0), 1050.0), (None, Some(0.0)));
-        assert_eq!(backup_series(table("broken", 100.0), 1050.0), (None, Some(0.0)));
+        assert_eq!(
+            backup_series(table(failed, 100.0), 1050.0),
+            (None, Some(0.0))
+        );
+        assert_eq!(
+            backup_series(table("broken", 100.0), 1050.0),
+            (None, Some(0.0))
+        );
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("status.json");
-        assert_eq!(backup_series(BackupSource::File(&file), 1050.0), (None, Some(0.0)));
+        assert_eq!(
+            backup_series(BackupSource::File(&file), 1050.0),
+            (None, Some(0.0))
+        );
         std::fs::write(&file, ok).unwrap();
         assert_eq!(
             backup_series(BackupSource::File(&file), 1_000_000.0),
             (Some(999_000.0), Some(1.0))
         );
         let missing = dir.path().join("nowhere/status.json");
-        assert_eq!(backup_series(BackupSource::File(&missing), 1050.0), (None, None));
+        assert_eq!(
+            backup_series(BackupSource::File(&missing), 1050.0),
+            (None, None)
+        );
     }
 
     /// 本文の並び（心拍 → 使えるか → ゲージ → カウンタ → その場で測るもの）と、ラベルの逃がし方。

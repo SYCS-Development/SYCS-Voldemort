@@ -145,7 +145,9 @@ impl IncidentSink {
     /// 1 行を送る。列が詰まっている・書き手がもういないときは、警告だけ残して捨てる（ファイルには書いてある）。
     pub fn send(&self, line: &str) {
         if let Err(e) = self.sender.try_send(line.to_string()) {
-            warn!("インシデントを受け渡しの DB へ送れませんでした（ファイルには書いてあります）: {e}");
+            warn!(
+                "インシデントを受け渡しの DB へ送れませんでした（ファイルには書いてあります）: {e}"
+            );
         }
     }
 }

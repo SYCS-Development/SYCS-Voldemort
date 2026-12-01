@@ -334,7 +334,10 @@ impl RuntimeStore {
             Source::NotUtf8 => (None, "UTF-8 でないので取り込まない"),
             Source::Text(text) => match backup_fields(&text) {
                 Some((result, finished)) => (Some((result, finished, text)), "取り込んだ"),
-                None => (None, "result と finished_at_epoch が読めないので取り込まない"),
+                None => (
+                    None,
+                    "result と finished_at_epoch が読めないので取り込まない",
+                ),
             },
         };
         let mut tx = self.pool.begin().await?;
@@ -392,7 +395,10 @@ pub fn import_lines(text: &str) -> Vec<String> {
         .filter(|line| !python::strip(line).is_empty())
         .collect();
     let start = lines.len().saturating_sub(INCIDENT_MAX_LINES);
-    lines[start..].iter().map(|line| (*line).to_string()).collect()
+    lines[start..]
+        .iter()
+        .map(|line| (*line).to_string())
+        .collect()
 }
 
 /// 行の `id`（JSON の辞書で、`id` が文字のとき。無ければ空の文字）。
@@ -434,7 +440,9 @@ pub async fn incidents_text(
             Ok(Ok(lines)) if !lines.is_empty() => return Ok(Some(join_lines(&lines))),
             Ok(Ok(_)) => {}
             Ok(Err(e)) => {
-                warn!("インシデントを受け渡しの DB から読めませんでした（ファイルを読みます）: {e}");
+                warn!(
+                    "インシデントを受け渡しの DB から読めませんでした（ファイルを読みます）: {e}"
+                );
             }
             Err(_) => warn!(
                 "インシデントを受け渡しの DB から読むのに時間がかかりすぎました（ファイルを読みます）"
@@ -451,7 +459,9 @@ pub async fn last_seen(store: Option<&RuntimeStore>, dir: &Path) -> Result<Optio
         match tokio::time::timeout(READ_TIMEOUT, store.heartbeat()).await {
             Ok(Ok(Some(body))) => return Ok(watch::last_seen_of(&body)),
             Ok(Ok(None)) => {}
-            Ok(Err(e)) => warn!("心拍を受け渡しの DB から読めませんでした（ファイルを読みます）: {e}"),
+            Ok(Err(e)) => {
+                warn!("心拍を受け渡しの DB から読めませんでした（ファイルを読みます）: {e}")
+            }
             Err(_) => warn!(
                 "心拍を受け渡しの DB から読むのに時間がかかりすぎました（ファイルを読みます）"
             ),
@@ -466,7 +476,9 @@ pub async fn latest_backup(store: Option<&RuntimeStore>) -> Option<String> {
     match tokio::time::timeout(READ_TIMEOUT, store.latest_backup()).await {
         Ok(Ok(found)) => found,
         Ok(Err(e)) => {
-            warn!("バックアップの結果を受け渡しの DB から読めませんでした（ファイルを読みます）: {e}");
+            warn!(
+                "バックアップの結果を受け渡しの DB から読めませんでした（ファイルを読みます）: {e}"
+            );
             None
         }
         Err(_) => {

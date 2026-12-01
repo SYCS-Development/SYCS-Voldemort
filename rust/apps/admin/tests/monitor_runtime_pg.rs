@@ -203,7 +203,10 @@ async fn files_are_imported_once_in_order() {
     let status = backup_status("ok", 990);
     std::fs::write(&status_file, &status).unwrap();
 
-    let done = store.import_files(&monitor_dir, &status_file).await.unwrap();
+    let done = store
+        .import_files(&monitor_dir, &status_file)
+        .await
+        .unwrap();
     assert_eq!(done.len(), 3, "3 つとも取り込む: {done:?}");
     assert_eq!(
         store.incident_lines().await.unwrap(),
@@ -310,13 +313,14 @@ async fn answers_from_the_table_match_the_file() {
             lines.push(String::new());
         }
     }
-    lines.push(
-        incident("sep", "exception", now - 10.0, None).replace("例の文", "前\u{2028}後"),
-    );
+    lines.push(incident("sep", "exception", now - 10.0, None).replace("例の文", "前\u{2028}後"));
     let text = format!("{}\n", lines.join("\n"));
     let file = monitor_dir.join(INCIDENTS_FILE);
     std::fs::write(&file, &text).unwrap();
-    store.import_files(&monitor_dir, &status_file).await.unwrap();
+    store
+        .import_files(&monitor_dir, &status_file)
+        .await
+        .unwrap();
 
     let from_table = runtime::incidents_text(Some(store.as_ref()), &dir.path().join("nowhere"))
         .await
@@ -324,7 +328,9 @@ async fn answers_from_the_table_match_the_file() {
         .expect("表に行がある");
     let from_file = runtime::incidents_text(None, &file).await.unwrap().unwrap();
     assert_same_answers(&from_table, &from_file, now);
-    assert!(dashboard::month_to_date_sla_percent(&dashboard::all_incidents(&from_table), now) < 100.0);
+    assert!(
+        dashboard::month_to_date_sla_percent(&dashboard::all_incidents(&from_table), now) < 100.0
+    );
 
     // 要求の 5xx（受けた台が書く）。ファイルにはその場で、表には背景の書き手が書く。
     let before = store.incident_lines().await.unwrap().len();
@@ -365,7 +371,10 @@ async fn the_table_keeps_the_last_2000_lines() {
         format!("{}\n", all.join("\n")),
     )
     .unwrap();
-    store.import_files(&monitor_dir, &status_file).await.unwrap();
+    store
+        .import_files(&monitor_dir, &status_file)
+        .await
+        .unwrap();
     let lines = store.incident_lines().await.unwrap();
     assert_eq!(lines.len(), INCIDENT_MAX_LINES);
     assert_eq!(lines[0], all[100]);
@@ -394,15 +403,29 @@ async fn only_the_leader_patrols() {
         Arc::new(RuntimeStore::new(pool_for(&options).await).with_leader_key(LEADER_TEST_KEY));
     let first_dir = tempfile::tempdir().unwrap();
     let second_dir = tempfile::tempdir().unwrap();
-    let first = admin(first_dir.path(), Some(Arc::clone(&first_store)), 10_000.0, 9_000.0);
-    let second = admin(second_dir.path(), Some(Arc::clone(&second_store)), 10_050.0, 9_500.0);
+    let first = admin(
+        first_dir.path(),
+        Some(Arc::clone(&first_store)),
+        10_000.0,
+        9_000.0,
+    );
+    let second = admin(
+        second_dir.path(),
+        Some(Arc::clone(&second_store)),
+        10_050.0,
+        9_500.0,
+    );
     let mut first_patrol = Patrol::new(&first);
     let mut second_patrol = Patrol::new(&second);
     assert!(!first_patrol.is_active());
 
     first_patrol.step(&first).await;
     assert!(first_patrol.is_active(), "先に来た台が担当になる");
-    let beat = first_store.heartbeat().await.unwrap().expect("担当が心拍を書く");
+    let beat = first_store
+        .heartbeat()
+        .await
+        .unwrap()
+        .expect("担当が心拍を書く");
     assert_eq!(watch::last_seen_of(&beat), Some(10_000.0));
     assert_eq!(count(first_store.pool(), "runtime_import").await, 3);
 
@@ -410,10 +433,20 @@ async fn only_the_leader_patrols() {
     assert!(!second_patrol.is_active(), "2 台目は担当にならない");
     assert_eq!(first_store.heartbeat().await.unwrap(), Some(beat));
     assert!(
-        !second.config().monitor_dir.join(watch::HEARTBEAT_FILE).exists(),
+        !second
+            .config()
+            .monitor_dir
+            .join(watch::HEARTBEAT_FILE)
+            .exists(),
         "担当でない台は心拍を書かない"
     );
-    assert!(first.config().monitor_dir.join(watch::HEARTBEAT_FILE).exists());
+    assert!(
+        first
+            .config()
+            .monitor_dir
+            .join(watch::HEARTBEAT_FILE)
+            .exists()
+    );
 
     first_patrol.release().await;
     assert!(!first_patrol.is_active());
@@ -481,7 +514,10 @@ async fn backup_rows_are_read_from_the_table() {
         status: latest.as_str(),
         stale_after,
     };
-    assert_eq!(backup_series(table(100.0), 3_050.0), (Some(50.0), Some(1.0)));
+    assert_eq!(
+        backup_series(table(100.0), 3_050.0),
+        (Some(50.0), Some(1.0))
+    );
     assert_eq!(backup_series(table(10.0), 3_050.0), (Some(50.0), Some(0.0)));
 }
 
