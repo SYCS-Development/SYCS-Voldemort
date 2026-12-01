@@ -525,6 +525,24 @@ class CiTests(unittest.TestCase):
         self.assertIn("  k8s:\n    name: K8s\n    uses: ./.github/workflows/k8s.yml\n", ci)
         self.assertIn("    needs: [format, python, rust, mutation, k8s]\n", ci)
 
+    def test_the_production_render_follows_the_gate(self):
+        """本番の展開（Portainer が読む deploy/prod）は、main への push で Merge gate のあとにだけ積む。"""
+        ci = read(ROOT / ".github" / "workflows" / "ci.yml")
+        job = ci[ci.index("  k8s-deploy:") : ci.index("  gate:")]
+        self.assertIn("    needs: [gate]\n", job)
+        self.assertIn("github.event_name == 'push' && github.ref == 'refs/heads/main'", job)
+        self.assertIn("      deploy: true\n", job)
+        self.assertIn("      contents: write\n", job)
+        workflow = read(ROOT / ".github" / "workflows" / "k8s.yml")
+        self.assertIn('tools/k8s/render-prod.sh "sha-$GITHUB_SHA"', workflow)
+        self.assertIn("BRANCH: deploy/prod", workflow)
+        # 展開は、イメージの参照のほかは overlay と同じであることと、秘密を入れないことを確かめる。
+        script = read(ROOT / "tools" / "k8s" / "render-prod.sh")
+        self.assertIn("deploy/k8s/overlays/prod-tunnel-cluster", script)
+        self.assertIn('select(.kind == "Secret")', script)
+        self.assertIn('.metadata.name == "sycs-site"', script)
+        self.assertIn("differs from the overlay in more than the image references", script)
+
 
 if __name__ == "__main__":
     unittest.main()

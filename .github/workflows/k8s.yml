@@ -9,23 +9,38 @@ name: K8s
 #
 # 道具は版を決めた単体のバイナリを取ってきて、sha256 を比べてから使う（tools/tailwind/pin.json と同じ考え方。
 # 違えば落ちる）。上げるときは、版と sha256 を一緒に書き換える（sha256 は、それぞれのリリースの checksums）。
+#
+# もう 1 つの受け持ち（render）: 本番の overlay（prod-tunnel-cluster）を 1 枚の YAML に展開する（tools/k8s/render-prod.sh）。
+# Portainer の GitOps が読むもの（Portainer は kustomize を読めない。docs/K8S.ja.md の 10.）。
+#   - pull request（deploy: false）: イメージを :main にして展開し、確かめるだけ（どこにも積まない）
+#   - main への push（ci.yml の K8s deploy。deploy: true）: Merge gate が通ったあと（= Rust の publish が GHCR に
+#     置いたあと）に、イメージをその commit の sha-<コミット> にして展開し、ブランチ deploy/prod の
+#     prod-tunnel-cluster.yaml に積む。中身が変わらなければ積まない
 on:
   workflow_call:
+    inputs:
+      deploy:
+        description: "true なら、展開した YAML を deploy/prod に積む（main への push だけ）"
+        type: boolean
+        default: false
 
-permissions:
-  contents: read
+# 権限は呼ぶ側（ci.yml）のジョブが決める（K8s は読むだけ、K8s deploy だけが contents: write）。ここで
+# permissions を書くと、deploy の書き込みまで読むだけに絞られる。
+
+# 道具の版は、manifests と render で同じものを使う（本番の展開と、CI で確かめたものを同じ道具で作る）。
+env:
+  KUSTOMIZE_VERSION: "5.8.3"
+  KUSTOMIZE_SHA256: "cb9e31198d3f63b44848bd0afc4c8efc56e6cfef9c93a4a39a211940e6decd61"
+  KUBECONFORM_VERSION: "0.8.0"
+  KUBECONFORM_SHA256: "9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883"
+  # 確かめる k8s の版。docs/K8S.ja.md で入れる k3s（v1.37.2+k3s1）と同じ版にする（k3s を上げたら、ここも）。
+  KUBERNETES_VERSION: "1.37.2"
 
 jobs:
   manifests:
     name: k8s manifests
+    if: ${{ !inputs.deploy }}
     runs-on: ubuntu-latest
-    env:
-      KUSTOMIZE_VERSION: "5.8.3"
-      KUSTOMIZE_SHA256: "cb9e31198d3f63b44848bd0afc4c8efc56e6cfef9c93a4a39a211940e6decd61"
-      KUBECONFORM_VERSION: "0.8.0"
-      KUBECONFORM_SHA256: "9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883"
-      # 確かめる k8s の版。docs/K8S.ja.md で入れる k3s（v1.37.2+k3s1）と同じ版にする（k3s を上げたら、ここも）。
-      KUBERNETES_VERSION: "1.37.2"
     steps:
       - name: Check out
         uses: actions/checkout@v7
@@ -68,3 +83,108 @@ jobs:
           done
           # overlay が無くなっていたら（道を変えたのに、ここを直し忘れた）、何も確かめずに通ってしまうので落とす。
           test "$found" -ge 4
+
+  render:
+    name: ${{ inputs.deploy && 'k8s render (push to deploy/prod)' || 'k8s render (check)' }}
+    runs-on: ubuntu-latest
+    env:
+      DEPLOY: ${{ inputs.deploy }}
+      BRANCH: deploy/prod
+      FILE: prod-tunnel-cluster.yaml
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          # 積む前に、deploy/prod の元の commit がこの commit の祖先かを見る（main の履歴が要る）。
+          fetch-depth: 0
+
+      - name: Download kustomize (pinned, sha256-checked)
+        run: |
+          set -eu
+          bin="$RUNNER_TEMP/k8s-tools"
+          mkdir -p "$bin"
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o kustomize.tar.gz \
+            "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2Fv${KUSTOMIZE_VERSION}/kustomize_v${KUSTOMIZE_VERSION}_linux_amd64.tar.gz"
+          echo "${KUSTOMIZE_SHA256}  kustomize.tar.gz" | sha256sum --check -
+          tar -xzf kustomize.tar.gz -C "$bin" kustomize
+          echo "$bin" >> "$GITHUB_PATH"
+
+      - name: Fetch the current deploy/prod
+        # 無ければ（初めての回）空のまま。
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/current"
+          if git fetch --no-tags origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"; then
+            git show "origin/$BRANCH:$FILE" > "$RUNNER_TEMP/current/$FILE" || rm -f "$RUNNER_TEMP/current/$FILE"
+          fi
+          ls -la "$RUNNER_TEMP/current"
+
+      - name: Render (images = :main, check only)
+        if: ${{ !inputs.deploy }}
+        run: bash tools/k8s/render-prod.sh main "$RUNNER_TEMP/$FILE" "$RUNNER_TEMP/current/$FILE"
+
+      - name: Render (images = this commit)
+        # このジョブは Merge gate のあと（Rust の publish が sha-<コミット> を GHCR に置いたあと）に動く。
+        # 置かれていなければ、スクリプトが落ちる。
+        if: ${{ inputs.deploy }}
+        run: bash tools/k8s/render-prod.sh "sha-$GITHUB_SHA" "$RUNNER_TEMP/$FILE" "$RUNNER_TEMP/current/$FILE"
+
+      - name: Validate the rendered YAML
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o kubeconform.tar.gz \
+            "https://github.com/yannh/kubeconform/releases/download/v${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz"
+          echo "${KUBECONFORM_SHA256}  kubeconform.tar.gz" | sha256sum --check -
+          tar -xzf kubeconform.tar.gz -C "$RUNNER_TEMP/k8s-tools" kubeconform
+          kubeconform -strict -summary -kubernetes-version "$KUBERNETES_VERSION" "$RUNNER_TEMP/$FILE"
+
+      - name: Show what would change
+        run: |
+          if [ -f "$RUNNER_TEMP/current/$FILE" ]; then
+            diff -u <(tail -n +2 "$RUNNER_TEMP/current/$FILE") <(tail -n +2 "$RUNNER_TEMP/$FILE") || true
+          else
+            echo "deploy/prod has no $FILE yet (the first render)."
+          fi
+
+      - name: Commit to deploy/prod
+        # deploy/prod には、この 1 枚だけを置く（main とは履歴を分ける。main の保護にも、CI の起動にも掛からない。
+        # workflow のトークンでの push では workflow は動かない）。
+        if: ${{ inputs.deploy }}
+        run: |
+          set -eu
+          current="$RUNNER_TEMP/current/$FILE"
+          if [ -f "$current" ]; then
+            # 1 行目の「# source: <commit>」。もっと新しい commit がもう積んでいれば（遅れて終わった古い run）、積まない。
+            prev=$(sed -n '1s/^# source: //p' "$current")
+            if [ -n "$prev" ] && [ "$prev" != "$GITHUB_SHA" ] && ! git merge-base --is-ancestor "$prev" "$GITHUB_SHA"; then
+              echo "deploy/prod is from $prev, which is not an ancestor of $GITHUB_SHA. A newer commit already rendered; leaving it."
+              exit 0
+            fi
+            # 中身（1 行目の source のほか）が同じなら積まない（Portainer が何も入れ替えない）。
+            if cmp -s <(tail -n +2 "$current") <(tail -n +2 "$RUNNER_TEMP/$FILE"); then
+              echo "No change in the rendered YAML. Nothing to commit."
+              exit 0
+            fi
+          fi
+          tree="$RUNNER_TEMP/deploy-tree"
+          if git rev-parse -q --verify "refs/remotes/origin/$BRANCH" > /dev/null; then
+            git worktree add -q --detach "$tree" "origin/$BRANCH"
+          else
+            # 初めて: main の履歴を持たないブランチにする。
+            git worktree add -q --detach "$tree" HEAD
+            git -C "$tree" checkout -q --orphan "$BRANCH"
+            git -C "$tree" rm -rq --cached .
+            git -C "$tree" clean -fdxq
+          fi
+          cp "$RUNNER_TEMP/$FILE" "$tree/$FILE"
+          git -C "$tree" add "$FILE"
+          git -C "$tree" \
+            -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q \
+            -m "deploy(k8s): prod-tunnel-cluster を main の ${GITHUB_SHA::7} で展開" \
+            -m "CI（run $GITHUB_RUN_ID）が deploy/k8s/overlays/prod-tunnel-cluster を展開したもの。元: $GITHUB_SHA"
+          git -C "$tree" push origin "HEAD:refs/heads/$BRANCH"
+          echo "Pushed $(git -C "$tree" rev-parse HEAD) to $BRANCH." >> "$GITHUB_STEP_SUMMARY"
