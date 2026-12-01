@@ -8,19 +8,32 @@
 //! 行は Python のテキストの読み方と同じに割る（`\n`・`\r\n`・`\r` のどれでも 1 行。末尾の区切りのあとに空の行は
 //! 作らない）。UTF-8 として読めないバイトは U+FFFD（`errors="replace"`。読めない部分ごとに 1 つ）。
 //!
+//! 受け渡しの DB（`sycs_runtime`）の表 `app_log`（[`sycs_core::log_db`]。各アプリが JSONL と同じ行を送る）に `source` の
+//! 行があれば、ファイルより先にそちらを読む（[`db_rows`]。新しいほうから [`SCAN_LIMIT`] 行を古い順に並べ直し、
+//! **ファイルの行と同じ読み方・絞り方に通す**〔[`read_rows`]〕。答えの形は同じ）。同じアプリを何台も動かすと、ほかの
+//! ノードのアプリのファイルは読めないため。表に 1 行も無い・読めない（[`DB_READ_TIMEOUT`] で諦める）ときは、いままで
+//! どおりファイルを読む。表から読んだときの `path` は `app_log:<source>`（画面は使っていない）。台（`instance`）では
+//! まだ絞れない（全部の台の行が、時刻の順に混ざって並ぶ）。
+//!
 //! Python と違うところ: 行の JSON は serde_json で読む（`NaN`・`Infinity`・64 ビットを超える整数の行は、Python と
 //! 読み方が変わる。Python と Rust のロガーはどちらも書かない値）。
 
 use std::collections::{BTreeSet, VecDeque};
 use std::io::Read as _;
 use std::path::Path;
+use std::time::Duration;
 
 use serde_json::{Map, Value};
+use sqlx::PgPool;
+use tracing::debug;
 
 use crate::python;
 
 /// 絞り込みのために遡って読む行数の上限（`_LOG_SCAN_LIMIT`）。
 pub const SCAN_LIMIT: usize = 20_000;
+
+/// 表（`app_log`）から読むのを待つ上限（過ぎたらファイルを読む）。
+pub const DB_READ_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// 重さの並び（`_LOG_LEVEL_ORDER`。表に無いレベルは 0）。
 pub const LEVEL_ORDER: [(&str, i64); 5] = [
@@ -158,7 +171,45 @@ pub fn read(dir: &Path, query: &LogQuery) -> Value {
         ]);
     }
     let raw = tail_lines(&jsonl, SCAN_LIMIT);
-    let rows = parse_rows(&raw);
+    let jsonl_name = format!("{}.jsonl", query.source);
+    structured(query, path_text(dir, &jsonl_name), &raw)
+}
+
+/// 表（`app_log`）から読んだ行（[`db_rows`]。古い順）を、ファイルの JSONL の行と同じに絞った本文。`path` は
+/// [`db_path`]。
+pub fn read_rows(query: &LogQuery, raw: &[String]) -> Value {
+    structured(query, db_path(&query.source), raw)
+}
+
+/// 表から読んだときの `path`（`app_log:<source>`）。
+pub fn db_path(source: &str) -> String {
+    format!("{}:{source}", sycs_core::log_db::TABLE)
+}
+
+/// 表（`app_log`）の `source` の行の、新しいほうから [`SCAN_LIMIT`] 行（古い順。ファイルの末尾を読んだのと同じ並び）。
+/// 1 行も無い・読めない・[`DB_READ_TIMEOUT`] を過ぎたら `None`（ファイルを読む）。
+pub async fn db_rows(pool: &PgPool, source: &str) -> Option<Vec<String>> {
+    let read = sycs_core::log_db::recent_rows(pool, source, SCAN_LIMIT);
+    match tokio::time::timeout(DB_READ_TIMEOUT, read).await {
+        Ok(Ok(rows)) if !rows.is_empty() => Some(rows),
+        Ok(Ok(_)) => None,
+        Ok(Err(e)) => {
+            // 表がまだ無い（どのアプリもまだ書いていない）ときもここへ来る。画面は数秒ごとに読み直すので、警告にはしない
+            // （DB に届かないことは、ログの書き手が 1 分に 1 回知らせる）。
+            debug!("ログの表を読めませんでした（ファイルを読みます）: {e}");
+            None
+        }
+        Err(_) => {
+            debug!("ログの表を読むのに時間がかかりすぎました（ファイルを読みます）");
+            None
+        }
+    }
+}
+
+/// JSONL の行（古い順。末尾の [`SCAN_LIMIT`] 行まで）を絞った本文（ファイルと表で同じ）。
+fn structured(query: &LogQuery, path: String, raw: &[String]) -> Value {
+    let source = Value::String(query.source.clone());
+    let rows = parse_rows(raw);
     // 絞り込む前の全部のカテゴリ（絞ったあとの集合にすると、1 つ選んだとたんに選択肢がそれだけになる）。
     let categories: BTreeSet<String> = rows
         .iter()
@@ -177,10 +228,9 @@ pub fn read(dir: &Path, query: &LogQuery) -> Value {
         .map(|row| Value::Object((*row).clone()))
         .collect();
     let truncated = raw.len() >= SCAN_LIMIT;
-    let jsonl_name = format!("{}.jsonl", query.source);
     python::object(vec![
         ("source", source),
-        ("path", Value::String(path_text(dir, &jsonl_name))),
+        ("path", Value::String(path)),
         ("structured", Value::Bool(true)),
         (
             "categories",

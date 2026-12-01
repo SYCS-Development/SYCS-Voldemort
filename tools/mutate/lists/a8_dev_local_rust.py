@@ -113,15 +113,15 @@ MUTS = [
     ),
     (
         "掃除で期限切れを消さない",
-        D,
-        "        cache.cleanup_expired(now)?;",
-        "        let _ = now;",
+        C,
+        "        blocking(move || files.cleanup_expired(now)).await??;",
+        "        blocking(move || files.entries(now)).await??;",
     ),
     (
         "キャッシュを 1 件消す要求で何も消さない",
-        D,
-        "        cache.delete_entry(&token);",
-        "        let _ = &token;",
+        C,
+        "        blocking(move || files.delete_entry(&token)).await?;",
+        "        let _ = (files, token);",
     ),
     (
         "5 分ちょうどの書きかけも消す",

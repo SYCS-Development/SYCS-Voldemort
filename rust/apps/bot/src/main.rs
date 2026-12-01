@@ -54,6 +54,8 @@ async fn main() -> ExitCode {
         eprintln!("ログの置き場を開けません（{}）: {e}", log_dir.display());
         return ExitCode::FAILURE;
     }
+    // ログを受け渡しの DB の表（app_log）へも送る（ファイルにも書き続ける。sycs_core::log_db）。
+    let _log_db = sycs_core::log_db::attach_from_env(&env);
     let config = match BotConfig::from_env(&env) {
         Ok(config) => config,
         Err(e) => {
@@ -135,6 +137,17 @@ async fn main() -> ExitCode {
         Err(e) => warn!("保存済みの null を取り除けませんでした（このまま続けます）: {e}"),
     }
 
+    // DJAudio の置き場（受け渡しの DB の表。つなぐのは最初に使うとき）。担当の確かめとは別の束。
+    let djaudio_store = match sycs_bot::djaudio::store_from_env(&env) {
+        Ok(store) => store,
+        Err(e) => {
+            error!("DJAudio の置き場（sycs_runtime）の接続先が読めません: {e}");
+            if let Some(leadership) = leadership {
+                release(leadership).await;
+            }
+            return ExitCode::FAILURE;
+        }
+    };
     let state = Arc::new(AppState::new(
         config.clone(),
         pool,
@@ -143,6 +156,7 @@ async fn main() -> ExitCode {
             &config.process_name,
             config.valkey_url.as_deref(),
         )),
+        djaudio_store,
     ));
     let mut client = match Client::builder(&config.token, config::intents())
         .event_handler(Handler::new(Arc::clone(&state)))

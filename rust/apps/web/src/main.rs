@@ -60,6 +60,8 @@ async fn main() -> ExitCode {
         eprintln!("ログの置き場を開けません（{}）: {e}", log_dir.display());
         return ExitCode::FAILURE;
     }
+    // ログを受け渡しの DB の表（app_log）へも送る（ファイルにも書き続ける。sycs_core::log_db）。
+    let _log_db = sycs_core::log_db::attach_from_env(&env);
     let config = match Config::from_process() {
         Ok(config) => config,
         Err(e) => {

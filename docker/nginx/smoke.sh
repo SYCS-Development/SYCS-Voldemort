@@ -136,6 +136,13 @@ fetch "$ADMIN/dlaudio/info/999/$TOKEN"
 status_is 200 "情報"
 grep -q '"remaining_seconds":' "$work/body" || fail "情報: 残り時間が無い"
 
+# 4b. 配信は受け渡しの DB（sycs_runtime）につなげない（ここには Postgres を立てない）。そのときも、古い置き場にある
+#     リンクは上のとおり開け、古い置き場にも無いリンクは 410 ではなく 503 の案内（配信の答えが nginx をそのまま通る）。
+#     表から流す道は docker/stack-smoke.sh が、本物の Postgres で確かめる。
+fetch "$ADMIN/dlaudio/files/999/11111111111111111111111111111111"
+status_is 503 "DB に届かないときの無いリンク"
+grep -q "ファイルの置き場に届きません" "$work/body" || fail "DB に届かないときの無いリンク: 配信の案内のページではない"
+
 # 5. 内側の場所は外から開けない。
 fetch "$ADMIN/_sycs_djaudio/$TOKEN.mp3"
 status_is 404 "内側の場所"

@@ -26,6 +26,8 @@ use tracing::warn;
 
 use crate::env::Env;
 
+pub mod djaudio;
+
 /// URL の userinfo に入れるときに逃がす文字（RFC 3986 の userinfo で使えないもの）。
 const USERINFO: &AsciiSet = &CONTROLS
     .add(b' ')

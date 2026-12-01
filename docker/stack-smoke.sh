@@ -14,7 +14,9 @@
 #   - 初期化のコンテナ（パスワード・利用者の状態と受け渡しの DB）が終わり、ほかが全部起きたままでいる
 #   - 管理画面: nginx を通して、ログイン画面と静的ファイルが返る
 #   - Web: nginx を通して、画面（index.html）・静的ファイル・/health・API・通知の公開鍵が返る。/docs は出さない
-#   - 配信: 置き場のファイルが、nginx を通して落とせる（Rust の配信がリンクを確かめ、nginx が送る）
+#   - 配信: sycs_runtime の表（djaudio_entry・djaudio_chunk）に入れたファイルが、nginx を通して落とせる（Rust の配信が
+#     表から塊ずつ流す。Range が塊の境目をまたいでも合う）。古い置き場のファイルも落とせる（配信がリンクを確かめ、
+#     nginx が送る）
 #   - /metrics: サーバーの中（Netdata の立場）からは読めて、全部のプロセスの死活が 1。**外から来た要求
 #     （X-Forwarded-For に外の IP）は 403**（内部の数を外に出さない）
 #   - 稼働状況ページへ送る係（statuspage-report）: compose の名前のまま、管理画面・Web・/metrics・Postgres に届いて
@@ -35,6 +37,7 @@ PROJECT=sycs-stack-smoke
 ADMIN=http://127.0.0.1:5001
 WEB=http://127.0.0.1:8001
 TOKEN=0123456789abcdef0123456789abcdef
+DB_TOKEN=fedcba9876543210fedcba9876543210
 SERVICES="postgres valkey postgres-backup sycs-voldemort-admin sycs-voldemort-web sycs-voldemort-cdn sycs-voldemort-nginx statuspage-report"
 RUNNING="sycs-voldemort-postgres sycs-voldemort-valkey sycs-voldemort-postgres-backup sycs-voldemort-admin sycs-voldemort-web sycs-voldemort-cdn sycs-voldemort-nginx sycs-voldemort-statuspage-report"
 
@@ -168,7 +171,21 @@ status_is 200 "配信のリンク"
 [ "$(cat "$work/body")" = "ID3-stack-0123456789" ] || fail "配信のリンク: 中身が違う"
 fetch "$ADMIN/dlaudio/files/999/short"
 status_is 404 "形の違う配信のリンク"
-echo "4. 配信: 置き場のファイルが nginx を通して落とせる"
+# 表の札（Bot が入れるのと同じ形。塊は 8 バイトずつ: 「ID3-db-r」「ow-01234」「567」）。表は、上で配信が最初に
+# 尋ねたときに作っている。
+docker exec sycs-voldemort-postgres psql -U metal_user -d sycs_runtime -v ON_ERROR_STOP=1 -q     -c "INSERT INTO djaudio_entry (token, guild_id, title, source_url, filename, extension, size_bytes, chunk_size, expires_at) VALUES ('$DB_TOKEN', '999', 't', 'https://example.invalid/', 'DB Test.mp3', '.mp3', 19, 8, extract(epoch FROM now()) + 3600)"     -c "INSERT INTO djaudio_chunk (token, seq, data) VALUES ('$DB_TOKEN', 0, convert_to('ID3-db-r', 'UTF8')), ('$DB_TOKEN', 1, convert_to('ow-01234', 'UTF8')), ('$DB_TOKEN', 2, convert_to('567', 'UTF8'))"     >/dev/null || fail "表に DJAudio の札を入れられない（配信が表を作っていない？）"
+fetch "$ADMIN/dlaudio/files/999/$DB_TOKEN"
+status_is 200 "表の配信のリンク"
+[ "$(cat "$work/body")" = "ID3-db-row-01234567" ] || fail "表の配信のリンク: 中身が違う: $(head -c 100 "$work/body")"
+grep -qi '^accept-ranges: bytes' "$work/headers" || fail "表の配信のリンク: Accept-Ranges が無い"
+grep -qi '^content-length: 19' "$work/headers" || fail "表の配信のリンク: Content-Length が 19 でない"
+grep -qi '^x-accel-redirect:' "$work/headers" && fail "表の配信のリンク: X-Accel-Redirect が外に出ている"
+fetch "$ADMIN/dlaudio/files/999/$DB_TOKEN" -H 'Range: bytes=6-10'
+status_is 206 "表の配信のリンクの Range"
+[ "$(cat "$work/body")" = "-row-" ] || fail "表の配信のリンクの Range: 中身が違う: $(cat "$work/body")"
+fetch "$ADMIN/dlaudio/files/999/$DB_TOKEN" -H 'Range: bytes=19-'
+status_is 416 "表の配信のリンクの範囲の外"
+echo "4. 配信: 表のファイルと置き場のファイルが nginx を通して落とせる（表は Range も）"
 
 # 5. /metrics。サーバーの中から（Netdata の立場。X-Forwarded-For なし）は読めて、全部のプロセスの死活が 1。
 tries=0

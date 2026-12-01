@@ -1,7 +1,10 @@
-//! 配信するファイルの置き場を読む。Python の `services/djaudio_cache.py` のうち配信が使う分（`get_meta`・
-//! `payload_path`・`content_type_for`・`_delete_entry`）。
+//! 配信するファイルの古い置き場を読む。Python の `services/djaudio_cache.py` のうち配信が使う分（`get_meta`・
+//! `payload_path`・`content_type_for`）。
 //!
-//! 置き場の形は Bot と同じ: ファイルは `<置き場>/<token><拡張子>`、その情報は `<置き場>/<token>.json`（書くのは Bot。
+//! 新しいリンクは受け渡しの DB（`sycs_runtime`）の表にある（`sycs_core::db::djaudio`。[`crate::app`] がまず表を見る）。
+//! ここは、DB へ移す前に作ったリンクが期限まで開けるように残している、古い置き場の読み方。
+//!
+//! 置き場の形は Bot と同じ: ファイルは `<置き場>/<token><拡張子>`、その情報は `<置き場>/<token>.json`（書いたのは Bot。
 //! Rust の Bot は `sycs_bot::djaudio::cache`）。Bot の crate は serenity などを抱えていて配信からは使えないので、
 //! 読む側の分をここに置く（拡張子の並びと型は Bot の `EXTENSIONS` と同じ）。
 //!
@@ -11,7 +14,8 @@
 //! 2. 読めない（ディレクトリなど）・UTF-8 でない → 例外（500。Python もここは拾っていない）
 //! 3. JSON として壊れている → 警告を残して、無い
 //! 4. 本体のファイルが無い → 無い（拡張子は情報の `extension`。無い・空なら `.mp3`）
-//! 5. 期限（`expires_at`。無ければ 0）を過ぎている → 本体と情報を消して、無い
+//! 5. 期限（`expires_at`。無ければ 0）を過ぎている → 無い（**消さない**。Python は消していた。消すのは Bot の
+//!    掃除だけ。配信が先に消すと、Bot がリンクを載せた Discord のメッセージを見つけられずに残していた）
 //!
 //! 情報が辞書でないとき（`[1]` など）や、期限が数でないとき（`"x"`・null）は、Python では例外になる（500）。
 //! その形も [`Crash`] で同じに返す。
@@ -20,7 +24,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value};
-use tracing::{info, warn};
+use tracing::warn;
 
 use crate::python::{truthy, type_name};
 
@@ -156,7 +160,12 @@ impl Cache {
         path.exists().then_some(path)
     }
 
-    /// 情報を返す。Python の `get_meta`（無い・壊れている・本体が無い・期限切れなら無い。期限切れは消す）。
+    /// 情報のファイル（`<token>.json`）があるか（中身は見ない。DB に届かないとき、503 か 410 かを決めるのに使う）。
+    pub fn has_meta(&self, token: &str) -> bool {
+        self.dir.join(format!("{token}.json")).exists()
+    }
+
+    /// 情報を返す。Python の `get_meta`（無い・壊れている・本体が無い・期限切れなら無い。期限切れでも消さない）。
     ///
     /// 戻るのは、期限内で本体のある辞書だけ。期限の比べ方は Python と同じく「今が期限より後なら切れている」
     /// （ちょうどのときは、まだ切れていない）。
@@ -203,27 +212,9 @@ impl Cache {
             }
         };
         if now > expires_at {
-            self.delete_entry(token);
             return Ok(None);
         }
         Ok(Some(map))
-    }
-
-    /// 本体（あり得る拡張子の全部）と情報を消す。Python の `_delete_entry`（無いものは黙って飛ばす）。
-    pub fn delete_entry(&self, token: &str) {
-        for suffix in EXTENSIONS
-            .iter()
-            .map(|(extension, _)| *extension)
-            .chain([".json"])
-        {
-            let path = self.dir.join(format!("{token}{suffix}"));
-            match std::fs::remove_file(&path) {
-                Ok(()) => {}
-                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-                Err(e) => warn!("削除失敗 {}: {e}", path.display()),
-            }
-        }
-        info!("キャッシュ削除: {token}");
     }
 }
 
@@ -252,16 +243,18 @@ mod tests {
         assert_eq!(extension_of(Some(&json!(5))), None);
     }
 
-    /// 期限ちょうどは返し、過ぎたら本体と情報を消すこと。
+    /// 期限ちょうどは返し、過ぎたら返さないこと。過ぎても本体と情報は消さないこと（消すのは Bot の掃除だけ）。
     #[test]
-    fn expired_entries_are_removed() {
+    fn expired_entries_are_kept_for_the_bot() {
         let dir = tempfile::tempdir().unwrap();
         let cache = Cache::new(dir.path());
         std::fs::write(dir.path().join("t.json"), r#"{"expires_at": 100.5}"#).unwrap();
         std::fs::write(dir.path().join("t.mp3"), b"x").unwrap();
         assert!(cache.get_meta("t", 100.5).unwrap().is_some());
         assert!(cache.get_meta("t", 100.6).unwrap().is_none());
-        assert!(!dir.path().join("t.json").exists());
-        assert!(!dir.path().join("t.mp3").exists());
+        assert!(dir.path().join("t.json").exists());
+        assert!(dir.path().join("t.mp3").exists());
+        assert!(cache.has_meta("t"));
+        assert!(!cache.has_meta("u"));
     }
 }

@@ -48,7 +48,7 @@ sycs-text = { workspace = true }
 symphonia = { workspace = true, features = ["wav", "pcm"] }
 # DJAudio の一時ディレクトリ（Python の tempfile.TemporaryDirectory）。
 tempfile = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal", "time", "process", "sync"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal", "time", "process", "sync", "fs"] }
 tokio-tungstenite = { workspace = true, features = ["connect", "handshake", "rustls-tls-webpki-roots"] }
 tracing = { workspace = true }
 # スパムの「同じ内容」の比べ方（本文を NFKC にする。Python の unicodedata.normalize）。sycs-core が既に使っている版。

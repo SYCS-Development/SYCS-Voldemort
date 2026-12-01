@@ -1,7 +1,7 @@
 [package]
 name = "sycs-cdn"
 version = "0.1.0"
-description = "DJAudio-DL の配信（/dlaudio/）。Python の services/djaudio_cdn.py を置き換え、ファイルは nginx に送らせる（X-Accel-Redirect）"
+description = "DJAudio-DL の配信（/dlaudio/）。Python の services/djaudio_cdn.py を置き換え、ファイルは受け渡しの DB から流す（古い置き場のものは nginx に送らせる。X-Accel-Redirect）"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
@@ -13,15 +13,21 @@ workspace = true
 # 版は rust/Cargo.toml の [workspace.dependencies] で決める。
 [dependencies]
 axum = { workspace = true, features = ["http1", "tokio"] }
+# Last-Modified と If-Modified-Since の日付（HTTP の日付の書き方と読み方）。sycs-core が既に使っている版。
+chrono = { workspace = true, features = ["std"] }
+# DB から塊ずつ流す本文（stream::unfold）。Bot が既に使っている版。
+futures-util = { workspace = true, features = ["std"] }
 # 情報の JSON を、書いてある鍵の順のまま読み書きする（Python の dict と同じ順。sycs-core も同じ機能を使っている）。
 serde_json = { workspace = true, features = ["preserve_order"] }
 sycs-core = { workspace = true }
 sycs-web = { workspace = true }
-tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "sync"] }
+tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
 tracing = { workspace = true }
 
 [dev-dependencies]
 # 基準の置いたファイル（16 進）を戻す。Bot が既に使っている版。
 hex = { workspace = true }
+# DB の道のテスト（本物の Postgres。テストごとのスキーマを作る）。
+sqlx = { workspace = true, features = ["runtime-tokio", "postgres"] }
 tempfile = { workspace = true }
-tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "sync"] }
+tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "sync", "time"] }

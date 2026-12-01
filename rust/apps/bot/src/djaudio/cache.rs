@@ -1,4 +1,8 @@
-//! 配信するファイルの置き場。Python の `services/djaudio_cache.py`（Bot が使う分）。
+//! 配信するファイルの古い置き場。Python の `services/djaudio_cache.py`（Bot が使う分）。
+//!
+//! **新しいリンクは、受け渡しの DB（`sycs_runtime`）の表に入れる**（[`sycs_core::db::djaudio`]。[`super::Service`]）。
+//! ここは、DB へ移す前に作ったリンクが期限まで残る間（と、DB の置き場を持たないテスト）のためのもの。古い置き場の
+//! 期限切れの掃除も、ここが続ける（Bot の担当だけ）。
 //!
 //! ファイルは `<置き場>/<token>.mp3`、その情報は `<置き場>/<token>.json`。配信するのは別のプロセス（いまは Python の
 //! CDN。`cdn_main.py`）で、同じ置き場を読む。なので情報の JSON は、Python が書くのと**同じ文字**で書く
@@ -121,31 +125,18 @@ impl Cache {
     }
 
     /// ファイルを置き場へ移して登録し、印を返す。Python の `register_file`（`kind` は `djaudio`）。
+    ///
+    /// 古い置き場へ書くのは、受け渡しの DB の置き場（[`sycs_core::db::djaudio`]）を持たないとき（テスト）だけ。
+    /// 本番の Bot は DB の表へ入れる（[`super::Service`]）。
     pub fn register(&self, entry: &Entry<'_>, token: &str) -> Result<(), String> {
-        let name = entry
-            .file
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let suffix = match name.rfind('.') {
-            Some(i) if i > 0 && i + 1 < name.len() => name[i..].to_lowercase(),
-            _ => String::new(),
-        };
-        let extension = if suffix.is_empty() {
-            ".mp3".to_string()
-        } else {
-            suffix
-        };
-        if !EXTENSIONS.contains(&extension.as_str()) {
-            return Err(format!("配信できない拡張子です: {extension}"));
-        }
+        let extension = extension_of(entry.file)?;
         let dest = self.dir.join(format!("{token}{extension}"));
         move_file(entry.file, &dest)?;
         let size = std::fs::metadata(&dest)
             .map_err(|e| format!("移したファイルを読めませんでした: {e}"))?
             .len();
         let safe_title = sanitize_filename(entry.title, token);
-        let expires_at = now_timestamp() + entry.ttl as f64;
+        let expires_at = expires_at(entry.ttl);
         let meta = json!({
             "token": token,
             "guild_id": entry.guild_id.to_string(),
@@ -289,6 +280,34 @@ impl Cache {
             info!("DJAudio 書き込み中に残った一時ファイル {removed} 件を削除");
         }
     }
+}
+
+/// 登録するファイルの拡張子（小文字にしたもの。無ければ `.mp3`）。配信できない拡張子なら `Err`。Python の
+/// `register_file` の `path.suffix.lower() or ".mp3"`。
+pub fn extension_of(file: &Path) -> Result<String, String> {
+    let name = file
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let suffix = match name.rfind('.') {
+        Some(i) if i > 0 && i + 1 < name.len() => name[i..].to_lowercase(),
+        _ => String::new(),
+    };
+    let extension = if suffix.is_empty() {
+        ".mp3".to_string()
+    } else {
+        suffix
+    };
+    if EXTENSIONS.contains(&extension.as_str()) {
+        Ok(extension)
+    } else {
+        Err(format!("配信できない拡張子です: {extension}"))
+    }
+}
+
+/// 有効期間 `ttl` 秒の期限（いまの時刻に足したもの）。
+pub fn expires_at(ttl: i128) -> f64 {
+    now_timestamp() + ttl as f64
 }
 
 /// 期限を過ぎた登録の、印（文字にしたもの）と、リンクを載せたメッセージ（両方が真のときだけ）。

@@ -76,8 +76,8 @@ MUTS = [
     (
         "空白や日本語の名前でも filename= の形にする",
         A,
-        "    let disposition = if quoted == name {",
-        "    let disposition = if true {",
+        "    if quoted == name {",
+        "    if true {",
     ),
     (
         "ファイル名の前後の空白を落とさない",
@@ -104,18 +104,45 @@ MUTS = [
         "        Ok(_) => Ok(()),",
     ),
     ("期限ちょうどで切れたとみなす", C, "        if now > expires_at {", "        if now >= expires_at {"),
-    ("期限切れを消さない", C, "            self.delete_entry(token);", "            let _ = token;"),
+    # 期限切れを消さないのは、DJAudio を DB へ移したときから決まり（消すのは Bot だけ）。消さないことは基準の
+    # 「残ったファイル」と DB の道のテストが見る。
     (
-        "UTF-8 でない情報を、置き換えて読む（Python は 500）",
+        "期限切れを古い置き場で 410 にしない",
         C,
-        "String::from_utf8(bytes)",
-        "Ok::<String, std::string::FromUtf8Error>(String::from_utf8_lossy(&bytes).into_owned())",
+        "            return Ok(None);\n        }\n        Ok(Some(map))",
+        "        }\n        Ok(Some(map))",
     ),
     (
-        "拡張子の大文字小文字を問わない（Python は .MP3 を配信できない拡張子とみなす）",
-        C,
-        "                .find(|(known, _)| *known == text.as_str())",
-        "                .find(|(known, _)| known.eq_ignore_ascii_case(text))",
+        "末尾からの Range を 1 バイト多く返す",
+        A,
+        "            start: size - suffix.min(size),",
+        "            start: (size - suffix.min(size)).saturating_sub(1),",
+    ),
+    ("a > b の Range を全部にせず読む", A, "    if end < start {", "    if end < start && start == 0 {"),
+    ("範囲の外を 416 にしない", A, "    if start >= size {", "    if start > size {"),
+    (
+        "ETag の大きさを 10 進で書く",
+        A,
+        '    format!("\\"{modified:x}-{size:x}\\"")',
+        '    format!("\\"{modified:x}-{size}\\"")',
+    ),
+    (
+        "If-None-Match が合わなくても If-Modified-Since を見る",
+        A,
+        "        return etag_listed(list, etag);",
+        "        if etag_listed(list, etag) {\n            return true;\n        }",
+    ),
+    (
+        "弱い ETag も If-Range で通す",
+        A,
+        "        Some(value) if value.starts_with('\"') => value == etag,",
+        "        Some(value) if value.starts_with('\"') || value.starts_with('W') => value.ends_with(etag),",
+    ),
+    (
+        "DB に届かないときも、古い置き場に無いリンクを 410 にする",
+        A,
+        "503, Some(page::LINK_UNAVAILABLE)",
+        "410, Some(page::LINK_EXPIRED)",
     ),
     (
         "text/html も求める相手にも JSON を返す",

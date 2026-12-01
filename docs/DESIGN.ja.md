@@ -43,12 +43,13 @@ Rust へ移した。Rust のコードの説明に「Python の `services/xxx.py`
 Discord ──▶ Bot（rust/apps/bot）
               ├─ 設定・利用者の状態・依頼の表 ──▶ Postgres（user_state_audit）
               ├─ 死活と数 ─────────────────────▶ Valkey
-              └─ DJAudio のファイル・ログ ─────▶ /app/data
+              ├─ DJAudio のファイル ────────────▶ Postgres（sycs_runtime）
+              └─ ログ ─────────────────────────▶ /app/data
 
 ブラウザ ──▶ nginx :5001 ─┬─▶ 管理画面（rust/apps/admin） ──▶ Postgres（user_state_audit）・Valkey
                           ├── /static/ は nginx が返す（イメージに焼き込んだ webapp_admin/static）
-                          └─▶ /dlaudio/ … 配信（rust/apps/cdn）がリンクを確かめ、
-                                          ファイルは nginx が /app/data/djaudio_cache から送る
+                          └─▶ /dlaudio/ … 配信（rust/apps/cdn）がリンクを確かめ、Postgres（sycs_runtime）の
+                                          表から流す（DB へ移す前のリンクは、nginx が /app/data/djaudio_cache から送る）
 
 ブラウザ ──▶ nginx :8001 ─┬─▶ /api/…・/health … Web（rust/apps/web） ──▶ Postgres（metal_prices）・Valkey
                           └── /・/static/・/sw.js・/manifest.webmanifest は nginx が返す
@@ -147,10 +148,10 @@ compose（いまの本番、1 台）と k8s（k3s。複数のノードへ分け�
 
 | 置き場 | 中身 | 読み書きする側 |
 |---|---|---|
-| `data/djaudio_cache/` | 配信するファイルと `<token>.json` の情報 | Bot が書き、配信が確かめて nginx が送る。開発者パネルが一覧・削除 |
+| `data/djaudio_cache/` | DB へ移す前に作った、配信するファイルと `<token>.json` の情報（新しいものは `sycs_runtime` の `djaudio_entry`・`djaudio_chunk` 表。→ 2.2・8節） | 期限まで、配信が確かめて nginx が送る。期限切れは Bot が消す。開発者パネルが一覧・削除。もう誰も書かない（DJAudio のその 2 で、nginx と配信のマウントごと外す） |
 | `data/admin_monitor/heartbeat.json`・`incidents.jsonl` | 管理画面の死活とインシデントの写し（正は `sycs_runtime` の `monitor_heartbeat`・`admin_incident` 表。→ 2.2・6.6） | 管理画面（書き続ける。表に行が無い・届かないときと、古い版へ戻したときに読まれる。最初の巡回で 1 回だけ表へ取り込む） |
 | `data/.admin_session_secret` | セッション署名キーの写し（正は `user_state_audit` の `admin_session_secret` 表。→ 2.2） | 管理画面（表が空なら取り込む。無ければ表の鍵で作る。古い版へ戻すときに読まれる） |
-| `data/logs/` | 各プロセスのログ（日付で1日1ファイル・既定10年保管・回した分は gzip。`sycs_core::log`） | それぞれ |
+| `data/logs/` | 各プロセスのログ（日付で1日1ファイル・既定10年保管・回した分は gzip。`sycs_core::log`）。Bot・管理画面・Web は同じ JSONL の行を `sycs_runtime` の `app_log` 表へも送る（→ 2.2） | それぞれ |
 | `data/settings.json` | 2026-11-25 より前の設定の置き場の名残。**どのプロセスも読まない**（→ 2.3） | — |
 
 `data/` は Docker のボリューム `app_data` で、Bot・管理画面・Web・配信に `/app/data` として付く（nginx と
@@ -205,6 +206,26 @@ compose（いまの本番、1 台）と k8s（k3s。複数のノードへ分け�
   `djaudio_chunk`・`djaudio_entry`（数日で消える音声。また作れる）と `app_log*`（ログ。保持が長く巨大）。
   ファイルだったころ、置き場の `djaudio_cache/` と `logs/` をバックアップから外していたのと同じ理由で、
   DB へ移しても毎日のダンプを膨らませない。戻したあとは、その表が空になるだけ（[BACKUP.ja.md](BACKUP.ja.md) の 1.）
+- **ログ `app_log`**（`rust/crates/sycs-core/src/log_db.rs`）: Bot・管理画面・Web が、`data/logs/<名前>.jsonl` に書くのと
+  同じ 1 行を `row` にそのまま入れて送る（ほかに `time`・`id`・`source`〔ファイルの名前〕・`instance`〔`HOSTNAME`〕・
+  `level`・`level_no`・`category`・`logger`）。**ファイルにも書き続ける。** UTC の日ごとに区分けし（`app_log_pYYYYMMDD`。
+  境目に当たらない行は `app_log_default`）、索引は `(source, time DESC, id DESC)`。期限を過ぎた日は区分けごと落とす
+  （行を 1 つずつ消すより軽く、表が膨らんだまま残らない）。書く側は上限つきの列（1 万行）に入れるだけで待たず、
+  背景の書き手が 1 秒ごと・500 行ごとにまとめて足す（`UNNEST`）。あふれた分と、3 回試して届かなかった分は捨てて、
+  1 分に 1 回まで知らせる（ファイルにだけ出る）。**書き手自身と sqlx のログは送らない**（DB が落ちたときに、
+  書けないという知らせで自分を詰まらせない）。束ができる前のログは列に溜める。今日と明日の区分けを作るのと、
+  `LOG_DB_RETENTION_DAYS`（既定 30）日より前の日を落とすのは、管理画面の担当 1 台（advisory lock。鍵 721045801）が
+  1 日 1 回（区分けを作るときに、その日の行を `app_log_default` から移す。管理画面が止まっていても、行は
+  `app_log_default` に入るので失われない）。開発者パネルは、表にその `source` の行があれば表の新しい 20000 行を
+  古い順に並べ直し、ファイルの行と同じ読み方・絞り方に通す（無い・3 秒で読めなければファイル）。台（`instance`）では
+  まだ絞れない。配信（cdn）は、まだ送らない（DB の設定を持っていない）
+
+- **DJAudio `djaudio_entry`・`djaudio_chunk`**（`rust/crates/sycs-core/src/db/djaudio.rs`）: 配信するファイル。札
+  （`djaudio_entry`。いままでの `<token>.json` の項目〔印・`guild_id`・題・元の URL・ファイル名・拡張子・種類・期限・
+  リンクを載せたメッセージ〕と、大きさ・塊の大きさ・作った時刻）と、本体を 1MiB ずつに切った塊（`djaudio_chunk`。
+  `ON DELETE CASCADE`・`STORAGE EXTERNAL`）。Bot が札と塊を 1 つの取引で入れ、配信が読み、**消すのは Bot の担当だけ**
+  （期限切れと、合計の上限 `DJAUDIO_CACHE_MAX_TOTAL_BYTES` を超えた分。→ 8節）。表を作るときの advisory lock の鍵は
+  721045901
 
 担当を 1 つに決める仕組み（advisory lock。→ 3.2）は `sycs_core::leader` にあり、Web のほかのアプリも
 同じ形で使える（Bot はこれで、ゲートウェイにつなぐのを 1 つにしている。→ 4.5）。
@@ -220,6 +241,8 @@ compose（いまの本番、1 台）と k8s（k3s。複数のノードへ分け�
 | `bot_settings_guild`・`bot_settings_state` | Bot と管理画面（`sycs_core::settings::ensure_tables`） | 起動して設定を読む前 |
 | `admin_session_secret` | 管理画面（`rust/apps/admin/src/secret.rs`） | 起動のとき（環境変数の鍵が無ければ） |
 | `web_vapid_key` | Web（`rust/apps/web/src/push/vapid_table.rs`） | 起動のとき（環境変数の鍵が無く、自動で作るとき）。`IF NOT EXISTS` |
+| `app_log`・`app_log_default`（`sycs_runtime`） | Bot・管理画面・Web（`sycs_core::log_db` の `ensure_schema`） | 最初にログを書くとき。`IF NOT EXISTS` を、取引の advisory lock（鍵 721045802）の中で。日ごとの区分け（`app_log_pYYYYMMDD`）は管理画面の担当（鍵 721045801）が 1 日 1 回、今日と明日の分 |
+| `djaudio_entry`・`djaudio_chunk`（`sycs_runtime`） | Bot・配信・管理画面（`sycs_core::db::djaudio` の `Store::ensure_schema`） | 最初に使うとき。`IF NOT EXISTS` を、取引の advisory lock（鍵 721045901）の中で。塊の列は、まだ EXTERNAL でなければ `SET STORAGE EXTERNAL` |
 | `monitor_heartbeat`・`admin_incident`・`backup_run`・`runtime_import`（`sycs_runtime`） | 管理画面（`rust/apps/admin/src/monitor/runtime.rs`）。`backup_run` はバックアップ（`docker/postgres-backup.sh`）も | 最初に使うとき。`IF NOT EXISTS` を、取引の advisory lock（鍵 721045602）の中で（同時に作りに行っても落ちない）。`backup_run` の文は 2 か所にあり、同じであることを管理画面のテストが確かめる |
 
 どのアプリも、ほかのアプリを待たずに立ち上がれるようにするため（Bot だけを別ホストで動かす構成でも、
@@ -866,21 +889,40 @@ Discord の bot は1ギルドにつき音声接続を**1本**しか持てない�
   djaudio_meta.rs             Deezer の公開 API でメタデータを補完し、ID3 タグを書き直す
         │                     （ISRC があれば完全一致、無ければ媒体別クエリ）
         ▼
-  djaudio/cache.rs            トークン発行、guild_id と TTL を紐づけ
-        │
+  djaudio/mod.rs（Service）   トークン発行、guild_id と TTL を紐づけ、sycs_runtime の表へ入れる
+        │                     （札と 1MiB の塊を 1 つの取引で。sycs_core::db::djaudio）
         ▼
-  /dlaudio/files/<guild_id>/<token>   配信（rust/apps/cdn）が確かめ、nginx がファイルを送る
+  /dlaudio/files/<guild_id>/<token>   配信（rust/apps/cdn）が確かめ、表から塊ずつ流す
 ```
 
 Bot のイメージには apt の ffmpeg と、GitHub から取った yt-dlp（Python ごと固めた実行ファイル）と deno が入る
 （`docker/bot-rs.Dockerfile`）。yt-dlp は起動のたびに中の部品を `/tmp` に書き出して読み込むので、compose の
 Bot の `/tmp` は `exec` つきにしてある（`noexec` だと全部失敗する。2026-11-29 に本番で起きた）。
 
-配信（`rust/apps/cdn`）は Bot に依存しない。置き場（`DJAUDIO_CACHE_DIR`。Bot と同じボリューム）の
-`<token>.json` を読んで確かめるだけで、ファイルの中身は送らない（→ 1節）。
+**置き場は `sycs_runtime` の表**（`djaudio_entry`・`djaudio_chunk`。→ 2.2）。同じアプリを別のノードに置いても、
+どの配信からも同じものが見える（ボリュームを分け合わなくてよい）。
+
+- **入れる（Bot）**: できた MP3 を一時ファイルから 1MiB ずつ読み、札と塊を 1 つの取引で入れて、一時ファイルを消す。
+  1 ファイルの上限（`DJAUDIO_MAX_FILE_BYTES`。既定 200MiB）を超えるものは入れず、「⚠️ ファイルが大きすぎて配信
+  できぬ（上限 200MB）。…」と返す（yt-dlp の `--max-filesize` は使わない。変換の前の大きさで見るので、できる MP3 の
+  大きさと合わない）。リンクを載せたメッセージは、送ったあとで札に書き足す（UPDATE）
+- **流す（配信。`rust/apps/cdn`。Bot に依存しない）**: 確かめの順は 印の形（404）→ 札（無ければ古い置き場へ）→
+  期限（410）→ guild_id（403）。塊を 1 つずつ短い問い合わせで読んで流す（遅い相手でも DB の接続を持ち続けない）。
+  見出しは Content-Type・Content-Disposition・Content-Length・`Accept-Ranges: bytes`・ETag（nginx と同じ形
+  `"<作った時刻の16進>-<大きさの16進>"`）・Last-Modified・`X-Accel-Buffering: no`（nginx に溜めさせない）。Range は
+  1 区間（`a-b`・`a-`・`-n`。範囲の外は 416 と `Content-Range: bytes */<大きさ>`。複数の区間は 200 で全部）、
+  If-None-Match・If-Modified-Since で 304、If-Range も見る。HEAD は 405（Python の配信と同じ）。
+  **期限切れでも消さない**（410 を返すだけ）。`sycs_runtime` に届かなければ、古い置き場に無いリンクは 503 の案内
+- **消す（Bot の担当だけ）**: 60 秒ごとに、期限を過ぎた札と、合計が `DJAUDIO_CACHE_MAX_TOTAL_BYTES`（既定 5GiB）を
+  超えた分（期限の遠いものから数えて、収まらない期限の近いもの）を、リンクを載せた Discord のメッセージを先に消して
+  から消す（塊は CASCADE）。回すのは Discord につないだ Bot（担当。→ 4.5）だけ。開発者パネルの「期限切れを掃除」は、
+  表の分を依頼（`djaudio_cache`）で Bot へ回す。合計の上限は 60 秒ごとに見るので、その間に入れた分だけ超えうる
+- **古い置き場**（`DJAUDIO_CACHE_DIR`。DB へ移す前に作ったリンク）: 期限まで、配信が `<token>.json` を読んで確かめ、
+  `X-Accel-Redirect` で nginx に送らせる（中身は送らない。→ 1節）。期限切れは Bot が消す。古いリンクが全部切れたら
+  （その 2）、nginx の `/_sycs_djaudio/` と `app_data` のマウントを外す
 
 アクセス制御はトークン（uuid4）と guild_id の照合。期限切れは 410、別ギルドは
-403、そもそも無いものは 404 を返す。TTL を過ぎたファイルは Bot が 60 秒ごとに消す。
+403、そもそも無いものは 404 を返す。
 
 ---
 

@@ -41,7 +41,7 @@
 |---|---|
 | `logs/` | 保持 10 年で巨大。消えても運用は続けられる |
 | `djaudio_cache/` | 再取得できる |
-| `sycs_runtime` の `djaudio_chunk`・`djaudio_entry` の中身 | DJAudio の音声（数日で消える。再取得できる）。`djaudio_cache/` を外すのと同じ。表の形は入るので、戻すと空の表になる |
+| `sycs_runtime` の `djaudio_chunk`・`djaudio_entry` の中身 | DJAudio の音声（数日で消える。再取得できる。いまの DJAudio の置き場はこの表）。`djaudio_cache/` を外すのと同じ。表の形は入るので、戻すと空の表になる（戻す前に出ていたリンクは 410 になり、そのリンクを載せた Discord のメッセージは Bot が見つけられないので消えずに残る。手で消すか、そのままにする） |
 | `sycs_runtime` の `app_log*` の中身 | ログ（日ごとに分けた表）。`logs/` を外すのと同じ。表の形は入る |
 | `postgres_password` | 空のクラスタへ戻すときは新しいものを振るので要らない。持ち出す tar に秘密を増やすだけになる |
 

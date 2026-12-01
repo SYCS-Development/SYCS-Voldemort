@@ -110,12 +110,15 @@ docker compose up -d
 | `USER_STATE_CLEANUP_INTERVAL_SECONDS` | 任意 | 古い履歴削除の実行間隔秒（既定 `21600`） |
 | `GUILD_SETTINGS_ABANDONED_AFTER_DAYS` | 任意 | 放棄されたギルド設定を掃除するまでの日数（既定 `3650` ＝10年）。**Bot がそのサーバーに居ないこと**と併せて両方を満たしたときだけ消す。居るサーバーの設定は何年経っても消えない |
 | `LOG_RETENTION_DAYS` | 任意 | `data/logs/` の保管日数（既定 `3650` ＝10年）。日付で1日1ファイルに回し、回した分は gzip で畳む。減らしても即座には消えず、次に日付が変わったときの掃除で超過分がまとめて消える |
+| `LOG_DB_RETENTION_DAYS` | 任意 | （管理画面が読む）`sycs_runtime`（`RUNTIME_POSTGRES_DB`）の表 `app_log` に置くログの期限（日数。既定 `30`、下限 `1`）。Bot・管理画面・Web は、`data/logs/` に書くのと同じ JSONL の行を、この表へも送る（開発者パネルの「ログ」は表に行があれば表を読む。[DESIGN.ja.md](DESIGN.ja.md) の 2.2）。表は UTC の日ごとに区分けし、今日と明日の区分けを作るのと、これより前の日を区分けごと落とすのは、管理画面の担当 1 台が 1 日 1 回。ファイルの保管（`LOG_RETENTION_DAYS`）とは別。縮めると、次の手入れ（日付が変わってから最初の確かめ、または管理画面の起動）で超えた日がまとめて消える |
 | `BOT_STATUS_INTERVAL_SECONDS` | 任意 | ステータス欄（Ping・CPU・MEM）を書き換える間隔（既定 `20`、下限 `5`）。変わったときだけ送る |
 | `BOT_SYNC_COMMANDS` | 任意 | 起動のたびにスラッシュコマンドの定義を Discord に登録し直すか（既定 `true`） |
 | `METRICS_REPORT_INTERVAL_SECONDS` | 任意 | 死活と数を Valkey へ置く間隔（既定 `30`、下限 `1`。管理画面・Web・配信も同じ変数） |
 | `TRUSTED_PROXY_CIDRS` | 任意 | （管理画面・Web・配信が読む。Bot は読まない）`X-Forwarded-For` を信じてよいプロキシの帯域（既定 `127.0.0.1/32,::1/128,172.16.0.0/12`）。既定に Docker のブリッジ帯域が入っているのは、compose 構成ではプロキシから見た接続元がブリッジゲートウェイ（`172.19.0.1` 等）になるため。**LAN でよく使う `192.168.0.0/16` と `10.0.0.0/8` は入れていません**（ポートを公開するので、同じ LAN から直接叩いて偽装できてしまうため）。その構成なら明示してください。信頼していない相手から `X-Forwarded-For` が来たときは、何を足せばよいかを1回だけ警告に出します。|
 | `DJAUDIO_BASE_URL` | DJAudio時推奨 | MP3 配信 URL ベース。未設定時は `http://localhost:5001` になり配信リンクが外部から開けなくなるため、本番では必ず外部到達可能な URL を設定すること（未設定/localhostのままだと起動時ログと `/djaudio status` に警告が出る） |
 | `DJAUDIO_FFMPEG_PATH` | 任意 | ffmpeg 実行ファイルを明示指定（イメージには apt の ffmpeg が入っているので、ふつうは要らない） |
+| `DJAUDIO_MAX_FILE_BYTES` | 任意 | DJAudio の 1 ファイルの上限（バイト。既定 `209715200`＝200MiB、下限 `1`）。できた MP3 がこれを超えたら、配信に入れず「ファイルが大きすぎて配信できぬ（上限 …MB）」と返す |
+| `DJAUDIO_CACHE_MAX_TOTAL_BYTES` | 任意 | DJAudio の置き場（`sycs_runtime` の表）の合計の上限（バイト。既定 `5368709120`＝5GiB、下限 `1`）。超えたら、Bot の 60 秒ごとの掃除で、期限の近いものから、リンクを載せた Discord のメッセージごと消す。`DJAUDIO_MAX_FILE_BYTES` より小さくしないこと |
 | `TTS_BASE_URL` | TTS使用時必須 | macOS TTS API サーバーの URL（既定 `http://localhost:8080`） |
 | `METALPRICE_CACHE_TTL_SECONDS` | 任意 | 金属価格APIの呼び出し結果をキャッシュする秒数（既定 `1800` = 30分）。無料枠APIの呼び出し過多を防ぐ |
 
@@ -217,7 +220,13 @@ advisory lock を取れた 1 つだけが定期の仕事を受け持ちます（
   - 全ノードで同じ `ADMIN_FLASK_SECRET_KEY` を明示設定（しないと、ノードごとに別の鍵になりログインが切れる）
   - 回数の制限は、ノードごとに数えることになる（上限が実質その倍通る）
 - DJAudio-DL を複数ノードで使う場合:
-  - `DJAUDIO_CACHE_DIR` を共有ストレージにする（または配信ノードを固定）
+  - ファイルは `sycs_runtime` の表にあるので、Bot・配信が同じ `sycs_runtime` につないでいれば、どのノードの配信からも
+    開ける（配信は何台並べてもよい。期限切れを消すのは Discord につないだ Bot の担当だけ）
+  - DB へ移す前に作ったリンク（`DJAUDIO_CACHE_DIR` の古い置き場）が残っている間だけは、nginx と配信を古い置き場の
+    ボリュームと同じノードに置く（古いリンクが全部期限切れになれば要らない）
+  - 配信（`sycs-voldemort-cdn`）は、Bot と同じ `POSTGRES_HOST`・`POSTGRES_PORT`・`POSTGRES_USER`・`POSTGRES_PASSWORD_FILE`
+    と `RUNTIME_POSTGRES_DB` で `sycs_runtime` につなぐ（compose では渡してある）。届かなくても起動は止めず、その間は
+    古い置き場に無いリンクに 503 の案内を返す
 
 ---
 ### 5.5 nginx（`sycs-voldemort-nginx`。`docker/nginx/`）

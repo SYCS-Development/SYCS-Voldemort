@@ -34,6 +34,12 @@ pub const TIMED_OUT: &str = "⚠️ タイムアウトしたぞ。時間をお�
 /// 失敗の返信。
 pub const FAILED: &str = "⚠️ ダウンロードに失敗した。URL を確認して再試行せよ。";
 
+/// 1 ファイルの上限（`DJAUDIO_MAX_FILE_BYTES`）を超えたときの返信（上限は MB〔1MiB〕に切り上げて見せる）。
+pub fn too_large_notice(limit_bytes: u64) -> String {
+    let mb = limit_bytes.div_ceil(1024 * 1024);
+    format!("⚠️ ファイルが大きすぎて配信できぬ（上限 {mb}MB）。もっと短いものを指定せよ。")
+}
+
 /// 進み具合のリアクション。
 pub const WORKING: &str = "⏳";
 /// 済んだ。
@@ -103,6 +109,35 @@ pub trait Outlet: Sync {
 /// できたファイル（題と印）。
 pub type Results = Vec<(String, String)>;
 
+/// 落として登録できなかったわけ。
+#[derive(Debug)]
+pub enum DownloadError {
+    /// できたファイルが 1 ファイルの上限（`DJAUDIO_MAX_FILE_BYTES`）より大きい（配信に入れない）。
+    TooLarge {
+        /// 上限（バイト）。
+        limit_bytes: u64,
+    },
+    /// それ以外（yt-dlp の失敗・置き場に入れられない など。文はログに残す）。
+    Other(String),
+}
+
+impl std::fmt::Display for DownloadError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::TooLarge { limit_bytes } => {
+                write!(f, "ファイルが上限（{limit_bytes} バイト）より大きい")
+            }
+            Self::Other(e) => f.write_str(e),
+        }
+    }
+}
+
+impl From<String> for DownloadError {
+    fn from(e: String) -> Self {
+        Self::Other(e)
+    }
+}
+
 /// URL を落として登録する口。Python の `_download_and_register`（テストでは台本どおりに答える偽物）。
 pub trait Downloader: Sync {
     /// URL を落として登録し、題と印を返す。
@@ -111,9 +146,9 @@ pub trait Downloader: Sync {
         url: &str,
         guild_id: u64,
         cache_ttl: i128,
-    ) -> impl Future<Output = Result<Results, String>> + Send;
+    ) -> impl Future<Output = Result<Results, DownloadError>> + Send;
     /// 登録に、リンクを載せたメッセージを書き足す（Python の `update_discord_message`。失敗は警告だけ）。
-    fn record_message(&self, token: &str, sent: Sent);
+    fn record_message(&self, token: &str, sent: Sent) -> impl Future<Output = ()> + Send;
 }
 
 /// 拾った投稿。
@@ -342,32 +377,30 @@ async fn process_url<O: Outlet, D: Downloader>(
     let _processing = Processing { state, key };
 
     let outcome = try_process(state, outlet, downloader, post, url, settings).await;
-    let notice = match outcome {
+    let (notice, what) = match outcome {
         Ok(()) => return Ok(()),
         Err(Failure::TimedOut) => {
             error!("タイムアウト [{url}]");
-            TIMED_OUT
+            (TIMED_OUT.to_string(), "タイムアウト通知")
+        }
+        Err(Failure::TooLarge(limit_bytes)) => {
+            error!(
+                "処理失敗 [{url}]: ファイルが上限（{limit_bytes} バイト）より大きいので配信しない"
+            );
+            (too_large_notice(limit_bytes), "失敗通知")
         }
         Err(Failure::Other(e)) => {
             error!("処理失敗 [{url}]: {e}");
-            FAILED
+            (FAILED.to_string(), "失敗通知")
         }
     };
     let tell = async {
         remove_reaction_safe(outlet, WORKING).await?;
         add_reaction_safe(outlet, FAILED_MARK).await?;
-        outlet
-            .reply(Some(notice.to_string()), None)
-            .await
-            .map(|_| ())
+        outlet.reply(Some(notice), None).await.map(|_| ())
     };
     match tell.await {
         Err(DiscordError::Refused(e)) => {
-            let what = if notice == TIMED_OUT {
-                "タイムアウト通知"
-            } else {
-                "失敗通知"
-            };
             warn!("[DJAudio] {what}を送れませんでした [{url}]: {e}");
             Ok(())
         }
@@ -375,15 +408,25 @@ async fn process_url<O: Outlet, D: Downloader>(
     }
 }
 
-/// 片付けの失敗（時間切れか、それ以外か）。
+/// 片付けの失敗（時間切れか、大きすぎるか、それ以外か）。
 enum Failure {
     TimedOut,
+    TooLarge(u64),
     Other(String),
 }
 
 impl From<DiscordError> for Failure {
     fn from(e: DiscordError) -> Self {
         Self::Other(e.to_string())
+    }
+}
+
+impl From<DownloadError> for Failure {
+    fn from(e: DownloadError) -> Self {
+        match e {
+            DownloadError::TooLarge { limit_bytes } => Self::TooLarge(limit_bytes),
+            DownloadError::Other(e) => Self::Other(e),
+        }
     }
 }
 
@@ -411,8 +454,7 @@ async fn try_process<O: Outlet, D: Downloader>(
             downloader.download(url, post.guild_id, settings.cache_ttl),
         )
         .await
-        .map_err(|_| Failure::TimedOut)?
-        .map_err(Failure::Other)?
+        .map_err(|_| Failure::TimedOut)??
     };
     remove_reaction_safe(outlet, WORKING).await?;
     add_reaction_safe(outlet, DONE).await?;
@@ -446,7 +488,7 @@ async fn try_process<O: Outlet, D: Downloader>(
         }
     };
     for (_, token) in &results {
-        downloader.record_message(token, sent);
+        downloader.record_message(token, sent).await;
     }
     info!(
         "完了 guild={} [{}]: {} ファイル",
@@ -455,4 +497,23 @@ async fn try_process<O: Outlet, D: Downloader>(
         results.len()
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 大きすぎたときの返信は、上限を MB（1MiB）に切り上げて見せること。
+    #[test]
+    fn the_too_large_notice_shows_the_limit_in_mb() {
+        assert_eq!(
+            too_large_notice(209_715_200),
+            "⚠️ ファイルが大きすぎて配信できぬ（上限 200MB）。もっと短いものを指定せよ。"
+        );
+        assert!(too_large_notice(1).contains("上限 1MB"));
+        let failure = Failure::from(DownloadError::TooLarge { limit_bytes: 5 });
+        assert!(matches!(failure, Failure::TooLarge(5)));
+        let other = Failure::from(DownloadError::from("x".to_string()));
+        assert!(matches!(other, Failure::Other(ref e) if e == "x"));
+    }
 }

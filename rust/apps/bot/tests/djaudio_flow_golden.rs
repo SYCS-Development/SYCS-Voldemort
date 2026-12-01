@@ -14,7 +14,8 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use serenity::all::CreateEmbed;
 use sycs_bot::djaudio::flow::{
-    self, DiscordError, Downloader, Outlet, OutputChannel, Post, Results, Sent, State,
+    self, DiscordError, DownloadError, Downloader, Outlet, OutputChannel, Post, Results, Sent,
+    State,
 };
 use sycs_bot::djaudio::settings::{self, Defaults};
 
@@ -128,7 +129,12 @@ struct FakeDownloads<'a> {
 }
 
 impl Downloader for FakeDownloads<'_> {
-    async fn download(&self, url: &str, guild_id: u64, cache_ttl: i128) -> Result<Results, String> {
+    async fn download(
+        &self,
+        url: &str,
+        guild_id: u64,
+        cache_ttl: i128,
+    ) -> Result<Results, DownloadError> {
         assert_eq!(guild_id, GUILD);
         self.effects
             .lock()
@@ -140,7 +146,7 @@ impl Downloader for FakeDownloads<'_> {
             tokio::time::sleep(Duration::from_secs(4)).await;
         }
         if let Some(error) = plan["error"].as_str() {
-            return Err(error.to_string());
+            return Err(error.to_string().into());
         }
         let results = match plan["results"].as_array() {
             Some(list) => list
@@ -157,7 +163,7 @@ impl Downloader for FakeDownloads<'_> {
         Ok(results)
     }
 
-    fn record_message(&self, token: &str, sent: Sent) {
+    async fn record_message(&self, token: &str, sent: Sent) {
         self.effects
             .lock()
             .unwrap()
