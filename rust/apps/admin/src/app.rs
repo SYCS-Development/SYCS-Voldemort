@@ -40,6 +40,7 @@ use tracing::{error, warn};
 use crate::errors::{self, ErrorPage, Failure, HttpError, Pages};
 use crate::metrics::{AdminMetrics, Clock, Incidents, Snapshot};
 use crate::monitor::Monitor;
+use crate::monitor::runtime::{self, RuntimeStore};
 use crate::python;
 use crate::ratelimit::{self, Limiter};
 use crate::routing::{self, Found, Route};
@@ -410,6 +411,7 @@ pub struct AdminApp {
     pages: Arc<dyn Pages>,
     users: Arc<dyn UserStates>,
     monitor: Arc<Monitor>,
+    runtime: Option<Arc<RuntimeStore>>,
     sql: SqlEditor,
 }
 
@@ -442,9 +444,25 @@ impl AdminApp {
             pages: deps.pages,
             users: Arc::new(users::Unconfigured),
             monitor,
+            runtime: None,
             sql: SqlEditor::unconfigured(),
             config,
         }
+    }
+
+    /// 監視の控えを受け渡しの DB（`sycs_runtime`）の表にも置く（[`crate::monitor::runtime`]）。インシデントを表へ書く
+    /// 背景の書き手をここで始める（tokio の中で呼ぶこと）。差し込まなければ、控えはファイルだけで、巡回は担当を
+    /// 決めずにこの台が回す（テストと、1 台だけのとき）。
+    pub fn with_runtime(mut self, store: Arc<RuntimeStore>) -> Self {
+        let sink = runtime::spawn_incident_writer(Arc::clone(&store));
+        self.metrics.set_incident_sink(sink);
+        self.runtime = Some(store);
+        self
+    }
+
+    /// 受け渡しの DB の、監視の控えの表（差し込んでいなければ `None`）。
+    pub fn runtime(&self) -> Option<&RuntimeStore> {
+        self.runtime.as_deref()
     }
 
     /// 監視（A7。`/admin/api/metrics`・`/admin/api/incidents`・`/metrics`・監視の巡回）が使うものを差し込む（本番は

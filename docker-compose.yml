@@ -257,14 +257,24 @@ services:
       - SETTINGS_LOCK_TIMEOUT_SECONDS=${SETTINGS_LOCK_TIMEOUT_SECONDS:-10}
       # ログは日付で1日1ファイル。既定 3650 日（10年）保管し、回した分は gzip で畳む。
       - LOG_RETENTION_DAYS=${LOG_RETENTION_DAYS:-3650}
-      # マルチインスタンス時: 背景ジョブ担当のみ true
+      # 常駐の仕事（ニュース・スティッキー・地震・利用者の状態の同期など）を持つか。動かすのは Discord につないだ
+      # Bot（下の担当）だけなので、Bot を並べても全部 true のままでよい。
       - BOT_BACKGROUND_WORKER=${BOT_BACKGROUND_WORKER:-true}
-      # Bot が使う DB は user_state_audit だけ（設定・利用者の状態・管理画面からの依頼）。相場の DB は Web のもの。
+      # Bot を何台動かしても、Discord のゲートウェイにつなぐのは 1 つだけ（担当。sycs_runtime の advisory lock と
+      # bot_leader 表。rust/apps/bot/src/gateway_leader.rs）。担当になれるまで・sycs_runtime に届かない間は
+      # つながずに待つ。前の担当が「下りた」と書かずに居なくなったときは BOT_LEADER_GRACE_SECONDS 待ってからつなぐ。
+      # 担当は、sycs_runtime で（この秒数 − 10 秒）確かめられないと、Discord から抜けて止まる（終了コード 3。
+      # restart で起き直して、また担当を取りに行く）。**Postgres が止まっている間は Bot も止まる**（二重を防ぐ側）。
+      - BOT_LEADER_ELECTION=${BOT_LEADER_ELECTION:-true}
+      - BOT_LEADER_GRACE_SECONDS=${BOT_LEADER_GRACE_SECONDS:-45}
+      # Bot が使う DB は user_state_audit（設定・利用者の状態・管理画面からの依頼）と sycs_runtime（上の担当）。
+      # 相場の DB は Web のもの。sycs_runtime へのつなぎ方は共通の POSTGRES_*（名前だけ RUNTIME_POSTGRES_DB）。
       - POSTGRES_HOST=postgres
       - POSTGRES_PORT=5432
       - POSTGRES_USER=${POSTGRES_USER:-metal_user}
       - POSTGRES_PASSWORD_FILE=/shared/postgres_password
       - USER_STATE_POSTGRES_DB=${USER_STATE_POSTGRES_DB:-user_state_audit}
+      - RUNTIME_POSTGRES_DB=${RUNTIME_POSTGRES_DB:-sycs_runtime}
       - USER_STATE_SYNC_ON_READY=${USER_STATE_SYNC_ON_READY:-true}
       - USER_STATE_SYNC_DELAY_SECONDS=${USER_STATE_SYNC_DELAY_SECONDS:-20}
       - USER_STATE_SYNC_GUILD_PAUSE_SECONDS=${USER_STATE_SYNC_GUILD_PAUSE_SECONDS:-1.0}
@@ -371,6 +381,9 @@ services:
       - POSTGRES_USER=${POSTGRES_USER:-metal_user}
       - POSTGRES_PASSWORD_FILE=/shared/postgres_password
       - USER_STATE_POSTGRES_DB=${USER_STATE_POSTGRES_DB:-user_state_audit}
+      # 監視の控え（心拍・インシデント・バックアップの結果）と、監視の巡回の担当のロックを置く受け渡しの DB
+      # （postgres-user-state-init が作る。docs/MONITORING.ja.md）。届かなければ巡回は回らない（警告が出る）。
+      - RUNTIME_POSTGRES_DB=${RUNTIME_POSTGRES_DB:-sycs_runtime}
       - DB_POOL_SIZE=${DB_POOL_SIZE:-5}
       - DB_MAX_OVERFLOW=${DB_MAX_OVERFLOW:-10}
       - DB_POOL_TIMEOUT=${DB_POOL_TIMEOUT:-30}
@@ -380,7 +393,8 @@ services:
       - app_data:/app/data
       - shared_secrets:/shared:ro
       # status.json を読んで sycs_backup_age_seconds を出すためだけ。読み取り
-      # 専用で付ける（バックアップを消せる必要は無い）。
+      # 専用で付ける（バックアップを消せる必要は無い）。受け渡しの DB の表 backup_run に
+      # 行があれば表を読み、ここは最初の取り込みと、表が空のあいだにだけ読む。
       - postgres_backups:/backups:ro
     security_opt:
       - no-new-privileges:true

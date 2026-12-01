@@ -3,7 +3,8 @@
 //! （`load_tone`・`sla_tone`・`_clamp_percent`・`_format_bytes`・`_format_duration`）と SLA の計算
 //! （`_month_to_date_sla_percent`・`_downtime_seconds_for_period`）。
 //!
-//! - インシデントは `incidents.jsonl` を全部読み、`str.splitlines()` で割って 1 行ずつ JSON として読む（読めない行・
+//! - インシデントは `incidents.jsonl`（受け渡しの DB の表 `admin_incident` に行があれば、その行を改行でつないだもの。
+//!   [`crate::monitor::runtime::incidents_text`]）を全部読み、`str.splitlines()` で割って 1 行ずつ JSON として読む（読めない行・
 //!   辞書でない行は飛ばす）。一覧は新しい順（後ろから）に 30 件、画面向けの形（[`public_incident`]）にする
 //! - SLA は「月初（UTC）から今まで」のうち、`downtime` のインシデントと重なった秒数を引いた割合
 //! - 画面の時刻（`updated_at`）は日本時間の `%H:%M:%S`（Python は地方時。本番は `TZ=Asia/Tokyo`）
@@ -369,13 +370,15 @@ pub fn build(
     }
 }
 
-/// `collect_host_metrics()`。ホストを測り（0.1 秒）、要求の数と、インシデントのファイル（SLA）を読む。
+/// `collect_host_metrics()`。ホストを測り（0.1 秒）、要求の数と、インシデント（SLA。[`crate::monitor::runtime::incidents_text`]）を読む。
 pub async fn collect(app: &AdminApp) -> Result<HostMetrics, Crash> {
     let monitor = app.monitor();
     let now = monitor.now();
     let sample = monitor.host().sample().await?;
     let tps = app.metrics().request_tps(now);
-    let text = read_incidents(&app.config().monitor_dir.join(INCIDENTS_FILE))?;
+    // 表 admin_incident に行があれば表（どの台でも同じ答え）、無い・読めなければファイル。
+    let file = app.config().monitor_dir.join(INCIDENTS_FILE);
+    let text = crate::monitor::runtime::incidents_text(app.runtime(), &file).await?;
     let incidents = text.as_deref().map(all_incidents).unwrap_or_default();
     Ok(build(
         &sample,

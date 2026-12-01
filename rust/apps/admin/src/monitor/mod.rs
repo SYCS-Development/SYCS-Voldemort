@@ -9,6 +9,8 @@
 //!
 //! - 監視の巡回（心拍・停止・しきい値）は [`watch`]。インシデントの書き手は A1 の [`crate::metrics::Incidents`]
 //!   （`incidents.jsonl`。Python と同じファイル・同じ形）
+//! - 受け渡しの DB（`sycs_runtime`）があれば、心拍・インシデント・バックアップの結果は表に置き、巡回は担当の 1 台だけが
+//!   回す（[`runtime`]。表に行が無い・届かないときは、いままでのファイルを読む）
 //! - ホストの読み方は [`host`]（psutil の写し）、Python の小数の書き方は [`pyfloat`]（どちらも共有の土台 `sycs_core` に
 //!   ある。Bot のステータス欄も同じ読み方で CPU とメモリを測るので、B12 で移した）
 //! - メトリクスの報告（`hb:admin` と要求の数）は A1 が `main.rs` で始めている（`sycs_web::metrics::spawn_reporter`。
@@ -23,6 +25,7 @@ pub mod dashboard;
 pub use sycs_core::host;
 pub mod prometheus;
 pub use sycs_core::pyfloat;
+pub mod runtime;
 pub mod valkey;
 pub mod watch;
 
@@ -64,6 +67,10 @@ pub struct Settings {
     pub stale_after_seconds: f64,
     /// `BACKUP_STATUS_FILE`（既定 `/backups/status.json`）。
     pub backup_status_file: PathBuf,
+    /// `BACKUP_ALERT_STALE_HOURS`（既定 26、下限 1）を秒にしたもの。表 `backup_run` の最後の成功がこれより古ければ
+    /// `sycs_backup_status` を 0 にする（日に 1 回取るので、24 時間に 2 時間の余裕。`BACKUP_STALE_HOURS`〔既定 20〕は
+    /// 「起動のときに取るか」の判断で、24 時間より短いので使わない）。
+    pub backup_stale_seconds: f64,
 }
 
 impl Settings {
@@ -97,6 +104,8 @@ impl Settings {
                 .max(1.0),
             backup_status_file: env
                 .path("BACKUP_STATUS_FILE", prometheus::DEFAULT_BACKUP_STATUS_FILE),
+            backup_stale_seconds: env.float("BACKUP_ALERT_STALE_HOURS", 26.0, Some(1.0), None)
+                * 3600.0,
         }
     }
 
@@ -238,7 +247,8 @@ async fn system_metrics(app: Arc<AdminApp>, req: Req) -> Result<Reply, Failure> 
 /// `GET /admin/api/incidents`（`monitor_incidents`。直近 30 件）。
 async fn monitor_incidents(app: Arc<AdminApp>, req: Req) -> Result<Reply, Failure> {
     req.check_guild()?;
-    let text = dashboard::read_incidents(&app.config().monitor_dir.join(INCIDENTS_FILE))?;
+    let file = app.config().monitor_dir.join(INCIDENTS_FILE);
+    let text = runtime::incidents_text(app.runtime(), &file).await?;
     let incidents = text
         .as_deref()
         .map(|text| dashboard::list_incidents(text, dashboard::INCIDENT_LIMIT))
@@ -259,6 +269,7 @@ mod tests {
         assert_eq!(defaults.downtime_grace_seconds, 120.0);
         assert_eq!(defaults.alert_cooldown_seconds, 300.0);
         assert_eq!(defaults.stale_after_seconds, 90.0);
+        assert_eq!(defaults.backup_stale_seconds, 26.0 * 3600.0);
         assert_eq!(defaults.allowed.len(), 3);
         assert_eq!(
             defaults.backup_status_file,

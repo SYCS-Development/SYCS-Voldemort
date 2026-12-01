@@ -29,6 +29,9 @@
 //!   `VALKEY_BREAKER_COOLDOWN_SECONDS`）と、監視の巡回（`ADMIN_MONITOR_INTERVAL_SECONDS`・`ADMIN_DOWNTIME_GRACE_SECONDS`・
 //!   `ADMIN_*_ALERT_PERCENT`・`ADMIN_MONITOR_ALERT_COOLDOWN_SECONDS`・`ADMIN_TPS_TARGET`）。どれも Python と同じ読み方
 //!   （`sycs_admin::monitor`）。`METRICS_PATH` が `/` で始まらなければ起動しない（Python も起動しない）
+//! - 監視の控え（心拍・インシデント・バックアップの結果）と巡回の担当: 受け渡しの DB（`RUNTIME_POSTGRES_DB`。既定
+//!   `sycs_runtime`。ユーザー名などは `POSTGRES_*`。`sycs_core::db::runtime_pool`）。巡回は担当の 1 台だけが回す
+//!   （`sycs_admin::monitor::runtime`・`sycs_admin::monitor::watch`）。`BACKUP_ALERT_STALE_HOURS`（既定 26）
 //!
 //! 公開トップの Bot のサーバー数は、
 //! Discord が 0 か失敗のとき設定のあるサーバーの数を出す（設定の置き場から数える。A5）。
@@ -52,6 +55,7 @@ use sycs_admin::apps::{self, Panels};
 use sycs_admin::auth::{DISCORD_API, Discord, DiscordConfig, StoredGuildCount};
 use sycs_admin::db;
 use sycs_admin::dev::DevPanel;
+use sycs_admin::monitor::runtime::RuntimeStore;
 use sycs_admin::monitor::{self, Monitor};
 use sycs_admin::routes;
 use sycs_admin::secret;
@@ -112,6 +116,14 @@ async fn main() -> ExitCode {
         Ok(pool) => pool,
         Err(e) => {
             error!("データベースの接続先が読めません: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    // 監視の控えと巡回の担当の置き場（つなぐのは最初に使うとき。起動のときに届かなくても待たない）。
+    let runtime_pool = match sycs_core::db::runtime_pool(&env) {
+        Ok(pool) => pool,
+        Err(e) => {
+            error!("受け渡しの DB（RUNTIME_POSTGRES_DB）の接続先が読めません: {e}");
             return ExitCode::FAILURE;
         }
     };
@@ -190,9 +202,11 @@ async fn main() -> ExitCode {
         routes::default_routes(&site),
     );
     let admin = admin.with_monitor(Arc::new(Monitor::from_env(&env, app::system_clock())));
+    let admin = admin.with_runtime(Arc::new(RuntimeStore::new(runtime_pool)));
     let admin = admin.with_sql(SqlEditor::from_env(|key| std::env::var(key).ok()));
     let state = Arc::new(admin.with_users(users));
-    // 監視の巡回（起動のときの停止の記録と心拍、そのあと間隔ごと）。Python は app を作るときにスレッドで始める。
+    // 監視の巡回（担当になったら起動のときの処理〔最初の取り込み・停止の記録・心拍〕、そのあと間隔ごと）。Python は
+    // app を作るときにスレッドで始める。
     let _watch = monitor::watch::spawn(Arc::clone(&state));
     let listener = match listen.bind().await {
         Ok(listener) => listener,

@@ -316,7 +316,7 @@ pgAdmin を別に立てずに Postgres を見て触るための画面です。`D
 
 - ギルドごとの Bot 設定: Postgres（`USER_STATE_POSTGRES_DB` の `bot_settings_guild` 表。表は、Bot か管理 UI が最初に起動したときに無ければ作る）。`data/settings.json` が残っていても、2026-11-25 より前の置き場の名残で、読まれない
 - 管理UI セッション署名キー: Postgres（`USER_STATE_POSTGRES_DB` の `admin_session_secret` 表。`ADMIN_FLASK_SECRET_KEY` 未設定時に初回起動で自動生成。表が空なら `data/.admin_session_secret` を取り込む）。`data/.admin_session_secret` は、古い版へ戻すときのための写し
-- `data/admin_monitor/incidents.jsonl`: 監視の画面のインシデントの記録
+- 監視の画面のインシデントの記録と管理 UI の心拍: Postgres（`RUNTIME_POSTGRES_DB`〔既定 `sycs_runtime`〕の `admin_incident`・`monitor_heartbeat` 表。最初の巡回で `data/admin_monitor/` のファイルを 1 回だけ取り込む）。`data/admin_monitor/incidents.jsonl`・`heartbeat.json` は、古い版へ戻すときと表に届かないときのための写し（書き続ける）
 - `data/logs/bot.log` / `bot.jsonl`: Discord Bot のログ
 - `data/logs/admin.log` / `admin.jsonl`: 管理 UI のログ
 - `data/logs/web.log` / `web.jsonl`: 公開サイトのログ
@@ -382,7 +382,7 @@ Python は 1 本のイベントループで全部を回していたので、ど�
 > `.jsonl` も同じ日数・同じ畳み方で回します——別々にすると「テキストには
 > 残っているのに JSON には無い日」ができ、端末と画面で見える範囲が食い違います。
 > 以前は 1MB × 3世代のサイズ回転で、**混んだ日は半日ぶんも残りませんでした。**
-- `data/admin_monitor/`: 監視のハートビートとインシデント記録
+- `data/admin_monitor/`: 監視のハートビートとインシデント記録の写し（正は `sycs_runtime` の表）
 - `data/djaudio_cache`: DJAudio の一時 MP3 キャッシュ
 - DB（`POSTGRES_DB`）: Web トラッカーの永続データ（表は Web が、空の DB のときだけ作る。`rust/apps/web/src/schema.rs`）
 - DB（`USER_STATE_POSTGRES_DB`）: ユーザー状態監査データと、開発者パネルから Bot へ渡す実行シグナル（`dev_signal` 表）

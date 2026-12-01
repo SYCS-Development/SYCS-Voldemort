@@ -90,11 +90,13 @@ docker compose up -d
 | `SETTINGS_LOAD_TIMEOUT_SECONDS` | 任意 | 起動のときに、設定の最初の読み込みを待つ秒数（既定 `30`）。過ぎても読めなければ Bot は止まる（空の設定では動かない） |
 | `SETTINGS_PG_POLL_SECONDS` | 任意 | 設定の版番号を確かめる間隔（既定 `30`）。通常は変更の通知が数十ミリ秒で届き、これは通知を取りこぼしたときの保険 |
 | `SETTINGS_LOCK_TIMEOUT_SECONDS` | 任意 | 設定の書き込みの排他を待つ秒数（既定 `10`） |
-| `BOT_BACKGROUND_WORKER` | 任意 | `true/false`。定期ジョブ（ニュース・スティッキー・地震監視・ユーザー状態の同期と定期修復など）の実行ノードかどうか（既定 `true`） |
+| `BOT_BACKGROUND_WORKER` | 任意 | `true/false`。定期ジョブ（ニュース・スティッキー・地震監視・ユーザー状態の同期と定期修復など）の実行ノードかどうか（既定 `true`）。動かすのは Discord につないだ Bot（下の担当）だけなので、`BOT_LEADER_ELECTION` が真なら全部の Bot で `true` のままにする（`false` の Bot が担当になると、どこでも定期ジョブが動かない） |
+| `BOT_LEADER_ELECTION` | 任意 | `true/false`。Bot を何台動かしても、Discord のゲートウェイにつなぐのを 1 つ（担当）にするか（既定 `true`。[DESIGN.ja.md](DESIGN.ja.md) の 4.5）。担当は `RUNTIME_POSTGRES_DB` の advisory lock と `bot_leader` 表で決める。**担当になれるまで・`sycs_runtime` に届かない間は、Discord につながずに待つ。** 担当は `sycs_runtime` で（`BOT_LEADER_GRACE_SECONDS` − 10 秒）確かめられないと、Discord から抜けて止まる（終了コード `3`。compose・k8s が起こし直す）。`BOT_ONLY_GUILD_ID` を付けた Bot は、これに関係なく加わらない |
+| `BOT_LEADER_GRACE_SECONDS` | 任意 | 前の担当が「下りた」と書かずに居なくなったとき（落ちた・殺された）、次の Bot がつなぐまで空ける秒数（既定 `45`、下限 `30`・上限 `600`）。前の担当が自分から抜ける時間。前の担当が止める合図で行儀よく抜けた・記録が無い・同じホスト名・最後の確かめからこの秒数以上経っている、のときは待たない |
 | `USER_STATE_POSTGRES_DSN` | 任意 | ユーザー状態監査DB接続先をDSNで直指定 |
 | `USER_STATE_POSTGRES_HOST`/`USER_STATE_POSTGRES_PORT`/`USER_STATE_POSTGRES_DB`/`USER_STATE_POSTGRES_USER` | 任意 | ユーザー状態監査DB接続先（既定DB名: `user_state_audit`） |
 | `USER_STATE_POSTGRES_PASSWORD` or `USER_STATE_POSTGRES_PASSWORD_FILE` | 任意 | ユーザー状態監査DBパスワード |
-| `RUNTIME_POSTGRES_DB` | 任意 | プロセスをまたいで受け渡す状態の DB の名前（既定 `sycs_runtime`。英数字と `_` だけ。[DESIGN.ja.md](DESIGN.ja.md) の 2.2）。compose の初期化のコンテナ（`postgres-user-state-init`）が無ければ作り、バックアップが取る。つなぎ方は共通の `POSTGRES_*`（`USER_STATE_POSTGRES_*` は見ない）。**いまはまだ、どのアプリも使っていない** |
+| `RUNTIME_POSTGRES_DB` | 任意 | プロセスをまたいで受け渡す状態の DB の名前（既定 `sycs_runtime`。英数字と `_` だけ。[DESIGN.ja.md](DESIGN.ja.md) の 2.2）。compose の初期化のコンテナ（`postgres-user-state-init`）が無ければ作り、バックアップが取る。つなぎ方は共通の `POSTGRES_*`（`USER_STATE_POSTGRES_*` は見ない）。いま使っているのは Bot だけ（ゲートウェイにつなぐ担当の決め方。`BOT_LEADER_ELECTION`） |
 | `USER_STATE_SYNC_ON_READY` | 任意 | 起動時にDiscord状態をDBへ同期（既定 `true`。`BOT_BACKGROUND_WORKER=true` のノードだけが行う） |
 | `USER_STATE_SYNC_DELAY_SECONDS` | 任意 | 起動時同期の遅延秒（既定 `20`） |
 | `USER_STATE_SYNC_GUILD_PAUSE_SECONDS` | 任意 | ギルド間同期の待機秒（既定 `1.0`） |
@@ -126,7 +128,7 @@ docker compose up -d
 ところに、既定と意味が書いてあります。
 
 本番の Bot のトークンで、手元から 1 つのサーバーだけを相手に確かめるための変数もあります（**本番では設定しない**）:
-`BOT_ONLY_GUILD_ID`（そのサーバーのイベントだけを扱う。ステータス欄も書き換えない）・`BOT_COMMANDS_ENABLED`・
+`BOT_ONLY_GUILD_ID`（そのサーバーのイベントだけを扱う。ステータス欄も書き換えない。ゲートウェイにつなぐ担当の決め方にも加わらない）・`BOT_COMMANDS_ENABLED`・
 `BOT_DEV_SIGNALS_ENABLED`・`BOT_PROCESS_NAME`。
 
 ### 5.2 管理 UI（`sycs-voldemort-admin`。Rust の `rust/apps/admin`）
@@ -197,8 +199,12 @@ advisory lock を取れた 1 つだけが定期の仕事を受け持ちます（
 ### 5.4 マルチインスタンス運用の推奨
 
 - Discord Bot を複数インスタンスで動かす場合:
-  - 定期ジョブ担当 1台だけ `BOT_BACKGROUND_WORKER=true`
-  - それ以外は `BOT_BACKGROUND_WORKER=false`
+  - 同じ `sycs_runtime` につないでいれば、Discord につなぐのは担当の 1 つだけ（`BOT_LEADER_ELECTION`、既定 `true`。
+    ほかは待機して、担当が止まれば引き継ぐ）。定期ジョブも担当だけが動かすので、`BOT_BACKGROUND_WORKER` は全部 `true` のまま
+  - **ホスト名（`HOSTNAME`）を Bot ごとに別にする**（compose のコンテナ・k8s の Pod は、もともと別。同じ名前の Bot を
+    並べると、前の担当が「同じホスト名＝もう居ない」とみなされ、待たずにつなぐ）
+  - `BOT_LEADER_ELECTION=false` で並べるなら、定期ジョブ担当 1 台だけ `BOT_BACKGROUND_WORKER=true`、それ以外は `false`
+    （ゲートウェイには全部がつなぐので、同じイベントを台数ぶん扱う）
 - Web トラッカーを複数インスタンス（別コンテナ/別ホスト）で動かす場合:
   - 同じ DB につないでいれば、定期の仕事は advisory lock を取れた 1 つだけが受け持つ（追加の設定は要らない）
   - 担当にしたくないインスタンスは `WEB_SCHEDULER_ENABLED=false`

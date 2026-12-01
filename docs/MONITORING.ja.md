@@ -59,8 +59,8 @@ sudo -u netdata /usr/libexec/netdata/plugins.d/go.d.plugin -d -m prometheus
 | `sycs_up{app}` | gauge | **1 なら報告が届いている、0 なら止まっている** |
 | `sycs_heartbeat_age_seconds{app}` | gauge | 最後の報告からの経過秒数 |
 | `sycs_shared_cache_available` | gauge | Valkey へ書き読みできているか |
-| `sycs_backup_status` | gauge | **1 なら最後のバックアップが成功、0 ならそれ以外**（失敗・1 度も動いていない・状態ファイルが読めない）。バックアップを見る構成でだけ出る |
-| `sycs_backup_age_seconds` | gauge | 最後に**成功した**バックアップからの経過秒数。`sycs_backup_status == 1` のときだけ出る |
+| `sycs_backup_status` | gauge | **1 なら最後のバックアップが成功、0 ならそれ以外**（失敗・1 度も動いていない・状態が読めない・最後の成功が `BACKUP_ALERT_STALE_HOURS` より古い）。バックアップを見る構成でだけ出る（下の「バックアップの状態の読み先」） |
+| `sycs_backup_age_seconds` | gauge | 最後のバックアップが**成功した**ときだけ出る、その時刻からの経過秒数 |
 | `sycs_exceptions_total{app,type}` | counter | 未捕捉例外の型ごとの累積 |
 | `sycs_http_responses_total{app,code}` | counter | 応答コードごとの累積 |
 | `sycs_requests_total{app}` | counter | リクエストの累積 |
@@ -74,6 +74,46 @@ sudo -u netdata /usr/libexec/netdata/plugins.d/go.d.plugin -d -m prometheus
 `app` に入る値は `bot`、`admin`、`cdn`（配信）、`web-<PID>` です。Web は 1 プロセスで、コンテナの中の
 PID なので、いつも `web-1` です（もとの Python の web はワーカーごとに別の名前でした。入れ替えたときは、
 止めた側の名前が 0 のまま残ります。消し方は [UPGRADE.ja.md](UPGRADE.ja.md) の 2. の「後片付け」）。
+
+### バックアップの状態の読み先
+
+バックアップ（`docker/postgres-backup.sh`）は、1 回ごとの結果を 2 か所に書きます: `status.json`（いままでどおり）と、
+受け渡しの DB（`sycs_runtime`）の表 `backup_run` の 1 行（`status` 列に `status.json` と同じ文字。DB に届かなくても
+バックアップは失敗扱いにしません）。管理画面の `/metrics` は:
+
+| 表 `backup_run` | 「設定済み」（`sycs_backup_status` を出すか） | `sycs_backup_status` が 1 のとき |
+|---|---|---|
+| 行がある | **いつも出す**（行がある＝バックアップが動いている構成） | 最後の行が成功で、その時刻から `BACKUP_ALERT_STALE_HOURS`（既定 26 時間）以内 |
+| 行が無い・読めない（3 秒で諦める） | いままでどおり、`BACKUP_STATUS_FILE` の**置き場のディレクトリがあるとき**だけ | 最後が成功（古さは見ない。もとの Python と同じ） |
+
+表を読むので、バックアップの置き場（`postgres_backups`）をマウントしていない台の管理画面でも、同じ答えになります。
+日に 1 回取るので、26 時間は「1 回抜けた」で 0 になる長さです（`BACKUP_STALE_HOURS`〔既定 20〕は「起動のときに
+取るか」の判断で、24 時間より短いので使いません）。いままでは、最後が成功のままバックアップのコンテナが止まると
+1 のままでした。表へ移る前の最後の結果は、管理画面が最初の巡回で `status.json` から 1 回だけ取り込みます。
+
+### 管理画面の監視の控え（心拍・インシデント）
+
+管理画面の死活（心拍）とインシデント（5xx・拾えなかった例外・止まっていた長さ・CPU などのしきい値の警告。
+デスクトップの「システムモニター」の一覧と、月初からの SLA の元）は、受け渡しの DB（`sycs_runtime`）の表に置きます
+（[DESIGN.ja.md](DESIGN.ja.md) の 6.6）。
+
+- 5xx と例外は、要求を受けた台が書きます（背景で。表に書けなければ警告だけで、要求は止めません）
+- 心拍・止まっていた長さ・しきい値の警告は、**巡回の担当の 1 台だけ**が書きます。担当は `sycs_runtime` の advisory
+  lock（鍵 721045601）を取った台で、担当が止まると、ほかの台が巡回の間隔（`ADMIN_MONITOR_INTERVAL_SECONDS`、
+  既定 30 秒）のうちに引き継ぎます。**`sycs_runtime` に届かない間は、どの台も巡回しません**（`admin.log` に
+  `監視の巡回の担当のロックを取りに行けなかった`）
+- インシデントは最後の 2000 行だけを持ちます（ファイルのころと同じ上限）
+- 表に行が無い・3 秒で読めないときは、いままでのファイル（`data/admin_monitor/`）を読みます。ファイルにも
+  書き続けます（古い版へ戻したときの読み先）
+
+いまの中身を見るには:
+
+```bash
+docker exec sycs-voldemort-postgres psql -U metal_user -d sycs_runtime \
+  -c 'SELECT body FROM monitor_heartbeat' \
+  -c 'SELECT seq, left(line, 120) FROM admin_incident ORDER BY seq DESC LIMIT 10' \
+  -c 'SELECT seq, result, finished_at_epoch, recorded_at FROM backup_run ORDER BY seq DESC LIMIT 5'
+```
 
 ### 生存を「消える」ではなく 0 で表している理由
 
@@ -190,7 +230,9 @@ docker compose logs sycs-voldemort | tail -30
 | `METRICS_STALE_AFTER_SECONDS` | `90` | これより古い心拍は `sycs_up=0`。報告間隔の 3 倍が目安 |
 | （ゲージの寿命） | `120` 秒 | 過ぎると系列が消える。変える環境変数は無い（`rust/crates/sycs-core/src/metrics.rs` の `GAUGE_TTL_SECONDS`。もとの Python の `METRICS_GAUGE_TTL_SECONDS` は読まない） |
 | `METRICS_PATH` | `/metrics` | 公開パス |
-| `BACKUP_STATUS_FILE` | `/backups/status.json` | `sycs_backup_status` と `sycs_backup_age_seconds` の元。**置き場のディレクトリが無いときは、どちらも出さない**（バックアップを見ない構成で鳴らしようのないアラートを作らないため） |
+| `BACKUP_STATUS_FILE` | `/backups/status.json` | 表 `backup_run` に行が無いあいだの、`sycs_backup_status` と `sycs_backup_age_seconds` の元。**表に行が無く、置き場のディレクトリも無いときは、どちらも出さない**（バックアップを見ない構成で鳴らしようのないアラートを作らないため）。最初の取り込みでも読む |
+| `BACKUP_ALERT_STALE_HOURS` | `26` | 表 `backup_run` の最後の成功がこれより古ければ `sycs_backup_status=0`（3. の「バックアップの状態の読み先」）。下限 1 |
+| `RUNTIME_POSTGRES_DB` | `sycs_runtime` | 監視の控えの表と、巡回の担当のロックを置く DB（ユーザー名などは `POSTGRES_*`） |
 
 ---
 

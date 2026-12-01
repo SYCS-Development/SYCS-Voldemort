@@ -9,6 +9,10 @@
 //!   同じファイルを同じ形で書く**（切り替えても SLA の履歴が続くように）。1 行は
 //!   `json.dumps(ensure_ascii=False, separators=(",", ":"))` で、鍵の順も Python と同じ
 //!
+//! - 受け渡しの DB（`sycs_runtime`）があれば（[`AdminMetrics::set_incident_sink`]）、同じ 1 行を表 `admin_incident` にも
+//!   送る（背景の書き手が書く。[`crate::monitor::runtime`]）。どの台が受けた要求の分も 1 か所に揃う。ファイルにも
+//!   書き続ける（古い版へ戻したときと、表に届かないときの読み先）
+//!
 //! Python と違うところ: インシデントを書けないとき（置き場に書けない・ファイルが UTF-8 でない）、Python は例外が
 //! 層の外まで抜けて素の 500 になるが、Rust は警告を残して答えはそのまま返す。
 
@@ -22,6 +26,7 @@ use chrono::DateTime;
 use serde_json::{Map, Value, json};
 use sycs_core::metrics::Reporter;
 use sycs_web::metrics::HttpMetrics;
+use tokio::sync::mpsc;
 use tracing::warn;
 
 use crate::errors::Crash;
@@ -124,12 +129,34 @@ pub type Clock = Arc<dyn Fn() -> f64 + Send + Sync>;
 /// インシデントの ID を作るもの（Python の `uuid.uuid4().hex`）。
 pub type IdSource = Arc<dyn Fn() -> String + Send + Sync>;
 
+/// インシデントの 1 行を、受け渡しの DB へ送る口（受け取って書くのは背景の書き手。
+/// [`crate::monitor::runtime::spawn_incident_writer`]）。送るだけで待たない（要求を止めない）。
+#[derive(Clone, Debug)]
+pub struct IncidentSink {
+    sender: mpsc::Sender<String>,
+}
+
+impl IncidentSink {
+    /// 作る（受け取る側は書き手が持つ）。
+    pub fn new(sender: mpsc::Sender<String>) -> Self {
+        Self { sender }
+    }
+
+    /// 1 行を送る。列が詰まっている・書き手がもういないときは、警告だけ残して捨てる（ファイルには書いてある）。
+    pub fn send(&self, line: &str) {
+        if let Err(e) = self.sender.try_send(line.to_string()) {
+            warn!("インシデントを受け渡しの DB へ送れませんでした（ファイルには書いてあります）: {e}");
+        }
+    }
+}
+
 /// `incidents.jsonl` の書き手。
 pub struct Incidents {
     dir: PathBuf,
     clock: Clock,
     ids: IdSource,
     lock: Mutex<()>,
+    sink: Option<IncidentSink>,
 }
 
 impl std::fmt::Debug for Incidents {
@@ -152,7 +179,13 @@ impl Incidents {
             clock,
             ids,
             lock: Mutex::new(()),
+            sink: None,
         }
+    }
+
+    /// 受け渡しの DB へも送る（[`IncidentSink`]）。
+    pub fn set_sink(&mut self, sink: IncidentSink) {
+        self.sink = Some(sink);
     }
 
     /// ファイルの場所。
@@ -199,6 +232,9 @@ impl Incidents {
                 "インシデントを書けませんでした（{}）: {e}",
                 self.file().display()
             );
+        }
+        if let Some(sink) = &self.sink {
+            sink.send(&line);
         }
         value
     }
@@ -274,6 +310,11 @@ impl AdminMetrics {
     /// インシデントの書き手。
     pub fn incidents(&self) -> &Incidents {
         &self.incidents
+    }
+
+    /// インシデントを受け渡しの DB へも送る（[`Incidents::set_sink`]）。
+    pub fn set_incident_sink(&mut self, sink: IncidentSink) {
+        self.incidents.set_sink(sink);
     }
 
     /// 1 件の要求。Python の `record_request`（`/static` 以外の全部）。
