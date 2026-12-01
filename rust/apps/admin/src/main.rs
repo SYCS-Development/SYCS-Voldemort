@@ -101,6 +101,12 @@ async fn main() -> ExitCode {
         eprintln!("ログの置き場を開けません（{}）: {e}", log_dir.display());
         return ExitCode::FAILURE;
     }
+    // ログを受け渡しの DB の表（app_log）へも送る（ファイルにも書き続ける）。日ごとの区分けの作成と、期限
+    // （LOG_DB_RETENTION_DAYS）を過ぎた日の削除は、管理画面の担当 1 台が 1 日 1 回（sycs_core::log_db）。
+    let log_db = sycs_core::log_db::attach_from_env(&env);
+    let _log_maintenance = log_db
+        .clone()
+        .map(|pool| sycs_core::log_db::spawn_maintenance(pool, &env));
     let settings_dir = env.path("SETTINGS_DIR", "/app/data");
     let raw_secret = match std::env::var_os(secret::SECRET_ENV) {
         None => None,
@@ -176,7 +182,9 @@ async fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let dev = DevPanel::from_env(&env, pool);
+    let dev = DevPanel::from_env(&env, pool).with_log_db(log_db);
+    // DJAudio の新しいリンクは受け渡しの DB の表にある（一覧・1 件削除。期限切れの掃除は Bot に依頼する）。
+    let dev = dev.with_djaudio_store(sycs_core::db::djaudio::Store::new(runtime_pool.clone()));
     let (pages, site) = match load_site(discord, stored, panels, dev) {
         Ok(loaded) => loaded,
         Err(e) => {

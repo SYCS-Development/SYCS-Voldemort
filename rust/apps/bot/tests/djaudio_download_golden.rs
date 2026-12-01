@@ -170,6 +170,10 @@ async fn run(case: &Value) -> Value {
         },
         ids: SoundCloudIds::default(),
         cache: Cache::new(root.path().join("cache")),
+        // DB の置き場は持たない（古い置き場へ書く。Python の基準と同じファイルを比べる）。上限は効かせない。
+        store: None,
+        max_file_bytes: u64::MAX,
+        max_total_bytes: u64::MAX,
         // Deezer はつながらない場所に向ける（Python の基準も補いを止めて作った。つながらなければ補わずに登録する）。
         deezer: sycs_bot::djaudio_meta::Deezer::new("http://127.0.0.1:9"),
     };
@@ -209,7 +213,7 @@ async fn run(case: &Value) -> Value {
                     .collect();
                 answers.push(json!({"results": list}));
             }
-            Err(e) => answers.push(json!({"error": e})),
+            Err(e) => answers.push(json!({"error": e.to_string()})),
         }
     }
     json!({

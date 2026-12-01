@@ -14,6 +14,7 @@
 //!   ステータス欄も使う）
 //! - [`leader`] 担当を 1 つに決める（Postgres の advisory lock。もとは公開サイトの中にあった）
 //! - [`log`]  テキストと JSONL のログ（Python の `services/log_setup.py`）
+//! - [`log_db`] ログを受け渡しの DB（`sycs_runtime`）の表 `app_log` へも送る書き手と、日ごとの区分けの手入れ
 //! - [`metal`] 貴金属の値段（MetalpriceAPI。Python の `services/metal_service.py`。もとは Bot の中にあった）
 //! - [`metrics`] Valkey への心拍と数値（Python の `services/metrics_registry.py`）
 //! - [`settings`] ギルドごとの設定の読み込み（Python の `services/settings_pg.py`）
@@ -31,6 +32,7 @@ pub mod groq;
 pub mod host;
 pub mod leader;
 pub mod log;
+pub mod log_db;
 pub mod metal;
 pub mod metrics;
 pub mod pyfloat;

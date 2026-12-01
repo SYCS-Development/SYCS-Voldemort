@@ -15,7 +15,7 @@
 | `apps/bot` | Discord の Bot（serenity・songbird）。イベント（ログ・歓迎・VC 通知・スティッキー・リアクションロール・セキュリティの検査・利用者の状態の記録）、スラッシュコマンド（17 グループ・58 個。定義は `src/commands/definitions.json`）、常駐の仕事（ステータス欄・地震の通知と震度の地図・ニュース・DJAudio・読み上げ・利用者の状態の同期と修復・管理画面からの依頼） | `docker/bot-rs.Dockerfile` |
 | `apps/admin` | 管理画面。ログイン（Discord OAuth）・設定パネル（宣言は `tests/fixtures/schema/schema.json` を焼き込む）・利用者の状態・監視と Netdata が読む `/metrics`・開発者パネル・SQL エディタ。ブラウザ側のファイルは `webapp_admin/static`・`templates` を使う | `docker/admin-rs.Dockerfile` |
 | `apps/web` | 貴金属の公開サイトの API（`/api/*`・`/health`）と、定期の仕事（日次の取り込み・週次予測・Web Push・修復）。相場の DB の表を作る役も持つ（`src/schema.rs`）。画面と静的ファイルは nginx が返す | `docker/web-rs.Dockerfile` |
-| `apps/cdn` | DJAudio の配信（`/dlaudio/`）。リンクを確かめて `X-Accel-Redirect` を返し、ファイルは nginx が送る | `docker/cdn-rs.Dockerfile` |
+| `apps/cdn` | DJAudio の配信（`/dlaudio/`）。リンクを確かめ、`sycs_runtime` の表から流す（DB へ移す前のリンクは `X-Accel-Redirect` を返し、ファイルは nginx が送る） | `docker/cdn-rs.Dockerfile` |
 | `crates/sycs-core` | 4 つのアプリが共通で使う土台。環境変数の読み方・接続先・ログ（テキストと JSONL）・心拍と数（Valkey へ）・ギルドごとの設定（Postgres。表を作る役も）・管理画面から Bot への依頼の表・利用者の状態の表の形・URL の安全確認（SSRF 対策）・期限つきキャッシュ・Groq・MetalpriceAPI・ホストの CPU とメモリ・Python の値の書き方の写し | — |
 | `crates/sycs-web` | 管理画面・Web・配信が共通で使う土台。HTTP の待ち受けと止め方・信頼するプロキシ（`TRUSTED_PROXY_CIDRS`）・パスの戻し方・要求の数・`/health`・`Host` の読み方・自分に 1 回尋ねる道具（イメージの起動の確かめ） | — |
 | `crates/sycs-text` | 地震の画像の文字を Pillow 13.0.0 と画素まで同じに描く部品（並べる＝harfrust、輪郭＝skrifa、塗り＝FreeType の smooth ラスタライザの写し）と、最大震度の札。フォントは apt の `fonts-noto-cjk` | — |

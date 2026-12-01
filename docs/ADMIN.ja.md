@@ -375,6 +375,9 @@ Python は 1 本のイベントループで全部を回していたので、ど�
 開発者パネルの「ログ」タブから、プロセス（Bot / 管理画面 / 公開サイト / CDN）・
 カテゴリ・重大度・本文の検索で絞り込めます。重大度は**指定した以上**を通すので、
 `ERROR` を選んでも `CRITICAL` は消えません。
+Bot・管理画面・公開サイトのログは、`sycs_runtime` の表 `app_log` にも入り、表に行があれば表から読みます
+（別のノードで動いているプロセスのものも見える。表に置くのは `LOG_DB_RETENTION_DAYS`〔既定 30〕日まで。それより
+古い日と CDN のログは、ファイルを読む）。
 
 > ログは**日付で1日1ファイル**に回し、既定で **3,650 日（10年）** 保管します
 > （`LOG_RETENTION_DAYS` で変更可）。回した分は `bot.log.2026-09-03.gz` のように
@@ -383,7 +386,7 @@ Python は 1 本のイベントループで全部を回していたので、ど�
 > 残っているのに JSON には無い日」ができ、端末と画面で見える範囲が食い違います。
 > 以前は 1MB × 3世代のサイズ回転で、**混んだ日は半日ぶんも残りませんでした。**
 - `data/admin_monitor/`: 監視のハートビートとインシデント記録の写し（正は `sycs_runtime` の表）
-- `data/djaudio_cache`: DJAudio の一時 MP3 キャッシュ
+- `data/djaudio_cache`: DJAudio の一時 MP3 キャッシュの古い置き場（DB へ移す前のリンク。新しいものは `sycs_runtime` の `djaudio_entry`・`djaudio_chunk` 表。開発者パネルの一覧は両方を並べ、「期限切れを掃除」は表の分を Bot に依頼する）
 - DB（`POSTGRES_DB`）: Web トラッカーの永続データ（表は Web が、空の DB のときだけ作る。`rust/apps/web/src/schema.rs`）
 - DB（`USER_STATE_POSTGRES_DB`）: ユーザー状態監査データと、開発者パネルから Bot へ渡す実行シグナル（`dev_signal` 表）
 

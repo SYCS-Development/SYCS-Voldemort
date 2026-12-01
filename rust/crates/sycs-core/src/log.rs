@@ -12,6 +12,8 @@
 //!   `LOG_RETENTION_DAYS`（既定 3650）個を超えた古いものから消す
 //! - **今書いているファイルは畳まない**（`tail -f` で追えなくなる）
 //! - **ログの都合で本体を止めない。** 書けない・畳めないときは標準エラーへ出して続ける
+//! - 同じ JSONL の 1 行を、受け渡しの DB の表 `app_log` へも送る（[`crate::log_db`]。列に入れるだけで待たない。
+//!   書き手自身と sqlx のログは送らない）。ファイルには、いままでどおり書く
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
@@ -27,6 +29,7 @@ use tracing::{Event, Level, Subscriber};
 use tracing_subscriber::layer::{Context, Layer};
 
 use crate::env::Env;
+use crate::log_db;
 
 /// 既定の保管個数（日数）。Python の `DEFAULT_RETENTION_DAYS` と同じ。
 pub const DEFAULT_RETENTION_DAYS: i64 = 3650;
@@ -45,6 +48,8 @@ pub const CATEGORY_RULES: &[(&str, &str)] = &[
     ("sycs_core::env", "system"),
     ("sycs_core::db", "system"),
     ("sycs_core::log", "system"),
+    // ログを DB の表へ送る書き手（自分のログは DB へ送らず、ファイルにだけ出る）。
+    ("sycs_core::log_db", "system"),
     // 担当を 1 つに決めるところ（advisory lock）。使う側が自分の文で書くときは、使う側の棚に出る。
     ("sycs_core::leader", "system"),
     // Python の services.settings_pg・dev_signals・metrics_reporter と同じ棚。
@@ -442,16 +447,22 @@ impl LogFiles {
 
     /// 1 件を両方へ書く。
     pub fn write(&mut self, record: &Record) -> io::Result<()> {
+        self.write_with_json(record, &record.json_line())
+    }
+
+    /// 1 件を両方へ書く（JSONL の 1 行は、作ったものを渡す。DB へ送る行と同じ文字にするため）。
+    pub fn write_with_json(&mut self, record: &Record, json: &str) -> io::Result<()> {
         let today = record.time.date_naive();
         self.text.write_line(&record.text_line(), today)?;
-        self.jsonl.write_line(&record.json_line(), today)
+        self.jsonl.write_line(json, today)
     }
 }
 
-/// tracing の Layer。イベントを [`Record`] にして、ファイルと標準エラーへ書く。
+/// tracing の Layer。イベントを [`Record`] にして、ファイルと標準エラーへ書く（列を付けたら、DB へ送る列にも入れる）。
 pub struct FileLayer {
     files: Mutex<LogFiles>,
     console: bool,
+    db: Option<log_db::Queue>,
 }
 
 impl FileLayer {
@@ -460,7 +471,14 @@ impl FileLayer {
         Self {
             files: Mutex::new(files),
             console,
+            db: None,
         }
+    }
+
+    /// DB の表へ送る列を付ける（[`log_db::is_sent`] に当たるものだけ、ファイルと同じ JSONL の行を入れる。待たない）。
+    pub fn with_db_queue(mut self, queue: log_db::Queue) -> Self {
+        self.db = Some(queue);
+        self
     }
 }
 
@@ -479,13 +497,22 @@ impl<S: Subscriber> Layer<S> for FileLayer {
         if self.console {
             eprintln!("{}", record.text_line());
         }
-        // 毒されたロックでも書き続ける（ログの都合で本体を止めない）。
-        let mut files = self
-            .files
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if let Err(e) = files.write(&record) {
-            eprintln!("[sycs_core::log] ログを書けませんでした: {e}");
+        let json = record.json_line();
+        {
+            // 毒されたロックでも書き続ける（ログの都合で本体を止めない）。
+            let mut files = self
+                .files
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            if let Err(e) = files.write_with_json(&record, &json) {
+                eprintln!("[sycs_core::log] ログを書けませんでした: {e}");
+            }
+        }
+        if let Some(queue) = &self.db
+            && log_db::is_sent(&record.target)
+        {
+            // 入らなければ（あふれた）捨てて数える。知らせは書き手が 1 分に 1 回まで出す。
+            queue.push(log_db::LogRow::new(&record, json));
         }
     }
 }
@@ -501,6 +528,10 @@ pub const DEFAULT_FILTER: &str = "info,songbird=warn";
 ///
 /// 絞り込みは `RUST_LOG`（既定は [`DEFAULT_FILTER`]）。保管個数は `LOG_RETENTION_DAYS`（Python と同じ変数）。
 /// 2 回目以降の呼び出しは何もしない（既に設置されていれば、tracing がそれを返す）。
+///
+/// DB の表 `app_log` へ送る列（`source` は `name`）も、ここで作る（[`log_db::install`]）。DB への束ができるまでは列に
+/// 溜まり、各アプリの main が [`log_db::attach_from_env`] を呼ぶと書き手が足し始める（呼ばないアプリは、列が
+/// [`log_db::QUEUE_CAPACITY`] 行で止まり、あとは捨てる）。
 pub fn init(dir: &Path, name: &str) -> io::Result<()> {
     use tracing_subscriber::prelude::*;
     use tracing_subscriber::{EnvFilter, registry};
@@ -511,9 +542,10 @@ pub fn init(dir: &Path, name: &str) -> io::Result<()> {
     let files = LogFiles::open(dir, name, retention, Local::now().date_naive())?;
     let filter =
         EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new(DEFAULT_FILTER));
+    let queue = log_db::install(name);
     let _ = registry()
         .with(filter)
-        .with(FileLayer::new(files, true))
+        .with(FileLayer::new(files, true).with_db_queue(queue))
         .try_init();
     Ok(())
 }
@@ -861,6 +893,33 @@ mod tests {
             .join(format!("bot.log.{}.gz", earlier_day.format("%Y-%m-%d")));
         assert!(packed.exists(), "前の日のファイルが回っていない");
         assert_eq!(fs::read_to_string(&path).unwrap(), "今回\n");
+    }
+
+    /// DB へ送る列には、ファイルの JSONL と同じ行が入り、sqlx と DB の書き手自身のログは入らないこと（入れると、DB が
+    /// 落ちたときに、書けないという知らせで列が埋まる）。ファイルには、どちらも書く。
+    #[test]
+    fn the_db_queue_gets_the_same_json_line_except_sqlx_and_the_writer() {
+        let dir = tempfile::tempdir().unwrap();
+        let files = LogFiles::open(dir.path(), "bot", 10, Local::now().date_naive()).unwrap();
+        let (queue, mut inbox) = log_db::Queue::bounded(10);
+        let layer = FileLayer::new(files, false).with_db_queue(queue);
+        let subscriber =
+            tracing_subscriber::layer::SubscriberExt::with(tracing_subscriber::registry(), layer);
+        tracing::subscriber::with_default(subscriber, || {
+            tracing::info!(target: "sqlx::query", "問い合わせ");
+            tracing::warn!(target: "sycs_core::log_db", "送れません");
+            tracing::warn!(target: "sycs_bot::tts", guild_id = 5_u64, "読み上げ");
+        });
+        let jsonl = fs::read_to_string(dir.path().join("bot.jsonl")).unwrap();
+        let lines: Vec<&str> = jsonl.lines().collect();
+        assert_eq!(lines.len(), 3, "ファイルには全部書く");
+        let rows = inbox.take_all();
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        assert_eq!(rows[0].row, lines[2]);
+        assert_eq!(rows[0].logger, "sycs_bot::tts");
+        assert_eq!(rows[0].category, "tts");
+        assert_eq!(rows[0].level, "WARNING");
+        assert_eq!(rows[0].level_no, 30);
     }
 
     /// 追加の項目の長い文字列は 512 文字で切ること（Python と同じ）。

@@ -25,6 +25,9 @@ pub const LINK_EXPIRED: &str = "このリンクの有効期限が切れました
 pub const LINK_WRONG_GUILD: &str = "このリンクは別のサーバー向けに発行されたものです。";
 /// 拾えなかった例外（500。管理画面の `_unhandled_request_response` と `_exception_group_response`）。
 pub const SERVER_ERROR: &str = "サーバーエラーが発生しました。";
+/// ファイルの置き場（受け渡しの DB）に届かない（503。リンクが正しいか・期限内かを確かめられない）。
+pub const LINK_UNAVAILABLE: &str =
+    "いまファイルの置き場に届きません。しばらくしてから、もう一度このリンクを開いてください。";
 
 /// 配信のエラーのページの見出し。Python の `_LINK_ERROR_TITLES`（無いコードは「エラーが発生しました」）。
 pub fn link_error_title(status: u16) -> &'static str {
@@ -37,6 +40,7 @@ pub fn link_error_title(status: u16) -> &'static str {
         416 => "要求された範囲を返せません",
         429 => "アクセスが集中しています",
         500 => "処理に失敗しました",
+        503 => "いまは開けません",
         _ => "エラーが発生しました",
     }
 }
@@ -53,6 +57,7 @@ pub fn admin_message(status: u16) -> &'static str {
         416 => "要求された範囲を返せません。",
         429 => "リクエストが多すぎます。",
         500 => "サーバーエラーが発生しました。",
+        503 => "一時的に利用できません。",
         _ => "エラーが発生しました。",
     }
 }
@@ -70,6 +75,7 @@ pub fn default_reason_phrase(status: u16) -> &'static str {
         416 => "Requested Range Not Satisfiable",
         429 => "Too Many Requests",
         500 => "Internal Server Error",
+        503 => "Service Unavailable",
         _ => "",
     }
 }

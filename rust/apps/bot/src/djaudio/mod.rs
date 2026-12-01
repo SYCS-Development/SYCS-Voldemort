@@ -4,10 +4,18 @@
 //! - [`settings`] … サーバーごとの設定（見張るチャンネル・出力チャンネル・有効期間・待ち時間・URL の数）
 //! - [`site`] … どのサービスの URL か
 //! - [`download`] … yt-dlp で MP3 にする（SoundCloud の client_id の取り直しを含む）
-//! - [`cache`] … 配信するファイルの置き場（配信は別のプロセス。同じ置き場を読む）と、期限切れの掃除
+//! - [`cache`] … 配信するファイルの古い置き場（ボリュームのファイル）と、その期限切れの掃除
 //! - [`flow`] … 投稿を見て、⏳ → 落とす → ✅ → リンクの返信、までの流れ
 //!
-//! 配信（`/dlaudio/files/<guild_id>/<token>`）は、いまは Python の CDN（`cdn_main.py`）が受け持つ。
+//! できたファイルは、受け渡しの DB（`sycs_runtime`）の表に入れる（[`sycs_core::db::djaudio`]。札と 1MiB の塊を
+//! 1 つの取引で）。配信（`rust/apps/cdn`。`/dlaudio/files/<guild_id>/<token>`）は、まず表を見て、無ければ古い置き場の
+//! ファイルを見る（DB へ移す前に作ったリンクが、期限まで開けるように）。
+//!
+//! - 1 ファイルの上限（`DJAUDIO_MAX_FILE_BYTES`。既定 200MiB）を超えるものは入れない（利用者には大きすぎると返す）
+//! - 置き場の合計の上限（`DJAUDIO_CACHE_MAX_TOTAL_BYTES`。既定 5GiB）を超えたら、期限の近いものから消す（リンクを
+//!   載せた Discord のメッセージも消す。期限切れと同じ扱い）。数えるのは DB の表だけ（古い置き場は期限で消える）
+//! - **消すのは Bot だけ**（[`cleanup_forever`]。Discord につないだ Bot〔担当〕の中だけで回る）。配信は期限切れでも
+//!   消さない
 
 pub mod cache;
 pub mod download;
@@ -24,6 +32,11 @@ use serenity::all::{
     HttpError, MessageId, MessageReference, MessageReferenceKind, ReactionType,
 };
 use serenity::cache::Cache as SerenityCache;
+use sqlx::postgres::PgPoolOptions;
+use sycs_core::db::djaudio::{
+    DEFAULT_MAX_FILE_BYTES, DEFAULT_MAX_TOTAL_BYTES, Entry as StoreEntry, InsertError, NewEntry,
+    Store,
+};
 use sycs_core::env::Env;
 use tracing::{info, warn};
 
@@ -32,11 +45,26 @@ use crate::commands::settings::python_truthy;
 
 use self::cache::{Cache, Entry};
 use self::download::{SoundCloudIds, Tools};
-use self::flow::{DiscordError, Downloader, Outlet, OutputChannel, Results, Sent};
+use self::flow::{DiscordError, DownloadError, Downloader, Outlet, OutputChannel, Results, Sent};
 use self::settings::Defaults;
 
 /// 配信のリンクの頭の既定（Python の config と同じ。サーバーの外からは開けない）。
 pub const DEFAULT_BASE_URL: &str = "http://localhost:5001";
+
+/// DJAudio の置き場（`sycs_runtime` の表）の接続の束の大きさ。Bot の担当の確かめ（[`crate::gateway_leader`]）とは
+/// 別の束にする（大きいファイルを入れている間、担当の確かめを待たせない）。同時に落とす数の既定（3）に足りる数。
+pub const STORE_POOL_MAX_CONNECTIONS: u32 = 3;
+/// 置き場の束で、空きの接続を待つ上限。
+const STORE_POOL_ACQUIRE_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// DJAudio の置き場（受け渡しの DB `sycs_runtime` の表。[`sycs_core::db::runtime_url`] へ。まだつながない）。
+pub fn store_from_env(env: &Env) -> Result<Store, sqlx::Error> {
+    let pool = PgPoolOptions::new()
+        .max_connections(STORE_POOL_MAX_CONNECTIONS)
+        .acquire_timeout(STORE_POOL_ACQUIRE_TIMEOUT)
+        .connect_lazy(&sycs_core::db::runtime_url(env))?;
+    Ok(Store::new(pool))
+}
 
 /// DJAudio の設定（環境変数）。名前・既定・下限は Python の config と同じ。
 #[derive(Clone, Debug)]
@@ -53,6 +81,10 @@ pub struct Config {
     pub timeout: Duration,
     /// yt-dlp・ffmpeg と SoundCloud の client_id（`DJAUDIO_FFMPEG_PATH`・`SOUNDCLOUD_CLIENT_ID`）。
     pub tools: Tools,
+    /// 1 ファイルの上限（`DJAUDIO_MAX_FILE_BYTES`。既定 200MiB・下限 1 バイト）。超えるものは配信に入れない。
+    pub max_file_bytes: u64,
+    /// 置き場の合計の上限（`DJAUDIO_CACHE_MAX_TOTAL_BYTES`。既定 5GiB・下限 1 バイト）。超えたら期限の近いものから消す。
+    pub max_total_bytes: u64,
 }
 
 impl Config {
@@ -82,6 +114,18 @@ impl Config {
             .filter(|v| !v.is_empty())
             .or_else(|| which("ffmpeg"))
             .unwrap_or_else(|| "ffmpeg".to_string());
+        let bytes = |key: &str, default: u64| {
+            let default = i64::try_from(default).unwrap_or(i64::MAX);
+            u64::try_from(env.int(key, default, Some(1), None)).unwrap_or(1)
+        };
+        let max_file_bytes = bytes("DJAUDIO_MAX_FILE_BYTES", DEFAULT_MAX_FILE_BYTES);
+        let max_total_bytes = bytes("DJAUDIO_CACHE_MAX_TOTAL_BYTES", DEFAULT_MAX_TOTAL_BYTES);
+        if max_total_bytes < max_file_bytes {
+            warn!(
+                "[DJAudio] DJAUDIO_CACHE_MAX_TOTAL_BYTES（{max_total_bytes}）が DJAUDIO_MAX_FILE_BYTES（{max_file_bytes}）より小さい。\
+                 大きいファイルは入れた直後に上限の掃除で消えます"
+            );
+        }
         Self {
             base_url,
             cache_dir,
@@ -102,6 +146,8 @@ impl Config {
                 soundcloud_client_id: env.raw("SOUNDCLOUD_CLIENT_ID").unwrap_or_default(),
                 soundcloud_page: "https://soundcloud.com".to_string(),
             },
+            max_file_bytes,
+            max_total_bytes,
         }
     }
 
@@ -131,31 +177,128 @@ pub struct Service {
     pub tools: Tools,
     /// 覚えている SoundCloud の client_id。
     pub ids: SoundCloudIds,
-    /// 置き場。
+    /// 古い置き場（ファイル。DB へ移す前に作ったリンクの期限切れの掃除と、`store` が無いときの登録先）。
     pub cache: Cache,
+    /// 置き場（受け渡しの DB の表）。本番の Bot は必ず持つ。無いとき（テスト）は古い置き場へ書く。
+    pub store: Option<Store>,
+    /// 1 ファイルの上限（バイト。`DJAUDIO_MAX_FILE_BYTES`）。
+    pub max_file_bytes: u64,
+    /// 置き場（DB）の合計の上限（バイト。`DJAUDIO_CACHE_MAX_TOTAL_BYTES`）。
+    pub max_total_bytes: u64,
     /// メタデータの補い（Deezer。既定は本物の API。テストでは偽物に向ける）。
     pub deezer: crate::djaudio_meta::Deezer,
 }
 
 impl Service {
-    /// 設定から作る（置き場が無ければ作る）。
-    pub fn new(config: &Config) -> Self {
+    /// 設定と置き場（DB の表）から作る（古い置き場が無ければ作る）。
+    pub fn new(config: &Config, store: Option<Store>) -> Self {
         Self {
             tools: config.tools.clone(),
             ids: SoundCloudIds::default(),
             cache: Cache::new(&config.cache_dir),
+            store,
+            max_file_bytes: config.max_file_bytes,
+            max_total_bytes: config.max_total_bytes,
             deezer: crate::djaudio_meta::Deezer::new(crate::djaudio_meta::DEFAULT_BASE),
+        }
+    }
+
+    /// できたファイルを置き場（DB の表。無ければ古い置き場）へ入れる。大きすぎれば入れない。
+    async fn register(
+        &self,
+        mp3: PathBuf,
+        source_url: &str,
+        title: &str,
+        guild_id: u64,
+        cache_ttl: i128,
+        token: &str,
+    ) -> Result<(), DownloadError> {
+        let size = tokio::fs::metadata(&mp3)
+            .await
+            .map_err(|e| format!("できたファイルを読めませんでした: {e}"))?
+            .len();
+        check_size(size, self.max_file_bytes)?;
+        let Some(store) = &self.store else {
+            let cache = self.cache.clone();
+            let (source, title, token) =
+                (source_url.to_string(), title.to_string(), token.to_string());
+            // ファイルを移す（別のファイルシステムなら写す）のは重いので、非同期の処理を止めない側で。
+            return tokio::task::spawn_blocking(move || {
+                cache.register(
+                    &Entry {
+                        file: &mp3,
+                        source_url: &source,
+                        title: &title,
+                        guild_id,
+                        ttl: cache_ttl,
+                    },
+                    &token,
+                )
+            })
+            .await
+            .map_err(|e| format!("登録が途中で落ちました: {e}"))?
+            .map_err(DownloadError::from);
+        };
+        let extension = cache::extension_of(&mp3)?;
+        let safe_title = cache::sanitize_filename(title, token);
+        let filename = format!("{safe_title}{extension}");
+        let guild = guild_id.to_string();
+        let entry = NewEntry {
+            token,
+            guild_id: &guild,
+            title,
+            source_url,
+            filename: &filename,
+            extension: &extension,
+            expires_at: cache::expires_at(cache_ttl),
+        };
+        let file = tokio::fs::File::open(&mp3)
+            .await
+            .map_err(|e| format!("できたファイルを開けませんでした: {e}"))?;
+        let inserted = store.insert(&entry, file, self.max_file_bytes).await;
+        // 一時ファイルは、入れても入れなくても消す（入れ物の一時ディレクトリも、あとで消える）。
+        if let Err(e) = tokio::fs::remove_file(&mp3).await {
+            warn!(
+                "DJAudio の一時ファイルを消せませんでした {}: {e}",
+                mp3.display()
+            );
+        }
+        match inserted {
+            Ok(_) => {
+                info!("キャッシュ登録: {token} guild={guild_id} ({safe_title}) TTL={cache_ttl}s");
+                Ok(())
+            }
+            Err(InsertError::TooLarge { limit }) => {
+                Err(DownloadError::TooLarge { limit_bytes: limit })
+            }
+            Err(e) => Err(format!("置き場（DB）に入れられませんでした: {e}").into()),
         }
     }
 }
 
+/// 1 ファイルの上限を超えていないか（ちょうどは入れる）。
+pub fn check_size(size: u64, max_file_bytes: u64) -> Result<(), DownloadError> {
+    if size > max_file_bytes {
+        Err(DownloadError::TooLarge {
+            limit_bytes: max_file_bytes,
+        })
+    } else {
+        Ok(())
+    }
+}
+
 impl Downloader for Service {
-    async fn download(&self, url: &str, guild_id: u64, cache_ttl: i128) -> Result<Results, String> {
+    async fn download(
+        &self,
+        url: &str,
+        guild_id: u64,
+        cache_ttl: i128,
+    ) -> Result<Results, DownloadError> {
         let dir =
             tempfile::tempdir().map_err(|e| format!("一時ディレクトリを作れませんでした: {e}"))?;
         let files = download::download_as_mp3(&self.tools, &self.ids, url, dir.path()).await?;
         if files.is_empty() {
-            return Err("MP3 ファイルが生成されませんでした".to_string());
+            return Err("MP3 ファイルが生成されませんでした".to_string().into());
         }
         let mut results = Vec::new();
         for mp3 in files {
@@ -175,34 +318,30 @@ impl Downloader for Service {
                     download::format_title(meta)
                 }
                 // 辞書でない info.json（配列・文字など）は、Python では `.get` が無くて例外になる。
-                Some(_) => return Err("info.json が辞書でない".to_string()),
+                Some(_) => return Err("info.json が辞書でない".to_string().into()),
                 None => download::stem(&mp3),
             };
             let token = cache::new_token()?;
-            let cache = self.cache.clone();
-            let (source, title_for_meta) = (url.to_string(), title.clone());
-            // ファイルを移す（別のファイルシステムなら写す）のは重いので、非同期の処理を止めない側で。
-            tokio::task::spawn_blocking(move || {
-                cache.register(
-                    &Entry {
-                        file: &mp3,
-                        source_url: &source,
-                        title: &title_for_meta,
-                        guild_id,
-                        ttl: cache_ttl,
-                    },
-                    &token,
-                )?;
-                Ok::<String, String>(token)
-            })
-            .await
-            .map_err(|e| format!("登録が途中で落ちました: {e}"))?
-            .map(|token| results.push((title, token)))?;
+            self.register(mp3, url, &title, guild_id, cache_ttl, &token)
+                .await?;
+            results.push((title, token));
         }
         Ok(results)
     }
 
-    fn record_message(&self, token: &str, sent: Sent) {
+    async fn record_message(&self, token: &str, sent: Sent) {
+        if let Some(store) = &self.store {
+            let (channel, message) = (sent.0.to_string(), sent.1.to_string());
+            match store.set_discord_message(token, &channel, &message).await {
+                Ok(true) => return,
+                // 表に無い（古い置き場へ入れたもの）なら、古い置き場の札に書き足す。
+                Ok(false) => {}
+                Err(e) => {
+                    warn!("Discord メッセージ情報の更新失敗 {token}: {e}");
+                    return;
+                }
+            }
+        }
         self.cache.set_discord_message(token, sent.0, sent.1);
     }
 }
@@ -341,6 +480,85 @@ impl Outlet for DiscordOutlet<'_> {
     }
 }
 
+/// 古い置き場と置き場（DB の表）の両方を掃除する（[`cleanup_expired`] と [`cleanup_store`]）。60 秒ごとの巡回と、
+/// 開発者パネルからの依頼（`djaudio_cache`）が呼ぶ。
+pub async fn cleanup_all(
+    cache: &Cache,
+    store: Option<&Store>,
+    max_total_bytes: u64,
+    discord: Option<(&Http, &SerenityCache)>,
+    handles: impl Fn(u64) -> bool,
+) {
+    cleanup_expired(cache, discord, &handles).await;
+    if let Some(store) = store {
+        cleanup_store(store, max_total_bytes, discord, &handles).await;
+    }
+}
+
+/// 置き場（DB の表）の、期限を過ぎた札と、合計の上限（`max_total_bytes`）を超えた分（期限の近いものから）を消す。
+/// どちらも、リンクを載せた Discord のメッセージを先に消す（古い置き場の [`cleanup_expired`] と同じ順・同じ扱い）。
+///
+/// 表に届かなければ警告だけ（次の巡回でまた試す）。
+pub async fn cleanup_store(
+    store: &Store,
+    max_total_bytes: u64,
+    discord: Option<(&Http, &SerenityCache)>,
+    handles: impl Fn(u64) -> bool,
+) {
+    let now = cache::now_timestamp();
+    match store.expired(now).await {
+        Ok(expired) => {
+            if let Some(count) = remove_entries(store, &expired, discord, &handles).await {
+                info!("DJAudio 期限切れキャッシュ {count} 件を削除（DB）");
+            }
+        }
+        Err(e) => warn!("DJAudio の期限切れを置き場（DB）から読めませんでした: {e}"),
+    }
+    match store.over_limit(max_total_bytes).await {
+        Ok(over) => {
+            if let Some(count) = remove_entries(store, &over, discord, &handles).await {
+                warn!(
+                    "DJAudio の置き場（DB）の合計が上限（{max_total_bytes} バイト）を超えたので、期限の近いもの {count} 件を削除"
+                );
+            }
+        }
+        Err(e) => warn!("DJAudio の置き場（DB）の合計を数えられませんでした: {e}"),
+    }
+}
+
+/// 札を消す（`discord` があれば、リンクを載せたメッセージを先に消す）。消した数（何も無ければ `None`）。
+async fn remove_entries(
+    store: &Store,
+    entries: &[StoreEntry],
+    discord: Option<(&Http, &SerenityCache)>,
+    handles: &impl Fn(u64) -> bool,
+) -> Option<u64> {
+    if entries.is_empty() {
+        return None;
+    }
+    if let Some((http, serenity_cache)) = discord {
+        for entry in entries {
+            if let Some((channel_text, message_text)) = entry.message() {
+                delete_link_message(http, serenity_cache, channel_text, message_text, handles)
+                    .await;
+            }
+        }
+    }
+    let tokens: Vec<String> = entries.iter().map(|e| e.token.clone()).collect();
+    match store.delete(&tokens).await {
+        Ok(count) => {
+            for token in &tokens {
+                info!("キャッシュ削除: {token}");
+            }
+            Some(count)
+        }
+        Err(e) => {
+            warn!("DJAudio の札を置き場（DB）から消せませんでした: {e}");
+            None
+        }
+    }
+}
+
 /// 期限を過ぎた登録を消す（リンクを載せた Discord のメッセージも消す）。Python の `_cleanup_expired`。
 ///
 /// `discord` があれば、メッセージを取りに行ってから消す（Python と同じく GET → DELETE。失敗は警告だけで、
@@ -432,9 +650,16 @@ async fn delete_link_message(
     }
 }
 
-/// 60 秒ごとに掃除する。Python の `cache_cleanup_loop`（最初の 1 回も 60 秒待ってから）。
+/// 60 秒ごとに掃除する（古い置き場と DB の表の両方。[`cleanup_all`]）。Python の `cache_cleanup_loop`（最初の 1 回も
+/// 60 秒待ってから）。
+///
+/// 回すのは Discord につないだ Bot だけ（`handler` の `start_after_cache_ready`。Bot を何台並べても、つなぐのは担当の
+/// 1 台だけ〔[`crate::gateway_leader`]〕）。配信と開発者パネルは消さない（パネルの「期限切れを掃除」は、DB の分を
+/// 依頼 `djaudio_cache` でここへ回す）。
 pub async fn cleanup_forever(
     cache: Cache,
+    store: Option<Store>,
+    max_total_bytes: u64,
     http: std::sync::Arc<Http>,
     serenity_cache: std::sync::Arc<SerenityCache>,
     handles: impl Fn(u64) -> bool,
@@ -445,6 +670,13 @@ pub async fn cleanup_forever(
     );
     loop {
         tokio::time::sleep(cache::CLEANUP_INTERVAL).await;
-        cleanup_expired(&cache, Some((&http, &serenity_cache)), &handles).await;
+        cleanup_all(
+            &cache,
+            store.as_ref(),
+            max_total_bytes,
+            Some((&http, &serenity_cache)),
+            &handles,
+        )
+        .await;
     }
 }

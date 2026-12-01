@@ -1,9 +1,14 @@
-//! 配信（`/dlaudio/`）が、本物の Python（本番で `/dlaudio/` を返している管理画面のアプリ）と同じ答えを返すこと。
+//! 配信（`/dlaudio/`）の古い置き場の道（[`App::respond`]。DB へ移す前に作ったリンク）が、本物の Python（もとは
+//! `/dlaudio/` を返していた管理画面のアプリ）と同じ答えを返すこと。DB の道は `dlaudio_db_pg.rs`。
 //!
 //! 基準は `fixtures/dlaudio/expected.json`（generate.py が、本物の `webapp_admin.app` を starlette の TestClient で
 //! 回して作った。例は cases.json）。例ごとに、Python が置いたのと同じバイトのファイルを一時ディレクトリに置き、
 //! 同じ時刻・同じリクエスト（メソッド・httpx が整えたあとのパス・見出し）を [`App::respond`] に渡して、
 //! 状態・見出し・本文と、例が終わったときに置き場に残ったファイルを比べる。
+//!
+//! **残ったファイルだけは、わざと Python と違う**: Python は期限切れのリンクを開かれるとその場で消していた。Rust の
+//! 配信は消さない（消すのは Bot の掃除だけ。配信が先に消すと、Bot がリンクを載せた Discord のメッセージを見つけられず
+//! に残していた）。なので、置いたものが全部残っていること（Python が消したのは期限切れの例だけであること）を見る。
 //!
 //! ファイルを返す答えだけは形が違う: Python は中身を送り、Rust は中身を送らずに `X-Accel-Redirect` で nginx の
 //! 内側の場所を指す。そこで、指した先のファイルの中身が Python の本文と同じかを見る。ファイルの大きさ・日付・
@@ -177,6 +182,7 @@ fn every_route_answers_like_python() {
     assert!(cases.len() >= 40, "基準の例が足りない（{}）", cases.len());
     let mut wrong = Vec::new();
     let mut requests = 0;
+    let mut python_deleted = 0;
     for case in cases {
         let name = case["name"].as_str().unwrap();
         let dir = tempfile::tempdir().unwrap();
@@ -203,20 +209,32 @@ fn every_route_answers_like_python() {
                 ));
             }
         }
-        let want: Vec<String> = case["remaining"]
+        let python_left: Vec<String> = case["remaining"]
             .as_array()
             .unwrap()
             .iter()
             .map(|v| v.as_str().unwrap().to_string())
             .collect();
+        let mut placed: Vec<String> = case["placed"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|file| file["name"].as_str().unwrap().to_string())
+            .collect();
+        placed.sort();
+        if python_left != placed {
+            python_deleted += 1;
+        }
         let got = remaining(dir.path());
-        if want != got {
+        if placed != got {
             wrong.push(format!(
-                "「{name}」: 残ったファイル Python {want:?} / Rust {got:?}"
+                "「{name}」: 配信がファイルを消した（消すのは Bot だけ）。置いたもの {placed:?} / 残ったもの {got:?}"
             ));
         }
     }
     assert!(requests >= 100, "基準のリクエストが足りない（{requests}）");
+    // Python が消していたのは、期限切れの 4 つの例だけ（基準が変わったら、ここも見直す）。
+    assert_eq!(python_deleted, 4, "Python が消した例の数が変わった");
     assert!(
         wrong.is_empty(),
         "Python と違う（{} 件）:\n{}",

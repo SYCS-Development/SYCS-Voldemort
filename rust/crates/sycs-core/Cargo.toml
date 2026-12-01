@@ -23,7 +23,8 @@ regex = { workspace = true }
 reqwest = { workspace = true, features = ["rustls-tls"] }
 serde_json = { workspace = true, features = ["preserve_order"] }
 sqlx = { workspace = true, features = ["runtime-tokio", "postgres", "json", "derive"] }
-tokio = { workspace = true, features = ["sync", "time", "rt", "net"] }
+# io-util は DJAudio のファイルを DB の表へ読み込むところ（db::djaudio）。
+tokio = { workspace = true, features = ["sync", "time", "rt", "net", "io-util"] }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true, features = ["env-filter", "registry", "std"] }
 unicode-normalization = { workspace = true }

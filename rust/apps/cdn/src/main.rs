@@ -1,7 +1,10 @@
 //! DJAudio-DL の配信（`/dlaudio/`）の Rust 版の入口。Python の `cdn_main.py` と、管理画面の `/dlaudio/` を置き換える。
 //!
 //! - 待ち受け: `CDN_HOST`（既定 0.0.0.0）・`CDN_PORT`（既定 5002。Python の `cdn_main.py` と同じ）
-//! - 置き場: `DJAUDIO_CACHE_DIR`（既定 `/app/data/djaudio_cache`。Bot と同じボリューム）
+//! - 置き場: 受け渡しの DB（`sycs_runtime`。`POSTGRES_HOST`・`POSTGRES_PORT`・`POSTGRES_USER`・
+//!   `POSTGRES_PASSWORD_FILE` と `RUNTIME_POSTGRES_DB`。`sycs_core::db::runtime_pool`）の表を先に見る。届かなくても
+//!   起動は止めない（届かない間は、古い置き場に無いリンクに 503 の案内を返す）
+//! - 古い置き場: `DJAUDIO_CACHE_DIR`（既定 `/app/data/djaudio_cache`。Bot と同じボリューム。DB へ移す前のリンク）
 //! - ログ: `<SETTINGS_DIR>/logs/cdn.log` と `cdn.jsonl`（Python の `cdn_main.py` と同じ名前）
 //! - 死活と数: Valkey へ（`VALKEY_URL`。管理画面の `/metrics` に `sycs_up{app="cdn"}` が出る）
 //! - 信頼するプロキシ: `TRUSTED_PROXY_CIDRS`（Python と同じ読み方）
@@ -12,6 +15,7 @@
 use std::process::ExitCode;
 use std::sync::Arc;
 
+use sycs_core::db::djaudio::Store;
 use sycs_core::env::Env;
 use sycs_core::metrics::Reporter;
 use sycs_web::proxy::{DEFAULT_TRUSTED_PROXIES, TrustedHosts};
@@ -34,10 +38,20 @@ async fn main() -> ExitCode {
         eprintln!("ログの置き場を開けません（{}）: {e}", log_dir.display());
         return ExitCode::FAILURE;
     }
+    // ログを受け渡しの DB の表（app_log）へも送る（ファイルにも書き続ける。sycs_core::log_db）。
+    let _log_db = sycs_core::log_db::attach_from_env(&env);
     let listen = Listen::from_env(&env, "CDN_HOST", "CDN_PORT", DEFAULT_PORT);
     let config = Config::from_env(&env);
+    // つなぐのは最初に使うとき（起動のときに DB が落ちていても待たない）。
+    let store = match sycs_core::db::runtime_pool(&env) {
+        Ok(pool) => Store::new(pool),
+        Err(e) => {
+            error!("受け渡しの DB（RUNTIME_POSTGRES_DB）の接続先が読めません: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
     info!(
-        "配信を起動します: {}:{} 置き場={} 信頼するプロキシ={}（X-Forwarded-For をここからだけ受け取る）",
+        "配信を起動します: {}:{} 置き場=受け渡しの DB（無ければ古い置き場 {}） 信頼するプロキシ={}（X-Forwarded-For をここからだけ受け取る）",
         listen.host,
         listen.port,
         config.cache_dir.display(),
@@ -48,7 +62,7 @@ async fn main() -> ExitCode {
         Arc::clone(&reporter),
         sycs_web::metrics::report_interval(&env),
     );
-    let state = Arc::new(App::new(config, app::system_clock(), reporter));
+    let state = Arc::new(App::new(config, app::system_clock(), reporter).with_store(store));
     let listener = match listen.bind().await {
         Ok(listener) => listener,
         Err(e) => {

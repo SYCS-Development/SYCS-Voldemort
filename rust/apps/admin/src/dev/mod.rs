@@ -9,7 +9,7 @@
 //! | POST /admin/api/dev/signal/{task_name} | 開発者・CSRF | 1 分 10 回 | 定期の処理（5 種）を今すぐ（用途ごとに 1 行に畳む） |
 //! | POST /admin/api/dev/test-notify/{kind} | 開発者・CSRF | 1 分 10 回 | 通知のテスト（7 種。`guild_id`・`channel_id`。1 回ごとに 1 行） |
 //! | POST /admin/api/dev/earthquake-replay | 開発者・CSRF | 1 分 5 回 | 地震の電文（`event_json`・`guild_id`・`channel_id`）を流し直す（1 回ごとに 1 行） |
-//! | GET /admin/api/dev/logs | 開発者 | 1 分 20 回 | `source`・`lines`・`level`・`category`・`q` → JSONL を絞る（無ければテキストの末尾） |
+//! | GET /admin/api/dev/logs | 開発者 | 1 分 20 回 | `source`・`lines`・`level`・`category`・`q` → 表 `app_log`（無ければ JSONL）を絞る（どちらも無ければテキストの末尾） |
 //! | GET /admin/api/dev/settings/{guild_id} | 開発者 | 1 分 20 回 | 1 サーバーの設定を丸ごと |
 //! | POST /admin/api/dev/settings/{guild_id}/import | 開発者・CSRF | 1 分 5 回 | `settings`（512 KB まで）で丸ごと置き換える |
 //! | DELETE /admin/api/dev/cache/{token} | 開発者・CSRF | 1 分 20 回 | DJAudio のキャッシュを 1 件消す（印は英数字と `_`・`-` だけ） |
@@ -186,6 +186,7 @@ pub struct DevPanel {
     signals: Arc<dyn SignalStore>,
     cache: DjaudioCache,
     log_dir: PathBuf,
+    log_db: Option<PgPool>,
     env: EnvRows,
     remote: Remote,
 }
@@ -213,9 +214,22 @@ impl DevPanel {
             signals,
             cache: DjaudioCache::new(cache_dir),
             log_dir,
+            log_db: None,
             env,
             remote: Remote::unconfigured(),
         }
+    }
+
+    /// ログを先に読む表（受け渡しの DB の `app_log`。[`sycs_core::log_db`]）の束を入れる（`None` ならファイルだけ）。
+    pub fn with_log_db(mut self, pool: Option<PgPool>) -> Self {
+        self.log_db = pool;
+        self
+    }
+
+    /// DJAudio の DB の置き場（受け渡しの DB の表。`sycs_core::db::djaudio`）も扱う（一覧・1 件削除・掃除の依頼）。
+    pub fn with_djaudio_store(mut self, store: sycs_core::db::djaudio::Store) -> Self {
+        self.cache = self.cache.with_store(store);
+        self
     }
 
     /// 外へ出るもの（P2P地震情報・ニュースの RSS・Groq）の行き先を入れる（A9）。
@@ -577,9 +591,8 @@ async fn overview(app: Arc<AdminApp>, req: Req, site: Arc<Site>) -> Result<Reply
     // `_all_settings`（読み込めなければ空）。
     let settings = site.panels().settings().snapshot().await.ok();
     let dev = Arc::clone(site.dev());
-    let cache = dev.cache.clone();
     let now = app.now();
-    let entries = blocking(move || cache.entries(now)).await??;
+    let entries = dev.cache.listing(now).await?;
     let expired = entries.iter().filter(|e| e["expired"] == true).count();
     let rows: Vec<Value> = keyed.iter().map(|(_, guild)| guild_row(guild)).collect();
     let ids: Vec<Value> = match &settings {
@@ -724,8 +737,18 @@ async fn logs(app: Arc<AdminApp>, req: Req, site: Arc<Site>) -> Result<Reply, Fa
         category,
         q,
     };
-    let dir = site.dev().log_dir.clone();
-    let body = blocking(move || logs::read(&dir, &query)).await?;
+    // 表（app_log）に行があれば表、無い・読めなければファイル（同じ読み方・絞り方。logs のモジュールの説明）。
+    let from_db = match site.dev().log_db.as_ref() {
+        Some(pool) => logs::db_rows(pool, &query.source).await,
+        None => None,
+    };
+    let body = match from_db {
+        Some(raw) => blocking(move || logs::read_rows(&query, &raw)).await?,
+        None => {
+            let dir = site.dev().log_dir.clone();
+            blocking(move || logs::read(&dir, &query)).await?
+        }
+    };
     Ok(jsonsafe::reply(200, body))
 }
 
@@ -804,13 +827,10 @@ async fn delete_cache_entry(
     if !valid_token(&token) {
         return Err(HttpError::with_detail(400, INVALID_TOKEN).into());
     }
-    let cache = site.dev().cache.clone();
+    let cache = &site.dev().cache;
     let now = app.now();
-    let entries = blocking(move || {
-        cache.delete_entry(&token);
-        cache.entries(now)
-    })
-    .await??;
+    cache.delete_everywhere(&token).await?;
+    let entries = cache.listing(now).await?;
     Ok(ok(
         CACHE_DELETED.to_string(),
         vec![("entries", Value::Array(entries))],
@@ -822,17 +842,35 @@ async fn purge_cache(app: Arc<AdminApp>, req: Req, site: Arc<Site>) -> Result<Re
     app.check_dev(&req)?;
     app.check_csrf(&req)?;
     app.check_route_limit(&req, HEAVY_PER_MINUTE)?;
-    let cache = site.dev().cache.clone();
+    let dev = site.dev();
     let now = app.now();
-    let entries = blocking(move || {
-        cache.cleanup_expired(now)?;
-        cache.entries(now)
-    })
-    .await??;
-    Ok(ok(
-        CACHE_PURGED.to_string(),
-        vec![("entries", Value::Array(entries))],
-    ))
+    // 古い置き場の期限切れはここで消す。DB の期限切れは Bot に依頼する（DB の札を消すのは Bot だけ。リンクを載せた
+    // Discord のメッセージも Bot が消す）。
+    let message = match dev.cache.purge(now).await? {
+        cache::StorePurge::Nothing => CACHE_PURGED.to_string(),
+        cache::StorePurge::AskBot(count) => {
+            let payload = PyJson::Dict(vec![
+                ("task".to_string(), PyJson::Str("djaudio_cache".to_string())),
+                ("created_at".to_string(), PyJson::Str(iso(now))),
+            ]);
+            match dev
+                .signals
+                .write("djaudio_cache", &pyjson::dumps(&payload), false)
+                .await
+            {
+                Ok(()) => format!("{CACHE_PURGED}{}", cache::store_purge_asked(count)),
+                Err(e) => {
+                    warn!("[DEV] Bot への依頼を保存できませんでした（djaudio_cache）: {e}");
+                    format!("{CACHE_PURGED}{}", cache::STORE_PURGE_UNSAVED)
+                }
+            }
+        }
+        cache::StorePurge::Unreachable => {
+            format!("{CACHE_PURGED}{}", cache::STORE_PURGE_UNREACHABLE)
+        }
+    };
+    let entries = dev.cache.listing(now).await?;
+    Ok(ok(message, vec![("entries", Value::Array(entries))]))
 }
 
 /// POST /admin/api/dev/signal/{task_name}（`trigger_signal`。`VALID_TASKS` に無い名前は 404）。

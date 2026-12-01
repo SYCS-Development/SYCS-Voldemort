@@ -108,11 +108,13 @@ pub struct AppState {
 
 impl AppState {
     /// 作る。シャードの管理役は Discord のクライアントを作ったあとで [`AppState::set_shard_manager`] で渡す。
+    /// `djaudio_store` は DJAudio の置き場（受け渡しの DB の表。[`crate::djaudio::store_from_env`]）。
     pub fn new(
         config: BotConfig,
         pool: PgPool,
         settings: Arc<SettingsCache>,
         reporter: Arc<Reporter>,
+        djaudio_store: sycs_core::db::djaudio::Store,
     ) -> Self {
         let vt = Arc::new(VirusTotal::new(config.vt.clone()));
         // Groq は用途ごとの枠を共有するので、プロセスに 1 つだけ作って配る（投稿の判定・ニュースの要約・
@@ -135,7 +137,7 @@ impl AppState {
             &songbird,
         )));
         let speaker = crate::tts_voice::Speaker::new(voice_out.clone());
-        let djaudio = crate::djaudio::Service::new(&config.djaudio);
+        let djaudio = crate::djaudio::Service::new(&config.djaudio, Some(djaudio_store));
         let djaudio_flow = crate::djaudio::flow::State::new(
             config.djaudio.concurrency,
             config.djaudio.timeout,
@@ -228,8 +230,10 @@ impl AppState {
             signals::Task::EarthquakeReconnect => self.restart_earthquake_feed(ctx),
             signals::Task::EqReplay => self.replay_earthquake(ctx, &payload).await,
             signals::Task::DjaudioCache => {
-                crate::djaudio::cleanup_expired(
+                crate::djaudio::cleanup_all(
                     &self.djaudio.cache,
+                    self.djaudio.store.as_ref(),
+                    self.djaudio.max_total_bytes,
                     Some((&ctx.http, &ctx.cache)),
                     |g| self.config.handles(g),
                 )
@@ -419,14 +423,17 @@ async fn start_after_cache_ready(
         tokio::spawn(sticky_forever(ctx.clone(), Arc::clone(&state)));
         tokio::spawn(news_forever(ctx.clone(), Arc::clone(&state)));
         state.restart_earthquake_feed(&ctx);
-        let (cache, http, serenity_cache) = (
+        let (cache, store, http, serenity_cache) = (
             state.djaudio.cache.clone(),
+            state.djaudio.store.clone(),
             Arc::clone(&ctx.http),
             Arc::clone(&ctx.cache),
         );
         let fence = Arc::clone(&state);
         tokio::spawn(crate::djaudio::cleanup_forever(
             cache,
+            store,
+            state.djaudio.max_total_bytes,
             http,
             serenity_cache,
             move |g| fence.config.handles(g),

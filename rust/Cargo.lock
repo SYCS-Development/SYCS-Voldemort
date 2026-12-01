@@ -4181,8 +4181,11 @@ name = "sycs-cdn"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "chrono",
+ "futures-util",
  "hex",
  "serde_json",
+ "sqlx",
  "sycs-core",
  "sycs-web",
  "tempfile",

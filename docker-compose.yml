@@ -288,6 +288,11 @@ services:
       - USER_STATE_CLEANUP_INTERVAL_SECONDS=${USER_STATE_CLEANUP_INTERVAL_SECONDS:-21600}
       # DJAudio-DL: Discord に貼る MP3 ダウンロード URL のベース（外部からアクセス可能な admin の URL）
       - DJAUDIO_BASE_URL=${DJAUDIO_BASE_URL:-http://localhost:5001}
+      # DJAudio-DL: できたファイルは sycs_runtime の表に入れる（配信はそこから流す）。1 ファイルの上限（バイト。既定
+      # 200MiB。超えたら「大きすぎる」と返して入れない）と、置き場の合計の上限（バイト。既定 5GiB。超えたら期限の
+      # 近いものから、リンクを載せたメッセージごと消す）。
+      - DJAUDIO_MAX_FILE_BYTES=${DJAUDIO_MAX_FILE_BYTES:-209715200}
+      - DJAUDIO_CACHE_MAX_TOTAL_BYTES=${DJAUDIO_CACHE_MAX_TOTAL_BYTES:-5368709120}
       # TTS: macOS TTS API サーバーの URL
       - TTS_BASE_URL=${TTS_BASE_URL:-http://localhost:8080}
       # 起動のたびにスラッシュコマンドの定義を Discord に登録し直す（手元の確かめでは偽にする）。
@@ -384,6 +389,9 @@ services:
       # 監視の控え（心拍・インシデント・バックアップの結果）と、監視の巡回の担当のロックを置く受け渡しの DB
       # （postgres-user-state-init が作る。docs/MONITORING.ja.md）。届かなければ巡回は回らない（警告が出る）。
       - RUNTIME_POSTGRES_DB=${RUNTIME_POSTGRES_DB:-sycs_runtime}
+      # 各アプリがログを送る表（sycs_runtime の app_log）の期限（日数）。日ごとの区分けの作成と、これより前の日の
+      # 削除は、管理画面の担当 1 台が 1 日 1 回（docs/DESIGN.ja.md の 2.2）。ファイルの保管（LOG_RETENTION_DAYS）とは別。
+      - LOG_DB_RETENTION_DAYS=${LOG_DB_RETENTION_DAYS:-30}
       - DB_POOL_SIZE=${DB_POOL_SIZE:-5}
       - DB_MAX_OVERFLOW=${DB_MAX_OVERFLOW:-10}
       - DB_POOL_TIMEOUT=${DB_POOL_TIMEOUT:-30}
@@ -433,6 +441,8 @@ services:
       - POSTGRES_DB=${POSTGRES_DB:-metal_prices}
       - POSTGRES_USER=${POSTGRES_USER:-metal_user}
       - POSTGRES_PASSWORD_FILE=/shared/postgres_password
+      # ログを送る受け渡しの DB（sycs_runtime の app_log。つなぎ方は上の POSTGRES_*。ファイルにも書き続ける）。
+      - RUNTIME_POSTGRES_DB=${RUNTIME_POSTGRES_DB:-sycs_runtime}
       - DB_POOL_SIZE=${DB_POOL_SIZE:-5}
       - DB_MAX_OVERFLOW=${DB_MAX_OVERFLOW:-10}
       - DB_POOL_TIMEOUT=${DB_POOL_TIMEOUT:-30}
@@ -497,11 +507,13 @@ services:
     pids_limit: 512
     mem_limit: 1g
 
-  # 配信（/dlaudio/。Rust。rust/apps/cdn）。nginx の後ろで、リンクを確かめて X-Accel-Redirect を返す（ファイルの
-  # 中身は nginx が置き場から送る）。イメージは CI が作って GHCR に置いたもの。CDN_IMAGE・CDN_PULL_POLICY は Bot と
-  # 同じ使い方。
+  # 配信（/dlaudio/。Rust。rust/apps/cdn）。nginx の後ろで、リンクを確かめて、sycs_runtime の表（Bot が入れる）から
+  # ファイルを流す。表に無いリンク（DB へ移す前に作ったもの）は、X-Accel-Redirect で nginx に古い置き場から送らせる。
+  # イメージは CI が作って GHCR に置いたもの。CDN_IMAGE・CDN_PULL_POLICY は Bot と同じ使い方。
   #
-  # 置き場は Bot と同じボリューム。期限の切れたリンクを開かれたら消すので、書ける形で付ける。
+  # 古い置き場は Bot と同じボリューム（読むだけ。期限切れを消すのは Bot だけ）。書ける形で付けているのは、ログ
+  # （/app/data/logs）を書くため。sycs_runtime に届かなくても起動は止めない（届かない間は、古い置き場に無いリンクに
+  # 503 の案内を返す）ので、Postgres の healthy は待たない（待つのはパスワードのファイルができることだけ）。
   sycs-voldemort-cdn:
     image: ${CDN_IMAGE:-ghcr.io/sukun-inu/sycs-voldemort-cdn-rs:main}
     pull_policy: ${CDN_PULL_POLICY:-always}
@@ -511,10 +523,18 @@ services:
       # web / admin と同じ理由で service_started（healthy を待たない）。Valkey は数を送るのに使うだけ。
       valkey:
         condition: service_started
+      postgres-secret-init:
+        condition: service_completed_successfully
     environment:
       - TZ=Asia/Tokyo
       - CDN_PORT=5002
       - SETTINGS_DIR=/app/data
+      # ファイルの置き場（sycs_runtime の表。Bot と同じ。つなぎ方は共通の POSTGRES_*、名前だけ RUNTIME_POSTGRES_DB）。
+      - POSTGRES_HOST=postgres
+      - POSTGRES_PORT=5432
+      - POSTGRES_USER=${POSTGRES_USER:-metal_user}
+      - POSTGRES_PASSWORD_FILE=/shared/postgres_password
+      - RUNTIME_POSTGRES_DB=${RUNTIME_POSTGRES_DB:-sycs_runtime}
       # 30 秒ごとに Valkey へ心拍と数を置く（管理画面の /metrics に sycs_up{app="cdn"} が出る）。
       - VALKEY_URL=${VALKEY_URL:-redis://valkey:6379/0}
       - METRICS_REPORT_INTERVAL_SECONDS=${METRICS_REPORT_INTERVAL_SECONDS:-30}
@@ -525,6 +545,7 @@ services:
       - LOG_RETENTION_DAYS=${LOG_RETENTION_DAYS:-3650}
     volumes:
       - app_data:/app/data
+      - shared_secrets:/shared:ro
     security_opt:
       - no-new-privileges:true
     read_only: true
@@ -567,7 +588,8 @@ services:
       # 同じ既定にすること（片方だけ変えると、nginx が返すもの〔index.html・/static など〕だけが 400 になる）。
       - SYCS_WEB_ALLOWED_HOSTS=${ALLOWED_HOSTS:-metals.kawasaki-n3t.f5.si,localhost,127.0.0.1,::1}
     volumes:
-      # 配信のファイルを送るためだけ。読み取り専用で付ける。
+      # 古い置き場の配信のファイル（DB へ移す前に作ったリンク）を送るためだけ。読み取り専用で付ける。DJAudio の
+      # その 2（古いリンクが全部期限切れになってから）で外す。
       - app_data:/app/data:ro
     security_opt:
       - no-new-privileges:true
