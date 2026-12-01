@@ -179,9 +179,10 @@ nginx を通して管理画面・Web・配信・`/metrics`・バックアップ�
 | 配信 | `CDN_IMAGE` | `ghcr.io/sukun-inu/sycs-voldemort-cdn-rs:main` |
 | nginx | `NGINX_IMAGE` | `ghcr.io/sukun-inu/sycs-voldemort-nginx:main` |
 | バックアップ | `BACKUP_IMAGE` | `ghcr.io/sukun-inu/sycs-voldemort-postgres-backup:main` |
+| 稼働状況ページへ送る係 | `STATUSPAGE_IMAGE` | `ghcr.io/sukun-inu/sycs-voldemort-statuspage-report:main` |
 
 - **版を決め打ちにする**: 名札を `:sha-<コミットの 40 桁>` にする（どのコミットにも、この名札がある）。全部を同じ版に
-  揃えるなら、6 つとも同じコミットにする
+  揃えるなら、7 つとも同じコミットにする
 - **GHCR に届かないとき**（取る途中で止まる・GitHub が落ちている）: 急ぎで上げ直すだけなら、`BOT_PULL_POLICY` などの
   `*_PULL_POLICY` を `missing` にすると、サーバーにもうある版のまま上げ直せる（新しい版は取りに行かない）。済んだら消して
   `always`（既定）に戻す

@@ -61,7 +61,8 @@ Discord ──▶ Bot（rust/apps/bot）
 | 配信（`sycs-voldemort-cdn`） | `rust/apps/cdn` | `/dlaudio/` のリンクを確かめ、`X-Accel-Redirect` で nginx にファイルを送らせる |
 | nginx（`sycs-voldemort-nginx`） | `docker/nginx/` | ホストの口（5001・8001）を受け、静的ファイルと Web の画面を返し、ほかを上の 3 つへ回す |
 
-`docker-compose.yml` で立つのは上の 5 つと Postgres・Valkey・日次のバックアップ（`postgres-backup`）、
+`docker-compose.yml` で立つのは上の 5 つと Postgres・Valkey・日次のバックアップ（`postgres-backup`）・
+公開の稼働状況ページへ死活と応答時間を送る係（`statuspage-report`。[MONITORING.ja.md](MONITORING.ja.md) の 7.）、
 それに初期化ジョブが 2 つ（`postgres-secret-init` がパスワードを作り、`postgres-user-state-init` が
 `user_state_audit` のデータベースを作る）。どのサービスも、CI が作って GHCR に置いたイメージを取ってくる
 だけで、本番のサーバーでは何も作らない（イメージの選び方は [UPGRADE.ja.md](UPGRADE.ja.md) の 6.）。

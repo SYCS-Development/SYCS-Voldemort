@@ -69,7 +69,7 @@ Rust のコードの説明は [rust/README.ja.md](rust/README.ja.md) にあり�
 | [docs/ADMIN.ja.md](docs/ADMIN.ja.md) | 管理UIの使い方、データの保存先 |
 | [docs/BACKUP.ja.md](docs/BACKUP.ja.md) | 何が保護されていて何が保護されていないか、戻し方、復元リハーサル |
 | [docs/UPGRADE.ja.md](docs/UPGRADE.ja.md) | 本番を上げるとき。今どの版で動いているか、何が変わるか、上げたあとの確認、戻し方 |
-| [docs/MONITORING.ja.md](docs/MONITORING.ja.md) | Netdata から何が見えるか、立てるべきアラーム、読めないときの切り分け |
+| [docs/MONITORING.ja.md](docs/MONITORING.ja.md) | Netdata から何が見えるか、立てるべきアラーム、読めないときの切り分け。公開の稼働状況ページ（Statuspage）へ何を送るか |
 | [docs/TROUBLESHOOTING.ja.md](docs/TROUBLESHOOTING.ja.md) | よくある詰まりどころ、ディレクトリ概要 |
 | [docs/CI.ja.md](docs/CI.ja.md) | CI（GitHub Actions）のしくみ。何がいつ回り、何が自動で、落ちたら何を見るか |
 | [CONTRIBUTING.ja.md](CONTRIBUTING.ja.md) | 手を入れるときの約束ごと。コミットの書き方、テストの検証の仕方、型検査で防御を外さないこと |

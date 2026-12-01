@@ -191,3 +191,91 @@ docker compose logs sycs-voldemort | tail -30
 | （ゲージの寿命） | `120` 秒 | 過ぎると系列が消える。変える環境変数は無い（`rust/crates/sycs-core/src/metrics.rs` の `GAUGE_TTL_SECONDS`。もとの Python の `METRICS_GAUGE_TTL_SECONDS` は読まない） |
 | `METRICS_PATH` | `/metrics` | 公開パス |
 | `BACKUP_STATUS_FILE` | `/backups/status.json` | `sycs_backup_status` と `sycs_backup_age_seconds` の元。**置き場のディレクトリが無いときは、どちらも出さない**（バックアップを見ない構成で鳴らしようのないアラートを作らないため） |
+
+---
+
+## 7. 公開の稼働状況ページ（Statuspage）へ送る
+
+ここまでの Netdata は**運用する人が見るもの**です。こちらは**使う人が見るもの**で、`statuspage-report`
+（`docker/statuspage-report.sh`）が 1 分おきに実際に確かめて、公開のページ（Atlassian Statuspage）へ送ります。
+
+置いただけのページは、手で書いた状態（Operational）を出し続けます。Bot が落ちても緑のままで、稼働率も 100% の
+まま積み上がります。**見に来た人に嘘を見せるページになる**ので、機械に書き換えさせます。
+
+**`STATUSPAGE_API_KEY` が空なら、測るだけで外へは何も送りません**（既定）。ページを持たないなら、何も設定しなくて
+かまいません。
+
+### 7.1 何を見て、何を送るか
+
+| ページの部品 | 何を見るか | 送るもの |
+|---|---|---|
+| Bot | 管理画面の `/metrics` の `sycs_up{app="bot"}` | 状態 |
+| 管理画面 | nginx を通したログイン画面が 200 を返すか | 状態・応答時間 |
+| Web | nginx を通した `/health` が 200 を返すか | 状態・応答時間 |
+| 配信 | 管理画面の `/metrics` の `sycs_up{app="cdn"}` | 状態 |
+
+- **状態は、変わったときだけ送ります。** 3 回続けて落ちていたら `major_outage`、2 回続けて動いていたら
+  `operational`。1 回の取りこぼし（再デプロイの数秒）では赤くしません
+- **稼働率（Uptime）は、Statuspage が状態の履歴から自分で出します。** 数えるのは `major_outage` だった時間
+  （`partial_outage` は 3 割に割り引く）で、`degraded_performance` と `under_maintenance` は数えません
+  （[Display historical uptime of components](https://support.atlassian.com/statuspage/docs/display-historical-uptime-of-components)）
+- **応答時間は、毎回 1 点送ります。** 落ちている回は送りません（0 や時間切れの秒数を送ると、グラフが「速くなった」
+  「10 秒かかった」と読めてしまう。送らなければ、線がそこで途切れます）
+- **Statuspage で「Under maintenance」にしてあるあいだは、書き換えません。** 予告した作業の前に手で
+  メンテナンス中にしておけば、作業のあいだに赤くならず、稼働率も落ちません。外したら、次の回から送ります
+- **`/metrics` に行が無いあいだは、Bot と配信を動かしません。** 管理画面が落ちて読めない・Valkey が落ちている・
+  Bot が 1 度も報告していない、のどれも「行が無い」になります。それを「落ちた」と送ると、管理画面が 1 つ落ちた
+  だけで Bot と配信まで赤くなります
+
+### 7.2 ここからは見えないもの
+
+- **サーバーごと落ちたとき（電源・回線・Docker）は、`statuspage-report` も一緒に止まるので、ページは最後に送った
+  状態のまま残ります。** 応答時間のグラフが途切れることでしか分かりません。外から見張る仕組みは、いまはありません
+- 応答時間は、同じサーバーの中から測ったものです。見に来た人の回線と Cloudflare のぶんは入りません
+- 管理画面が落ちているあいだは `/metrics` を読めないので、Bot と配信は「分からない」のまま、最後の状態が残ります
+
+### 7.3 設定
+
+Statuspage の側で、部品（Components）と応答時間の入れ物（Your page → System metrics。Data source は
+「I'll submit my own data for this metric」）を作ってから、その ID を `.env` に書きます。
+
+| 変数 | 既定 | 意味 |
+|---|---|---|
+| `STATUSPAGE_API_KEY` | （空） | API の鍵。自分のアイコン → API info で作る。**空なら送らない** |
+| `STATUSPAGE_PAGE_ID` | （空） | ページの ID（Statuspage の管理画面の URL `…/pages/<ここ>/…`）。空なら送らない |
+| `STATUSPAGE_COMPONENT_BOT` | （空） | Bot の部品の ID（Components の Edit の、いちばん下の Component API ID）。空なら、その部品は送らない |
+| `STATUSPAGE_COMPONENT_ADMIN` | （空） | 管理画面の部品の ID |
+| `STATUSPAGE_COMPONENT_WEB` | （空） | Web の部品の ID |
+| `STATUSPAGE_COMPONENT_CDN` | （空） | 配信の部品の ID |
+| `STATUSPAGE_METRIC_ADMIN` | （空） | 管理画面の応答時間の ID（System metrics の Edit に出る `metric_id`）。空なら送らない |
+| `STATUSPAGE_METRIC_WEB` | （空） | Web の応答時間の ID |
+| `STATUSPAGE_INTERVAL_SECONDS` | `60` | 確かめる間隔。Statuspage は点を 30 秒の刻みに丸めるので、30 より短くしても点は増えない |
+| `STATUSPAGE_WEB_HOST` | `localhost` | Web に名乗る Host。**`ALLOWED_HOSTS` に入っているものにすること**（入っていないと Web が 400 で断り、動いているのに「落ちた」と送る） |
+
+**鍵は、ページの中身を書き換えられる鍵です。** `.env` のほかには置かないでください（リポジトリ・チャット・
+スクリーンショット）。漏れたら、API info でその鍵を消して、作り直してください（消した鍵は使えなくなります）。
+
+応答時間の入れ物は、作っただけでは公開のページに出ません（Hidden）。点が届きはじめてから、System metrics の
+Edit で表示に切り替えます。
+
+### 7.4 動いているかの確かめ
+
+```bash
+docker logs sycs-voldemort-statuspage-report | tail -20
+```
+
+| 行 | 意味 |
+|---|---|
+| `STATUSPAGE_API_KEY が空なので、測るだけで Statuspage へは送らない` | 鍵を入れていない。測ってはいる |
+| `60 秒おきに確かめて、…のページ <ID> へ送る` | 送る構成で起きた |
+| `見えた状態: Bot=up 管理画面=up Web=up 配信=up（応答: …）` | いま見えているもの。**変わったときだけ**出る |
+| `Bot: operational → major_outage を送った` | Statuspage を書き換えた |
+| `Bot: Statuspage はもう operational（送らない）` | 起きたときに読んだら、もう同じだった |
+| `…: Statuspage でメンテナンス中にしてあるので、… を送らない` | 7.1 のとおり、手を出していない |
+| `…を送れない（HTTP 401: …）` | 鍵が違う。API info の鍵を確かめる |
+| `…を送れない（HTTP 404: …）` | ページか部品の ID が違う |
+| `/metrics を読めない（…）` | 管理画面に届かないか、403（下） |
+
+`/metrics` が 403 のときは、5. と同じで接続元が `METRICS_ALLOWED_CIDRS` に入っていません。`statuspage-report` は
+compose のネットワークの中から管理画面を直に読むので、接続元はそのコンテナの IP です（既定の `172.16.0.0/12` に
+入ります）。

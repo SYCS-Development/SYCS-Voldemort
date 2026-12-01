@@ -1,0 +1,326 @@
+#!/bin/sh
+# 公開の稼働状況ページ（Atlassian Statuspage）へ、死活と応答時間を送る。docker-compose.yml の
+# statuspage-report が実行する。
+#
+# ■ なぜ要るか
+#
+# Statuspage のページは、置いただけでは手で書いた状態（Operational）を出し続ける。Bot が落ちても緑のままで、
+# 稼働率（Uptime）も 100% のまま積み上がる。**見に来た人に嘘を見せるページになる。** ここが 1 分おきに実際に
+# 確かめて、変わったときだけ Statuspage の状態を書き換える。稼働率は、Statuspage がその状態の履歴から自分で出す。
+#
+# ■ 何を見るか
+#
+#   Bot        管理画面の /metrics の sycs_up{app="bot"}（Bot は HTTP の口を持たない）
+#   管理画面   nginx を通したログイン画面（客と同じ道）。かかった時間が応答時間になる
+#   Web        nginx を通した /health。かかった時間が応答時間になる
+#   配信       管理画面の /metrics の sycs_up{app="cdn"}
+#
+# ■ ここからは見えないもの
+#
+# **サーバーごと落ちたとき（電源・回線・Docker）は、ここも一緒に止まるので、ページは最後に送った状態のまま残る。**
+# 応答時間のグラフが途切れることでしか分からない。外から見張る仕組みは、ここには無い（docs/MONITORING.ja.md の 7.）。
+# 測るのは同じサーバーの中からなので、応答時間には客の回線と Cloudflare のぶんが入らない。
+#
+# ■ なぜ compose の中に直接書かず、ファイルにしてイメージに焼くか
+#
+# docker/postgres-backup.sh と同じ（長いシェルを YAML に書くと `sh -n` に掛けられない。ホストのファイルを
+# バインドマウントすると、置き忘れたときに Docker が空のディレクトリを作って黙って動かない）。
+set -eu
+
+API_BASE="${STATUSPAGE_API_BASE:-https://api.statuspage.io/v1}"
+INTERVAL="${STATUSPAGE_INTERVAL_SECONDS:-60}"
+# 何回続けて落ちていたら「落ちた」と送るか。1 回の取りこぼし（再デプロイの数秒・一瞬の詰まり）で赤くしない。
+DOWN_AFTER="${STATUSPAGE_DOWN_AFTER:-3}"
+# 何回続けて動いていたら「戻った」と送るか。起きたり落ちたりを繰り返しているあいだは緑にしない。
+UP_AFTER="${STATUSPAGE_UP_AFTER:-2}"
+TIMEOUT="${STATUSPAGE_PROBE_TIMEOUT_SECONDS:-10}"
+METRICS_URL="${STATUSPAGE_METRICS_URL:-http://sycs-voldemort-admin:5001/metrics}"
+ADMIN_URL="${STATUSPAGE_ADMIN_URL:-http://sycs-voldemort-nginx:5001/admin/login}"
+WEB_URL="${STATUSPAGE_WEB_URL:-http://sycs-voldemort-nginx:8000/health}"
+# Web は、許したホスト（ALLOWED_HOSTS）でない Host を 400 で断る。コンテナの名前では通らないので、
+# 既定で許されている localhost を名乗る。ALLOWED_HOSTS から localhost を外したら、ここも合わせること。
+WEB_HOST="${STATUSPAGE_WEB_HOST:-localhost}"
+
+STATE=/tmp/statuspage-report
+
+log() {
+	echo "[statuspage-report] $(date '+%Y-%m-%d %H:%M:%S') $*"
+}
+
+die() {
+	echo "[statuspage-report] $(date '+%Y-%m-%d %H:%M:%S') $*" >&2
+	exit 1
+}
+
+# 環境変数の値から、空白と改行を落とす。Windows で書いた .env は行末が CRLF で、値の末尾に \r が付く。
+# 付いたまま Authorization に入れると、鍵が正しくても 401 になり、ログからは理由が分からない。
+clean() {
+	printf '%s' "$1" | tr -d ' \t\r\n'
+}
+
+API_KEY=$(clean "${STATUSPAGE_API_KEY:-}")
+PAGE_ID=$(clean "${STATUSPAGE_PAGE_ID:-}")
+COMPONENT_bot=$(clean "${STATUSPAGE_COMPONENT_BOT:-}")
+COMPONENT_admin=$(clean "${STATUSPAGE_COMPONENT_ADMIN:-}")
+COMPONENT_web=$(clean "${STATUSPAGE_COMPONENT_WEB:-}")
+COMPONENT_cdn=$(clean "${STATUSPAGE_COMPONENT_CDN:-}")
+METRIC_admin=$(clean "${STATUSPAGE_METRIC_ADMIN:-}")
+METRIC_web=$(clean "${STATUSPAGE_METRIC_WEB:-}")
+LABEL_bot="Bot"
+LABEL_admin="管理画面"
+LABEL_web="Web"
+LABEL_cdn="配信"
+
+# 数の設定は、1 以上の整数でなければ止める（0 や空で回すと、待たずに回り続けて API に断られる）。
+for pair in "STATUSPAGE_INTERVAL_SECONDS=$INTERVAL" "STATUSPAGE_DOWN_AFTER=$DOWN_AFTER" \
+	"STATUSPAGE_UP_AFTER=$UP_AFTER" "STATUSPAGE_PROBE_TIMEOUT_SECONDS=$TIMEOUT"; do
+	case ${pair#*=} in
+	'' | *[!0-9]* | 0*) die "${pair%%=*} が 1 以上の整数でない: ${pair#*=}" ;;
+	esac
+done
+
+# ID は、URL のパスにそのまま入れる。英小文字と数字のほかが入っていたら止める（別の URL を叩かない）。
+for pair in "STATUSPAGE_PAGE_ID=$PAGE_ID" "STATUSPAGE_COMPONENT_BOT=$COMPONENT_bot" \
+	"STATUSPAGE_COMPONENT_ADMIN=$COMPONENT_admin" "STATUSPAGE_COMPONENT_WEB=$COMPONENT_web" \
+	"STATUSPAGE_COMPONENT_CDN=$COMPONENT_cdn" "STATUSPAGE_METRIC_ADMIN=$METRIC_admin" \
+	"STATUSPAGE_METRIC_WEB=$METRIC_web"; do
+	case ${pair#*=} in
+	*[!a-z0-9]*) die "${pair%%=*} に、英小文字と数字のほかの字が入っている" ;;
+	esac
+done
+
+get() {
+	eval "printf '%s' \"\${$1:-}\""
+}
+
+put() {
+	eval "$1=\$2"
+}
+
+# 同じ行を毎回出さない（1 分おきに回るので、直るまで同じ行でログが埋まる）。言うことが変わったときだけ出す。
+say_once() {
+	if [ "$(get "said_$1")" != "$2" ]; then
+		put "said_$1" "$2"
+		log "$2"
+	fi
+}
+
+# probe <URL> [Host]: 「<HTTP の状態> <かかったミリ秒>」を書く。届かなければ何も書かずに 1 を返す。
+probe() {
+	if [ -n "${2:-}" ]; then
+		out=$(curl -sS -o /dev/null -m "$TIMEOUT" -H "Host: $2" -w '%{http_code} %{time_total}' "$1" 2>/dev/null) || return 1
+	else
+		out=$(curl -sS -o /dev/null -m "$TIMEOUT" -w '%{http_code} %{time_total}' "$1" 2>/dev/null) || return 1
+	fi
+	echo "$out" | awk '{ printf "%s %d\n", $1, $2 * 1000 + 0.5 }'
+}
+
+# up_of <アプリ>: /metrics の sycs_up{app="<アプリ>"} を up（1）・down（0）にして書く。行が無ければ unknown。
+#
+# **行が無いのを down にしないこと。** /metrics を読めなかったとき・Valkey が落ちているとき・Bot が 1 度も報告して
+# いないときは、行そのものが出ない。それを「落ちた」と送ると、管理画面が 1 つ落ちただけで Bot と配信まで赤くなる。
+up_of() {
+	value=$(printf '%s\n' "$metrics" | sed -n "s/^sycs_up{app=\"$1\"} \\([01]\\)\$/\\1/p" | head -n 1)
+	case $value in
+	1) echo up ;;
+	0) echo down ;;
+	*) echo unknown ;;
+	esac
+}
+
+# api <メソッド> <パス> [JSON]: 応答の本文を $STATE/api.body に置く。2xx でなければ 1 を返し、理由を api_error に入れる。
+#
+# 鍵は、コマンドの引数に書かずにファイルから読ませる（引数は、同じコンテナの ps から見える）。
+api() {
+	# 鍵 1 つにつき 1 秒に 1 回まで（超えると 420・429 で断られる）。呼ぶ前に必ず 1 秒あける。
+	sleep 1
+	if [ -n "${3:-}" ]; then
+		code=$(curl -sS -m 20 -o "$STATE/api.body" -w '%{http_code}' -X "$1" -H @"$STATE/auth" \
+			-H 'Content-Type: application/json' -d "$3" "$API_BASE$2" 2>"$STATE/api.err") || code=""
+	else
+		code=$(curl -sS -m 20 -o "$STATE/api.body" -w '%{http_code}' -X "$1" -H @"$STATE/auth" \
+			"$API_BASE$2" 2>"$STATE/api.err") || code=""
+	fi
+	case $code in
+	2??) return 0 ;;
+	"") api_error="届かない: $(head -c 200 "$STATE/api.err" | tr '\n' ' ')" ;;
+	*) api_error="HTTP $code: $(head -c 200 "$STATE/api.body" | tr '\n' ' ')" ;;
+	esac
+	return 1
+}
+
+# reflect <名前> <up|down|unknown>: 続けて見えた回数から状態を決めて、変わったときだけ Statuspage へ送る。
+reflect() {
+	name=$1
+	label=$(get "LABEL_$name")
+	ok=$(get "ok_$name")
+	ng=$(get "ng_$name")
+	case $2 in
+	up)
+		ok=$((${ok:-0} + 1))
+		ng=0
+		;;
+	down)
+		ng=$((${ng:-0} + 1))
+		ok=0
+		;;
+	# 分からない回は、数えない（上の up_of のとおり、落ちたことにも、動いていることにもしない）。
+	*) return 0 ;;
+	esac
+	put "ok_$name" "$ok"
+	put "ng_$name" "$ng"
+
+	if [ "$ok" -ge "$UP_AFTER" ]; then
+		want=operational
+	elif [ "$ng" -ge "$DOWN_AFTER" ]; then
+		want=major_outage
+	else
+		return 0
+	fi
+	[ "$want" != "$(get "sent_$name")" ] || return 0
+
+	component=$(get "COMPONENT_$name")
+	if [ "$SEND" != true ] || [ -z "$component" ]; then
+		put "sent_$name" "$want"
+		log "$label: $want と判断した（送らない）"
+		return 0
+	fi
+
+	# 送る前に、いまの状態を読む。人が Statuspage で「メンテナンス中」にしているあいだは書き換えない
+	# （予告した作業のあいだに赤くして、稼働率を落とさないため）。sent を覚えないので、外されたら次の回に送る。
+	if ! api GET "/pages/$PAGE_ID/components/$component"; then
+		say_once "api_$name" "$label: Statuspage のいまの状態を読めない（$api_error）。次の回にやり直す"
+		return 0
+	fi
+	current=$(sed -n 's/.*"status"[[:space:]]*:[[:space:]]*"\([a-z_]*\)".*/\1/p' "$STATE/api.body" | head -n 1)
+	case $current in
+	"")
+		say_once "api_$name" "$label: Statuspage の応答に status が無い。次の回にやり直す"
+		return 0
+		;;
+	under_maintenance)
+		say_once "api_$name" "$label: Statuspage でメンテナンス中にしてあるので、$want を送らない"
+		return 0
+		;;
+	"$want")
+		put "sent_$name" "$want"
+		put "said_api_$name" ""
+		log "$label: Statuspage はもう $want（送らない）"
+		return 0
+		;;
+	esac
+	if api PATCH "/pages/$PAGE_ID/components/$component" "{\"component\":{\"status\":\"$want\"}}"; then
+		put "sent_$name" "$want"
+		put "said_api_$name" ""
+		log "$label: $current → $want を送った"
+	else
+		say_once "api_$name" "$label: $want を送れない（$api_error）。次の回にやり直す"
+	fi
+}
+
+# measure <名前> <ミリ秒>: 応答時間を 1 点送る。測れなかった回（ミリ秒が空）は送らない。
+#
+# **落ちている回に 0 や時間切れの秒数を送らないこと。** グラフの線が「速くなった」「10 秒かかった」と読める形に
+# なる。点を置かなければ、グラフはそこで途切れて、測れなかったことがそのまま見える。
+measure() {
+	metric=$(get "METRIC_$1")
+	if [ "$SEND" != true ] || [ -z "$metric" ] || [ -z "$2" ]; then
+		return 0
+	fi
+	if api POST "/pages/$PAGE_ID/metrics/$metric/data" "{\"data\":{\"timestamp\":$now,\"value\":$2}}"; then
+		if [ -n "$(get "said_metric_$1")" ]; then
+			put "said_metric_$1" ""
+			log "$(get "LABEL_$1"): 応答時間をまた送れるようになった"
+		fi
+	else
+		say_once "metric_$1" "$(get "LABEL_$1"): 応答時間を送れない（$api_error）"
+	fi
+}
+
+cycle() {
+	now=$(date +%s)
+
+	admin_seen=down
+	admin_ms=""
+	admin_note="down（届かない）"
+	if result=$(probe "$ADMIN_URL"); then
+		admin_note="down（HTTP ${result% *}）"
+		if [ "${result% *}" = 200 ]; then
+			admin_seen=up
+			admin_ms=${result#* }
+			admin_note=up
+		fi
+	fi
+
+	web_seen=down
+	web_ms=""
+	web_note="down（届かない）"
+	if result=$(probe "$WEB_URL" "$WEB_HOST"); then
+		web_note="down（HTTP ${result% *}）"
+		if [ "${result% *}" = 200 ]; then
+			web_seen=up
+			web_ms=${result#* }
+			web_note=up
+		fi
+	fi
+
+	if metrics=$(curl -fsS -m "$TIMEOUT" "$METRICS_URL" 2>"$STATE/metrics.err"); then
+		put said_metrics ""
+	else
+		metrics=""
+		say_once metrics "/metrics を読めない（$(head -c 200 "$STATE/metrics.err" | tr '\n' ' ')）。Bot と配信は、読めるまで送らない"
+	fi
+	bot_seen=$(up_of bot)
+	cdn_seen=$(up_of cdn)
+
+	summary="Bot=$bot_seen 管理画面=$admin_note Web=$web_note 配信=$cdn_seen"
+	if [ "$summary" != "$last_summary" ]; then
+		last_summary=$summary
+		log "見えた状態: $summary（応答: 管理画面 ${admin_ms:--}ms・Web ${web_ms:--}ms）"
+	fi
+
+	reflect bot "$bot_seen"
+	reflect admin "$admin_seen"
+	reflect web "$web_seen"
+	reflect cdn "$cdn_seen"
+	measure admin "$admin_ms"
+	measure web "$web_ms"
+}
+
+mkdir -p "$STATE"
+chmod 700 "$STATE"
+
+# 送らない理由は、1 つに決めて起動のときに 1 回だけ言う。**送らない構成でも、測るのはやめない。**
+# CI（docker/stack-smoke.sh）が、鍵を空にしたまま全部を一緒に起こして、ここから管理画面・Web・/metrics に
+# 届くこと（名前・口・Host・/metrics の許可範囲）を、このログで確かめている。
+SEND=true
+if [ -z "$API_KEY" ]; then
+	SEND=false
+	log "STATUSPAGE_API_KEY が空なので、測るだけで Statuspage へは送らない"
+elif [ -z "$PAGE_ID" ]; then
+	SEND=false
+	log "STATUSPAGE_PAGE_ID が空なので、測るだけで Statuspage へは送らない"
+else
+	(
+		umask 077
+		printf 'Authorization: OAuth %s\n' "$API_KEY" >"$STATE/auth"
+	)
+	for name in bot admin web cdn; do
+		[ -n "$(get "COMPONENT_$name")" ] || log "$(get "LABEL_$name"): コンポーネントの ID が空なので、状態は送らない"
+	done
+	for name in admin web; do
+		[ -n "$(get "METRIC_$name")" ] || log "$(get "LABEL_$name"): メトリクスの ID が空なので、応答時間は送らない"
+	done
+	log "$INTERVAL 秒おきに確かめて、$API_BASE のページ $PAGE_ID へ送る"
+fi
+
+# docker stop（SIGTERM）で、待ちの途中でもすぐ終わる。sh は PID 1 だと、trap を書かない信号を受け取らないので、
+# 書かなければ 10 秒待たされてから SIGKILL で落とされる（再デプロイのたびに 10 秒遅くなる）。
+trap 'exit 0' TERM INT
+
+last_summary=""
+while :; do
+	cycle
+	sleep "$INTERVAL" &
+	wait $! || true
+done

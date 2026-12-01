@@ -484,14 +484,57 @@ jobs:
           retention-days: 1
           compression-level: 0
 
+  statuspage-image:
+    name: "image: statuspage"
+    # 公開の稼働状況ページ（Atlassian Statuspage）へ、死活と応答時間を送るイメージ（docker/statuspage-report.Dockerfile。
+    # alpine:3.21 に curl とスクリプトを焼いたもの）。Rust ではないが、本番が GHCR から取ってくるイメージは全部ここで
+    # 作って確かめる（本番のサーバーでは何も作らない）。
+    #
+    # **本物の Statuspage を相手に試すと、試すたびに客の見るページが赤くなる。** 置く前に、にせの相手
+    # （docker/statuspage-report-mock.py）を立てて、送るべきときにだけ送ることを確かめる
+    # （docker/statuspage-report-smoke.sh。本物の Statuspage へは出ない）。
+    #
+    # イメージを成果物にして、stack（全部を一緒に起こす確かめ）と publish（main への push のときだけ GHCR に置く）へ渡す。
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Check the scripts' syntax
+        run: |
+          sh -n docker/statuspage-report.sh
+          sh -n docker/statuspage-report-smoke.sh
+
+      - name: Build the image
+        run: >-
+          docker build -f docker/statuspage-report.Dockerfile
+          --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}"
+          --label "org.opencontainers.image.revision=${{ github.sha }}"
+          -t sycs-statuspage-report:final .
+
+      - name: Start it the way production does, against a stand-in for Statuspage
+        run: sh docker/statuspage-report-smoke.sh sycs-statuspage-report:final
+
+      - name: Save the image for the stack check and for publish
+        run: docker save sycs-statuspage-report:final | zstd -T0 -3 -o "$RUNNER_TEMP/statuspage.tar.zst"
+
+      - name: Upload the image for the stack check and for publish
+        uses: actions/upload-artifact@v7
+        with:
+          name: image-stack-statuspage
+          path: ${{ runner.temp }}/statuspage.tar.zst
+          retention-days: 1
+          compression-level: 0
+
   stack:
     name: "stack: compose up (everything together)"
-    # 本番と同じ docker-compose.yml で、Bot のほかの全部（Postgres・Valkey・バックアップ・管理画面・Web・配信・nginx）を
+    # 本番と同じ docker-compose.yml で、Bot のほかの全部（Postgres・Valkey・バックアップ・管理画面・Web・配信・nginx・
+    # 稼働状況ページへ送る係）を
     # 一緒に起こして、nginx を通して届くことを確かめる（docker/stack-smoke.sh）。イメージごとの確かめは 1 つずつ別々に
     # 起こしているので、サービスどうしの噛み合わせ（名前・口・ボリューム・環境変数・起きる順）は、ここでしか見ていない。
     # 使うのは、同じ run で作ったばかりのイメージ（成果物から読み込む。GHCR へは取りに行かない）。
     # **これが通らなければ、publish はイメージを GHCR に置かない**（一緒に動かないものを本番に取らせない）。
-    needs: [web-images, admin-image, web-app-image, backup-image]
+    needs: [web-images, admin-image, web-app-image, backup-image, statuspage-image]
     runs-on: ubuntu-latest
     steps:
       - name: Check out
@@ -516,16 +559,17 @@ jobs:
 
   publish:
     name: publish to GHCR (push to main only)
-    # main への push のとき、image・web-images・admin-image・web-app-image・backup-image が作ったイメージを GHCR に置く。
+    # main への push のとき、image・web-images・admin-image・web-app-image・backup-image・statuspage-image が作った
+    # イメージを GHCR に置く。
     #   ghcr.io/<持ち主>/sycs-voldemort-bot-rs・sycs-voldemort-cdn-rs・sycs-voldemort-nginx・sycs-voldemort-admin-rs・
-    #   sycs-voldemort-web-rs・sycs-voldemort-postgres-backup
+    #   sycs-voldemort-web-rs・sycs-voldemort-postgres-backup・sycs-voldemort-statuspage-report
     # **docker-compose.yml のサービスは、全部これらか公式のイメージを取ってくる（本番のサーバーでは何も作らない）。**
     # 本番はこれを取ってくるだけで、本番のサーバーでは何も作らない（上げ方は docs/UPGRADE.ja.md）。
     # **lint とテスト、それに全部を一緒に起こす確かめ（stack）が通ってから置く**（needs）。落ちた版を本番が取って
     # こないように。
     # 名札は :main（いちばん新しい main）と :sha-<コミット>（版を決め打ちにしたいとき・戻したいとき）。
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [lint, test, image, web-images, admin-image, web-app-image, backup-image, stack]
+    needs: [lint, test, image, web-images, admin-image, web-app-image, backup-image, statuspage-image, stack]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -556,7 +600,8 @@ jobs:
             "sycs-nginx:final sycs-voldemort-nginx" \
             "sycs-admin-rs:final sycs-voldemort-admin-rs" \
             "sycs-web-rs:final sycs-voldemort-web-rs" \
-            "sycs-postgres-backup:final sycs-voldemort-postgres-backup"; do
+            "sycs-postgres-backup:final sycs-voldemort-postgres-backup" \
+            "sycs-statuspage-report:final sycs-voldemort-statuspage-report"; do
             local_image=${pair% *}
             image="ghcr.io/$owner/${pair#* }"
             for tag in main "sha-$SHA"; do
