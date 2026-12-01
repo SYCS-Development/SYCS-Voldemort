@@ -204,6 +204,12 @@ async fn fetch(pool: &PgPool) -> Result<Option<Stored>, sqlx::Error> {
     }))
 }
 
+/// 表を作り、あれば 1 行を読む（置かない）。
+async fn existing(pool: &PgPool) -> Result<Option<Stored>, sqlx::Error> {
+    sqlx::query(CREATE_TABLE_SQL).execute(pool).await?;
+    fetch(pool).await
+}
+
 /// 表での決め方の 1 回ぶん（表を作り、あれば読む。無ければ `candidate` を置いて読み直す）。答えは（表の鍵, この回に
 /// 置いたか）。
 async fn settle(pool: &PgPool, candidate: &Candidate) -> Result<(Stored, bool), sqlx::Error> {
@@ -281,23 +287,33 @@ where
     }
     let dir = keys_dir(lookup("VAPID_KEYS_DIR"));
     let from_files = read_key_files(&dir)?;
-    let candidate = match &from_files {
-        Some(files) => Candidate {
-            private_key_pem: pem_of(&files.secret)?,
-            public_key: files.public_key.clone(),
-            origin: ORIGIN_FILE,
-        },
-        None => {
-            let secret = generate()?;
-            Candidate {
-                private_key_pem: pem_of(&secret)?,
-                public_key: public_key_b64url(&secret),
-                origin: ORIGIN_GENERATED,
-            }
+    // ファイルが無いときは、先に表を読む。表に鍵があれば作らない（ファイルの無い 2 台目以降が、使わない鍵を作らない）。
+    // 新しく作るのは、表に届いて、表が空だったときだけ。
+    let settled = match &from_files {
+        Some(files) => {
+            let candidate = Candidate {
+                private_key_pem: pem_of(&files.secret)?,
+                public_key: files.public_key.clone(),
+                origin: ORIGIN_FILE,
+            };
+            let candidate = &candidate;
+            with_retry(retry, move || settle(pool, candidate)).await
         }
+        None => match with_retry(retry, || existing(pool)).await {
+            Err(reason) => Err(reason),
+            Ok(Some(stored)) => Ok((stored, false)),
+            Ok(None) => {
+                let secret = generate()?;
+                let candidate = Candidate {
+                    private_key_pem: pem_of(&secret)?,
+                    public_key: public_key_b64url(&secret),
+                    origin: ORIGIN_GENERATED,
+                };
+                let candidate = &candidate;
+                with_retry(retry, move || settle(pool, candidate)).await
+            }
+        },
     };
-    let candidate = &candidate;
-    let settled = with_retry(retry, move || settle(pool, candidate)).await;
     let (stored, placed) = match settled {
         Ok(settled) => settled,
         Err(reason) => {
