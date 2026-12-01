@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>サーバーに接続できません - DJAudio-DL</title>
+  <!-- 配信のアプリに届かないとき（再デプロイの途中・落ちているとき）に、nginx が自分で返す 502・503・504 の案内
+       （docker/nginx/sycs.conf.template の /dlaudio/ の error_page）。番号は、nginx が実際の状態に置き換える（SSI）。
+       形は、管理画面のエラーのページ（webapp_admin/templates/error.html。500 のページ）の写し。
+       CSS とスクリプトは /dlaudio/static/ の下から読む（配信のリンクのホストには、/dlaudio/ の下しか通していない
+       ことがある。配信の案内のページ rust/apps/cdn/src/page.rs と同じ）。 -->
+  <link rel="stylesheet" href="/dlaudio/static/app.css">
+  <script src="/dlaudio/static/browser-check.js"></script>
+</head>
+<body class="bg-base-200 text-base-content antialiased">
+<main class="flex min-h-dvh items-center justify-center px-4 py-10">
+  <section class="card w-full max-w-md bg-base-100 px-6 py-10 text-center shadow-sm sm:px-10">
+    <p class="text-6xl font-medium tracking-tight text-primary tabular-nums"><!--# echo var="status" default="502" --></p>
+    <h1 class="mt-4 text-2xl font-normal tracking-tight">サーバーに接続できません。</h1>
+    <p class="mt-3 text-sm/6 text-base-content/70"><span class="inline-block">更新や再起動の途中かもしれません。</span><span class="inline-block">しばらく待ってから、もう一度開いてください。</span></p>
+    <div class="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center">
+      <a class="btn btn-primary" href="">再読み込み</a>
+    </div>
+  </section>
+</main>
+</body>
+</html>

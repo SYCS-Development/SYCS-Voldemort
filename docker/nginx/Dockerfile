@@ -57,6 +57,11 @@ COPY --from=assets /app/web-shell /srv/web/shell
 # 無い URL に返す案内のページ（404）。index.html・sw.js と同じ置き場に置くが、/404.html という URL では開けない
 # （画面を返すのは / と /index.html だけ。sycs.conf.template）。
 COPY docker/nginx/web-not-found.html /srv/web/shell/404.html
+# 上流（管理画面・配信・Web のアプリ）に届かないときに nginx が自分で返す 502・503・504 の案内のページ
+# （sycs.conf.template の error_page。内側の場所 /_sycs_gateway_error/ から返す）。
+COPY docker/nginx/gateway-error-admin.html /srv/errors/_sycs_gateway_error/admin.html
+COPY docker/nginx/gateway-error-dlaudio.html /srv/errors/_sycs_gateway_error/dlaudio.html
+COPY docker/nginx/gateway-error-web.html /srv/errors/_sycs_gateway_error/web.html
 # 設定のテンプレートの埋め方（公式イメージの入口が読む）と、上流などの既定。compose の環境変数で上書きする。
 # SYCS_WEB_ALLOWED_HOSTS は書かない（無ければ 25-sycs-web-hosts.sh が、以前の Python と同じ既定を使う）。
 ENV NGINX_ENVSUBST_OUTPUT_DIR=/tmp/nginx \

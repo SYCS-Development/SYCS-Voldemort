@@ -81,6 +81,7 @@
 | 開くメニュー | `<details class="dropdown">`（`<summary>` がボタン、中身が `dropdown-content`）。`popover` 属性は使わない（8.） |
 | ダイアログ | `<dialog class="modal">` の中に `modal-box`、操作は `modal-action` |
 | 確かめのダイアログ | 上と同じ。最初のフォーカスは実行のボタン（`autofocus`。`window.confirm()` で Enter が OK になるのと同じ操作にする）。「キャンセル」は `btn`、実行は `btn btn-error`。幕（`modal-backdrop`）の中の「閉じる」には `tabindex="-1"` |
+| エラーのページ | **形は 1 つ**: 管理画面の 500 のページ（`webapp_admin/templates/error.html`）。中央のカードに、大きな番号（`text-6xl text-primary`）・見出し・文・ボタンを縦に並べる。ほかのエラーのページ（貴金属サイトの無い URL の案内 `docker/nginx/web-not-found.html`・配信の案内 `rust/apps/cdn/src/page.rs`・アプリに届かないときの 502〜504 の案内 `docker/nginx/gateway-error-*.html`）は、**その写し**にする（番号・文・ボタンの中身だけが違う）。エラーのページを足すときも、500 のページを写す。`tests/test_error_pages.py` が、class の並びが同じことを見る |
 | 開閉する節 | `<details class="collapse collapse-arrow">`（`collapse-title`・`collapse-content`） |
 | 表 | `table`（縞は `table-zebra`、詰めるなら `table-sm`）。横にあふれるなら `overflow-x-auto` で包む |
 | 知らせ（その場に出す） | `alert` ＋ `alert-info`・`alert-success`・`alert-warning`・`alert-error`（薄くするなら `alert-soft`） |

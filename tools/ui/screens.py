@@ -196,8 +196,20 @@ class Site:
             send_file(route, self.web_static, path[len("/static/") :], self.web_headers)
         elif path.startswith("/api/"):
             self.web_api(route, request, url)
+        elif path.startswith(fixtures.GATEWAY_ROUTE):
+            self.gateway_page(route, "web", path, self.web_headers)
         else:
             self.web_missing(route, path)
+
+    def gateway_page(self, route, kind: str, path: str, headers: dict) -> None:
+        """上流に届かないときの案内のページ（nginx が自分で返す 502・503・504。番号は、道すじの最後）。"""
+        status = path.rsplit("/", 1)[-1]
+        body = fixtures.gateway_page(self.root, kind, status)
+        if body is None:
+            send_json(route, 404, NOT_FOUND, {})
+            return
+        headers = {**headers, "cache-control": NO_STORE, "content-type": CONTENT_TYPES[".html"]}
+        route.fulfill(status=int(status), headers=headers, body=body)
 
     # ── 管理画面と配信 ──────────────────────────────────────────────
 
@@ -253,6 +265,10 @@ class Site:
             self.admin_api_answer(route, request, path)
         elif path in fixtures.CDN_ASSETS:
             send_file(route, self.admin_static, fixtures.CDN_ASSETS[path], {})
+        elif path.startswith("/dlaudio" + fixtures.GATEWAY_ROUTE):
+            self.gateway_page(route, "cdn", path, {})
+        elif path.startswith(fixtures.GATEWAY_ROUTE):
+            self.gateway_page(route, "admin", path, {})
         elif path.startswith("/dlaudio/"):
             self.cdn_page(route, path)
         else:

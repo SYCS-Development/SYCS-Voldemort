@@ -515,6 +515,35 @@ def cdn_pages(root: Path) -> dict[int, tuple[list[list[str]], str]]:
     return pages
 
 
+# ── 上流に届かないときの案内のページ ─────────────────────────────────
+
+# アプリ（管理画面・配信・Web）に届かないときに、nginx が自分で返す 502・503・504 の案内
+# （docker/nginx/sycs.conf.template の error_page）。置き場ごとに 1 枚ずつある（読み込む CSS の場所が違う）。
+GATEWAY_PAGES = {
+    "admin": Path("docker") / "nginx" / "gateway-error-admin.html",
+    "cdn": Path("docker") / "nginx" / "gateway-error-dlaudio.html",
+    "web": Path("docker") / "nginx" / "gateway-error-web.html",
+}
+# ページの中の番号。本番では nginx の SSI が、実際の状態に置き換える。
+GATEWAY_ECHO = '<!--# echo var="status" default="502" -->'
+# 撮る道具には上流も nginx も無いので、決めた道すじ（…/__gateway/<番号>）で、同じ置き換えをして返す。
+GATEWAY_ROUTE = "/__gateway/"
+# 撮る場面（置き場 → 開くホスト・道すじの頭・番号）。
+GATEWAY_SCENES = {
+    "admin": (ADMIN_ORIGIN, "", 502),
+    "cdn": (ADMIN_ORIGIN, "/dlaudio", 503),
+    "web": (WEB_ORIGIN, "", 504),
+}
+
+
+def gateway_page(root: Path, kind: str, status: str) -> str | None:
+    """上流に届かないときの案内のページ（番号を入れたもの）。ページが無い・番号でないなら None。"""
+    path = root / GATEWAY_PAGES[kind]
+    if not status.isdigit() or not path.is_file():
+        return None
+    return path.read_text(encoding="utf-8").replace(GATEWAY_ECHO, status)
+
+
 # ── 撮る場面 ─────────────────────────────────────────────────────────
 
 VIEWPORTS = {"desktop": (1440, 900), "mobile": (390, 844)}
@@ -600,6 +629,11 @@ def web_scenes(root: Path) -> list[dict]:
     for status in CDN_STATUSES:
         if status in pages:
             listing.append({"name": f"cdn-{status}", "url": f"{ADMIN_ORIGIN}/dlaudio/ui/{status}", "full_page": True})
+    # 上流に届かないときの案内（nginx が自分で返す 502・503・504）。置き場ごとに 1 つずつ、番号を替えて撮る。
+    for kind, (origin, prefix, status) in GATEWAY_SCENES.items():
+        if (root / GATEWAY_PAGES[kind]).is_file():
+            url = f"{origin}{prefix}{GATEWAY_ROUTE}{status}"
+            listing.append({"name": f"{kind}-gateway-error", "url": url, "full_page": True})
     return listing
 
 

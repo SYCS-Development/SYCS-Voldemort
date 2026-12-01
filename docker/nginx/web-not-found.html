@@ -9,18 +9,23 @@
   <title>ページが見つかりません | Metal Daily</title>
   <link rel="icon" type="image/svg+xml" href="/static/icons/metal-logo.svg" />
   <!-- 見た目は画面と同じ styles.css（Tailwind と daisyUI）。このページはどんな URL でも返るので、道すじは / からの絶対。
-       data-theme は付けない（OS の設定でライトとダークが決まる）。 -->
+       data-theme は付けない（OS の設定でライトとダークが決まる）。
+       形は、管理画面のエラーのページ（webapp_admin/templates/error.html。500 のページ）の写し: 中央のカードに、大きな
+       番号・見出し・文・ボタンを縦に並べる。エラーのページは、どこが返すものも同じ形にする（docs/DESIGN_SYSTEM.ja.md の
+       「エラーのページ」。class の並びが 500 のページと同じであることは tests/test_error_pages.py が見る）。 -->
   <link rel="stylesheet" href="/static/styles.css" />
   <script src="/static/browser-check.js"></script>
 </head>
-<body class="grid min-h-dvh place-items-center bg-base-200 p-6 text-base-content">
-  <main class="card w-full max-w-lg border border-base-300 bg-base-100 shadow-sm">
-    <div class="card-body items-center gap-3 px-6 py-8 text-center sm:px-8">
-      <p class="text-sm font-medium tracking-widest text-base-content/60">404 Not Found</p>
-      <h1 class="text-2xl font-bold">ページが見つかりません</h1>
-      <p class="text-base-content/70"><span class="inline-block">お探しのページは、</span><span class="inline-block">移動または削除されたか、</span><span class="inline-block">URL が間違っている可能性があります。</span></p>
-      <a href="/" class="btn btn-primary mt-3">金・銀・プラチナの価格を見る</a>
+<body class="bg-base-200 text-base-content antialiased">
+<main class="flex min-h-dvh items-center justify-center px-4 py-10">
+  <section class="card w-full max-w-md bg-base-100 px-6 py-10 text-center shadow-sm sm:px-10">
+    <p class="text-6xl font-medium tracking-tight text-primary tabular-nums">404</p>
+    <h1 class="mt-4 text-2xl font-normal tracking-tight">ページが見つかりません。</h1>
+    <p class="mt-3 text-sm/6 text-base-content/70"><span class="inline-block">お探しのページは、</span><span class="inline-block">移動または削除されたか、</span><span class="inline-block">URL が間違っている可能性があります。</span></p>
+    <div class="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center">
+      <a class="btn btn-primary" href="/">金・銀・プラチナの価格を見る</a>
     </div>
-  </main>
+  </section>
+</main>
 </body>
 </html>
