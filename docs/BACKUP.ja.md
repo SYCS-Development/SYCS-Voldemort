@@ -19,13 +19,15 @@
 
 | ファイル | 中身 | 無いと何が困るか |
 |---|---|---|
-| `metal_prices-<日時>.dump` | 本体 DB（金属価格・予測・Push 購読） | 価格履歴と予測を作り直せない。購読者一覧が消える |
-| `user_state_audit-<日時>.dump` | **サーバーごとの設定**（`bot_settings_guild`）・利用者の状態と履歴・管理画面から Bot への依頼 | **サーバーごとの設定が全部消える。** 参加履歴・ロール変遷の記録が消える |
+| `metal_prices-<日時>.dump` | 本体 DB（金属価格・予測・Push 購読・**Push の VAPID の鍵**〔`web_vapid_key`〕） | 価格履歴と予測を作り直せない。購読者一覧が消える |
+| `user_state_audit-<日時>.dump` | **サーバーごとの設定**（`bot_settings_guild`）・利用者の状態と履歴・管理画面から Bot への依頼・管理画面のセッションの秘密鍵（`admin_session_secret`） | **サーバーごとの設定が全部消える。** 参加履歴・ロール変遷の記録が消える |
 | `globals-<日時>.sql` | ロール（利用者と権限） | ロールを足しているとき、空のクラスタへ戻すと所有者を復元できない（足していなければ要らない。3.3） |
 | `files-<日時>.tar.gz` | VAPID の鍵と、置き場（`/app/data`）のファイル（管理画面のセッションの秘密鍵・インシデントの記録など） | **Push は購読者全員に取り直してもらう以外に戻す道が無い。** 管理画面は全員がログインし直しになり、インシデントの履歴が消える |
 
-4 番目が要る理由は、VAPID の鍵が Postgres ではなく `shared_secrets` ボリュームに置かれているから
-です。DB だけ戻しても、通知は元どおりになりません。
+4 番目が要る理由は、VAPID の鍵と管理画面の秘密鍵が、もとは Postgres ではなくファイル（`shared_secrets` ボリュームと
+`app_data`）に置かれていたからです。eac15a2 の次の版から、Web と管理画面は鍵を DB の表（上の 2 つの `.dump`）に置き、
+表が空ならファイルの鍵を取り込みます（表があれば表が正）。それでもファイルは取り続けます: 古い版へ戻したときは、古い版が
+ファイルを読むからです。eac15a2 より前に取った `.dump` には鍵の表が入っていないので、そこから戻すときはファイルが要ります。
 
 サーバーごとの設定は、2026-11-25 から `user_state_audit` の `bot_settings_guild` 表に入っています
 （それより前は `settings.json`）。`files-<日時>.tar.gz` の中に `data/settings.json` があっても、
@@ -122,9 +124,11 @@ docker run --rm \
     set -eu
     mkdir -p /tmp/restore /shared/vapid
     tar xzf /backups/files-20260904-040000.tar.gz -C /tmp/restore
-    # VAPID の鍵（戻さないと、Web が新しい鍵を作り、登録済みの端末に通知が届かなくなる）
+    # VAPID の鍵（いまの版は、DB を戻せば表 web_vapid_key から読む。表の無い古いダンプから戻したときと、古い版へ
+    # 戻したときは、このファイルを読む。どちらも無いと Web が新しい鍵を作り、登録済みの端末に通知が届かなくなる）
     cp -p /tmp/restore/secrets/private_key.pem /tmp/restore/secrets/public_key.txt /shared/vapid/
-    # 管理画面のセッションの秘密鍵（戻さなければ新しい鍵が作られ、全員がログインし直すだけ）
+    # 管理画面のセッションの秘密鍵（同じく、いまの版は表 admin_session_secret から読む。どちらも無ければ新しい鍵が
+    # 作られ、全員がログインし直すだけ）
     cp -p /tmp/restore/data/.admin_session_secret /app/data/'
 
 docker compose start sycs-voldemort-web sycs-voldemort-admin

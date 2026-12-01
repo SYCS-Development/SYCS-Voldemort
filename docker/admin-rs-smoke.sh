@@ -10,7 +10,8 @@
 #   - 読み取り専用のルート・/tmp と /app/data だけ書ける、で動く（compose の read_only・tmpfs・ボリューム）
 #   - テンプレートが入っている（ログイン画面が出る）
 #   - 静的ファイルが入っている（`?v=` に、ファイルの時刻と大きさが付く）。ただしファイルそのものは返さない（返すのは nginx）
-#   - セッションの秘密鍵のファイルを SETTINGS_DIR に作り、ログを SETTINGS_DIR/logs に JST で書く
+#   - Postgres に届かず秘密鍵のファイルも無いときは、その場限りの鍵で動き（警告を出す）、ファイルを作らない（鍵は
+#     user_state_audit の表に置く。表の外で新しい鍵を残さない）。ログを SETTINGS_DIR/logs に JST で書く
 #   - 止めると（SIGTERM）、自分で終わる（compose の再デプロイで、10 秒待たされて殺されない）
 #
 # Postgres・Valkey・Discord は立てない（管理画面は、どれにも届かなくても起動して、ログイン画面を返す）。
@@ -99,11 +100,15 @@ fetch "$BASE/admin/users/state"
 tr -d '\r' < "$work/headers" | grep -i -q '^location: /admin/login$' || fail "/admin/users/state: Location が /admin/login でない"
 echo "5. ログインしていなければ /admin/login へ送る"
 
-# 6. 秘密鍵のファイルとログ（SETTINGS_DIR の下。時刻は JST）。
-docker exec "$NAME" sh -c 'test -s /app/data/.admin_session_secret' || fail "秘密鍵のファイルが無い"
+# 6. 秘密鍵（Postgres に届かないので、その場限り。ファイルは作らない）とログ（SETTINGS_DIR の下。時刻は JST）。
+#    表に置いた鍵をファイルにも書くことは、Postgres を立てる docker/stack-smoke.sh が見る。
+if docker exec "$NAME" sh -c 'test -e /app/data/.admin_session_secret'; then
+    fail "Postgres に届かないのに、秘密鍵のファイルを作った（あとで表の鍵と食い違う）"
+fi
+docker exec "$NAME" sh -c 'grep -q "一時キーを使用します" /app/data/logs/admin.log' || fail "admin.log に、その場限りの鍵の警告が無い"
 docker exec "$NAME" sh -c 'grep -q "管理画面を起動します" /app/data/logs/admin.log' || fail "admin.log に起動の行が無い"
 [ "$(docker exec "$NAME" date +%Z)" = "JST" ] || fail "コンテナの時刻が JST でない（tzdata が無い？）"
-echo "6. 秘密鍵のファイルとログを SETTINGS_DIR に書く（JST）"
+echo "6. Postgres に届かなければ秘密鍵はその場限り（ファイルを作らない）。ログを SETTINGS_DIR に書く（JST）"
 
 # 7. 止めると、自分で終わる（docker stop は 10 秒待って殺す。殺されると終了コードは 137）。
 docker stop -t 10 "$NAME" >/dev/null

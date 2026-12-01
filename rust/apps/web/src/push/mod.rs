@@ -2,6 +2,7 @@
 //! `webapp/app.py` の `/api/push/public-key`・`/api/push/subscribe`・`/api/push/unsubscribe`。計画の 6.1・6.2。
 //!
 //! - [`vapid`] VAPID の鍵（読み・作り・subject）と、署名に使う鍵の型 [`vapid::VapidKeys`]（W3-8 が使う）
+//! - [`vapid_table`] VAPID の鍵を `metal_prices` の表に置く決め方（本番はこちら。表が空なら鍵のファイルを取り込む）
 //! - [`settings`] `PUSH_*` の環境変数
 //! - [`api`] 3 本の経路
 //! - [`body`] 本文（JSON）の読み方と pydantic のモデルの検証（[`pyjson`] は Python の `json.loads` の写し）
@@ -12,7 +13,8 @@
 //! 送る側（RFC 8291 の暗号・RFC 8292 の署名・日次の配信）は W3-8。
 //!
 //! VAPID の設定は起動のときに 1 回読む（Python も lifespan の `refresh_vapid_config()` で 1 回読んで覚える）。鍵の
-//! ファイルが読めなければ起動を止める（Python も起動しない）。
+//! ファイルが読めなければ起動を止める（Python も起動しない）。鍵の表に届かなければ、鍵のファイルで動くか、通知を無効の
+//! まま起動する（新しい鍵は作らない。[`vapid_table`]）。
 
 pub mod api;
 pub mod body;
@@ -23,6 +25,7 @@ pub mod settings;
 pub mod store;
 pub mod store_pg;
 pub mod vapid;
+pub mod vapid_table;
 
 use std::sync::Arc;
 
@@ -34,7 +37,8 @@ pub use settings::PushSettings;
 use endpoint::{Resolver, SystemResolver};
 use store::{PushStore, Unconfigured};
 use store_pg::PgPushStore;
-use vapid::{DEFAULT_VAPID_SUBJECT, VapidConfig, VapidError, load_vapid_config, random_secret_key};
+use vapid::{DEFAULT_VAPID_SUBJECT, VapidConfig, VapidError, random_secret_key};
+use vapid_table::{KeyOrigin, Retry, load_shared_vapid_config};
 
 /// プッシュ通知の API が使うもの一式（設定・VAPID の鍵・購読の表・名前の引き方）。
 pub struct Push {
@@ -80,14 +84,18 @@ impl Push {
         )
     }
 
-    /// このプロセスの環境変数から（鍵は無ければ OS の乱数で作る。購読の表は値段の置き場と同じ束）。
-    pub fn from_process(pool: PgPool) -> Result<Self, VapidError> {
+    /// このプロセスの環境変数から（鍵は `metal_prices` の表。表が空ならファイルを取り込み、どちらも無ければ OS の乱数で
+    /// 作る。購読の表と鍵の表は、値段の置き場と同じ束）。
+    pub async fn from_process(pool: PgPool) -> Result<Self, VapidError> {
         let lookup = |key: &str| std::env::var(key).ok();
-        let vapid = load_vapid_config(&lookup, random_secret_key)?;
+        let shared =
+            load_shared_vapid_config(&lookup, &pool, Retry::STARTUP, random_secret_key).await?;
+        let origin = shared.origin;
+        let vapid = shared.config;
         match &vapid.public_key {
             Some(public_key) if vapid.is_enabled() => {
                 info!(
-                    "Push 通知は有効です（公開鍵 {public_key}、subject {}）",
+                    "Push 通知は有効です（公開鍵 {public_key}、subject {}、鍵の出どころ {origin:?}）",
                     vapid.subject
                 );
                 // Python は送るときに初めて秘密鍵を読む。読めない鍵に起動のときに気づけるよう、ここで 1 回読む
@@ -96,6 +104,9 @@ impl Push {
                     warn!("VAPID の秘密鍵を読めません（通知を送るときに失敗します）: {error}");
                 }
             }
+            _ if origin == KeyOrigin::Unavailable => warn!(
+                "Push 通知は無効です（VAPID の鍵の表に届かず、鍵のファイルもありません。Postgres に届くようになったら Web を起こし直してください）"
+            ),
             _ => info!(
                 "Push 通知は無効です（VAPID の鍵がありません。VAPID_AUTO_GENERATE が偽で、環境変数の鍵もそろっていない）"
             ),

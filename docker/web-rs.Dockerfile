@@ -26,7 +26,8 @@
 # ■ 書く場所（compose が付けるもの）
 #
 #   /app/data（app_data）       ログ（<SETTINGS_DIR>/logs/web.log・web.jsonl。SETTINGS_DIR の既定は /app/data）
-#   /shared（shared_secrets）   Postgres のパスワードのファイル（読むだけ）と、VAPID の鍵（/shared/vapid。無ければ作る）
+#   /shared（shared_secrets）   Postgres のパスワードのファイル（読むだけ）と、VAPID の鍵のファイル（/shared/vapid。鍵の正は
+#                               metal_prices の表 web_vapid_key。表が空ならここから取り込み、無ければ表の鍵をここにも写す）
 #
 # ルートは読み取り専用で動く（compose の read_only）。上の 2 つと /tmp のほかには書かない。
 #

@@ -2,8 +2,9 @@
 //!
 //! - 待ち受け: `ADMIN_HOST`（既定 0.0.0.0）・`ADMIN_PORT`（既定 5001。Python と同じ）
 //! - ログ: `<SETTINGS_DIR>/logs/admin.log` と `admin.jsonl`（Python と同じ名前）
-//! - セッションの秘密鍵: `ADMIN_FLASK_SECRET_KEY` か `<SETTINGS_DIR>/.admin_session_secret`（Python と同じ順・同じ
-//!   ファイル。`sycs_admin::secret`）
+//! - セッションの秘密鍵: `ADMIN_FLASK_SECRET_KEY`、無ければ `user_state_audit` の表 `admin_session_secret`（表が空なら
+//!   `<SETTINGS_DIR>/.admin_session_secret` を取り込む。表に届かなければファイルか、その場限り。
+//!   `sycs_admin::secret::resolve_shared`）
 //! - `user_state_audit` の Postgres: `USER_STATE_POSTGRES_*`・`POSTGRES_*`（Python と同じ順。つなぐのは最初に
 //!   使うとき）。束の大きさは `USER_STATE_DB_POOL_*`・`DB_POOL_*`（`sycs_admin::db`）。利用者の状態（A4）が読む
 //! - 死活と数: Valkey へ（`VALKEY_URL`。`hb:admin`・`c:*`）
@@ -107,9 +108,23 @@ async fn main() -> ExitCode {
             }
         },
     };
-    let resolved = match secret::resolve(raw_secret.as_deref(), &settings_dir, || {
-        secret::token_hex(32)
-    }) {
+    let pool = match db::connect_lazy(&env) {
+        Ok(pool) => pool,
+        Err(e) => {
+            error!("データベースの接続先が読めません: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    // 秘密鍵は user_state_audit の表に置く（何台並べても同じ鍵。表に届かなければファイルか、その場限り）。
+    let resolved = match secret::resolve_shared(
+        raw_secret.as_deref(),
+        &settings_dir,
+        &pool,
+        secret::Retry::STARTUP,
+        || secret::token_hex(32),
+    )
+    .await
+    {
         Ok(resolved) => resolved,
         Err(e) => {
             error!("{e}");
@@ -126,13 +141,6 @@ async fn main() -> ExitCode {
         warn!("ADMIN_WORKERS は Rust の管理画面では使いません（1 プロセスで動きます）");
     }
     let listen = Listen::from_env(&env, "ADMIN_HOST", "ADMIN_PORT", DEFAULT_PORT);
-    let pool = match db::connect_lazy(&env) {
-        Ok(pool) => pool,
-        Err(e) => {
-            error!("データベースの接続先が読めません: {e}");
-            return ExitCode::FAILURE;
-        }
-    };
     // 利用者の状態の読み出し（A4）と、サーバーのデータの削除で消すもの（A6）は、同じ束と同じ「表を作ったか」を使う。
     let users = Arc::new(PgUserStates::new(pool.clone()));
     let eraser = Arc::new(PgUserStateEraser::new(pool.clone(), Arc::clone(&users)));
@@ -141,7 +149,7 @@ async fn main() -> ExitCode {
         "管理画面を起動します: {}:{} 秘密鍵={:?} 監視の置き場={} 信頼するプロキシ={}（X-Forwarded-For をここからだけ受け取る）",
         listen.host,
         listen.port,
-        resolved.source,
+        resolved.origin,
         config.monitor_dir.display(),
         config.trusted.setting()
     );

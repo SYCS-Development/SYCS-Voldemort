@@ -7,8 +7,9 @@
 //! - 死活と数: Valkey へ（`VALKEY_URL`。報告の名前は `web-<pid>`、ゲージは一次キャッシュの件数 4 つ。Python と同じ）
 //! - 信頼するプロキシ: `TRUSTED_PROXY_CIDRS`（Python と同じ 2 通りの読み方。[`sycs_webapp::config`]）
 //!
-//! プッシュ通知の VAPID の鍵は `VAPID_*`（無ければ `VAPID_KEYS_DIR` に作る。[`sycs_webapp::push`]）。起動のときに 1 回読み、
-//! 鍵のファイルが読めなければ起動しない（Python と同じ）。
+//! プッシュ通知の VAPID の鍵は `VAPID_*`、無ければ `metal_prices` の表 `web_vapid_key`（表が空なら `VAPID_KEYS_DIR` の
+//! ファイルを取り込む。[`sycs_webapp::push::vapid_table`]）。起動のときに 1 回読み、鍵のファイルが読めなければ起動しない
+//! （Python と同じ）。表に届かなければ、ファイルの鍵か、通知を無効のままで起動する。
 //!
 //! 値段の置き場は Postgres の `metal_prices`（`POSTGRES_DSN` か `POSTGRES_*`。[`sycs_webapp::db`]）。つなぐのは最初に
 //! 読むとき。背景の処理（[`sycs_webapp::background`]。W3-5）は、待ち受けられてから裏で始める: 表を揃え（版が Alembic の
@@ -89,9 +90,10 @@ async fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    // VAPID の鍵（無ければ作る）と購読の表（値段と同じ束）。鍵のファイルが読めなければ起動しない（Python も lifespan の
-    // refresh_vapid_config() が例外を投げて起動しない）。
-    let push = match Push::from_process(pool.clone()) {
+    // VAPID の鍵（metal_prices の表。表が空ならファイルを取り込み、どちらも無ければ作る）と購読の表（値段と同じ束）。
+    // 鍵のファイルが読めなければ起動しない（Python も lifespan の refresh_vapid_config() が例外を投げて起動しない）。
+    // 表に届かなければ、数回やり直してから、ファイルの鍵か通知を無効のままで起動する（ほかの API は止めない）。
+    let push = match Push::from_process(pool.clone()).await {
         Ok(push) => push,
         Err(e) => {
             error!("VAPID の鍵を用意できません: {e}");

@@ -137,7 +137,7 @@ docker compose up -d
 | `DISCORD_CLIENT_SECRET` | Yes | OAuth クライアントシークレット |
 | `DISCORD_REDIRECT_URI` | Yes | OAuth リダイレクトURL |
 | `DISCORD_OAUTH_PROMPT` | 任意 | `none` / `consent` を明示したい場合に指定（未指定時はDiscord既定挙動） |
-| `ADMIN_FLASK_SECRET_KEY` | 推奨 | セッション署名キー。未設定時は初回起動時に自動生成し `SETTINGS_DIR/.admin_session_secret` に保存（再起動後も同一キーを継続使用）。複数コンテナ構成では全ノードで同一値を明示設定してください |
+| `ADMIN_FLASK_SECRET_KEY` | 任意 | セッション署名キー。未設定時は `user_state_audit` の `admin_session_secret` 表の鍵を使う（表が空なら `SETTINGS_DIR/.admin_session_secret` を取り込み、それも無ければ初回起動時に自動生成して表に保存。ファイルにも写す）。表に置くので、複数コンテナ構成でも全ノードが同じ鍵になる |
 | `ADMIN_PORT` | 任意 | デフォルト `5001`（外からは nginx を通して届く。このコンテナはホストに口を出さない） |
 | `FLASK_SECURE_COOKIES` | 推奨 | `true/false`（既定 `false`）。https で公開しているなら `true`（Cookie に Secure が付き、HSTS を出す）。配信と nginx にも同じ値が渡る |
 | `TRUSTED_PROXY_CIDRS` | 任意 | 上の表を参照。nginx のコンテナの帯域が入っていること |

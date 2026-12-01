@@ -20,6 +20,9 @@
 //! （同じ PKCS#8 の形。基準 `vapid_keys` が、Python の書いた PEM を Rust が読めること・Rust が書く PEM を Python が読める
 //! ことを確かめる）ので、切り替えても戻しても購読は切れない。
 //!
+//! **本番の Web は、鍵を `metal_prices` の表に置く**（[`super::vapid_table`]。表が空なら、ここのファイルを取り込む）。
+//! [`load_vapid_config`] は、ファイルだけで決める元の決め方（基準のテストが Python と突き合わせる）。
+//!
 //! # 署名に使う鍵（[`VapidConfig::signing_keys`]。W3-8 が使う）
 //!
 //! Python は秘密鍵を「文字」のまま持ち、送るたびに pywebpush が読む: その文字がファイルの名前なら py_vapid の
@@ -168,6 +171,11 @@ pub enum VapidError {
     },
     /// 鍵に使う乱数を取れない。
     Random(String),
+    /// 表（`web_vapid_key`）の秘密鍵が P-256 の秘密鍵の PEM として読めない（中身は書かない。`super::vapid_table`）。
+    Stored {
+        /// 理由（読み手の誤りの文。鍵の中身は入らない）。
+        reason: String,
+    },
 }
 
 impl std::fmt::Display for VapidError {
@@ -189,6 +197,9 @@ impl std::fmt::Display for VapidError {
                 write!(f, "{} の秘密鍵を読めません: {reason}", path.display())
             }
             Self::Random(reason) => write!(f, "鍵に使う乱数を取れません: {reason}"),
+            Self::Stored { reason } => {
+                write!(f, "表（web_vapid_key）の秘密鍵を読めません: {reason}")
+            }
         }
     }
 }
@@ -214,7 +225,7 @@ impl std::fmt::Display for VapidKeyError {
 
 impl std::error::Error for VapidKeyError {}
 
-fn io_error(action: &'static str, path: &Path, source: std::io::Error) -> VapidError {
+pub(super) fn io_error(action: &'static str, path: &Path, source: std::io::Error) -> VapidError {
     VapidError::Io {
         action,
         path: path.to_path_buf(),
@@ -266,7 +277,7 @@ where
 }
 
 /// Python の `envutil.env_bool`（strip して小文字にし、`1/true/yes/on`・`0/false/no/off`。空は既定、ほかは警告して既定）。
-fn python_env_bool(raw: Option<String>, key: &str, default: bool) -> bool {
+pub(super) fn python_env_bool(raw: Option<String>, key: &str, default: bool) -> bool {
     let Some(raw) = raw else {
         return default;
     };
@@ -288,7 +299,7 @@ fn python_env_bool(raw: Option<String>, key: &str, default: bool) -> bool {
 
 /// `Path(os.getenv("VAPID_KEYS_DIR", "/shared/vapid"))`。Python の `Path` と同じく、続く `/` と `.` はまとめる
 /// （空と `.` は今いるところ。つなぐと `private_key.pem` だけになる）。
-fn keys_dir(raw: Option<String>) -> PathBuf {
+pub(super) fn keys_dir(raw: Option<String>) -> PathBuf {
     let Some(raw) = raw else {
         return PathBuf::from(DEFAULT_KEYS_DIR);
     };
@@ -328,7 +339,7 @@ where
 }
 
 /// 秘密鍵のファイル（PEM）を読む（Python の `_load_private_key_from_pem`）。
-fn load_private_key_file(path: &Path) -> Result<SecretKey, VapidError> {
+pub(super) fn load_private_key_file(path: &Path) -> Result<SecretKey, VapidError> {
     let bytes = fs::read(path).map_err(|source| io_error("秘密鍵を読む", path, source))?;
     let key = |reason: String| VapidError::Key {
         path: path.to_path_buf(),
@@ -358,7 +369,7 @@ pub fn private_key_pem(secret: &SecretKey) -> Result<String, String> {
 }
 
 /// 秘密鍵のファイルを新しく作る（0600。ほかのプロセスが先に作っていたら、そちらを読む）。答えは置いた鍵。
-fn write_new_private_key(path: &Path, secret: &SecretKey) -> Result<SecretKey, VapidError> {
+pub(super) fn write_new_private_key(path: &Path, secret: &SecretKey) -> Result<SecretKey, VapidError> {
     let pem = private_key_pem(secret).map_err(|reason| VapidError::Key {
         path: path.to_path_buf(),
         reason: format!("PKCS#8 の PEM にできません: {reason}"),
@@ -394,19 +405,19 @@ fn private_file_options() -> OpenOptions {
 
 /// 権限を決めた値にする（Python の `os.chmod`。umask に左右されない）。
 #[cfg(unix)]
-fn set_mode(path: &Path, mode: u32) -> Result<(), VapidError> {
+pub(super) fn set_mode(path: &Path, mode: u32) -> Result<(), VapidError> {
     use std::os::unix::fs::PermissionsExt;
     fs::set_permissions(path, fs::Permissions::from_mode(mode))
         .map_err(|source| io_error("権限を変える", path, source))
 }
 
 #[cfg(not(unix))]
-fn set_mode(_path: &Path, _mode: u32) -> Result<(), VapidError> {
+pub(super) fn set_mode(_path: &Path, _mode: u32) -> Result<(), VapidError> {
     Ok(())
 }
 
 /// `Path.read_text(encoding="utf-8")`（UTF-8 でなければ誤り。改行は `\n` にそろえる）。
-fn read_text(path: &Path) -> Result<String, VapidError> {
+pub(super) fn read_text(path: &Path) -> Result<String, VapidError> {
     let bytes = fs::read(path).map_err(|source| io_error("公開鍵を読む", path, source))?;
     let text = String::from_utf8(bytes).map_err(|_| VapidError::NotUtf8 {
         path: path.to_path_buf(),
