@@ -9,7 +9,9 @@
 #   - compose と同じく、command を付けずに（ENTRYPOINT のまま）起動する
 #   - 読み取り専用のルート・/tmp と /app/data と /shared だけ書ける、で動く（compose の read_only・tmpfs・ボリューム）
 #   - /health と、DB に触らない API（純度の一覧）が答える
-#   - VAPID の鍵を /shared/vapid に作り、公開鍵を配る（鍵の置き場に書ける）
+#   - Postgres に届かず VAPID の鍵のファイルも無いときは、新しい鍵を作らずに通知を無効のまま起動する（鍵は
+#     metal_prices の表に置く。表の外で新しい鍵を使い始めない）。表に置いた鍵をファイルにも書くことは、Postgres を
+#     立てる docker/stack-smoke.sh が見る
 #   - 画面と静的ファイルは返さない（返すのは nginx）
 #   - ログを SETTINGS_DIR/logs に JST で書く
 #   - 止めると（SIGTERM）、自分で終わる（compose の再デプロイで、10 秒待たされて殺されない）。定期の仕事の担当が
@@ -96,14 +98,17 @@ fetch "$BASE/api/purity/options"
 grep -q '^{"metals":{"gold":{"display_name":"金",' "$work/body" || fail "/api/purity/options: 金の行から始まっていない"
 echo "3. 純度の一覧が答える（Postgres と Valkey に届かなくても）"
 
-# 4. VAPID の鍵（起動のときに /shared/vapid に作る。公開鍵は P-256 の点を base64url にした 87 文字）。
+# 4. VAPID の鍵（Postgres に届かず、鍵のファイルも無い。新しい鍵は作らず、通知は無効。ほかの API は答える）。
 fetch "$BASE/api/push/public-key"
 [ "$(cat "$work/status")" = "200" ] || fail "/api/push/public-key: 状態が $(cat "$work/status")"
-grep -E -q '"enabled":true,"public_key":"[A-Za-z0-9_-]{87}"' "$work/body" \
-    || fail "/api/push/public-key: 公開鍵が配られていない（$(cat "$work/body")）"
-docker exec "$NAME" sh -c 'test -s /shared/vapid/private_key.pem && test -s /shared/vapid/public_key.txt' \
-    || fail "/shared/vapid に鍵のファイルが無い"
-echo "4. VAPID の鍵を /shared/vapid に作り、公開鍵を配る"
+grep -q '"enabled":false,"public_key":null,' "$work/body" \
+    || fail "/api/push/public-key: 通知が無効になっていない（$(cat "$work/body")）"
+grep -q '"reason":"vapid_not_configured_or_generation_failed"' "$work/body" \
+    || fail "/api/push/public-key: 無効の理由が無い（$(cat "$work/body")）"
+if docker exec "$NAME" sh -c 'test -e /shared/vapid/private_key.pem'; then
+    fail "Postgres に届かないのに、VAPID の鍵のファイルを作った（あとで表の鍵と食い違う）"
+fi
+echo "4. Postgres に届かなければ、VAPID の鍵を作らずに通知を無効のまま起動する"
 
 # 5. 画面と静的ファイルは返さない（nginx が返す）。
 for path in / /index.html /sw.js /manifest.webmanifest /static/styles.css /docs; do

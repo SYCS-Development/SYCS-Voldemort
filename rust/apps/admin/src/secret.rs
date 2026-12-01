@@ -14,11 +14,32 @@
 //!   Rust も起動しない（[`resolve`] が `Err`）
 //! - 32 文字は Unicode の文字の数（バイトの数ではない）
 //! - `SETTINGS_DIR` がファイルのときは、作る前の `mkdir` が「もうある」で失敗し、読み直しにも失敗して、その場限り
+//!
+//! # 表に置く（[`resolve_shared`]。本番の管理画面はこちら）
+//!
+//! 管理画面を何台並べても同じ鍵で Cookie を読めるよう、鍵は `user_state_audit` の表 `admin_session_secret`（1 行だけ。
+//! [`CREATE_TABLE_SQL`]。`dev_signal` と同じく、最初に使うときに作る）に置く。決める順:
+//!
+//! 1. `ADMIN_FLASK_SECRET_KEY`（いまと同じ。表には触らない）
+//! 2. 表の鍵
+//! 3. 表が空で、ファイル（`SETTINGS_DIR/.admin_session_secret`）に鍵があれば、それを表へ置いて（`INSERT … ON CONFLICT DO
+//!    NOTHING`）読み直す。**本番の既存の鍵を引き継ぐ**（変わると全員のログインが切れる）
+//! 4. どちらも無ければ作って表へ置き、読み直す（何台が同時に起きても、表の 1 行に決まる）
+//!
+//! 表の鍵に決まったとき、ファイルが無ければ同じ鍵でファイルも作る（古い版へ戻したとき、古い版はファイルを読むので、
+//! 同じ鍵のまま戻せる）。ある・書けないときは触らない（**ファイルを書き換えない**）。
+//!
+//! **表に届かないとき**（[`Retry::STARTUP`] の回数やり直しても）は、新しい鍵を作って使い始めない（あとで表の鍵と
+//! 食い違い、台ごとにログインが切れる）: ファイルに鍵があればそれで動き、無ければその場限りの鍵（再起動でログインが
+//! 切れる。ファイルにも書かない）で動いて警告を出す。どちらも、表に届くようになってから起こし直せば表の鍵になる。
+//! ファイルが UTF-8 でなければ、表に鍵があっても起動しない（前と同じ。表に触る前に読む）。
 
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
+use sqlx::PgPool;
 use tracing::{info, warn};
 
 use crate::python;
@@ -164,6 +185,209 @@ pub fn resolve(
     }
 }
 
+/// 鍵の表を作る文（`user_state_audit` の DB。1 行だけ〔`id` は 1 に決まっている〕。`origin` は最初に置いた鍵の出どころ
+/// 〔[`ORIGIN_FILE`] か [`ORIGIN_GENERATED`]〕）。
+pub const CREATE_TABLE_SQL: &str = "CREATE TABLE IF NOT EXISTS admin_session_secret (\
+    id smallint PRIMARY KEY DEFAULT 1 CHECK (id = 1), secret text NOT NULL, \
+    origin text NOT NULL, created_at timestamptz NOT NULL DEFAULT now())";
+
+/// 表の鍵を読む文。
+pub const SELECT_SQL: &str = "SELECT secret FROM admin_session_secret WHERE id = 1";
+
+/// 表が空のときだけ鍵を置く文（`secret`・`origin` の順。先に誰かが置いていれば何もしない）。
+pub const INSERT_SQL: &str = "INSERT INTO admin_session_secret (id, secret, origin) VALUES (1, $1, $2) \
+    ON CONFLICT (id) DO NOTHING";
+
+/// 表の `origin`: ファイルの鍵を取り込んだ。
+pub const ORIGIN_FILE: &str = "file";
+/// 表の `origin`: 作って置いた。
+pub const ORIGIN_GENERATED: &str = "generated";
+
+/// 表に届かないときのやり直し方（起動を長く止めない）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Retry {
+    /// 試す回数（0 は 1 とみなす）。
+    pub attempts: u32,
+    /// 1 回の上限（届かない口では、接続の束が `acquire_timeout` まで待ち続けるので、ここで切る）。
+    pub timeout: Duration,
+    /// 次に試すまでの間。
+    pub interval: Duration,
+}
+
+impl Retry {
+    /// 起動のとき: 3 回・1 回 3 秒まで・2 秒おき（届かなければ 13 秒ほどで諦めて、ファイルかその場限りで動く）。
+    pub const STARTUP: Self = Self {
+        attempts: 3,
+        timeout: Duration::from_secs(3),
+        interval: Duration::from_secs(2),
+    };
+}
+
+/// 表を使って決めた鍵の出どころ（[`resolve_shared`]）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Origin {
+    /// 環境変数（表には触っていない）。
+    Env,
+    /// 表にあった。
+    Table,
+    /// 表が空だったので、ファイルの鍵を表へ置いた。
+    ImportedFile,
+    /// 表もファイルも空だったので、作って表へ置いた。
+    Generated,
+    /// 表に届かず、ファイルの鍵で動く。
+    FileOnly,
+    /// 表に届かず、ファイルも無い。その場限り（再起動でログインが切れる）。
+    Temporary,
+}
+
+/// 表を使って決めた鍵。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Shared {
+    /// 鍵。
+    pub secret: String,
+    /// どこから得たか。
+    pub origin: Origin,
+}
+
+/// やり直しつきで 1 回ぶんを回す（どれも届かなければ、最後の理由の文）。
+async fn with_retry<T, F, Fut>(retry: Retry, mut attempt: F) -> Result<T, String>
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = Result<T, sqlx::Error>>,
+{
+    let attempts = retry.attempts.max(1);
+    let mut last = String::new();
+    for round in 1..=attempts {
+        last = match tokio::time::timeout(retry.timeout, attempt()).await {
+            Ok(Ok(value)) => return Ok(value),
+            Ok(Err(e)) => e.to_string(),
+            Err(_) => format!("{:?} のうちに答えがありません", retry.timeout),
+        };
+        if round < attempts {
+            warn!(
+                "セッションの秘密鍵の表に届きません（{round}/{attempts} 回目。{:?} 後にやり直します）: {last}",
+                retry.interval
+            );
+            tokio::time::sleep(retry.interval).await;
+        }
+    }
+    Err(last)
+}
+
+/// 表での決め方の 1 回ぶん（表を作り、あれば読む。無ければ `candidate` を置いて読み直す）。答えは（表の鍵, この回に
+/// 置いたか）。
+async fn settle(
+    pool: &PgPool,
+    candidate: &str,
+    origin: &str,
+) -> Result<(String, bool), sqlx::Error> {
+    sqlx::query(CREATE_TABLE_SQL).execute(pool).await?;
+    let stored: Option<String> = sqlx::query_scalar(SELECT_SQL).fetch_optional(pool).await?;
+    if let Some(stored) = stored {
+        return Ok((stored, false));
+    }
+    let inserted = sqlx::query(INSERT_SQL)
+        .bind(candidate)
+        .bind(origin)
+        .execute(pool)
+        .await?;
+    let stored: Option<String> = sqlx::query_scalar(SELECT_SQL).fetch_optional(pool).await?;
+    let stored = stored.ok_or(sqlx::Error::RowNotFound)?;
+    Ok((stored, inserted.rows_affected() > 0))
+}
+
+/// 表の鍵をファイルにも置く（ファイルが無いときだけ。古い版へ戻したときに同じ鍵を読めるように）。書けなくても続ける。
+fn mirror_to_file(settings_dir: &Path, secret_file: &Path, secret: &str) {
+    let written =
+        fs::create_dir_all(settings_dir).and_then(|()| create_exclusive(secret_file, secret));
+    match written {
+        Ok(()) => info!(
+            "表のセッションシークレットをファイルにも書きました（古い版へ戻すときのため）: {}",
+            secret_file.display()
+        ),
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+        Err(e) => {
+            info!("表のセッションシークレットをファイルに書けませんでした（表の鍵で動きます）: {e}")
+        }
+    }
+}
+
+/// 鍵を決める（表を使う。モジュールの説明の「表に置く」）。`env_value`・`settings_dir`・`generate` は [`resolve`] と
+/// 同じ（`generate` は使うかどうかに関わらず先に 1 回だけ作る）。`pool` は `user_state_audit` の接続の束。
+pub async fn resolve_shared(
+    env_value: Option<&str>,
+    settings_dir: &Path,
+    pool: &PgPool,
+    retry: Retry,
+    generate: impl FnOnce() -> String,
+) -> Result<Shared, Unreadable> {
+    let from_env = python::strip(env_value.unwrap_or(""));
+    if !from_env.is_empty() {
+        return Ok(Shared {
+            secret: from_env.to_string(),
+            origin: Origin::Env,
+        });
+    }
+    let secret_file = settings_dir.join(SECRET_FILENAME);
+    let from_file = read_secret_file(&secret_file)?;
+    let generated = generate();
+    let (candidate, origin) = match from_file.as_deref() {
+        Some(existing) => (existing, ORIGIN_FILE),
+        None => (generated.as_str(), ORIGIN_GENERATED),
+    };
+    let settled = with_retry(retry, move || settle(pool, candidate, origin)).await;
+    match settled {
+        Ok((stored, placed)) => {
+            let origin = match (placed, from_file.is_some()) {
+                (false, _) => Origin::Table,
+                (true, true) => Origin::ImportedFile,
+                (true, false) => Origin::Generated,
+            };
+            match origin {
+                Origin::ImportedFile => info!(
+                    "セッションシークレットをファイルから表（admin_session_secret）へ取り込みました: {}",
+                    secret_file.display()
+                ),
+                Origin::Generated => {
+                    info!(
+                        "セッションシークレットを生成して表（admin_session_secret）に保存しました"
+                    );
+                }
+                _ => {}
+            }
+            if from_file.is_none() {
+                mirror_to_file(settings_dir, &secret_file, &stored);
+            }
+            Ok(Shared {
+                secret: stored,
+                origin,
+            })
+        }
+        Err(reason) => match from_file {
+            Some(existing) => {
+                warn!(
+                    "セッションシークレットの表に届きません（{reason}）。ファイルの鍵で動きます: {}",
+                    secret_file.display()
+                );
+                Ok(Shared {
+                    secret: existing,
+                    origin: Origin::FileOnly,
+                })
+            }
+            None => {
+                warn!(
+                    "セッションシークレットの表に届かず（{reason}）、ファイルもありません。一時キーを使用します\
+                     （再起動でセッションが失効します。Postgres に届くようになったら管理画面を起こし直してください）。"
+                );
+                Ok(Shared {
+                    secret: generated,
+                    origin: Origin::Temporary,
+                })
+            }
+        },
+    }
+}
+
 /// OS の乱数で `secrets.token_hex(nbytes)`（小文字の 16 進）。乱数が取れなければ止まる（Python も例外で落ちる）。
 pub fn token_hex(nbytes: usize) -> String {
     let mut bytes = vec![0u8; nbytes];
@@ -247,6 +471,30 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join(SECRET_FILENAME), b"\xff\xfe abc").unwrap();
         assert!(resolve(None, dir.path(), fixed).is_err());
+    }
+
+    /// 表の文の形: 1 行だけの表で、置く文は先に置かれていたら何もしない（2 台が同時に起きても 1 つに決まる）。表は
+    /// 無ければ作る（Bot と管理画面のほかの表と同じく、最初に使うときに作る）。
+    #[test]
+    fn the_table_keeps_a_single_row_and_never_overwrites() {
+        assert!(CREATE_TABLE_SQL.starts_with("CREATE TABLE IF NOT EXISTS admin_session_secret ("));
+        assert!(CREATE_TABLE_SQL.contains("id smallint PRIMARY KEY DEFAULT 1 CHECK (id = 1)"));
+        assert!(CREATE_TABLE_SQL.contains("secret text NOT NULL"));
+        assert!(INSERT_SQL.ends_with("ON CONFLICT (id) DO NOTHING"));
+        assert!(!INSERT_SQL.contains("DO UPDATE"));
+        assert_eq!(
+            SELECT_SQL,
+            "SELECT secret FROM admin_session_secret WHERE id = 1"
+        );
+    }
+
+    /// 起動のときのやり直しは、全部届かなくても 20 秒より前に諦める（起動を長く止めない）。
+    #[test]
+    fn the_startup_retry_gives_up_quickly() {
+        let retry = Retry::STARTUP;
+        let worst = retry.timeout * retry.attempts + retry.interval * (retry.attempts - 1);
+        assert!(retry.attempts >= 2, "{retry:?}");
+        assert!(worst < Duration::from_secs(20), "{worst:?}");
     }
 
     /// 16 進は小文字で、バイトの 2 倍の長さであること。

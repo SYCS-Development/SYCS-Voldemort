@@ -32,7 +32,7 @@
 - Discord Developer Portal の Redirect URL と同じか
 
 ### ログイン後にサーバー選択でログイン画面に戻る
-- `ADMIN_FLASK_SECRET_KEY` を設定していない場合は `data/.admin_session_secret` が正常に作成されているか確認
+- `ADMIN_FLASK_SECRET_KEY` を設定していない場合は、`admin.log` に `セッションシークレットの表に届かず…一時キーを使用します` の警告が出ていないか確認（Postgres に届かないまま起動すると、その場限りの鍵になり、再起動のたびにログインが切れる。届くようになってから管理画面を起こし直す）
 - `data/` ディレクトリ（`SETTINGS_DIR`）が書き込み可能か確認（Docker では `app_data` ボリュームのマウントを確認）
 
 ### コマンドが見えない

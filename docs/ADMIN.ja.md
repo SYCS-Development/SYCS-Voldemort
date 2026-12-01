@@ -315,7 +315,7 @@ pgAdmin を別に立てずに Postgres を見て触るための画面です。`D
 ## 3. データ保存先
 
 - ギルドごとの Bot 設定: Postgres（`USER_STATE_POSTGRES_DB` の `bot_settings_guild` 表。表は、Bot か管理 UI が最初に起動したときに無ければ作る）。`data/settings.json` が残っていても、2026-11-25 より前の置き場の名残で、読まれない
-- `data/.admin_session_secret`: 管理UI セッション署名キー（`ADMIN_FLASK_SECRET_KEY` 未設定時に初回起動で自動生成）
+- 管理UI セッション署名キー: Postgres（`USER_STATE_POSTGRES_DB` の `admin_session_secret` 表。`ADMIN_FLASK_SECRET_KEY` 未設定時に初回起動で自動生成。表が空なら `data/.admin_session_secret` を取り込む）。`data/.admin_session_secret` は、古い版へ戻すときのための写し
 - `data/admin_monitor/incidents.jsonl`: 監視の画面のインシデントの記録
 - `data/logs/bot.log` / `bot.jsonl`: Discord Bot のログ
 - `data/logs/admin.log` / `admin.jsonl`: 管理 UI のログ

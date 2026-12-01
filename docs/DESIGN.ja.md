@@ -132,13 +132,13 @@ nginx が返すものも、もとの Python のアプリと同じ見出し・同
 |---|---|---|
 | `data/djaudio_cache/` | 配信するファイルと `<token>.json` の情報 | Bot が書き、配信が確かめて nginx が送る。開発者パネルが一覧・削除 |
 | `data/admin_monitor/heartbeat.json`・`incidents.jsonl` | 管理画面の死活とインシデント | 管理画面 |
-| `data/.admin_session_secret` | セッション署名キー | 管理画面（無ければ作る） |
+| `data/.admin_session_secret` | セッション署名キーの写し（正は `user_state_audit` の `admin_session_secret` 表。→ 2.2） | 管理画面（表が空なら取り込む。無ければ表の鍵で作る。古い版へ戻すときに読まれる） |
 | `data/logs/` | 各プロセスのログ（日付で1日1ファイル・既定10年保管・回した分は gzip。`sycs_core::log`） | それぞれ |
 | `data/settings.json` | 2026-11-25 より前の設定の置き場の名残。**どのプロセスも読まない**（→ 2.3） | — |
 
 `data/` は Docker のボリューム `app_data` で、Bot・管理画面・Web・配信に `/app/data` として付く（nginx と
-バックアップには読み取り専用で）。場所の解決は必ず `SETTINGS_DIR` を通す。Web Push の VAPID の鍵だけは
-別のボリューム `shared_secrets` の `/shared/vapid` にある（→ 12.5）。
+バックアップには読み取り専用で）。場所の解決は必ず `SETTINGS_DIR` を通す。Web Push の VAPID の鍵のファイルだけは
+別のボリューム `shared_secrets` の `/shared/vapid` にある（正は `metal_prices` の `web_vapid_key` 表。→ 2.2・12.5）。
 
 ### 2.2 Postgres
 
@@ -153,6 +153,7 @@ nginx が返すものも、もとの Python のアプリと同じ見出し・同
 | `push_subscription` | Web Push の購読 |
 | `notification_dispatch` | 通知の送信記録（重複送信を防ぐ） |
 | `alembic_version` | 表の形の版の印（いつも `0005`。下記） |
+| `web_vapid_key` | Web Push の VAPID の鍵（1 行。Alembic の外の表。→ 2.4） |
 
 **`user_state_audit`**（Bot と管理画面が共有）
 
@@ -162,6 +163,7 @@ nginx が返すものも、もとの Python のアプリと同じ見出し・同
 | `user_state_event` | 状態が変わった出来事の履歴（参加・退出・BAN・KICK・ロール変化） |
 | `dev_signal` | 管理画面から Bot への依頼（→ 3節）。Bot が取り出すと消える |
 | `bot_settings_guild`・`bot_settings_state` | ギルドごとの設定（→ 2.3） |
+| `admin_session_secret` | 管理画面のセッションの秘密鍵（1 行。→ 2.4） |
 
 データベースそのものは compose が作る（`postgres` の `POSTGRES_DB` と、`postgres-user-state-init`）。
 表は、それを使うアプリが**無ければ作る**。
@@ -172,6 +174,8 @@ nginx が返すものも、もとの Python のアプリと同じ見出し・同
 | `user_state_current`・`user_state_event` | Bot と管理画面（`rust/crates/sycs-core/src/user_state.rs` の `DDL`） | 最初に使うとき。表が消えたなどの失敗でも作り直して 1 回やり直す |
 | `dev_signal` | Bot（依頼の巡回の最初）と管理画面（`sycs_core::signals::ensure_table`） | 同上 |
 | `bot_settings_guild`・`bot_settings_state` | Bot と管理画面（`sycs_core::settings::ensure_tables`） | 起動して設定を読む前 |
+| `admin_session_secret` | 管理画面（`rust/apps/admin/src/secret.rs`） | 起動のとき（環境変数の鍵が無ければ） |
+| `web_vapid_key` | Web（`rust/apps/web/src/push/vapid_table.rs`） | 起動のとき（環境変数の鍵が無く、自動で作るとき）。`IF NOT EXISTS` |
 
 どのアプリも、ほかのアプリを待たずに立ち上がれるようにするため（Bot だけを別ホストで動かす構成でも、
 空の DB から立てても動く）。作る文は 1 か所にだけ置き、テストの表も同じ文で作る（同じ表の文を 2 か所に置くと
@@ -182,6 +186,9 @@ nginx が返すものも、もとの Python のアプリと同じ見出し・同
 （Python の版に戻しても、Alembic が「もう最新」と読めるように）。`alembic_version` が `0005` の DB
 （いまの本番）には 1 行も 1 列も書かない。版が違う DB・表が一部だけの DB には触らず、定期の仕事を止めて
 ログに残す（API は答える）。`0005` より新しい形が要るときは、`schema.rs` に足す（足す口はまだ無い）。
+ただし Alembic の外の表 `web_vapid_key`（→ 2.4）だけは、`0005` の DB にも Web が足す。版の確かめが数えるのは
+Alembic の表の名前だけなので、この表があっても「空の DB」「表が一部だけ」の見分けは変わらない（Python に戻しても、
+知らない表は読まれずに残るだけ）。
 相場の DB には、もとの Alembic の `0002` が作っていた `user_state_current`・`user_state_event` は作らない
 （どのアプリもこの DB の 2 つを使っていない）。
 
@@ -224,6 +231,42 @@ Bot と管理画面が同じものを使う。
 
 null を落とすことと「最後に触られた時刻」（`_updated_at`）を押すことは、どちらも
 書き込みの中（`sycs_core::settings::apply_mutation`）で行う（→ 5節）。
+
+### 2.4 鍵の置き場（Postgres）
+
+管理画面のセッションの秘密鍵と、Web Push の VAPID の鍵は、もとはボリュームのファイルにあった。ファイルのままだと、
+管理画面や Web を複数のノードに並べたとき（k3s など）、台ごとに別の鍵を作ってしまう（ログインが台ごとに切れる・
+通知が届かない端末が出る）。そこで、どちらもそのアプリが使う DB の 1 行だけの表に置く（eac15a2 の次の版から）。
+
+| 鍵 | 表 | 実装 |
+|---|---|---|
+| 管理画面のセッションの秘密鍵 | `user_state_audit` の `admin_session_secret`（`secret`・`origin`） | `rust/apps/admin/src/secret.rs` の `resolve_shared` |
+| VAPID の鍵 | `metal_prices` の `web_vapid_key`（`private_key_pem`・`public_key`・`origin`） | `rust/apps/web/src/push/vapid_table.rs` |
+
+決める順は、どちらも同じ:
+
+1. 環境変数（`ADMIN_FLASK_SECRET_KEY`・`VAPID_PUBLIC_KEY` と `VAPID_PRIVATE_KEY`）。表には触らない。
+   `VAPID_AUTO_GENERATE` が偽なら、通知は無効（表には触らない）
+2. 表の鍵
+3. 表が空で、ファイル（`data/.admin_session_secret`・`/shared/vapid/private_key.pem` と `public_key.txt`）に鍵が
+   あれば、それを表へ置く（`INSERT … ON CONFLICT DO NOTHING`）。配る公開鍵は `public_key.txt` の中身のまま。
+   **本番の既存の鍵は、こうして引き継ぐ**
+4. どちらも無ければ作って表へ置く
+
+3.・4. は置いたあと必ず読み直す。何台が同時に起きても、表の 1 行に決まる。表の鍵に決まったとき、ファイルが無ければ
+同じ鍵でファイルも作る（古い版へ戻したとき、古い版はファイルを読むので、同じ鍵のまま戻せる）。**あるファイルは
+書き換えない・消さない。**
+
+**Postgres に届かないとき**（1 回 3 秒まで・2 秒おきに 3 回。13 秒ほどで諦める）は、**新しい鍵を作って使い始めない**
+（あとで表の鍵と食い違い、ログインが切れる・その間に登録した端末に通知が届かなくなる）:
+
+- ファイルに鍵があれば、それで動く（表の鍵はファイルから取り込んだものなので、同じ鍵）
+- 無ければ、管理画面はその場限りの鍵で動く（再起動でログインが切れる。ファイルにも書かない）。Web は通知を無効の
+  まま起動する（`/api/push/public-key` は `enabled: false` と無効の理由。ほかの API は止めない）
+- どちらも警告を出す。Postgres に届くようになってから起こし直せば、表の鍵になる
+
+ファイルが読めない（管理画面: UTF-8 でない。Web: 秘密鍵が PEM として読めない）ときは、表に触る前に起動を止める
+（もとと同じ）。表の VAPID の秘密鍵が読めないときも起動を止める。
 
 ---
 
@@ -559,7 +602,8 @@ Discord の ID（スノーフレーク）は19桁ある。JavaScript の数値�
 - **ログイン**: Discord OAuth（`rust/apps/admin/src/auth.rs`）。`identify` と `guilds` を取り、Bot が居て
   かつ本人が管理者権限を持つギルドだけを選択肢に出す
 - **セッション**: 署名付き Cookie（`session.rs`）。キーは `ADMIN_FLASK_SECRET_KEY`、無ければ
-  `data/.admin_session_secret` を `O_EXCL` で生成する（`secret.rs`）。Cookie の形はもとの Python
+  `user_state_audit` の `admin_session_secret` 表（表が空なら `data/.admin_session_secret` を取り込む。→ 2.4。
+  `secret.rs`）。Cookie の形はもとの Python
   （starlette と itsdangerous）と同じにしてあるので、版を入れ替えてもログインは切れない
 - **CSRF**: 書き込み系は `X-CSRFToken` ヘッダ（かフォームの `csrf_token`）必須。トークンはページの
   `<meta name="csrf-token">` に埋め、`lib/api.js` が自動で付ける（`security.rs`）
@@ -1027,8 +1071,8 @@ Python と一緒に消した。Rust には無いので、モデルを変える�
   ファイルの内容のハッシュを埋め込み、中身が変われば必ず URL とキャッシュ名も変わる状態を
   機械的に保証する（リポジトリのファイルは書き換えず、焼き込む写しだけを書き換える。
   [TROUBLESHOOTING.ja.md](TROUBLESHOOTING.ja.md) の 11.）
-- **Web Push**（`push/`・`webpush/`）: VAPID の鍵は `VAPID_KEYS_DIR` に置くか環境変数で渡す。無ければ
-  生成する。**一度作った鍵は作り直さない**（購読は購読したときの公開鍵に結びついているので、作り直すと全員に
+- **Web Push**（`push/`・`webpush/`）: VAPID の鍵は環境変数で渡すか、`metal_prices` の `web_vapid_key` 表に置く
+  （表が空なら `VAPID_KEYS_DIR` のファイルを取り込み、どちらも無ければ生成する。→ 2.4）。**一度作った鍵は作り直さない**（購読は購読したときの公開鍵に結びついているので、作り直すと全員に
   届かなくなる）。購読エンドポイントは `PUSH_ALLOWED_ENDPOINT_SUFFIXES` で絞れる。
   Push サービスが 404・410 で断った購読は消す
 - **重複送信の防止**: `notification_dispatch` にその日の枠を取ってから送る（取れなければ、ほかのプロセスが
