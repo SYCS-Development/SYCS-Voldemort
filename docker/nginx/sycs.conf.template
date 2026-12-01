@@ -9,8 +9,14 @@
 #   SYCS_CDN_UPSTREAM       配信（既定 sycs-voldemort-cdn:5002。Rust の apps/cdn。Python の管理画面へ戻すなら
 #                           sycs-voldemort-admin:5001 にする。Python はファイルを自分で送る）
 #   SYCS_DJAUDIO_CACHE_DIR  配信のファイルの置き場（既定 /app/data/djaudio_cache。Bot と同じボリュームを読み取り専用で）
-#   SYCS_RESOLVER           上流の名前を引く DNS（既定 127.0.0.11。Docker の中の DNS）
+#   SYCS_RESOLVER           上流の名前を引く DNS（既定 127.0.0.11。Docker の中の DNS）。空か auto なら、入口の
+#                           15-sycs-env.envsh が /etc/resolv.conf の最初の nameserver に置き換える（k8s で使う）。
+#                           **nginx の resolver は resolv.conf の search を使わない。k8s では上流を FQDN で書くこと**
+#                           （sycs-voldemort-admin.<名前空間>.svc.cluster.local:5001 の形。短い名前は引けずに 502）
 #   SYCS_SECURE_COOKIES     管理画面の FLASK_SECURE_COOKIES と同じ値（真なら、nginx が返す管理画面の /static/ にも HSTS）
+#   SYCS_HEALTH_PORT        死活の確かめ口（既定 8081。下の「■ 死活の確かめ口」）
+#
+# nginx.conf の一番外側に置くもの（SYCS_WORKER_PROCESSES）は、sycs-main.conf.template。
 #
 # テンプレートには書かず、入口の 25-sycs-web-hosts.sh が読むもの:
 #
@@ -28,7 +34,11 @@
 #   Host               クライアントが送ったまま（Python は Host から付け替え先の URL を作り、Web は ALLOWED_HOSTS で見る）
 #   X-Forwarded-For    受けたものに、nginx の前の相手（$remote_addr）を足す。nginx は信頼するプロキシの帯域
 #                      （TRUSTED_PROXY_CIDRS の既定の 172.16.0.0/12）に入るので、上流は右から信頼しない相手を探して
-#                      本当の接続元を得る。nginx を挟む前（Cloudflare のトンネル → アプリ）と同じ相手になる
+#                      本当の接続元を得る。nginx を挟む前（Cloudflare のトンネル → アプリ）と同じ相手になる。
+#                      nginx 自身は、どの帯域も信じない（real_ip を使わず、$remote_addr は直の相手のまま）。信じる帯域を
+#                      決めるのは上流のアプリの TRUSTED_PROXY_CIDRS（と /metrics の METRICS_ALLOWED_CIDRS）だけなので、
+#                      nginx の設定には帯域を書いていない。k8s では nginx の Pod の帯域（k3s の既定は 10.42.0.0/16）が
+#                      172.16.0.0/12 に入らないので、アプリの側の 2 つに足すこと
 #   X-Real-IP          受けたものをそのまま（nginx は作らない。Web の Python は X-Real-IP を X-Forwarded-For より先に
 #                      読むので、nginx が自分の前の相手で埋めると数え先が変わる）
 #   X-Forwarded-Proto  受けたものをそのまま（トンネルが付けたもの。無ければ付けない＝上流は http とみなす。前と同じ）
@@ -135,6 +145,28 @@ proxy_max_temp_file_size 0;
 # 前の Cloudflare の上限（100MB）に合わせる。
 client_max_body_size 100m;
 
+# ■ 死活の確かめ口（SYCS_HEALTH_PORT。既定 8081）
+#
+# nginx が起きて答えられるかだけを見る口（k8s の liveness・readiness の probe 用）。上流には尋ねない（上流が落ちて
+# いても 204。上流の死活は、それぞれのアプリの probe が見る）。アクセスログには出さない（probe は数秒ごとに来る）。
+# compose では、ホストに出さない（ports に書かない。トンネルが届くのは 5001・8001 だけ）。Dockerfile の EXPOSE と
+# HEALTHCHECK にも書かない（compose の振る舞いを変えないため。compose の nginx に死活の確かめは付けていない）。
+# 管理画面（5001）の server より前に置く（テストは、5001 から 8000 までを管理画面の、8000 から終わりまでを Web の
+# server として読む）。
+server {
+    listen ${SYCS_HEALTH_PORT};
+    server_name _;
+    access_log off;
+
+    location = /_nginx_health {
+        return 204;
+    }
+
+    location / {
+        return 404;
+    }
+}
+
 server {
     listen 5001;
     server_name _;
@@ -175,6 +207,16 @@ server {
     # 配信のリンク。Rust の配信がリンクを確かめ、X-Accel-Redirect でこの下の内側の場所を指す。
     location /dlaudio/ {
         proxy_pass $sycs_cdn_upstream;
+        # 配信が黙っていてよい長さ（上流から読む 1 回ごとの間。答え全体の長さではない）。ほかの上流の 300 秒は、
+        # 管理画面の重い処理のためのもので、配信は確かめてすぐ答える。いまの X-Accel-Redirect の答えでは、
+        # 配信は見出しだけを返し、ファイルは nginx が置き場から送るので、これは送っている間には効かない
+        # （配信が 60 秒を超えて答えないときに、300 秒待たずに 504 の案内を返すだけ）。配信が中身を自分で流すように
+        # なったら（DJAudio を Postgres へ移すとき）、流れが 60 秒止まれば切る。
+        #
+        # proxy_buffering off は付けない。流すときは、配信が答えに X-Accel-Buffering: no を付けて、その答えだけ
+        # 溜めずに渡させる（案内のページや X-Accel-Redirect の答えは、いままでどおり）。溜める場合も、/tmp に
+        # 書き出さない（上の proxy_max_temp_file_size 0）ので、遅いクライアントには上流からの読み取りを待たせる。
+        proxy_read_timeout 60s;
         # 配信に届かないときの案内は、CSS を /dlaudio/static/ の下から読むページにする（配信のリンクのホストには、
         # /dlaudio/ の下しか通していないことがある）。
         error_page 502 503 504 /_sycs_gateway_error/dlaudio.html;
