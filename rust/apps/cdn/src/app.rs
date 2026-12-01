@@ -291,9 +291,7 @@ impl ChunkBody {
     fn into_stream(self) -> impl Stream<Item = io::Result<Bytes>> + Send + 'static {
         let start = self.start;
         futures_util::stream::unfold(Some((self, start)), |state| async move {
-            let Some((body, at)) = state else {
-                return None;
-            };
+            let (body, at) = state?;
             if at >= body.end {
                 return None;
             }
