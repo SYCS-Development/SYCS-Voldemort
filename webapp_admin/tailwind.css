@@ -15,3 +15,6 @@
 @source "./static/js";
 /* 配信（/dlaudio）の案内のページは、Rust が HTML を組み立てる。管理画面と同じホストから返るので、同じ CSS を読む。 */
 @source "../rust/apps/cdn/src/page.rs";
+/* 管理画面・配信のアプリに届かないとき（502・503・504）の案内のページは、nginx が返す。同じ CSS を読む。 */
+@source "../docker/nginx/gateway-error-admin.html";
+@source "../docker/nginx/gateway-error-dlaudio.html";

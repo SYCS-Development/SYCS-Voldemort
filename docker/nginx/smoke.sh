@@ -133,6 +133,19 @@ status_is 404 "内側の場所"
 # 6. /dlaudio（末尾の / 無し）は管理画面へ回す（nginx が自分で 301 を返さない）。管理画面は居ないので 502。
 fetch "$ADMIN/dlaudio"
 status_is 502 "/dlaudio"
+# 上流に届かないときは、nginx の素のページ（502 Bad Gateway）ではなく、エラーのページと同じ形の案内を返す
+# （docker/nginx/gateway-error-admin.html。番号は、SSI が実際の状態に置き換える）。
+# gateway_page_is <読んでいるはずの CSS> <何の確かめか>: 直前の fetch の答えが、その案内のページであること。
+gateway_page_is() {
+    code='<p class="text-6xl font-medium tracking-tight text-primary tabular-nums">502</p>'
+    grep -qF "$code" "$work/body" || fail "$2: 上流に届かないときの案内のページではない（番号 502 の行が無い）"
+    grep -qF "href=\"$1\"" "$work/body" || fail "$2: 案内のページが $1 を読んでいない"
+    if grep -q 'echo var=' "$work/body"; then
+        fail "$2: 番号の置き換え（SSI）が効いていない"
+    fi
+    header_is "cache-control" "no-store" "$2"
+}
+gateway_page_is /static/css/app.css "/dlaudio（管理画面に届かない）"
 
 # 7. 管理画面の静的ファイル: 焼き込んだもの（最小化済み）を、管理画面と同じ見出しで返す。
 #    CSS は Tailwind が作って最小化した css/app.css の 1 本（scripts/minify_assets.py は通さず、そのまま置く。
@@ -201,6 +214,7 @@ header_is content-encoding "gzip" "Web の静的ファイルの圧縮"
 # 10. Web の上流へ回すのは /api と /health だけ（居ないので 502）。ほかは nginx が自分で返す。
 fetch "$WEB/api/purity/options"
 status_is 502 "Web の /api"
+gateway_page_is /static/styles.css "Web の /api（Web のアプリに届かない）"
 fetch "$WEB/health"
 status_is 502 "Web の /health"
 
@@ -246,5 +260,9 @@ fi
 python3 docker/nginx/web_golden.py "$WEB" "$WEB_ALLOWED_HOSTS" \
     "$FIXTURES/static_files/expected.json" "$FIXTURES/web_shell/expected.json" \
     || fail "nginx の Web の答えが、Python の基準と違う（上の一覧）"
+
+# 配信に届かないときの案内（CSS を /dlaudio/static/ の下から読むページ）は、ここでは確かめない。配信を止めても、
+# nginx は覚えている宛先へつなぎに行って 60 秒待つ（そのあと 504）ので、確かめるたびに 1 分かかる。返す仕組みは
+# 上の 2 つと同じ内側の場所で、/dlaudio/ がそのページを指していることは tests/test_error_pages.py が見る。
 
 echo "nginx と配信: 全部思ったとおり"

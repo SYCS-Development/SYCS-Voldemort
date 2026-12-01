@@ -142,6 +142,26 @@ server {
     set $sycs_admin_upstream "http://${SYCS_ADMIN_UPSTREAM}";
     set $sycs_cdn_upstream "http://${SYCS_CDN_UPSTREAM}";
 
+    # 上流（管理画面・配信）に届かないとき（再デプロイの途中・落ちているとき）に nginx が自分で返す 502・503・504 を、
+    # 管理画面のエラーのページ（500 のページ）と同じ形の案内にする（docker/nginx/gateway-error-admin.html）。状態は
+    # そのまま（= を付けない）。上流が自分で返した答え（管理画面が描いた 500 のページなど）は、そのまま通す
+    # （proxy_intercept_errors は付けない）。以前は、nginx の素のページ（502 Bad Gateway）が出ていた。
+    error_page 502 503 504 /_sycs_gateway_error/admin.html;
+
+    # 案内のページの置き場（内側の場所。外からは開けない）。ページの中の番号は、SSI が実際の状態（$status）に
+    # 置き換える（502 なら 502）。拡張子では型を決めない（default_type）。
+    location /_sycs_gateway_error/ {
+        internal;
+        root /srv/errors;
+        ssi on;
+        default_type text/html;
+        charset utf-8;
+        add_header Cache-Control "no-store" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    }
+
     location / {
         proxy_pass $sycs_admin_upstream;
     }
@@ -155,6 +175,9 @@ server {
     # 配信のリンク。Rust の配信がリンクを確かめ、X-Accel-Redirect でこの下の内側の場所を指す。
     location /dlaudio/ {
         proxy_pass $sycs_cdn_upstream;
+        # 配信に届かないときの案内は、CSS を /dlaudio/static/ の下から読むページにする（配信のリンクのホストには、
+        # /dlaudio/ の下しか通していないことがある）。
+        error_page 502 503 504 /_sycs_gateway_error/dlaudio.html;
     }
 
     # 配信の案内のページ（リンクの期限切れなど。rust/apps/cdn/src/page.rs）が読む CSS とスクリプト。管理画面の
@@ -224,6 +247,21 @@ server {
     merge_slashes off;
 
     set $sycs_web_upstream "http://${SYCS_WEB_UPSTREAM}";
+
+    # Web のアプリ（/api・/health）に届かないときに nginx が自分で返す 502・503・504 も、同じ形の案内にする
+    # （docker/nginx/gateway-error-web.html。管理画面の側と同じ仕組み）。画面（/）は nginx が自分で返すので、これを
+    # 見るのは /api や /health を直に開いた人だけ。
+    error_page 502 503 504 /_sycs_gateway_error/web.html;
+
+    location /_sycs_gateway_error/ {
+        internal;
+        root /srv/errors;
+        ssi on;
+        default_type text/html;
+        charset utf-8;
+        add_header Cache-Control "no-store" always;
+        include /etc/nginx/sycs-web-security-headers.conf;
+    }
 
     # ── 上流へ回すもの（/api・/api/… と /health。/apix は回さない〔無い URL〕）。見出しは上流が付ける。圧縮だけ nginx がする。
     location ~ ^/api(/|$) {

@@ -11,7 +11,8 @@
 //! CSS が届かなくても、文は読める。
 //!
 //! 題・見出し・文は Python の f-string と 1 文字も違わないこと。ページの形（class と読み込むもの）は画面の作り直しで
-//! 変えたので、基準（`tests/fixtures/dlaudio/expected.json`）の本文も、同じ形に直してある。
+//! 変え、そのあと管理画面のエラーのページ（500 のページ）と同じ形にそろえた（本人の指示 2026-12-01。エラーのページは、
+//! どこが返すものも 1 つの形にする）。基準（`tests/fixtures/dlaudio/expected.json`）の本文も、同じ形に直してある。
 
 use crate::python::html_escape;
 
@@ -87,22 +88,33 @@ const PAGE_HEAD: &str = "<!doctype html>
 <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">
 <title>";
 
-/// 題のあとから番号の前まで。中央のカード（管理画面のエラーのページと同じ形）に、番号つきの見出しと文を置く。
+/// 題のあとから番号の前まで。
 ///
-/// class は `webapp_admin/tailwind.css` がこのファイルから拾う（完全な名前で書く）。番号は見出しと同じ行に置く
-/// （別の行に「DJAudio-DL ・ 410」と出していたころは、区切りの中黒だけが浮いて見えた）。番号と見出しの間隔は
-/// h1 の中の空白 1 つぶんだけ。
+/// **形は、管理画面のエラーのページ（`webapp_admin/templates/error.html`。500 のページ）の写し**: 中央のカードに、
+/// 大きな番号・見出し・文を縦に並べる（エラーのページは、どこが返すものも同じ形にする。docs/DESIGN_SYSTEM.ja.md の
+/// 「エラーのページ」。class の並びが 500 のページと同じであることは tests/test_error_pages.py が見る）。
+/// ボタンは置かない（Discord のリンクから開いた人には、戻る先も、管理画面も無い）。
+///
+/// class は `webapp_admin/tailwind.css` がこのファイルから拾う（完全な名前で書く）。
 const PAGE_CARD: &str = r#" - DJAudio-DL</title>
 <link rel="stylesheet" href="/dlaudio/static/app.css">
 <script src="/dlaudio/static/browser-check.js"></script>
 </head>
-<body class="flex min-h-dvh items-center justify-center bg-base-200 px-4 py-10 text-base-content antialiased">
-  <div class="card w-full max-w-md bg-base-100 px-6 py-10 text-center shadow-sm sm:px-10">
-    <h1 class="text-2xl font-normal tracking-tight"><span class="font-medium text-primary tabular-nums">"#;
+<body class="bg-base-200 text-base-content antialiased">
+<main class="flex min-h-dvh items-center justify-center px-4 py-10">
+  <section class="card w-full max-w-md bg-base-100 px-6 py-10 text-center shadow-sm sm:px-10">
+    <p class="text-6xl font-medium tracking-tight text-primary tabular-nums">"#;
+
+/// 番号のあとから見出しの前まで。
+const PAGE_TITLE: &str = r#"</p>
+    <h1 class="mt-4 text-2xl font-normal tracking-tight">"#;
 
 /// 見出しのあとから文の前まで。
 const PAGE_MESSAGE: &str = r#"</h1>
     <p class="mt-3 text-sm/6 text-base-content/70">"#;
+
+/// 文のあと。
+const PAGE_TAIL: &str = "</p>\n  </section>\n</main>\n</body>\n</html>";
 
 /// 配信のリンクをブラウザで開いた人に見せる案内のページ。Python の `render_link_error_page`。
 ///
@@ -114,16 +126,16 @@ pub fn render_link_error_page(status: u16, detail: &str) -> String {
     } else {
         detail
     });
-    let mut page = String::with_capacity(PAGE_HEAD.len() + PAGE_CARD.len() + 640);
+    let mut page = String::with_capacity(PAGE_HEAD.len() + PAGE_CARD.len() + 768);
     page.push_str(PAGE_HEAD);
     page.push_str(&title);
     page.push_str(PAGE_CARD);
     page.push_str(&status.to_string());
-    page.push_str("</span> ");
+    page.push_str(PAGE_TITLE);
     page.push_str(&title);
     page.push_str(PAGE_MESSAGE);
     page.push_str(&message);
-    page.push_str("</p>\n  </div>\n</body>\n</html>");
+    page.push_str(PAGE_TAIL);
     page
 }
 
@@ -131,16 +143,16 @@ pub fn render_link_error_page(status: u16, detail: &str) -> String {
 mod tests {
     use super::*;
 
-    /// 番号と見出しが同じ行に並び、文が `<p>` に入ること。読み込むのは管理画面と同じ CSS とブラウザの確かめの
+    /// 番号・見出し・文が、この順に 1 つずつ入ること。読み込むのは管理画面と同じ CSS とブラウザの確かめの
     /// スクリプトの 1 本ずつだけで、CSP に止められるインラインのスタイルも、管理画面へのリンクも無いこと。
     #[test]
     fn the_page_reads_only_the_shared_stylesheet() {
         let page = render_link_error_page(410, LINK_EXPIRED);
         assert!(page.starts_with("<!doctype html>\n<html lang=\"ja\">"));
         assert!(page.contains("<title>リンクの有効期限切れ - DJAudio-DL</title>"));
-        let heading = format!("{PAGE_CARD}410</span> リンクの有効期限切れ{PAGE_MESSAGE}");
+        let heading = format!("{PAGE_CARD}410{PAGE_TITLE}リンクの有効期限切れ{PAGE_MESSAGE}");
         assert!(page.contains(&heading));
-        assert!(page.ends_with("</p>\n  </div>\n</body>\n</html>"));
+        assert!(page.ends_with(PAGE_TAIL));
         for wanted in [
             r#"<link rel="stylesheet" href="/dlaudio/static/app.css">"#,
             r#"<script src="/dlaudio/static/browser-check.js"></script>"#,
