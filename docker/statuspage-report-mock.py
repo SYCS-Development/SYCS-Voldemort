@@ -45,7 +45,11 @@ def state(name: str, default: str) -> str:
 
 def component(component_id: str) -> dict[str, str]:
     """部品のいまの姿（本物と同じく、名前と状態を持つ。名前は確かめのために ID から作る）。"""
-    return {"id": component_id, "name": f"部品{component_id}", "status": state(f"component-{component_id}", "operational")}
+    return {
+        "id": component_id,
+        "name": f"部品{component_id}",
+        "status": state(f"component-{component_id}", "operational"),
+    }
 
 
 def incidents() -> list[dict]:
