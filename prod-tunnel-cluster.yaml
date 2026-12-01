@@ -1,5 +1,5 @@
-# source: 73182fb3b58721de2c307397e9ee1b1db3b7fbf4
-# 自動で作ったもの（.github/workflows/k8s.yml の render）。手で直さない。元は deploy/k8s/overlays/prod-tunnel-cluster（main の 73182fb3b58721de2c307397e9ee1b1db3b7fbf4）。
+# source: adc3377f3d71cded1db1dbc729cba625e029b8c5
+# 自動で作ったもの（.github/workflows/k8s.yml の render）。手で直さない。元は deploy/k8s/overlays/prod-tunnel-cluster（main の adc3377f3d71cded1db1dbc729cba625e029b8c5）。
 # Secret（sycs-postgres・sycs-app・sycs-cloudflared）と ConfigMap の sycs-site は入っていない（手で作る。docs/K8S.ja.md の 3.）。
 apiVersion: v1
 kind: Namespace
@@ -575,7 +575,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sukun-inu/sycs-voldemort-postgres-backup:sha-73182fb3b58721de2c307397e9ee1b1db3b7fbf4
+        image: ghcr.io/sukun-inu/sycs-voldemort-postgres-backup:sha-adc3377f3d71cded1db1dbc729cba625e029b8c5
         imagePullPolicy: Always
         name: postgres-backup
         resources:
@@ -688,7 +688,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sukun-inu/sycs-voldemort-statuspage-report:sha-73182fb3b58721de2c307397e9ee1b1db3b7fbf4
+        image: ghcr.io/sukun-inu/sycs-voldemort-statuspage-report:sha-adc3377f3d71cded1db1dbc729cba625e029b8c5
         imagePullPolicy: Always
         name: statuspage-report
         resources:
@@ -813,7 +813,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sukun-inu/sycs-voldemort-admin-rs:sha-73182fb3b58721de2c307397e9ee1b1db3b7fbf4
+        image: ghcr.io/sukun-inu/sycs-voldemort-admin-rs:sha-adc3377f3d71cded1db1dbc729cba625e029b8c5
         imagePullPolicy: Always
         livenessProbe:
           failureThreshold: 6
@@ -1096,7 +1096,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sukun-inu/sycs-voldemort-cdn-rs:sha-73182fb3b58721de2c307397e9ee1b1db3b7fbf4
+        image: ghcr.io/sukun-inu/sycs-voldemort-cdn-rs:sha-adc3377f3d71cded1db1dbc729cba625e029b8c5
         imagePullPolicy: Always
         livenessProbe:
           failureThreshold: 6
@@ -1202,7 +1202,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sukun-inu/sycs-voldemort-nginx:sha-73182fb3b58721de2c307397e9ee1b1db3b7fbf4
+        image: ghcr.io/sukun-inu/sycs-voldemort-nginx:sha-adc3377f3d71cded1db1dbc729cba625e029b8c5
         imagePullPolicy: Always
         lifecycle:
           preStop:
@@ -1327,7 +1327,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sukun-inu/sycs-voldemort-web-rs:sha-73182fb3b58721de2c307397e9ee1b1db3b7fbf4
+        image: ghcr.io/sukun-inu/sycs-voldemort-web-rs:sha-adc3377f3d71cded1db1dbc729cba625e029b8c5
         imagePullPolicy: Always
         livenessProbe:
           failureThreshold: 6
@@ -1430,6 +1430,8 @@ spec:
 apiVersion: apps/v1
 kind: Deployment
 metadata:
+  annotations:
+    reloader.stakater.com/auto: "false"
   labels:
     app.kubernetes.io/name: valkey
     app.kubernetes.io/part-of: sycs-voldemort
@@ -1525,6 +1527,8 @@ spec:
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
+  annotations:
+    reloader.stakater.com/auto: "false"
   labels:
     app.kubernetes.io/name: postgres
     app.kubernetes.io/part-of: sycs-voldemort
