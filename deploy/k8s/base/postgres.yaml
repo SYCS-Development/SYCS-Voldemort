@@ -58,6 +58,9 @@ spec:
       containers:
         - name: postgres
           image: postgres:16-alpine
+          # ログの表（app_log）は日ごとの区分けで、4 年（LOG_DB_RETENTION_DAYS=1460）なら約 1460 個になる。開発者パネルの
+          # 読みは全部の区分けと索引にロックを取るので、ロックの枠（既定 64 × 接続の数）を広げておく（docs/K8S.ja.md の 9.）。
+          args: ["postgres", "-c", "max_locks_per_transaction=256"]
           envFrom:
             - configMapRef:
                 name: sycs-postgres-env
