@@ -530,13 +530,10 @@ class CiTests(unittest.TestCase):
         """本番の展開（Portainer が読む deploy/prod）は、main への push で Merge gate のあとにだけ積む。"""
         ci = read(ROOT / ".github" / "workflows" / "ci.yml")
         job = ci[ci.index("  k8s-deploy:") : ci.index("  gate:")]
-        self.assertIn("    needs: [gate]
-", job)
+        self.assertIn("    needs: [gate]\n", job)
         self.assertIn("github.event_name == 'push' && github.ref == 'refs/heads/main'", job)
-        self.assertIn("      deploy: true
-", job)
-        self.assertIn("      contents: write
-", job)
+        self.assertIn("      deploy: true\n", job)
+        self.assertIn("      contents: write\n", job)
         workflow = read(ROOT / ".github" / "workflows" / "k8s.yml")
         self.assertIn('tools/k8s/render-prod.sh "sha-$GITHUB_SHA"', workflow)
         self.assertIn("BRANCH: deploy/prod", workflow)
