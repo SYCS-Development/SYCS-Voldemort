@@ -13,6 +13,8 @@
 #   Bot        管理画面の /metrics の sycs_up{app="bot"}（Bot は HTTP の口を持たない）
 #   管理画面   nginx を通したログイン画面（客と同じ道）。かかった時間が応答時間になる
 #   Web        nginx を通した /health。かかった時間が応答時間になる
+#   nginx      上の 2 つは、どちらも nginx を通して呼んでいる。遅いほうを「サイトの応答時間」として送る
+#              （Statuspage の無料のプランは、グラフが 2 つまで。サイト 2 つを 1 本にまとめるため）
 #   配信       管理画面の /metrics の sycs_up{app="cdn"}
 #   Discord    管理画面の /metrics の sycs_bot_gateway_latency_seconds（Bot が測った、Discord のゲートウェイとの
 #              往復。サーバーから Discord までの ping にあたる）。数だけを送る（部品の状態にはしない）
@@ -83,12 +85,14 @@ COMPONENT_web=$(clean "${STATUSPAGE_COMPONENT_WEB:-}")
 COMPONENT_cdn=$(clean "${STATUSPAGE_COMPONENT_CDN:-}")
 METRIC_admin=$(clean "${STATUSPAGE_METRIC_ADMIN:-}")
 METRIC_web=$(clean "${STATUSPAGE_METRIC_WEB:-}")
+METRIC_nginx=$(clean "${STATUSPAGE_METRIC_NGINX:-}")
 METRIC_gateway=$(clean "${STATUSPAGE_METRIC_GATEWAY:-}")
 METRIC_db=$(clean "${STATUSPAGE_METRIC_DB:-}")
 LABEL_bot="Bot"
 LABEL_admin="管理画面"
 LABEL_web="Web"
 LABEL_cdn="配信"
+LABEL_nginx="nginx"
 LABEL_gateway="Discord への ping"
 LABEL_db="DB"
 
@@ -104,7 +108,8 @@ done
 for pair in "STATUSPAGE_PAGE_ID=$PAGE_ID" "STATUSPAGE_COMPONENT_BOT=$COMPONENT_bot" \
 	"STATUSPAGE_COMPONENT_ADMIN=$COMPONENT_admin" "STATUSPAGE_COMPONENT_WEB=$COMPONENT_web" \
 	"STATUSPAGE_COMPONENT_CDN=$COMPONENT_cdn" "STATUSPAGE_METRIC_ADMIN=$METRIC_admin" \
-	"STATUSPAGE_METRIC_WEB=$METRIC_web" "STATUSPAGE_METRIC_GATEWAY=$METRIC_gateway" \
+	"STATUSPAGE_METRIC_WEB=$METRIC_web" "STATUSPAGE_METRIC_NGINX=$METRIC_nginx" \
+	"STATUSPAGE_METRIC_GATEWAY=$METRIC_gateway" \
 	"STATUSPAGE_METRIC_DB=$METRIC_db"; do
 	case ${pair#*=} in
 	*[!a-z0-9]*) die "${pair%%=*} に、英小文字と数字のほかの字が入っている" ;;
@@ -308,6 +313,13 @@ cycle() {
 		fi
 	fi
 
+	# nginx（サイト）の応答時間は、2 つのうち遅いほう。**速いほうや平均にしないこと。** 片方だけ遅くなったのが、
+	# もう片方に薄められて見えなくなる。片方が落ちている回は、動いているほうの数（両方落ちていれば、送らない）。
+	nginx_ms=$admin_ms
+	if [ -n "$web_ms" ] && { [ -z "$nginx_ms" ] || [ "$web_ms" -gt "$nginx_ms" ]; }; then
+		nginx_ms=$web_ms
+	fi
+
 	if metrics=$(curl -fsS -m "$TIMEOUT" "$METRICS_URL" 2>"$STATE/metrics.err"); then
 		put said_metrics ""
 	else
@@ -377,6 +389,7 @@ cycle() {
 	reflect cdn "$cdn_seen"
 	measure admin "$admin_ms"
 	measure web "$web_ms"
+	measure nginx "$nginx_ms"
 	measure gateway "$gateway_ms"
 	measure db "$db_ms"
 }
@@ -402,7 +415,7 @@ else
 	for name in bot admin web cdn; do
 		[ -n "$(get "COMPONENT_$name")" ] || log "$(get "LABEL_$name"): コンポーネントの ID が空なので、状態は送らない"
 	done
-	for name in admin web gateway db; do
+	for name in admin web nginx gateway db; do
 		[ -n "$(get "METRIC_$name")" ] || log "$(get "LABEL_$name"): メトリクスの ID が空なので、グラフの点は送らない"
 	done
 	log "$INTERVAL 秒おきに確かめて、$API_BASE のページ $PAGE_ID へ送る"
