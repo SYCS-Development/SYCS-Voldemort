@@ -188,17 +188,19 @@ status_is 416 "表の配信のリンクの範囲の外"
 echo "4. 配信: 表のファイルと置き場のファイルが nginx を通して落とせる（表は Range も）"
 
 # 5. /metrics。サーバーの中から（Netdata の立場。X-Forwarded-For なし）は読めて、全部のプロセスの死活が 1。
+#    Web の心拍は hb:web:<台>（台はコンテナの HOSTNAME）で、sycs_up{app="web"} と台ごとの sycs_instance_up に出る。
 tries=0
 while :; do
     fetch "$ADMIN/metrics"
     if [ "$(cat "$work/status")" = "200" ] \
         && grep -q '^sycs_up{app="admin"} 1' "$work/body" \
         && grep -q '^sycs_up{app="cdn"} 1' "$work/body" \
-        && grep -q '^sycs_up{app="web-1"} 1' "$work/body"; then
+        && grep -q '^sycs_up{app="web"} 1' "$work/body" \
+        && grep -q '^sycs_instance_up{app="web",instance="[^"]*"} 1' "$work/body"; then
         break
     fi
     tries=$((tries + 1))
-    [ "$tries" -lt 40 ] || fail "/metrics: 40 秒待っても admin・cdn・web-1 の死活が 1 にならない: $(grep '^sycs_up' "$work/body" || head -c 300 "$work/body")"
+    [ "$tries" -lt 40 ] || fail "/metrics: 40 秒待っても admin・cdn・web の死活が 1 にならない: $(grep '^sycs_up' "$work/body" || head -c 300 "$work/body")"
     sleep 1
 done
 # 外から来た要求（Cloudflare のトンネルは、見に来た人の IP を X-Forwarded-For に付ける）には見せない。

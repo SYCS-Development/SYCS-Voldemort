@@ -17,8 +17,12 @@
 //!
 //! Valkey の `sycs:metrics:` の下（[`super::valkey`]）を鍵の順に読み、値を小数として読めないものは捨てる:
 //!
-//! - `hb:<アプリ>` → `sycs_up{app}`（最後の報告からの秒数が `METRICS_STALE_AFTER_SECONDS`〔既定 90〕未満なら 1）と
-//!   `sycs_heartbeat_age_seconds{app}`
+//! - `hb:<アプリ>:<台>` → `sycs_up{app}`（その app のいちばん新しい台の、最後の報告からの秒数が
+//!   `METRICS_STALE_AFTER_SECONDS`〔既定 90〕未満なら 1。1 台でも生きていれば 1）と `sycs_heartbeat_age_seconds{app}`
+//!   （いちばん新しい台の秒数）、台ごとの `sycs_instance_up{app,instance}`。台の無い前の版の鍵（`hb:<アプリ>`・
+//!   `hb:web-<PID>`）も同じ app に数える（台ごとには出さない。[`sycs_core::metrics::parse_heartbeat`]）。
+//!   **`sycs_up{app}` の名前と形は変えないこと**（docker/statuspage-report.sh が `sycs_up{app="bot"} 1` を sed で読み、
+//!   Netdata のアラームが張ってある）。古い台の鍵は監視の担当が消す（[`forgettable_heartbeats`]）
 //! - `sycs_shared_cache_available`（Valkey を読めたか。**必ず出す**）
 //! - `g:<アプリ>:<名前>` → `sycs_<名前>{app}`（ゲージ）、`c:<名前>|<ラベル>` → `sycs_<名前>{…}`（カウンタ）
 //! - その場で測るもの: `sycs_admin_request_tps`・`sycs_admin_uptime_seconds` と、バックアップの状態
@@ -37,6 +41,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use serde_json::Value;
+use sycs_core::metrics::parse_heartbeat;
 use sycs_web::proxy::{self, Network};
 
 use crate::app::{AdminApp, Reply, Req};
@@ -62,6 +67,8 @@ pub const METRIC_PREFIX: &str = "sycs";
 
 const UP_HELP: &str = "1 なら報告が届いている、0 なら止まっている";
 const AGE_HELP: &str = "最後の報告からの経過秒数";
+const INSTANCE_UP_HELP: &str =
+    "1 ならその台の報告が届いている、0 なら止まっている（古い台は消える）";
 const SHARED_CACHE_HELP: &str = "共有キャッシュ（Valkey）へ書き読みできているか";
 const TPS_HELP: &str = "管理画面の直近の秒間リクエスト数";
 const UPTIME_HELP: &str = "管理画面のプロセスが起きてからの秒数";
@@ -290,25 +297,67 @@ fn block(
     Ok(())
 }
 
+/// 最後の報告からの秒数 → 死活（`stale_after` 秒より新しければ 1）。
+fn alive(seconds: f64, stale_after: f64) -> f64 {
+    if seconds < stale_after { 1.0 } else { 0.0 }
+}
+
+/// 消してよい心拍の鍵（`hb:` から。`sycs:metrics:` は外したまま）。最後の報告から `forget_after` 秒より古く、しかも
+/// 同じ app に、それより新しい心拍があるもの（k8s で入れ替わった Pod・compose で作り直したコンテナ・前の版の鍵）。
+///
+/// **app のいちばん新しい心拍は、どれだけ古くても残す。** 消すと `sycs_up{app}` の行ごと無くなり、止まっているのが 0 で
+/// 見えなくなる（Netdata のアラームが鳴らず、稼働状況のページは「分からない」になる）。心拍に期限を付けないのと同じ理由。
+/// 値を小数として読めない鍵には触らない。
+pub fn forgettable_heartbeats(scan: &Scan, now: f64, forget_after: f64) -> Vec<String> {
+    let mut beats: BTreeMap<&str, Vec<(&str, f64)>> = BTreeMap::new();
+    for (key, raw) in &scan.items {
+        let Some(name) = key.strip_prefix("hb:") else {
+            continue;
+        };
+        let Some(value) = pyfloat::py_float(raw).filter(|value| value.is_finite()) else {
+            continue;
+        };
+        let (app, _) = parse_heartbeat(name);
+        beats.entry(app).or_default().push((key.as_str(), value));
+    }
+    let mut stale = Vec::new();
+    for keys in beats.values() {
+        let newest = keys
+            .iter()
+            .map(|(_, value)| *value)
+            .fold(f64::NEG_INFINITY, f64::max);
+        for (key, value) in keys {
+            if *value < newest && now - *value > forget_after {
+                stale.push((*key).to_string());
+            }
+        }
+    }
+    stale
+}
+
 /// `MetricsRegistry.render`（Valkey の中身・使えるか・その場で測るもの → 本文。最後に改行）。
 ///
 /// 値に NaN・無限大があると Python は例外で 500 になるので、同じく [`Crash`] を返す。
 pub fn render(scan: &Scan, now: f64, stale_after: f64, extra: &[Extra]) -> Result<String, Crash> {
-    let mut up: Series = Vec::new();
-    let mut age: Series = Vec::new();
+    // app → いちばん新しい台の、最後の報告からの秒数（台の無い前の版の鍵も同じ app に数える）。
+    let mut freshest: BTreeMap<String, f64> = BTreeMap::new();
+    let mut instance_up: Series = Vec::new();
     let mut gauges: BTreeMap<String, Series> = BTreeMap::new();
     let mut counters: BTreeMap<String, Series> = BTreeMap::new();
     for (key, raw) in &scan.items {
         let Some(value) = pyfloat::py_float(raw) else {
             continue;
         };
-        if let Some(app) = key.strip_prefix("hb:") {
+        if let Some(name) = key.strip_prefix("hb:") {
             let seconds = py_max(0.0, now - value);
-            up.push((
-                app_label(app),
-                if seconds < stale_after { 1.0 } else { 0.0 },
-            ));
-            age.push((app_label(app), seconds));
+            let (app, instance) = parse_heartbeat(name);
+            let entry = freshest.entry(app.to_string()).or_insert(seconds);
+            *entry = entry.min(seconds);
+            if let Some(instance) = instance {
+                let mut labels = app_label(app);
+                labels.insert("instance".to_string(), instance.to_string());
+                instance_up.push((labels, alive(seconds, stale_after)));
+            }
         } else if let Some(rest) = key.strip_prefix("g:") {
             let (app, name) = rest.split_once(':').unwrap_or((rest, ""));
             if !name.is_empty() {
@@ -322,10 +371,25 @@ pub fn render(scan: &Scan, now: f64, stale_after: f64, extra: &[Extra]) -> Resul
             counters.entry(name).or_default().push((labels, value));
         }
     }
+    let up: Series = freshest
+        .iter()
+        .map(|(app, seconds)| (app_label(app), alive(*seconds, stale_after)))
+        .collect();
+    let age: Series = freshest
+        .iter()
+        .map(|(app, seconds)| (app_label(app), *seconds))
+        .collect();
     let mut lines = Vec::new();
     if !up.is_empty() {
         block(&mut lines, "up", "gauge", UP_HELP, up)?;
         block(&mut lines, "heartbeat_age_seconds", "gauge", AGE_HELP, age)?;
+        block(
+            &mut lines,
+            "instance_up",
+            "gauge",
+            INSTANCE_UP_HELP,
+            instance_up,
+        )?;
     }
     let available = if scan.available { 1.0 } else { 0.0 };
     block(
@@ -488,5 +552,87 @@ mod tests {
              # HELP sycs_requests_total requests_total（累積）\n# TYPE sycs_requests_total counter\n\
              sycs_requests_total{app=\"a\\\"b\"} 3\n"
         );
+    }
+
+    fn scan_of(items: &[(&str, &str)]) -> Scan {
+        Scan {
+            items: items
+                .iter()
+                .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
+                .collect(),
+            available: true,
+        }
+    }
+
+    /// sycs_up{app} は、その app の台のうちいちばん新しいもので出す（1 台でも生きていれば 1）。台ごとは
+    /// sycs_instance_up。前の版の鍵（台の無いもの・web-<PID>）は同じ app に数え、台ごとには出さない。
+    #[test]
+    fn apps_are_up_while_any_instance_reports() {
+        let scan = scan_of(&[
+            ("hb:bot", "100"),
+            ("hb:bot:bot-new", "990"),
+            ("hb:cdn:cdn-a", "500"),
+            ("hb:web-1", "995"),
+            ("hb:web:web-a", "800"),
+            ("hb:web:web-b", "970"),
+        ]);
+        let body = render(&scan, 1000.0, 90.0, &[]).unwrap();
+        let expected = [
+            "# HELP sycs_up 1 なら報告が届いている、0 なら止まっている",
+            "# TYPE sycs_up gauge",
+            "sycs_up{app=\"bot\"} 1",
+            "sycs_up{app=\"cdn\"} 0",
+            "sycs_up{app=\"web\"} 1",
+            "# HELP sycs_heartbeat_age_seconds 最後の報告からの経過秒数",
+            "# TYPE sycs_heartbeat_age_seconds gauge",
+            "sycs_heartbeat_age_seconds{app=\"bot\"} 10",
+            "sycs_heartbeat_age_seconds{app=\"cdn\"} 500",
+            "sycs_heartbeat_age_seconds{app=\"web\"} 5",
+            "# HELP sycs_instance_up 1 ならその台の報告が届いている、0 なら止まっている（古い台は消える）",
+            "# TYPE sycs_instance_up gauge",
+            "sycs_instance_up{app=\"bot\",instance=\"bot-new\"} 1",
+            "sycs_instance_up{app=\"cdn\",instance=\"cdn-a\"} 0",
+            "sycs_instance_up{app=\"web\",instance=\"web-a\"} 0",
+            "sycs_instance_up{app=\"web\",instance=\"web-b\"} 1",
+            "# HELP sycs_shared_cache_available 共有キャッシュ（Valkey）へ書き読みできているか",
+            "# TYPE sycs_shared_cache_available gauge",
+            "sycs_shared_cache_available 1",
+        ];
+        assert_eq!(body, format!("{}\n", expected.join("\n")));
+        // statuspage-report.sh は、行まるごと `sycs_up{app="bot"} 1`（または 0）の形で読む。
+        assert!(body.lines().any(|line| line == "sycs_up{app=\"bot\"} 1"));
+        // 前の版の鍵だけなら、いままでと同じ本文（台ごとの行は出ない）。
+        let legacy = render(&scan_of(&[("hb:admin", "950")]), 1000.0, 90.0, &[]).unwrap();
+        assert!(legacy.contains("sycs_up{app=\"admin\"} 1\n"));
+        assert!(!legacy.contains("sycs_instance_up"));
+    }
+
+    /// 消すのは、forget_after より古く、同じ app にもっと新しい心拍がある鍵だけ。app のいちばん新しい心拍は、
+    /// どれだけ古くても残す（消すと sycs_up の行ごと無くなる）。読めない値には触らない。
+    #[test]
+    fn only_old_instances_with_a_newer_sibling_are_forgotten() {
+        let scan = scan_of(&[
+            ("hb:admin", "1000"),
+            ("hb:admin:admin-a", "9000"),
+            ("hb:bot:bot-old", "2000"),
+            ("hb:cdn:cdn-a", "100"),
+            ("hb:web-1", "5000"),
+            ("hb:web-7", "abc"),
+            ("hb:web:web-a", "6399"),
+            ("hb:web:web-b", "6401"),
+            ("hb:web:web-c", "9990"),
+            ("g:web:cache_items", "1"),
+        ]);
+        assert_eq!(
+            forgettable_heartbeats(&scan, 10_000.0, 3600.0),
+            vec![
+                "hb:admin".to_string(),
+                "hb:web-1".to_string(),
+                "hb:web:web-a".to_string(),
+            ]
+        );
+        assert!(forgettable_heartbeats(&scan, 10_000.0, 100_000.0).is_empty());
+        let twins = scan_of(&[("hb:bot:a", "10"), ("hb:bot:b", "10")]);
+        assert!(forgettable_heartbeats(&twins, 10_000.0, 60.0).is_empty());
     }
 }

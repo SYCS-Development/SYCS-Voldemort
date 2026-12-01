@@ -27,7 +27,7 @@ use std::sync::Arc;
 
 use sycs_core::env::Env;
 use sycs_core::metal::{MetalConfig, MetalPrices};
-use sycs_core::metrics::Reporter;
+use sycs_core::metrics::{Reporter, instance_name};
 use sycs_web::serve::{self, Listen};
 use tracing::{error, info};
 
@@ -106,7 +106,9 @@ async fn main() -> ExitCode {
         .with_prices(Arc::new(PgPriceStore::new(pool.clone())))
         .with_push(Arc::new(push));
     let app = Arc::new(app);
-    let reporter = Arc::new(Reporter::from_env(&metrics_name(), &env));
+    // 心拍は hb:web:<台>（台は METRICS_INSTANCE → HOSTNAME → web-<PID>。k8s の Pod はどれも PID が 1）。
+    let reporter = Reporter::from_env(APP_NAME, &env);
+    let reporter = Arc::new(reporter.with_instance(&instance_name(&env, &metrics_name())));
     let interval = sycs_web::metrics::report_interval(&env);
     let gauges = Arc::clone(&app);
     tokio::spawn(async move {

@@ -28,6 +28,8 @@ Rust に切り替えたときの表は付録 C）。
 | **Bot を何台動かしても、Discord のゲートウェイにつなぐのは 1 つ（担当）になった**（k3s で複数のノードに置くため。DESIGN.ja.md の 4.5）。設定を読めたら `sycs_runtime` の advisory lock（鍵 `721045701`）を取り、取れるまで・`sycs_runtime` に届かない間はつながずに待つ。前の担当の記録は `sycs_runtime` の `bot_leader` 表（Bot が無ければ作る）。担当は 10 秒ごとに確かめ、**35 秒（`BOT_LEADER_GRACE_SECONDS` − 10）確かめられなければ Discord から抜けて止まる**（終了コード 3。restart で起き直す）。compose の Bot に `BOT_LEADER_ELECTION`・`BOT_LEADER_GRACE_SECONDS`・`RUNTIME_POSTGRES_DB` を足した | 上げたあとの最初の起動は、表に記録が無いので**待たずにつなぐ**（`bot.log` に `前の担当の記録がありません（初めて担当を決める）。待たずに Discord へつなぎます` と `Bot の担当になりました`）。次からの上げ直しは、古い Bot が止める合図で「下りた」と書いて抜けるので待たない（`前の担当（…）は自分から下りていました`）。落ちて同じコンテナで起き直したときも待たない（同じホスト名）。**待つのは、古い Bot が「下りた」と書けずに殺された（`docker stop` の 10 秒を過ぎた）ときだけ**（`45 秒待ってから Discord へつなぎます`。そのぶん Bot が止まる）。**Postgres が 35 秒より長く止まると、Bot も止まる**（`bot.log` に `… 秒のあいだ確かめられませんでした` と `終了コード 3`。Postgres が戻れば、起き直して待たずにつなぐ）。`sycs_runtime` が無い（init が古い）と、Bot はつながずに待ち続ける | `docker logs sycs-voldemort-postgres-user-state-init` に `sycs_runtime` があること（無ければ init を流し直す）。上げたあと `bot.log` に `Bot の担当になりました` が出て、Bot がオンラインになること。`docker exec sycs-voldemort-postgres psql -U metal_user -d sycs_runtime -c 'SELECT * FROM bot_leader'` に 1 行（`holder` が Bot のコンテナの ID、`released` が f） |
 | **各アプリ（Bot・管理画面・Web・配信）のログを、ファイルに加えて `sycs_runtime` の表 `app_log` にも送るようになった。開発者パネルの「ログ」は、表に行があれば表から読む**（同じアプリを別のノードに置くと、ほかのノードのファイルは読めないため。DESIGN.ja.md の 2.2）。表は UTC の日ごとに区分けし（`app_log_pYYYYMMDD`。境目に当たらない行は `app_log_default`）、今日と明日の区分けを作るのと、期限（`LOG_DB_RETENTION_DAYS`。既定 30 日）を過ぎた日を区分けごと落とすのは、管理画面の担当 1 台（`sycs_runtime` の advisory lock。鍵 721045801）が 1 日 1 回。配信（cdn）のログは、まだファイルだけ | ログを出す側は列（1 万行）に入れるだけで待たないので、**DB が遅い・落ちていてもアプリは止まらない**。列があふれた分と、3 回試して届かなかった分は捨て、`<名前>.log` に `ログを DB の表 app_log へ送れずに捨てました` が 1 分に 1 回まで出る（ファイルには全部書いてある）。表は最初に書くアプリが作る（管理画面が起きる前に書かれた行は `app_log_default` に入り、管理画面が今日の区分けを作るときに移す）。開発者パネルの答えの形は同じ（表から読んだときは `path` が `app_log:<source>`。台ごとにはまだ絞れず、全部の台の行が時刻の順に並ぶ）。表に行が無い・3 秒で読めないときは、いままでどおりファイルを読む。**DB の大きさの見積もり**: 1 行およそ 0.5 KB（JSON の 1 行＋列＋索引 2 つ）。1 日 N 行なら、残る 31 日ぶんで N × 15 KB ほど（1 日 1 万行で 150 MB、5 万行で 750 MB ほど）。バックアップには入らない（`app_log*` は中身を外す）。compose の Web に `RUNTIME_POSTGRES_DB`、管理画面に `LOG_DB_RETENTION_DAYS` を足した | 上げる前に、本番の 1 日の行数を見て、上の見積もりに当てはめる: ログの置き場が見えるところで `wc -l /app/data/logs/*.jsonl`（今日の 0 時からの行数）と `zcat /app/data/logs/bot.jsonl.<昨日の日付>.gz \| wc -l`（1 日ぶん。admin・web も同じ）。多すぎるなら `LOG_DB_RETENTION_DAYS` を縮めてから上げる |
 | **DJAudio のファイルの置き場が、`data/djaudio_cache/` のファイルから `sycs_runtime` の表（`djaudio_entry`・`djaudio_chunk`。札と 1MiB の塊）になった。配信（cdn）は表から流す**（Range・304・ETag。nginx は溜めずに渡す）。**期限切れを消すのは Bot（Discord につないだ担当）だけになった**（配信は 410 を返すだけ。期限切れのリンクを先に開かれると、リンクを載せた Discord のメッセージが残っていた不具合も直る）。上限を 2 つ足した: 1 ファイル `DJAUDIO_MAX_FILE_BYTES`（既定 200MiB。超えたら「大きすぎる」と返して入れない）・置き場の合計 `DJAUDIO_CACHE_MAX_TOTAL_BYTES`（既定 5GiB。超えたら期限の近いものから、リンクを載せたメッセージごと消す。60 秒ごとの掃除で）。開発者パネルの DJAudio は、表と古い置き場の両方を並べ、1 件削除は両方から消し、「期限切れを掃除」は古い置き場をその場で消して、表の期限切れは Bot に依頼（`djaudio_cache`）する。compose の配信に `POSTGRES_*`・`RUNTIME_POSTGRES_DB`・`shared_secrets` を、Bot に上限 2 つを足した（DESIGN.ja.md の 8.） | **上げたあとの新しいリンクは表、上げる前のリンクは期限まで今の道**（配信は表に無ければ古い置き場を見て、`X-Accel-Redirect` で nginx に送らせる。古い置き場の期限切れも Bot が消し続ける）。表は最初に使うアプリが作る。**配信が DB を使うようになる**: `sycs_runtime` に届かない間は、古い置き場に無いリンクに 503 の案内（`いまファイルの置き場に届きません`）を返す（起動は止めない）。ファイルは送り終わるまで 1MiB ずつ短い問い合わせで読むので、遅い相手でも DB の接続を持ち続けない。DB の大きさは最大でおよそ合計の上限（既定 5GiB）＋ 1 分ぶんの新しいファイル。バックアップには入らない（表の中身は外してある）。nginx の `/_sycs_djaudio/` と `app_data` のマウントは、古いリンクが全部期限切れになるまで残す（その 2 で外す） | 上げたあと、DJAudio に URL を貼って、返ってきたリンクを開けること（`cdn.log` に `配信: … （DB 0-…）`）。`docker exec sycs-voldemort-postgres psql -U metal_user -d sycs_runtime -c 'SELECT token, size_bytes, to_timestamp(expires_at) FROM djaudio_entry'` に 1 行。期限が過ぎて 1 分ほどで、その行とリンクのメッセージが消えること（`bot.log` に `DJAudio 期限切れキャッシュ 1 件を削除（DB）`） |
+| **死活の心拍（Valkey）の鍵が `sycs:metrics:hb:<app>` から `hb:<app>:<台>` になった**（台は `METRICS_INSTANCE`、無ければ `HOSTNAME`〔compose はコンテナの ID、k8s は Pod 名〕。k8s ではどの Pod も PID が 1 で、Web の心拍が全部 `web-1` に重なるため。MONITORING.ja.md の 3.）。`/metrics` の `sycs_up{app}` は名前も形も同じで、その app の台のうち 1 台でも生きていれば 1。台ごとの `sycs_instance_up{app,instance}` を足した。**Web の `app` は `web-1` から `web` になった**（ゲージ `sycs_web_cache_items_*` の `app` も）。古い台の鍵は、管理画面の監視の担当が `METRICS_FORGET_AFTER_SECONDS`（既定 3600 秒）で消す（app のいちばん新しい台は残す）。Web Push の起動時のテストは、`KUBERNETES_SERVICE_HOST` があればコンテナの中とみなす（k3s では前の判定がコンテナの外と見ていた） | 前の版の鍵（`hb:bot`・`hb:admin`・`hb:cdn`・`hb:web-1`）も同じ app として読むので、**上げた直後に `sycs_up` は 0 に落ちない**。前の版の鍵は 1 時間後に消える（`admin.log` に `古い台の心拍を … 件消しました`。手で消さなくてよい）。Netdata では `sycs_up{app="web-1"}` の系列が止まり、`sycs_up{app="web"}` が新しく出る（`web-1` にアラームを張っていたら `web` へ張り直す）。compose の管理画面に `METRICS_FORGET_AFTER_SECONDS` を足した（`METRICS_INSTANCE` は渡さない）。古い版へ戻すと、戻した管理画面は新しい鍵を `app="bot:<台>"` のような別の app として読む（下の「後片付け」で `hb:*:*` を消す） | 上げたあと `/metrics` に `sycs_up{app="web"} 1` と、台ごとの `sycs_instance_up{…} 1` が出ること（`curl -s http://127.0.0.1:5001/metrics \| grep -E '^sycs_(instance_)?up'`） |
+| k8s（k3s）で動かすためのマニフェスト（`deploy/k8s/`。kustomize の base と overlay、Cloudflare のトンネルの 2 つの形）と、それを確かめる CI のジョブ（`K8s / k8s manifests`）を足した（K8S.ja.md） | 本番への影響: なし（compose はそのまま） | なし |
 
 ## 2. 手順
 
@@ -50,15 +52,17 @@ Rust に切り替えたときの表は付録 C）。
    - 管理画面と Web のコンテナを作り直す数秒のあいだ、画面は nginx が 502 を返す
 2. **3. の表を確かめる。**
 3. **後片付け。** ふだんは要らない。
-   - **古い心拍を消す**（プロセスの名前が変わる上げ方をしたときだけ）。死活は、プロセスごとの名前で Valkey に残り、
-     期限が無い。止めたプロセスの名前は `sycs_up == 0` のまま残り、アラームが鳴り続けるので消す。Rust の Web は
-     1 プロセスでいつも `web-1`（Python のころは、ワーカーごとに `web-7`・`web-8` などの別の名前だった）:
+   - **古い心拍は手で消さなくてよい。** 死活の心拍は台ごと（`sycs:metrics:hb:<app>:<台>`）に Valkey に残り、期限が
+     無い。作り直す前のコンテナ・前の版の鍵（`hb:bot`・`hb:web-1` など）は、同じ app にもっと新しい心拍があれば、
+     管理画面の監視の担当が `METRICS_FORGET_AFTER_SECONDS`（既定 3600 秒）を過ぎたところで消す。`sycs_up{app}` は
+     いちばん新しい台で決まるので、残っている間も 0 にはならない（MONITORING.ja.md の 3.）。急いで消したいとき・
+     **古い版へ戻したとき**（戻した版は新しい鍵を別の app として読み、`sycs_up == 0` が残る）だけ、手で消す:
 
      ```sh
-     # 残っている名前を見る
-     docker exec sycs-voldemort-valkey valkey-cli --scan --pattern 'sycs:metrics:hb:web-*'
-     # web-1 のほかを消す（例: Python のワーカーが web-7 と web-8 だったとき）
-     docker exec sycs-voldemort-valkey valkey-cli del sycs:metrics:hb:web-7 sycs:metrics:hb:web-8
+     # 残っている心拍を見る
+     docker exec sycs-voldemort-valkey valkey-cli --scan --pattern 'sycs:metrics:hb:*'
+     # 古い版へ戻したとき: 台つきの鍵（hb:<app>:<台>）を全部消す（戻した版は台の無い鍵を書き直す）
+     docker exec sycs-voldemort-valkey sh -c "valkey-cli --scan --pattern 'sycs:metrics:hb:*:*' | xargs -r valkey-cli del"
      ```
    - 使わなくなった古い版のイメージは、サーバーに溜まる。ときどき `docker image prune -a`（6.）
 
@@ -68,7 +72,7 @@ Rust に切り替えたときの表は付録 C）。
 
 | 確かめること | どう確かめるか | 何がまずいと失敗するか |
 |---|---|---|
-| **起きている** | `docker ps` に `sycs-voldemort-nginx`（PORTS が 5001・8001）・`sycs-voldemort-cdn`・`sycs-voldemort-admin`・`sycs-voldemort-web`・`sycs-voldemort`・`sycs-voldemort-postgres-backup` がある。`/metrics` の `sycs_up` が `bot`・`admin`・`cdn`・`web-1` とも 1 | nginx が「address already in use」で起きないなら、ホストの 5001・8001 をほかのものが使っている。すぐ落ちるコンテナは `docker logs <名前>` と、`/app/data/logs/` の `admin.log`・`web.log`・`cdn.log` の最後の ERROR |
+| **起きている** | `docker ps` に `sycs-voldemort-nginx`（PORTS が 5001・8001）・`sycs-voldemort-cdn`・`sycs-voldemort-admin`・`sycs-voldemort-web`・`sycs-voldemort`・`sycs-voldemort-postgres-backup` がある。`/metrics` の `sycs_up` が `bot`・`admin`・`cdn`・`web` とも 1 | nginx が「address already in use」で起きないなら、ホストの 5001・8001 をほかのものが使っている。すぐ落ちるコンテナは `docker logs <名前>` と、`/app/data/logs/` の `admin.log`・`web.log`・`cdn.log` の最後の ERROR |
 | **管理画面: ログインが続いている** | 上げる前に開いていた管理画面を、そのまま読み込み直す。ログインし直さずに開く。`admin.log` に `セッションシークレットをファイルから表（admin_session_secret）へ取り込みました`（2 回目からの起動では出ない） | ログイン画面に戻るなら、秘密鍵が変わっている（`ADMIN_FLASK_SECRET_KEY` を消していないか。`admin.log` に `セッションシークレットの表に届かず…一時キーを使用します` が出ていないか） |
 | 管理画面: 見た目 | 画面が崩れていない（見た目は Tailwind CSS と daisyUI。CSS は `css/app.css` の 1 本で、CSS・JS・アイコンは nginx が返す）。OS をライトとダークに切り替えて、どちらでも読める。開発者ツールで `/static/css/app.css` の見出しが `Cache-Control: no-cache, max-age=0, must-revalidate` | 色も配置も付かず素の HTML のように出るなら、`/static/css/app.css` が届いていない（`docker logs sycs-voldemort-nginx` の `/static/` の行の状態）。「このブラウザでは使用できません」と出るなら、ブラウザが古い（`browser-check.js`。Chrome と Edge は 111・Safari は 16.4・Firefox は 128 から） |
 | 管理画面: 設定パネル | パネルを 1 つ開いて、値を変えて保存し、読み込み直して残っている。Bot がその設定で動く（例: 読み上げの声） | 保存できないなら、`admin.log` の ERROR（Postgres に届いているか） |

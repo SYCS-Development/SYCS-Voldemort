@@ -68,7 +68,8 @@ pub mod webpush;
 /// ログの名前（`web.log`・`web.jsonl`。Python の `web_main.py` と同じ）。
 pub const APP_NAME: &str = "web";
 
-/// メトリクスの報告の名前（`web-<pid>`。Python の `report_forever(f"web-{os.getpid()}", …)` と同じ形）。
+/// 心拍の台の名前の最後の選択肢（`web-<pid>`。Python の `report_forever(f"web-{os.getpid()}", …)` と同じ形）。
+/// `METRICS_INSTANCE`・`HOSTNAME` があればそちら（`sycs_core::metrics::instance_name`。アプリの名前は `web`）。
 pub fn metrics_name() -> String {
     format!("{APP_NAME}-{}", std::process::id())
 }

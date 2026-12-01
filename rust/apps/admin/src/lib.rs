@@ -68,5 +68,5 @@ pub mod templates;
 pub mod users;
 pub mod views;
 
-/// 数のラベル（`app="admin"`）・心拍の名前（`hb:admin`）・ログの名前（`admin.log`・`admin.jsonl`）。Python と同じ。
+/// 数のラベル（`app="admin"`）・心拍の名前（`hb:admin:<台>`）・ログの名前（`admin.log`・`admin.jsonl`）。Python と同じ。
 pub const APP_NAME: &str = "admin";

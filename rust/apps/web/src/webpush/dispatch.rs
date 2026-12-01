@@ -298,16 +298,29 @@ impl StartupTestConfig {
 }
 
 /// コンテナの中か（Python の `_running_in_container`: `/.dockerenv` があるか、`/proc/1/cgroup` に docker・
-/// containerd・kubepods のどれかが出てくるか）。
+/// containerd・kubepods のどれかが出てくるか）。それに加えて、`KUBERNETES_SERVICE_HOST` があればコンテナの中とみなす
+/// （k3s〔containerd・cgroup v2〕の Pod は `/.dockerenv` が無く、`/proc/1/cgroup` も `0::/` だけなので、前の 2 つでは
+/// 「コンテナの外」になる。k8s は全部の Pod にこの環境変数を入れる）。
 pub fn running_in_container() -> bool {
-    if Path::new("/.dockerenv").exists() {
+    let kubernetes = std::env::var_os("KUBERNETES_SERVICE_HOST").is_some_and(|v| !v.is_empty());
+    if kubernetes || Path::new("/.dockerenv").exists() {
         return true;
     }
-    let Ok(bytes) = std::fs::read("/proc/1/cgroup") else {
+    cgroup_says_container(std::fs::read("/proc/1/cgroup").ok().as_deref())
+}
+
+/// [`running_in_container`] の判断（k8s の環境変数・`/.dockerenv` の有無・`/proc/1/cgroup` の中身から）。
+pub fn looks_like_container(kubernetes: bool, dockerenv: bool, cgroup: Option<&[u8]>) -> bool {
+    kubernetes || dockerenv || cgroup_says_container(cgroup)
+}
+
+/// `/proc/1/cgroup` に docker・containerd・kubepods のどれかが出てくるか（読めなければ偽）。
+fn cgroup_says_container(cgroup: Option<&[u8]>) -> bool {
+    let Some(bytes) = cgroup else {
         return false;
     };
     // Python は errors="ignore"（読めないバイトは落とす）で読んでから小文字にする。
-    let text = String::from_utf8_lossy(&bytes)
+    let text = String::from_utf8_lossy(bytes)
         .replace('\u{fffd}', "")
         .to_lowercase();
     ["docker", "containerd", "kubepods"]
@@ -687,5 +700,23 @@ mod tests {
             })
         });
         assert!(read.mode && !read.force_snapshot_refresh);
+    }
+
+    /// k3s（containerd・cgroup v2）の Pod は、`/.dockerenv` が無く `/proc/1/cgroup` も `0::/` だけ。
+    /// `KUBERNETES_SERVICE_HOST` があればコンテナの中とみなすこと（無いと起動時のテストが「コンテナの外」で止まる）。
+    #[test]
+    fn kubernetes_pods_count_as_containers() {
+        let cgroup_v2: &[u8] = b"0::/\n";
+        assert!(!looks_like_container(false, false, Some(cgroup_v2)));
+        assert!(looks_like_container(true, false, Some(cgroup_v2)));
+        assert!(looks_like_container(true, false, None));
+        assert!(looks_like_container(false, true, None));
+        let kubepods: &[u8] = b"12:memory:/kubepods/besteffort/pod1\n";
+        assert!(looks_like_container(false, false, Some(kubepods)));
+        let docker: &[u8] = b"1:name=systemd:/DOCKER/abc\n";
+        assert!(looks_like_container(false, false, Some(docker)));
+        let host: &[u8] = b"0::/init.scope\n";
+        assert!(!looks_like_container(false, false, Some(host)));
+        assert!(!looks_like_container(false, false, None));
     }
 }
