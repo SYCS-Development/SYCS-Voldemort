@@ -336,6 +336,11 @@ Statuspage の側で、部品（Components）と応答時間の入れ物（Your 
 | `STATUSPAGE_METRIC_DB` | （空） | DB の応答時間の ID |
 | `STATUSPAGE_INTERVAL_SECONDS` | `60` | 確かめる間隔。Statuspage は点を 30 秒の刻みに丸めるので、30 より短くしても点は増えない |
 | `STATUSPAGE_WEB_HOST` | `localhost` | Web に名乗る Host。**`ALLOWED_HOSTS` に入っているものにすること**（入っていないと Web が 400 で断り、動いているのに「落ちた」と送る） |
+| `STATUSPAGE_INCIDENTS` | `false` | `true` なら、部品を `major_outage` にしたときにインシデントを起こし、戻ったら閉じる（7.5） |
+| `STATUSPAGE_INCIDENT_NOTIFY` | `false` | インシデントを起こした・閉じたことを、購読者（メール・SMS・Webhook）へ知らせるか |
+| `STATUSPAGE_INCIDENT_NAME` | （空 = `{components} が使えなくなっています`） | インシデントの題。`{components}` は落ちた部品の名前（Statuspage に付けた名前を「・」でつないだもの） |
+| `STATUSPAGE_INCIDENT_BODY` | （空 = `{components} が応答していません。原因を調べています。`） | 起こしたとき（と、部品を足したとき）の文 |
+| `STATUSPAGE_INCIDENT_RESOLVED_BODY` | （空 = `{components} は復旧しました。ご迷惑をおかけしました。`） | 閉じたときの文 |
 
 **Statuspage の無料のプランは、メトリクスが 2 つまでです。** 上の 5 つのうち、出したい 2 つにだけ ID を入れます
 （空のものは、測りはしますが送りません）。
@@ -368,7 +373,35 @@ docker logs sycs-voldemort-statuspage-report | tail -20
 | `…を送れない（HTTP 401: …）` | 鍵が違う。API info の鍵を確かめる |
 | `…を送れない（HTTP 404: …）` | ページか部品・メトリクスの ID が違う（Statuspage の側で消したものの ID が残っているときも） |
 | `/metrics を読めない（…）` | 管理画面に届かないか、403（下） |
+| `部品を major_outage にしたらインシデントを起こし、…（購読者への通知: …）` | インシデントを起こす構成で起きた（7.5） |
+| `Bot: インシデントを起こした（<ID>・通知 …）` | 7.5 のとおり起こした。同時に落ちたものは `…: 起こしてあるインシデント（<ID>）に足した` |
+| `…: インシデント（<ID>）を resolved にした（通知 …）` | 部品が全部戻ったので閉じた |
+| `…: インシデントを起こせない（HTTP …）` | 鍵にインシデントを書く権限が無いか、ページの ID が違う。次の回にやり直す |
 
 `/metrics` が 403 のときは、5. と同じで接続元が `METRICS_ALLOWED_CIDRS` に入っていません。`statuspage-report` は
 compose のネットワークの中から管理画面を直に読むので、接続元はそのコンテナの IP です（既定の `172.16.0.0/12` に
 入ります）。
+
+### 7.5 インシデント（障害の告知）
+
+`STATUSPAGE_INCIDENTS=true` にすると、部品の色を変えるだけでなく、**インシデント**を起こします。公開のページに
+「いま起きていること」として出て、`STATUSPAGE_INCIDENT_NOTIFY=true` なら購読者にも知らせが届きます。鍵は
+`STATUSPAGE_API_KEY` のまま（同じ鍵でインシデントも書けます）。
+
+- **起こす時点は、部品を `major_outage` にする時点と同じ**（3 回続けて落ちたとき）。一瞬の落ちでは起こしません。
+  `/metrics` に行が無い（分からない）あいだと、Statuspage でメンテナンス中にしてあるあいだは、部品と同じく何もしません
+- 起こすのは `investigating` で、落ちた部品を `major_outage` として付けます。題と文の `{components}` は、
+  Statuspage に付けた部品の名前になります
+- **二重に起こしません。** 起こす前に、毎回 `GET …/incidents/unresolved` で未解決のものを読みます。その部品を含む
+  ものが（自分が起こしたものでも、人が手で起こしたものでも）もうあれば、何もしません。k3s で Pod を作り直しても
+  手元の覚えに頼らないので、同じ障害で起こし直しません
+- 自分が起こした未解決のものがあるあいだに**別の部品も落ちたら、同じインシデントに足します**（同時に落ちたものを
+  1 つの告知にまとめる）
+- **部品が全部 `operational` に戻ったら、`resolved` にします。** 閉じるのは自分が起こしたものだけ（metadata の
+  `sycs_voldemort.source` が `statuspage-report`）。人が手で起こしたものには触りません
+- API がうまくいかなかったときは、次の回にやり直します
+
+**既定は `false`（起こさない）・通知も `false`。** 起こすかどうか・購読者へ知らせるかは、ページを持つ人が決めて、
+compose なら `.env`、k3s なら ConfigMap の `sycs-site`（[K8S.ja.md](K8S.ja.md) の 11.。Reloader が入れ替える）に
+書きます。
+

@@ -13,7 +13,8 @@ URL のまま届くようにする）。本物の Statuspage へは出ない。
                         数を 2 分残すので
     admin               down なら、ログイン画面が 503 を返す
     web-delay-ms        /health が答える前に待つミリ秒（Web だけを遅くして、遅いほうを送ることを確かめる）
-    component-<ID>      その ID のコンポーネントの、いまの状態（PATCH で書き換わる）
+    component-<ID>      その ID のコンポーネントの、いまの状態（PATCH で書き換わる。インシデントに付いてきた状態でも）
+    incidents.json      インシデント（POST で増え、PATCH で書き換わる。/incidents/unresolved は resolved でないもの）
     requests.log        API（/v1/…）に来た要求。1 行に 1 つの JSON
 
 標準ライブラリだけで動く（tools/requirements.txt の頭に書いた決まり）。
@@ -32,12 +33,44 @@ STATE = Path(sys.argv[1])
 AUTHORIZATION = "OAuth smoke-only-key"
 COMPONENT = re.compile(r"^/v1/pages/smokepage/components/([a-z0-9]+)$")
 METRIC = re.compile(r"^/v1/pages/smokepage/metrics/([a-z0-9]+)/data$")
+INCIDENTS = "/v1/pages/smokepage/incidents"
+INCIDENT = re.compile(r"^/v1/pages/smokepage/incidents/([a-z0-9]+)$")
 LOCK = threading.Lock()
 
 
 def state(name: str, default: str) -> str:
     path = STATE / name
     return path.read_text(encoding="utf-8").strip() if path.exists() else default
+
+
+def component(component_id: str) -> dict[str, str]:
+    """部品のいまの姿（本物と同じく、名前と状態を持つ。名前は確かめのために ID から作る）。"""
+    return {
+        "id": component_id,
+        "name": f"部品{component_id}",
+        "status": state(f"component-{component_id}", "operational"),
+    }
+
+
+def incidents() -> list[dict]:
+    """控えたインシデント（incidents.json）。部品の状態は、本物と同じく、いまの部品の状態を見せる。"""
+    path = STATE / "incidents.json"
+    stored = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+    for incident in stored:
+        incident["components"] = [component(c) for c in incident.pop("component_ids_", [])]
+    return stored
+
+
+def save_incidents(items: list[dict]) -> None:
+    for incident in items:
+        incident["component_ids_"] = [c["id"] for c in incident.pop("components", [])]
+    (STATE / "incidents.json").write_text(json.dumps(items, ensure_ascii=False), encoding="utf-8")
+
+
+def apply_components(fields: dict) -> None:
+    """インシデントに付いてきた部品の状態を、部品へ書く（本物の Statuspage も、そうする）。"""
+    for component_id, status in (fields.get("components") or {}).items():
+        (STATE / f"component-{component_id}").write_text(status, encoding="utf-8")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -98,15 +131,49 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("Authorization") != AUTHORIZATION:
             self.answer(401, '{"error":"Could not authenticate"}', "application/json")
             return
-        component = COMPONENT.match(self.path)
-        if component and self.command in ("GET", "PATCH"):
-            name = f"component-{component.group(1)}"
+        found = COMPONENT.match(self.path)
+        incident = INCIDENT.match(self.path)
+        if found and self.command in ("GET", "PATCH"):
+            name = f"component-{found.group(1)}"
             if self.command == "PATCH":
                 (STATE / name).write_text(json.loads(body)["component"]["status"], encoding="utf-8")
-            status = state(name, "operational")
-            self.answer(200, json.dumps({"id": component.group(1), "status": status}), "application/json")
+            self.answer(200, json.dumps(component(found.group(1)), ensure_ascii=False), "application/json")
         elif METRIC.match(self.path) and self.command == "POST":
             self.answer(201, json.dumps({"data": json.loads(body)["data"]}), "application/json")
+        elif self.path == f"{INCIDENTS}/unresolved" and self.command == "GET":
+            with LOCK:
+                items = [i for i in incidents() if i["status"] != "resolved"]
+            self.answer(200, json.dumps(items, ensure_ascii=False), "application/json")
+        elif self.path == INCIDENTS and self.command == "POST":
+            fields = json.loads(body)["incident"]
+            with LOCK:
+                items = incidents()
+                created = {
+                    "id": f"inc{len(items) + 1}",
+                    "name": fields["name"],
+                    "status": fields["status"],
+                    "metadata": fields.get("metadata") or {},
+                    "components": [{"id": c} for c in fields.get("component_ids", [])],
+                }
+                apply_components(fields)
+                save_incidents([*items, created])
+                answer = next(i for i in incidents() if i["id"] == created["id"])
+            self.answer(201, json.dumps(answer, ensure_ascii=False), "application/json")
+        elif incident and self.command == "PATCH":
+            fields = json.loads(body)["incident"]
+            with LOCK:
+                items = incidents()
+                target = next((i for i in items if i["id"] == incident.group(1)), None)
+                if target is None:
+                    self.answer(404, '{"error":"Not found"}', "application/json")
+                    return
+                target["status"] = fields.get("status", target["status"])
+                if "component_ids" in fields:
+                    target["components"] = [{"id": c} for c in fields["component_ids"]]
+                apply_components(fields)
+                save_incidents(items)
+                answer = next(i for i in incidents() if i["id"] == target["id"])
+            self.answer(200, json.dumps(answer, ensure_ascii=False), "application/json")
         else:
             self.answer(404, '{"error":"Not found"}', "application/json")
 

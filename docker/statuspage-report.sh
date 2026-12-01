@@ -88,6 +88,19 @@ METRIC_web=$(clean "${STATUSPAGE_METRIC_WEB:-}")
 METRIC_nginx=$(clean "${STATUSPAGE_METRIC_NGINX:-}")
 METRIC_gateway=$(clean "${STATUSPAGE_METRIC_GATEWAY:-}")
 METRIC_db=$(clean "${STATUSPAGE_METRIC_DB:-}")
+# インシデント（障害の告知）。部品を major_outage に書き換えたときに起こし、部品が全部 operational に戻ったら
+# resolved にする（docs/MONITORING.ja.md の 7.5）。既定は起こさない。
+INCIDENTS=$(clean "${STATUSPAGE_INCIDENTS:-false}")
+# 購読者（メール・SMS・Webhook）へ知らせるか。Statuspage の deliver_notifications。
+INCIDENT_NOTIFY=$(clean "${STATUSPAGE_INCIDENT_NOTIFY:-false}")
+# 文面。{components} は、落ちた部品の名前（Statuspage に付けた名前を「・」でつないだもの）に置き換わる。
+# 空なら既定の日本語。行末の \r（Windows で書いた .env）だけ落とす（文の中の空白は残す）。
+INCIDENT_NAME=$(printf '%s' "${STATUSPAGE_INCIDENT_NAME:-}" | tr -d '\r')
+INCIDENT_BODY=$(printf '%s' "${STATUSPAGE_INCIDENT_BODY:-}" | tr -d '\r')
+INCIDENT_RESOLVED_BODY=$(printf '%s' "${STATUSPAGE_INCIDENT_RESOLVED_BODY:-}" | tr -d '\r')
+[ -n "$INCIDENT_NAME" ] || INCIDENT_NAME="{components} が使えなくなっています"
+[ -n "$INCIDENT_BODY" ] || INCIDENT_BODY="{components} が応答していません。原因を調べています。"
+[ -n "$INCIDENT_RESOLVED_BODY" ] || INCIDENT_RESOLVED_BODY="{components} は復旧しました。ご迷惑をおかけしました。"
 LABEL_bot="Bot"
 LABEL_admin="管理画面"
 LABEL_web="Web"
@@ -101,6 +114,13 @@ for pair in "STATUSPAGE_INTERVAL_SECONDS=$INTERVAL" "STATUSPAGE_DOWN_AFTER=$DOWN
 	"STATUSPAGE_UP_AFTER=$UP_AFTER" "STATUSPAGE_PROBE_TIMEOUT_SECONDS=$TIMEOUT"; do
 	case ${pair#*=} in
 	'' | *[!0-9]* | 0*) die "${pair%%=*} が 1 以上の整数でない: ${pair#*=}" ;;
+	esac
+done
+
+for pair in "STATUSPAGE_INCIDENTS=$INCIDENTS" "STATUSPAGE_INCIDENT_NOTIFY=$INCIDENT_NOTIFY"; do
+	case ${pair#*=} in
+	true | false) ;;
+	*) die "${pair%%=*} が true か false でない: ${pair#*=}" ;;
 	esac
 done
 
@@ -198,6 +218,123 @@ api() {
 	return 1
 }
 
+# ■ インシデント
+#
+# 自分が起こしたものは、metadata の sycs_voldemort.source が statuspage-report のもの。**手元の覚えには頼らない**
+# （k3s では Pod を作り直すと /tmp が消える）。毎回、未解決のインシデントを読んで決める。
+#
+# unresolved: 未解決のインシデントを $STATE/unresolved.json に置く。読めなければ 1 を返す。
+unresolved() {
+	api GET "/pages/$PAGE_ID/incidents/unresolved" || return 1
+	cp "$STATE/api.body" "$STATE/unresolved.json"
+}
+
+# incident_down <名前> <部品の ID> <部品の名前>: その部品を含む未解決のインシデントが無ければ起こす。
+#
+#   - もうある（自分が起こしたものでも、人が手で起こしたものでも）なら、何もしない（二重に告知しない）
+#   - 自分が起こした未解決のものがほかの部品であれば、そこへこの部品を足す（同時に落ちたものを 1 つにまとめる）
+#   - どちらも無ければ、investigating で起こす
+incident_down() {
+	label=$(get "LABEL_$1")
+	if ! unresolved; then
+		say_once "incident_$1" "$label: 未解決のインシデントを読めない（$api_error）。次の回にやり直す"
+		return 1
+	fi
+	if jq -e --arg c "$2" 'any(.[]; any(.components[]?; .id == $c))' "$STATE/unresolved.json" >/dev/null; then
+		return 0
+	fi
+	own=$(jq -r 'first(.[] | select((.metadata.sycs_voldemort.source? // "") == "statuspage-report") | .id) // empty' \
+		"$STATE/unresolved.json")
+	if [ -n "$own" ]; then
+		payload=$(jq -c --arg id "$own" --arg c "$2" --arg n "$3" --arg tpl "$INCIDENT_BODY" \
+			--argjson notify "$INCIDENT_NOTIFY" '
+			(.[] | select(.id == $id)) as $i
+			| ([$i.components[]?.name] + [$n] | join("・")) as $names
+			| {incident: {
+				status: $i.status,
+				body: ($tpl | gsub("\\{components\\}"; $names)),
+				component_ids: ([$i.components[]?.id] + [$c]),
+				components: {($c): "major_outage"},
+				deliver_notifications: $notify}}' "$STATE/unresolved.json")
+		if api PATCH "/pages/$PAGE_ID/incidents/$own" "$payload"; then
+			put "said_incident_$1" ""
+			log "$label: 起こしてあるインシデント（$own）に足した"
+			return 0
+		fi
+		say_once "incident_$1" "$label: インシデント（$own）に足せない（$api_error）。次の回にやり直す"
+		return 1
+	fi
+	payload=$(jq -n -c --arg c "$2" --arg n "$3" --arg name "$INCIDENT_NAME" --arg tpl "$INCIDENT_BODY" \
+		--argjson notify "$INCIDENT_NOTIFY" '
+		{incident: {
+			name: ($name | gsub("\\{components\\}"; $n)),
+			status: "investigating",
+			body: ($tpl | gsub("\\{components\\}"; $n)),
+			component_ids: [$c],
+			components: {($c): "major_outage"},
+			deliver_notifications: $notify,
+			metadata: {sycs_voldemort: {source: "statuspage-report"}}}}')
+	if api POST "/pages/$PAGE_ID/incidents" "$payload"; then
+		put "said_incident_$1" ""
+		log "$label: インシデントを起こした（$(jq -r '.id // "?"' "$STATE/api.body")・通知 $INCIDENT_NOTIFY）"
+		return 0
+	fi
+	say_once "incident_$1" "$label: インシデントを起こせない（$api_error）。次の回にやり直す"
+	return 1
+}
+
+# incident_up <名前> <部品の ID>: その部品を含む、自分が起こした未解決のインシデントのうち、部品が全部 operational に
+# 戻ったものを resolved にする（この部品は、いま operational にしたので、読んだ状態が古くても戻ったものと見る）。
+# 人が手で起こしたものは閉じない。
+incident_up() {
+	label=$(get "LABEL_$1")
+	if ! unresolved; then
+		say_once "incident_$1" "$label: 未解決のインシデントを読めない（$api_error）。次の回にやり直す"
+		return 1
+	fi
+	ids=$(jq -r --arg c "$2" '.[]
+		| select((.metadata.sycs_voldemort.source? // "") == "statuspage-report")
+		| select(any(.components[]?; .id == $c))
+		| select(all(.components[]?; .id == $c or .status == "operational"))
+		| .id' "$STATE/unresolved.json")
+	for id in $ids; do
+		case $id in
+		*[!a-z0-9]*) continue ;;
+		esac
+		payload=$(jq -c --arg id "$id" --arg tpl "$INCIDENT_RESOLVED_BODY" --argjson notify "$INCIDENT_NOTIFY" '
+			(.[] | select(.id == $id)) as $i
+			| ([$i.components[]?.name] | join("・")) as $names
+			| {incident: {
+				status: "resolved",
+				body: ($tpl | gsub("\\{components\\}"; $names)),
+				components: ([$i.components[]? | {key: .id, value: "operational"}] | from_entries),
+				deliver_notifications: $notify}}' "$STATE/unresolved.json")
+		if api PATCH "/pages/$PAGE_ID/incidents/$id" "$payload"; then
+			log "$label: インシデント（$id）を resolved にした（通知 $INCIDENT_NOTIFY）"
+		else
+			say_once "incident_$1" "$label: インシデント（$id）を resolved にできない（$api_error）。次の回にやり直す"
+			return 1
+		fi
+	done
+	put "said_incident_$1" ""
+	return 0
+}
+
+# follow_incident <名前> <major_outage|operational>: 部品の状態に合わせてインシデントを動かす。うまくいかなければ
+# 覚えておき（pending）、次の回にやり直す。
+follow_incident() {
+	[ "$INCIDENTS" = true ] || return 0
+	put "pending_$1" "$2"
+	component=$(get "COMPONENT_$1")
+	if [ "$2" = major_outage ]; then
+		cname=$(get "cname_$1")
+		incident_down "$1" "$component" "${cname:-$(get "LABEL_$1")}" || return 0
+	else
+		incident_up "$1" "$component" || return 0
+	fi
+	put "pending_$1" ""
+}
+
 # reflect <名前> <up|down|unknown>: 続けて見えた回数から状態を決めて、変わったときだけ Statuspage へ送る。
 reflect() {
 	name=$1
@@ -226,7 +363,11 @@ reflect() {
 	else
 		return 0
 	fi
-	[ "$want" != "$(get "sent_$name")" ] || return 0
+	if [ "$want" = "$(get "sent_$name")" ]; then
+		# 状態は送ってあるが、インシデントを動かせなかった（API の不調）。この回にやり直す。
+		[ "$(get "pending_$name")" != "$want" ] || follow_incident "$name" "$want"
+		return 0
+	fi
 
 	component=$(get "COMPONENT_$name")
 	if [ "$SEND" != true ] || [ -z "$component" ]; then
@@ -242,6 +383,10 @@ reflect() {
 		return 0
 	fi
 	current=$(sed -n 's/.*"status"[[:space:]]*:[[:space:]]*"\([a-z_]*\)".*/\1/p' "$STATE/api.body" | head -n 1)
+	# インシデントの文面に入れる、Statuspage に付けた部品の名前（読めなければ、ここでの呼び名）。
+	if [ "$INCIDENTS" = true ]; then
+		put "cname_$name" "$(jq -r '.name // empty' "$STATE/api.body" 2>/dev/null || true)"
+	fi
 	case $current in
 	"")
 		say_once "api_$name" "$label: Statuspage の応答に status が無い。次の回にやり直す"
@@ -255,6 +400,8 @@ reflect() {
 		put "sent_$name" "$want"
 		put "said_api_$name" ""
 		log "$label: Statuspage はもう $want（送らない）"
+		# 状態はもう同じでも、インシデントは合わせる（落ちているあいだに作り直された Pod が、起こし忘れ・閉じ忘れを拾う）。
+		follow_incident "$name" "$want"
 		return 0
 		;;
 	esac
@@ -262,6 +409,7 @@ reflect() {
 		put "sent_$name" "$want"
 		put "said_api_$name" ""
 		log "$label: $current → $want を送った"
+		follow_incident "$name" "$want"
 	else
 		say_once "api_$name" "$label: $want を送れない（$api_error）。次の回にやり直す"
 	fi
@@ -419,6 +567,9 @@ else
 		[ -n "$(get "METRIC_$name")" ] || log "$(get "LABEL_$name"): メトリクスの ID が空なので、グラフの点は送らない"
 	done
 	log "$INTERVAL 秒おきに確かめて、$API_BASE のページ $PAGE_ID へ送る"
+	if [ "$INCIDENTS" = true ]; then
+		log "部品を major_outage にしたらインシデントを起こし、戻ったら resolved にする（購読者への通知: $INCIDENT_NOTIFY）"
+	fi
 fi
 
 # docker stop（SIGTERM）で、待ちの途中でもすぐ終わる。sh は PID 1 だと、trap を書かない信号を受け取らないので、
