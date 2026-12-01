@@ -133,6 +133,11 @@ spec:
   volumeClaimTemplates:
     - metadata:
         name: data
+        # kustomization の labels（includeTemplates）がここにも付けるかは kustomize の版で違う（k3s の kubectl に入って
+        # いる 5.8.1 は付け、CI の 5.8.3 は付けない）。volumeClaimTemplates は作ったあとに変えられないので、版に
+        # よらず同じになるよう、ここに書く（本番は 5.8.1 で付いた形で作られている。2026-12-01）。
+        labels:
+          app.kubernetes.io/part-of: sycs-voldemort
       spec:
         accessModes: ["ReadWriteOnce"]
         storageClassName: local-path

@@ -560,7 +560,7 @@ Kubernetes の Git デプロイは **kustomize を読めず**、1 枚のマニ�
 | どこへ | ブランチ `deploy/prod` の `prod-tunnel-cluster.yaml`（main と履歴を分けた、このファイルだけのブランチ。main の保護にも CI の起動にも掛からない） |
 | イメージ | 自分たちの 7 つ（Bot・管理画面・Web・配信・nginx・バックアップ・Statuspage への報告）は `:sha-<コミット>`（その commit で publish が置いた名札。変わらない）。postgres・valkey・cloudflared は overlay の固定の版のまま |
 | 積まないとき | 中身が前と同じとき。イメージは、中身（層と設定）が前に置いたものと同じなら、前の参照のままにする（文書だけの commit で Pod を入れ替えない）。前に積んだ commit より古い commit の run が遅れて終わったときも積まない |
-| 確かめていること | イメージの参照のほかは、overlay をそのまま展開したものと同じ（StatefulSet の `volumeClaimTemplates` のように、作ったあとに変えられないものが違うと apply が落ちる）。参照したイメージが GHCR にある。Secret と ConfigMap の `sycs-site` が入っていない。kubeconform の形の検査。pull request では、イメージを `:main` にして同じ確かめだけをする（積まない） |
+| 確かめていること | イメージの参照のほかは、overlay をそのまま展開したものと同じ（StatefulSet の `volumeClaimTemplates` のように、作ったあとに変えられないものが違うと apply が落ちる）。参照したイメージが GHCR にある。Secret と ConfigMap の `sycs-site` が入っていない。StatefulSet の `volumeClaimTemplates` に名札 `app.kubernetes.io/part-of` がある（付くかどうかが kustomize の版で違い、k3s の kubectl〔中は 5.8.1〕で作った本番には付いている。CI の 5.8.3 は付けないので `base/postgres.yaml` に書いてある）。kubeconform の形の検査。pull request では、イメージを `:main` にして同じ確かめだけをする（積まない） |
 
 **展開したものに入らないもの:** Secret の `sycs-postgres`・`sycs-app`・`sycs-cloudflared` と、ConfigMap の
 `sycs-site`。これまでどおり手で作ります（3.）。Portainer が消すことも上書きすることもありません。
