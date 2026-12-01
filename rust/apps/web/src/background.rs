@@ -109,7 +109,9 @@ impl Role for SchedulerRole<'_> {
             ),
             Note::CloseFailed(e) => debug!("[WEB] 切れたロック用接続を捨てるときに失敗した（{e}）"),
             Note::CloseTimedOut => debug!("[WEB] 切れたロック用接続を捨てるのに時間がかかりすぎた"),
-            Note::UnlockFailed(e) => error!("[WEB] スケジューラのadvisory lock解放に失敗した。（{e}）"),
+            Note::UnlockFailed(e) => {
+                error!("[WEB] スケジューラのadvisory lock解放に失敗した。（{e}）")
+            }
             // 接続がもう切れていた。session の advisory lock は、セッションが終わった時点で Postgres が外している。
             Note::AlreadyGone(e) => info!(
                 "[WEB] スケジューラのロックを持つ接続は既に切れていた（ロックは Postgres 側で外れている）。（{e}）"
