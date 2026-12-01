@@ -543,6 +543,15 @@ class CiTests(unittest.TestCase):
         self.assertIn('.metadata.name == "sycs-site"', script)
         self.assertIn("differs from the overlay in more than the image references", script)
 
+    def test_the_volume_claim_template_carries_the_label(self):
+        """postgres の volumeClaimTemplates は名札を自分で書く（付くかが kustomize の版で違い、作ったあとに変えられない）。"""
+        self.assertRegex(
+            read(BASE / "postgres.yaml"),
+            r"  volumeClaimTemplates:\n    - metadata:\n        name: data\n(?:        #.*\n)*"
+            r"        labels:\n          app\.kubernetes\.io/part-of: sycs-voldemort\n",
+        )
+        self.assertIn("lack app.kubernetes.io/part-of=sycs-voldemort", read(ROOT / "tools" / "k8s" / "render-prod.sh"))
+
 
 if __name__ == "__main__":
     unittest.main()
