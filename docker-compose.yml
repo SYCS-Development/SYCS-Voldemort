@@ -40,6 +40,11 @@ services:
       timeout: 5s
       retries: 5
 
+  # 本体（metal_prices。postgres のイメージが作る）のほかの DB を、無ければ作る（何度流しても同じ）。
+  #   user_state_audit  設定・利用者の状態・管理画面から Bot への依頼
+  #   sycs_runtime      プロセスをまたいで受け渡す状態（コンテナ同士がファイルで受け渡していたものの置き場。
+  #                     docs/DESIGN.ja.md）。名前は RUNTIME_POSTGRES_DB で変えられる
+  # サービスの名前は、DB が 1 つだったころのまま（変えると、depends_on で待っている側と、CI の確かめを全部直すことになる）。
   postgres-user-state-init:
     image: postgres:16-alpine
     container_name: sycs-voldemort-postgres-user-state-init
@@ -54,21 +59,26 @@ services:
       - -c
       - |
         set -eu
-        DB_NAME="${USER_STATE_POSTGRES_DB:-user_state_audit}"
-        case "$$DB_NAME" in
-          ''|*[!A-Za-z0-9_]*)
-            echo "Invalid USER_STATE_POSTGRES_DB: $$DB_NAME" >&2
-            exit 1
-            ;;
-        esac
+        USER_STATE_DB="${USER_STATE_POSTGRES_DB:-user_state_audit}"
+        RUNTIME_DB="${RUNTIME_POSTGRES_DB:-sycs_runtime}"
+        for DB_NAME in "$$USER_STATE_DB" "$$RUNTIME_DB"; do
+          case "$$DB_NAME" in
+            ''|*[!A-Za-z0-9_]*)
+              echo "Invalid database name (USER_STATE_POSTGRES_DB / RUNTIME_POSTGRES_DB): $$DB_NAME" >&2
+              exit 1
+              ;;
+          esac
+        done
         export PGPASSWORD="$(cat /shared/postgres_password)"
-        EXISTS="$(psql -h postgres -U "${POSTGRES_USER:-metal_user}" -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='$$DB_NAME'")"
-        if [ "$$EXISTS" = "1" ]; then
-          echo "User state database already exists: $$DB_NAME"
-        else
-          psql -h postgres -U "${POSTGRES_USER:-metal_user}" -d postgres -c "CREATE DATABASE \"$$DB_NAME\""
-          echo "Created user state database: $$DB_NAME"
-        fi
+        for DB_NAME in "$$USER_STATE_DB" "$$RUNTIME_DB"; do
+          EXISTS="$(psql -h postgres -U "${POSTGRES_USER:-metal_user}" -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='$$DB_NAME'")"
+          if [ "$$EXISTS" = "1" ]; then
+            echo "Database already exists: $$DB_NAME"
+          else
+            psql -h postgres -U "${POSTGRES_USER:-metal_user}" -d postgres -c "CREATE DATABASE \"$$DB_NAME\""
+            echo "Created database: $$DB_NAME"
+          fi
+        done
     volumes:
       - shared_secrets:/shared:ro
 
@@ -154,9 +164,12 @@ services:
       - POSTGRES_USER=${POSTGRES_USER:-metal_user}
       - POSTGRES_DB=${POSTGRES_DB:-metal_prices}
       - USER_STATE_POSTGRES_DB=${USER_STATE_POSTGRES_DB:-user_state_audit}
+      # 受け渡しの DB。大きくて消えてよい表（DJAudio の音声・ログ）は、表の形だけ取って中身は外す
+      # （docker/postgres-backup.sh の run_backup）。
+      - RUNTIME_POSTGRES_DB=${RUNTIME_POSTGRES_DB:-sycs_runtime}
       - POSTGRES_PASSWORD_FILE=/shared/postgres_password
       - BACKUP_DIR=/backups
-      # 14日分。1日あたりのダンプは3ファイル（本体・利用者状態・ロール）。
+      # 14日分。1日あたりのダンプは4ファイル（本体・利用者状態・受け渡し・ロール）と、置き場のファイルの tar。
       - BACKUP_RETENTION_DAYS=${BACKUP_RETENTION_DAYS:-14}
       - BACKUP_HOUR_JST=${BACKUP_HOUR_JST:-4}
       # if-stale / always / never。既定は if-stale で、最新のダンプが

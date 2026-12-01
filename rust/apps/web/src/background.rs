@@ -5,6 +5,8 @@
 //! 定期の仕事を受け持つのは、Postgres の session の advisory lock（鍵 [`SCHEDULER_ADVISORY_LOCK_KEY`]。Python と同じ鍵）を
 //! 取れたプロセスだけ。切り替えの間に Python の Web と Rust の Web が同時に動いても、定期の仕事は片方だけになる
 //! （MetalpriceAPI の無料枠〔月 100 回〕を倍に使わない）。取った接続を持ち続けている間だけ、ロックが効く。
+//! ロックの取り方・見張り・外し方は、ほかのアプリも使えるように [`sycs_core::leader`] へ外へ出した。ここに残るのは、
+//! 鍵と、担当になったとき・降りたときにスケジューラを動かす・止めること（ログの文も、外へ出す前と同じ）。
 //!
 //! 起動（[`Background::start`]。要求は待たずに受ける。11. の 6）:
 //!
@@ -32,8 +34,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use sqlx::pool::PoolConnection;
-use sqlx::{PgPool, Postgres};
+use sqlx::PgPool;
+use sycs_core::leader::{Gained, Leader, Note, Role};
 use tokio::sync::Mutex;
 use tokio::task::JoinHandle;
 use tracing::{debug, error, info, warn};
@@ -46,48 +48,20 @@ use crate::scheduler::{Scheduler, now_jst};
 /// 定期の仕事を受け持つ advisory lock の鍵。Python の `SCHEDULER_ADVISORY_LOCK_KEY`。
 pub const SCHEDULER_ADVISORY_LOCK_KEY: i64 = 721_045_501;
 
-/// ロックを取りに行く（`pg_try_advisory_lock`。待たない）。
-const TRY_LOCK_SQL: &str = "SELECT pg_try_advisory_lock($1)";
-/// ロックを外す。
-const UNLOCK_SQL: &str = "SELECT pg_advisory_unlock($1)";
-/// 接続が生きているか。
-const ALIVE_SQL: &str = "SELECT 1";
-/// `SELECT 1` を待つ上限（モジュールの説明の「変えたところ」）。
-const ALIVE_TIMEOUT: Duration = Duration::from_secs(30);
-/// 接続を閉じるのを待つ上限（切れた接続で待ち続けない）。
-const CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
-
 /// スケジューラを作って動かすもの（Python の `_build_scheduler()` と `start()`）。
 pub type SchedulerFactory = Arc<dyn Fn() -> Scheduler + Send + Sync>;
 
-/// ロックを取りに行く（Python の `_try_acquire_scheduler_lock`）。取れたらその接続（持ち続ける）、取れなければ `None`。
-///
-/// 取った接続は、どこで落としても束へ返さずに閉じる（`close_on_drop`。ロックを抱えたまま別の要求に使い回されない）。
-pub async fn try_acquire_lock(
-    pool: &PgPool,
-) -> Result<Option<PoolConnection<Postgres>>, sqlx::Error> {
-    let mut conn = pool.acquire().await?;
-    conn.close_on_drop();
-    let acquired: bool = sqlx::query_scalar(TRY_LOCK_SQL)
-        .bind(SCHEDULER_ADVISORY_LOCK_KEY)
-        .fetch_one(&mut *conn)
-        .await?;
-    Ok(acquired.then_some(conn))
-}
-
-/// 接続を閉じる（束へ返さない。Python の `invalidate()`。閉じられなくても、もう使わない）。
-async fn close(conn: PoolConnection<Postgres>) {
-    match tokio::time::timeout(CLOSE_TIMEOUT, conn.close()).await {
-        Ok(Ok(())) => {}
-        Ok(Err(e)) => debug!("[WEB] 切れたロック用接続を捨てるときに失敗した（{e}）"),
-        Err(_) => debug!("[WEB] 切れたロック用接続を捨てるのに時間がかかりすぎた"),
+/// 動いていれば止める（走っている仕事も止める）。
+fn stop(scheduler: &mut Option<Scheduler>) {
+    if let Some(scheduler) = scheduler.take() {
+        scheduler.shutdown();
     }
 }
 
-/// このプロセスが定期の仕事の担当かどうかと、担当ならそのスケジューラ（Python の `_SchedulerDuty`）。
+/// このプロセスが定期の仕事の担当かどうかと、担当ならそのスケジューラ（Python の `_SchedulerDuty`）。ロックの
+/// 取り方・見張り・外し方は [`sycs_core::leader`]（もとはここにあった）。
 pub struct Duty {
-    pool: PgPool,
-    lock: Option<PoolConnection<Postgres>>,
+    leader: Leader,
     scheduler: Option<Scheduler>,
     build: SchedulerFactory,
 }
@@ -101,12 +75,56 @@ impl std::fmt::Debug for Duty {
     }
 }
 
+/// 担当になったとき・降りたときに、スケジューラを動かす・止める（[`Duty`] の中身を借りる）。ログの文は、外へ出す前の
+/// ままにしてある（`[WEB]` の名乗りも、ログの棚も変えない）。
+struct SchedulerRole<'a> {
+    scheduler: &'a mut Option<Scheduler>,
+    build: &'a (dyn Fn() -> Scheduler + Send + Sync),
+}
+
+impl Role for SchedulerRole<'_> {
+    fn on_acquired(&mut self, gained: Gained) {
+        *self.scheduler = Some((self.build)());
+        warn!(
+            "[WEB] スケジューラのロックを{}。定期ジョブの担当になった（起動時ジョブは走らせない）。",
+            match gained {
+                Gained::Regained => "取り直した",
+                Gained::TookOver => "引き継いだ",
+            }
+        );
+    }
+
+    fn on_lost(&mut self) {
+        warn!(
+            "[WEB] スケジューラのロックを持っていた DB 接続が切れていた。スケジューラを止めて取り直す（切れていた間に他のワーカーが引き継いでいる可能性がある）。"
+        );
+        stop(self.scheduler);
+    }
+
+    fn on_note(&mut self, note: Note<'_>) {
+        match note {
+            Note::AcquireFailed(e) => warn!("[WEB] スケジューラのロックを取りに行けなかった: {e}"),
+            Note::TakenByOther => warn!(
+                "[WEB] スケジューラのロックは他のワーカーが持っている。このワーカーは担当を降りる。"
+            ),
+            Note::CloseFailed(e) => debug!("[WEB] 切れたロック用接続を捨てるときに失敗した（{e}）"),
+            Note::CloseTimedOut => debug!("[WEB] 切れたロック用接続を捨てるのに時間がかかりすぎた"),
+            Note::UnlockFailed(e) => {
+                error!("[WEB] スケジューラのadvisory lock解放に失敗した。（{e}）")
+            }
+            // 接続がもう切れていた。session の advisory lock は、セッションが終わった時点で Postgres が外している。
+            Note::AlreadyGone(e) => info!(
+                "[WEB] スケジューラのロックを持つ接続は既に切れていた（ロックは Postgres 側で外れている）。（{e}）"
+            ),
+        }
+    }
+}
+
 impl Duty {
     /// 担当ではない状態で作る。
     pub fn new(pool: PgPool, build: SchedulerFactory) -> Self {
         Self {
-            pool,
-            lock: None,
+            leader: Leader::new(pool, SCHEDULER_ADVISORY_LOCK_KEY),
             scheduler: None,
             build,
         }
@@ -114,7 +132,7 @@ impl Duty {
 
     /// ロックを持っているか。
     pub fn holds_lock(&self) -> bool {
-        self.lock.is_some()
+        self.leader.holds()
     }
 
     /// スケジューラが動いているか。
@@ -122,14 +140,9 @@ impl Duty {
         self.scheduler.is_some()
     }
 
-    /// ロックを取りに行き、取れたら持つ（取れたか）。
+    /// ロックを取りに行き、取れたら持つ（取れたか。Python の `_try_acquire_scheduler_lock`）。
     pub async fn try_acquire(&mut self) -> Result<bool, sqlx::Error> {
-        let conn = try_acquire_lock(&self.pool).await?;
-        let acquired = conn.is_some();
-        if conn.is_some() {
-            self.lock = conn;
-        }
-        Ok(acquired)
+        self.leader.try_acquire().await
     }
 
     /// 定期の仕事を登録して動かす。
@@ -139,25 +152,7 @@ impl Duty {
 
     /// 動いていれば止める（走っている仕事も止める）。
     pub fn stop_scheduler(&mut self) {
-        if let Some(scheduler) = self.scheduler.take() {
-            scheduler.shutdown();
-        }
-    }
-
-    /// ロックを持つ接続が、まだ生きているか（Python の `_scheduler_lock_alive`）。
-    async fn lock_alive(&mut self) -> bool {
-        let Some(conn) = self.lock.as_mut() else {
-            return false;
-        };
-        let alive = sqlx::query(ALIVE_SQL).execute(&mut **conn);
-        matches!(tokio::time::timeout(ALIVE_TIMEOUT, alive).await, Ok(Ok(_)))
-    }
-
-    /// ロックを持つ接続を、束へ返さずに捨てる（Python の `_discard_scheduler_lock_conn`）。
-    async fn discard_lock(&mut self) {
-        if let Some(conn) = self.lock.take() {
-            close(conn).await;
-        }
+        stop(&mut self.scheduler);
     }
 
     /// 持っているなら生きているかを確かめ、持っていないなら取りに行く（Python の `_SchedulerDuty.check`）。
@@ -166,67 +161,21 @@ impl Duty {
     /// （＝他が引き継いだ）ときに 2 つが同時に日次の仕事を走らせる。取り直した・引き継いだときに起動時の仕事は
     /// 走らせない（担当の入れ替わりのたびに走らせると、同じ日の取得が重なる）。
     pub async fn check(&mut self) {
-        let was_holding = if self.lock.is_some() {
-            if self.lock_alive().await {
-                return;
-            }
-            warn!(
-                "[WEB] スケジューラのロックを持っていた DB 接続が切れていた。スケジューラを止めて取り直す（切れていた間に他のワーカーが引き継いでいる可能性がある）。"
-            );
-            self.stop_scheduler();
-            self.discard_lock().await;
-            true
-        } else {
-            false
+        let mut role = SchedulerRole {
+            scheduler: &mut self.scheduler,
+            build: self.build.as_ref(),
         };
-        let acquired = match self.try_acquire().await {
-            Ok(acquired) => acquired,
-            Err(e) => {
-                // DB が落ちている間はここへ来る。次の見張りでまた試す。
-                warn!("[WEB] スケジューラのロックを取りに行けなかった: {e}");
-                return;
-            }
-        };
-        if !acquired {
-            if was_holding {
-                warn!(
-                    "[WEB] スケジューラのロックは他のワーカーが持っている。このワーカーは担当を降りる。"
-                );
-            }
-            return;
-        }
-        self.start_scheduler();
-        warn!(
-            "[WEB] スケジューラのロックを{}。定期ジョブの担当になった（起動時ジョブは走らせない）。",
-            if was_holding {
-                "取り直した"
-            } else {
-                "引き継いだ"
-            }
-        );
+        self.leader.check(&mut role).await;
     }
 
     /// ロックを外して接続を閉じる（Python の `_release_scheduler_lock`。持っていなければ何もしない。失敗しても外へ
     /// 出さない）。
     pub async fn release(&mut self) {
-        let Some(mut conn) = self.lock.take() else {
-            return;
+        let mut role = SchedulerRole {
+            scheduler: &mut self.scheduler,
+            build: self.build.as_ref(),
         };
-        let unlock: Result<bool, sqlx::Error> = sqlx::query_scalar(UNLOCK_SQL)
-            .bind(SCHEDULER_ADVISORY_LOCK_KEY)
-            .fetch_one(&mut *conn)
-            .await;
-        match unlock {
-            Ok(_) => {}
-            Err(sqlx::Error::Database(e)) => {
-                error!("[WEB] スケジューラのadvisory lock解放に失敗した。（{e}）");
-            }
-            // 接続がもう切れていた。session の advisory lock は、セッションが終わった時点で Postgres が外している。
-            Err(e) => info!(
-                "[WEB] スケジューラのロックを持つ接続は既に切れていた（ロックは Postgres 側で外れている）。（{e}）"
-            ),
-        }
-        close(conn).await;
+        self.leader.release(&mut role).await;
     }
 }
 
@@ -337,7 +286,7 @@ impl Drop for AbortOnDrop {
 /// 見張りは続ける（ここが止まると、ロックを失ったプロセスが担当を名乗り続ける元の状態へ黙って戻る）。
 ///
 /// 見張りが止められたら（[`Background::shutdown`]）、走りかけの確かめも止める（[`AbortOnDrop`]）。確かめは、どこで
-/// 止めても担当の状態を壊さない: 取りに行く途中の接続は、束へ返らずに閉じる（[`try_acquire_lock`] の
+/// 止めても担当の状態を壊さない: 取りに行く途中の接続は、束へ返らずに閉じる（[`sycs_core::leader::try_lock`] の
 /// `close_on_drop`）。
 async fn watch(duty: Arc<Mutex<Duty>>, interval: Duration) {
     loop {
@@ -364,8 +313,14 @@ mod tests {
     #[test]
     fn the_lock_key_is_fixed() {
         assert_eq!(SCHEDULER_ADVISORY_LOCK_KEY, 721_045_501);
-        assert_eq!(TRY_LOCK_SQL, "SELECT pg_try_advisory_lock($1)");
-        assert_eq!(UNLOCK_SQL, "SELECT pg_advisory_unlock($1)");
+        assert_eq!(
+            sycs_core::leader::TRY_LOCK_SQL,
+            "SELECT pg_try_advisory_lock($1)"
+        );
+        assert_eq!(
+            sycs_core::leader::UNLOCK_SQL,
+            "SELECT pg_advisory_unlock($1)"
+        );
     }
 
     /// Postgres に届かなくても、見張りは落ちずに「担当ではない」のまま（次の見張りでまた試す）。

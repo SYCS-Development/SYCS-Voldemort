@@ -45,6 +45,8 @@ pub const CATEGORY_RULES: &[(&str, &str)] = &[
     ("sycs_core::env", "system"),
     ("sycs_core::db", "system"),
     ("sycs_core::log", "system"),
+    // 担当を 1 つに決めるところ（advisory lock）。使う側が自分の文で書くときは、使う側の棚に出る。
+    ("sycs_core::leader", "system"),
     // Python の services.settings_pg・dev_signals・metrics_reporter と同じ棚。
     ("sycs_core::settings", "settings"),
     // 管理画面が設定を読み込むところ（Python の services.settings_pg の「読み込めませんでした」と同じ棚）。
@@ -691,6 +693,7 @@ mod tests {
             ("sycs_webapp::shared", "web"),
             ("sycs_web::routing", "http"),
             ("sycs_core::python_json", "system"),
+            ("sycs_core::leader", "system"),
             // B12 で管理画面から移したもの（ホストの読み方・小数の写し・Python の例外）。
             ("sycs_core::host", "metrics"),
             ("sycs_core::pyfloat", "system"),

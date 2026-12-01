@@ -36,7 +36,8 @@ Rust へ移した。Rust のコードの説明に「Python の `services/xxx.py`
 ## 1. 全体の形
 
 4 つのアプリ（Bot・管理画面・Web・配信）と、その前に立つ nginx が、1 つのデータディレクトリ・2 つの
-データベース・Valkey を共有する。
+データベース・Valkey を共有する（3 つ目のデータベース `sycs_runtime` は、受け渡しの置き場として作ってあるが、
+まだ誰も使っていない。→ 2.2）。
 
 ```
 Discord ──▶ Bot（rust/apps/bot）
@@ -64,7 +65,7 @@ Discord ──▶ Bot（rust/apps/bot）
 `docker-compose.yml` で立つのは上の 5 つと Postgres・Valkey・日次のバックアップ（`postgres-backup`）・
 公開の稼働状況ページへ死活と応答時間を送る係（`statuspage-report`。[MONITORING.ja.md](MONITORING.ja.md) の 7.）、
 それに初期化ジョブが 2 つ（`postgres-secret-init` がパスワードを作り、`postgres-user-state-init` が
-`user_state_audit` のデータベースを作る）。どのサービスも、CI が作って GHCR に置いたイメージを取ってくる
+`user_state_audit` と `sycs_runtime` のデータベースを作る。→ 2.2）。どのサービスも、CI が作って GHCR に置いたイメージを取ってくる
 だけで、本番のサーバーでは何も作らない（イメージの選び方は [UPGRADE.ja.md](UPGRADE.ja.md) の 6.）。
 ホストに口を出すのは nginx だけで、管理画面（5001）・Web（8000）・配信（5002）には、compose の中の
 ネットワークからしか届かない。
@@ -180,6 +181,29 @@ compose（いまの本番、1 台）と k8s（k3s。複数のノードへ分け�
 | `dev_signal` | 管理画面から Bot への依頼（→ 3節）。Bot が取り出すと消える |
 | `bot_settings_guild`・`bot_settings_state` | ギルドごとの設定（→ 2.3） |
 | `admin_session_secret` | 管理画面のセッションの秘密鍵（1 行。→ 2.4） |
+
+**`sycs_runtime`**（プロセスをまたいで受け渡す状態。名前は `RUNTIME_POSTGRES_DB` で変えられる）
+
+コンテナ同士がファイル（`app_data` のボリューム）で受け渡しているものを、1 つずつここへ移していく置き場。
+ファイルの受け渡しは、全部のコンテナが同じホストの同じボリュームを付けていることが前提で、同じアプリを
+何台にも分けて別のノードで動かす（k3s）と成り立たない。Postgres なら、どのノードからも同じものが見える。
+いまの compose（1 台）でも、そのまま動く。
+
+- まだ表は無い（移すものごとに、使うアプリが無ければ作る。上の 3 つと同じ決まり）。移す予定のものは、
+  DJAudio の音声（`djaudio_entry`・`djaudio_chunk`）・監視の控え・ログ（`app_log`。日ごとに分けた表）など
+- 置くのは `metal_prices`・`user_state_audit` と同じクラスタ。つなぎ方は共通の `POSTGRES_*`（ユーザー名・
+  パスワード・ホスト・ポート）と `RUNTIME_POSTGRES_DB`（`rust/crates/sycs-core/src/db.rs` の `runtime_url`・
+  `runtime_pool`。束は 3 本と小さい）。`USER_STATE_POSTGRES_*` は見ない
+- `user_state_audit` に入れない理由: あちらは消えると作り直せないもの（設定・利用者の履歴）の置き場で、毎日
+  全部をバックアップする。受け渡しのものは大きく（音声・ログ）、消えても困らないものが多い。DB を分けておけば、
+  大きさと消えてよさで扱いを分けられる
+- **バックアップは、大きくて消えてよい表の中身を外す**（`docker/postgres-backup.sh`。表の形は取る）。
+  `djaudio_chunk`・`djaudio_entry`（数日で消える音声。また作れる）と `app_log*`（ログ。保持が長く巨大）。
+  ファイルだったころ、置き場の `djaudio_cache/` と `logs/` をバックアップから外していたのと同じ理由で、
+  DB へ移しても毎日のダンプを膨らませない。戻したあとは、その表が空になるだけ（[BACKUP.ja.md](BACKUP.ja.md) の 1.）
+
+担当を 1 つに決める仕組み（advisory lock。→ 3.2）は `sycs_core::leader` にあり、Web のほかのアプリも
+同じ形で使える。
 
 データベースそのものは compose が作る（`postgres` の `POSTGRES_DB` と、`postgres-user-state-init`）。
 表は、それを使うアプリが**無ければ作る**。
@@ -342,7 +366,9 @@ Bot の巡回は `rust/apps/bot/src/signals.rs`、管理画面の置き口は `r
 Web は 1 プロセスで動くが、同じ DB につないだ Web を複数起こすことはできる（入れ替えの途中で古い Web と
 新しい Web が並ぶときも）。定期の仕事（日次スナップショット、予測の更新、
 Push 通知）が全部で走ると多重送信になり、MetalpriceAPI の無料枠も倍に使うので、**Postgres の
-session-level advisory lock** を取れたプロセスだけが定期の仕事を持つ（`rust/apps/web/src/background.rs`）。
+session-level advisory lock** を取れたプロセスだけが定期の仕事を持つ（`rust/apps/web/src/background.rs`。
+ロックの取り方・見張り・外し方は、ほかのアプリも使えるように `rust/crates/sycs-core/src/leader.rs` に置き、
+Web は鍵と「担当になったら動かす・降りたら止める」だけを渡す）。
 
 ロックは取得に使った接続を開きっぱなしにして保つ。**その接続が途中で切れると、
 ロックは Postgres 側で外れるのに、持っていたプロセスは定期の仕事を動かし続ける。**
