@@ -14,6 +14,10 @@
 #   管理画面   nginx を通したログイン画面（客と同じ道）。かかった時間が応答時間になる
 #   Web        nginx を通した /health。かかった時間が応答時間になる
 #   配信       管理画面の /metrics の sycs_up{app="cdn"}
+#   Discord    管理画面の /metrics の sycs_bot_gateway_latency_seconds（Bot が測った、Discord のゲートウェイとの
+#              往復。サーバーから Discord までの ping にあたる）。数だけを送る（部品の状態にはしない）
+#   DB         Postgres につないで、軽い問い合わせを 1 つ流す。つなぎはじめてから答えが返るまでの時間を送る。
+#              つないでいる数（上限の 8 割から）とロック待ちを見て、詰まり気味ならログに言う（部品の状態にはしない）
 #
 # ■ ここからは見えないもの
 #
@@ -40,6 +44,19 @@ WEB_URL="${STATUSPAGE_WEB_URL:-http://sycs-voldemort-nginx:8000/health}"
 # Web は、許したホスト（ALLOWED_HOSTS）でない Host を 400 で断る。コンテナの名前では通らないので、
 # 既定で許されている localhost を名乗る。ALLOWED_HOSTS から localhost を外したら、ここも合わせること。
 WEB_HOST="${STATUSPAGE_WEB_HOST:-localhost}"
+# Postgres（compose の postgres。パスワードは、ほかのサービスと同じファイルから読む）。POSTGRES_HOST が空なら、DB は見ない。
+PG_HOST="${POSTGRES_HOST:-}"
+PG_PORT="${POSTGRES_PORT:-5432}"
+PG_USER="${POSTGRES_USER:-metal_user}"
+PG_DB="${POSTGRES_DB:-metal_prices}"
+PG_PASSWORD_FILE="${POSTGRES_PASSWORD_FILE:-/shared/postgres_password}"
+# つないでいる数が上限（max_connections）のこの割合に届いたら、詰まり気味と見る。上限に当たると、アプリは
+# つなげずに 500 を返しはじめる。当たる前に言う。
+DB_BUSY_PERCENT=80
+# 詰まり気味と言うのは、2 回続けて見えてから（一瞬のロック待ちは、ふつうに起きる）。
+DB_BUSY_AFTER=2
+# 流す問い合わせ。「つないでいる数・上限・ロック待ちの数」を 1 行で返す。pg_stat_activity を読むだけで、表には触らない。
+DB_QUERY="SELECT count(*) FILTER (WHERE backend_type = 'client backend'), current_setting('max_connections'), count(*) FILTER (WHERE wait_event_type = 'Lock') FROM pg_stat_activity"
 
 STATE=/tmp/statuspage-report
 
@@ -66,10 +83,14 @@ COMPONENT_web=$(clean "${STATUSPAGE_COMPONENT_WEB:-}")
 COMPONENT_cdn=$(clean "${STATUSPAGE_COMPONENT_CDN:-}")
 METRIC_admin=$(clean "${STATUSPAGE_METRIC_ADMIN:-}")
 METRIC_web=$(clean "${STATUSPAGE_METRIC_WEB:-}")
+METRIC_gateway=$(clean "${STATUSPAGE_METRIC_GATEWAY:-}")
+METRIC_db=$(clean "${STATUSPAGE_METRIC_DB:-}")
 LABEL_bot="Bot"
 LABEL_admin="管理画面"
 LABEL_web="Web"
 LABEL_cdn="配信"
+LABEL_gateway="Discord への ping"
+LABEL_db="DB"
 
 # 数の設定は、1 以上の整数でなければ止める（0 や空で回すと、待たずに回り続けて API に断られる）。
 for pair in "STATUSPAGE_INTERVAL_SECONDS=$INTERVAL" "STATUSPAGE_DOWN_AFTER=$DOWN_AFTER" \
@@ -83,7 +104,8 @@ done
 for pair in "STATUSPAGE_PAGE_ID=$PAGE_ID" "STATUSPAGE_COMPONENT_BOT=$COMPONENT_bot" \
 	"STATUSPAGE_COMPONENT_ADMIN=$COMPONENT_admin" "STATUSPAGE_COMPONENT_WEB=$COMPONENT_web" \
 	"STATUSPAGE_COMPONENT_CDN=$COMPONENT_cdn" "STATUSPAGE_METRIC_ADMIN=$METRIC_admin" \
-	"STATUSPAGE_METRIC_WEB=$METRIC_web"; do
+	"STATUSPAGE_METRIC_WEB=$METRIC_web" "STATUSPAGE_METRIC_GATEWAY=$METRIC_gateway" \
+	"STATUSPAGE_METRIC_DB=$METRIC_db"; do
 	case ${pair#*=} in
 	*[!a-z0-9]*) die "${pair%%=*} に、英小文字と数字のほかの字が入っている" ;;
 	esac
@@ -126,6 +148,28 @@ up_of() {
 	0) echo down ;;
 	*) echo unknown ;;
 	esac
+}
+
+# gauge_of <名前>: /metrics の「sycs_<名前>{…} <数>」の数を書く。行が無ければ何も書かない。
+gauge_of() {
+	printf '%s\n' "$metrics" | sed -n "s/^sycs_$1\\({[^}]*}\\)\\{0,1\\} \\([0-9.eE+-]\\{1,\\}\\)\$/\\2/p" | head -n 1
+}
+
+# probe_db: Postgres につないで問い合わせを 1 つ流し、「<ミリ秒> <つないでいる数> <上限> <ロック待ちの数>」を書く。
+# つなげない・答えが返らないときは、何も書かずに 1 を返す（理由は $STATE/db.err）。
+#
+# 測るのは、つなぎはじめてから答えが返るまで（認証と、Postgres が接続 1 本のためにプロセスを起こす時間を含む）。
+# 問い合わせだけの時間は、詰まっていてもほとんど動かない。つなぐところが、メモリや接続数で詰まると先に遅くなる。
+#
+# 読み取り専用にして、5 秒で打ち切る（ここが DB を書き換えたり、重い問い合わせで DB を詰まらせたりしないため）。
+probe_db() {
+	password=$(cat "$PG_PASSWORD_FILE" 2>"$STATE/db.err") || return 1
+	started=$(date +%s%N)
+	row=$(PGPASSWORD="$password" PGCONNECT_TIMEOUT="$TIMEOUT" \
+		PGOPTIONS='-c default_transaction_read_only=on -c statement_timeout=5000' \
+		psql -X -A -t -F ' ' -h "$PG_HOST" -p "$PG_PORT" -U "$PG_USER" -d "$PG_DB" -c "$DB_QUERY" 2>"$STATE/db.err") || return 1
+	finished=$(date +%s%N)
+	echo "$(((finished - started) / 1000000)) $row"
 }
 
 # api <メソッド> <パス> [JSON]: 応答の本文を $STATE/api.body に置く。2xx でなければ 1 を返し、理由を api_error に入れる。
@@ -218,7 +262,7 @@ reflect() {
 	fi
 }
 
-# measure <名前> <ミリ秒>: 応答時間を 1 点送る。測れなかった回（ミリ秒が空）は送らない。
+# measure <名前> <ミリ秒>: グラフの点（応答時間・ping）を 1 つ送る。測れなかった回（ミリ秒が空）は送らない。
 #
 # **落ちている回に 0 や時間切れの秒数を送らないこと。** グラフの線が「速くなった」「10 秒かかった」と読める形に
 # なる。点を置かなければ、グラフはそこで途切れて、測れなかったことがそのまま見える。
@@ -230,10 +274,10 @@ measure() {
 	if api POST "/pages/$PAGE_ID/metrics/$metric/data" "{\"data\":{\"timestamp\":$now,\"value\":$2}}"; then
 		if [ -n "$(get "said_metric_$1")" ]; then
 			put "said_metric_$1" ""
-			log "$(get "LABEL_$1"): 応答時間をまた送れるようになった"
+			log "$(get "LABEL_$1"): グラフの点をまた送れるようになった"
 		fi
 	else
-		say_once "metric_$1" "$(get "LABEL_$1"): 応答時間を送れない（$api_error）"
+		say_once "metric_$1" "$(get "LABEL_$1"): グラフの点を送れない（$api_error）"
 	fi
 }
 
@@ -273,10 +317,58 @@ cycle() {
 	bot_seen=$(up_of bot)
 	cdn_seen=$(up_of cdn)
 
-	summary="Bot=$bot_seen 管理画面=$admin_note Web=$web_note 配信=$cdn_seen"
+	# Discord への ping。**Bot が動いていると見えた回にだけ使う。** Bot が落ちても、最後に報告した数は /metrics に
+	# 2 分残る。それを送ると、落ちているあいだも「速くつながっている」線が伸びる。
+	gateway_ms=""
+	if [ "$bot_seen" = up ]; then
+		gateway_seconds=$(gauge_of bot_gateway_latency_seconds)
+		if [ -n "$gateway_seconds" ]; then
+			gateway_ms=$(awk -v seconds="$gateway_seconds" 'BEGIN { printf "%d", seconds * 1000 + 0.5 }')
+		fi
+	fi
+
+	db_ms=""
+	db_note="見ない"
+	if [ -n "$PG_HOST" ]; then
+		db_note=down
+		if result=$(probe_db); then
+			# shellcheck disable=SC2086
+			set -- $result
+			if [ $# -eq 4 ] && ! printf '%s' "$1$2$3$4" | grep -q '[^0-9]'; then
+				db_note=up
+				db_ms=$1
+				if [ "$4" -gt 0 ] || [ $(($2 * 100)) -ge $(($3 * DB_BUSY_PERCENT)) ]; then
+					db_busy=$((db_busy + 1))
+				else
+					db_busy=0
+				fi
+				# 言うのは、詰まり気味になったときと、解けたときの 1 回ずつ（数は毎回動くので、数が変わるたびには言わない）。
+				if [ "$db_busy" -ge "$DB_BUSY_AFTER" ]; then
+					db_note=busy
+					if [ -z "$db_busy_said" ]; then
+						db_busy_said=yes
+						log "DB: 詰まり気味（つないでいる数 $2/$3・ロック待ち $4 件）"
+					fi
+				elif [ "$db_busy" -eq 0 ] && [ -n "$db_busy_said" ]; then
+					db_busy_said=""
+					log "DB: 詰まりが解けた（つないでいる数 $2/$3・ロック待ち $4 件）"
+				fi
+			else
+				echo "答えが読めない: $result" >"$STATE/db.err"
+			fi
+		fi
+		if [ "$db_note" = down ]; then
+			db_busy=0
+			say_once db "DB: つながらない（$(head -c 200 "$STATE/db.err" | tr '\n' ' ')）"
+		else
+			put said_db ""
+		fi
+	fi
+
+	summary="Bot=$bot_seen 管理画面=$admin_note Web=$web_note 配信=$cdn_seen DB=$db_note"
 	if [ "$summary" != "$last_summary" ]; then
 		last_summary=$summary
-		log "見えた状態: $summary（応答: 管理画面 ${admin_ms:--}ms・Web ${web_ms:--}ms）"
+		log "見えた状態: $summary（応答: 管理画面 ${admin_ms:--}ms・Web ${web_ms:--}ms・DB ${db_ms:--}ms・Discord への ping ${gateway_ms:--}ms）"
 	fi
 
 	reflect bot "$bot_seen"
@@ -285,6 +377,8 @@ cycle() {
 	reflect cdn "$cdn_seen"
 	measure admin "$admin_ms"
 	measure web "$web_ms"
+	measure gateway "$gateway_ms"
+	measure db "$db_ms"
 }
 
 mkdir -p "$STATE"
@@ -308,8 +402,8 @@ else
 	for name in bot admin web cdn; do
 		[ -n "$(get "COMPONENT_$name")" ] || log "$(get "LABEL_$name"): コンポーネントの ID が空なので、状態は送らない"
 	done
-	for name in admin web; do
-		[ -n "$(get "METRIC_$name")" ] || log "$(get "LABEL_$name"): メトリクスの ID が空なので、応答時間は送らない"
+	for name in admin web gateway db; do
+		[ -n "$(get "METRIC_$name")" ] || log "$(get "LABEL_$name"): メトリクスの ID が空なので、グラフの点は送らない"
 	done
 	log "$INTERVAL 秒おきに確かめて、$API_BASE のページ $PAGE_ID へ送る"
 fi
@@ -319,6 +413,8 @@ fi
 trap 'exit 0' TERM INT
 
 last_summary=""
+db_busy=0
+db_busy_said=""
 while :; do
 	cycle
 	sleep "$INTERVAL" &

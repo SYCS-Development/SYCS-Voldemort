@@ -41,7 +41,7 @@ while the images are built. What is installed is defined in
 | Admin UI, web API, CDN (`docker/admin-rs.Dockerfile`, `docker/web-rs.Dockerfile`, `docker/cdn-rs.Dockerfile`) | the `debian:bookworm-slim` base image; the Debian packages `ca-certificates` and `tzdata` |
 | nginx (`docker/nginx/Dockerfile`) | the official `nginx:1.28.0-alpine` image |
 | Backup (`docker/postgres-backup.Dockerfile`) | the official `postgres:16-alpine` image |
-| Status page reporter (`docker/statuspage-report.Dockerfile`) | the official `alpine:3.21` image; the Alpine packages `curl` and `tzdata` |
+| Status page reporter (`docker/statuspage-report.Dockerfile`) | the official `alpine:3.21` image; the Alpine packages `curl`, `postgresql16-client`, `coreutils`, and `tzdata` |
 | Other services in `docker-compose.yml` | the official `postgres:16-alpine`, `valkey/valkey:8-alpine`, and `alpine:3.21` images, used as they are |
 
 Some software is used only while building and is not in the final images:
