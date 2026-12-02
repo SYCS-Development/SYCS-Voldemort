@@ -578,7 +578,7 @@ async fn each_command_writes_through_the_table() {
     let feed = json!([
         {"name": "channel", "type": 7, "value": NEWS_CHANNEL},
         text("query", "AI技術"),
-        {"name": "interval", "type": 4, "value": 30},
+        {"name": "interval", "type": 4, "value": 90},
     ]);
     let said = run(&admin, "news add", feed).await.unwrap();
     let saved = stage.saved().await;
@@ -591,14 +591,14 @@ async fn each_command_writes_through_the_table() {
     assert_eq!(
         said,
         format!(
-            "ニュースフィードを加えた。\nID: `{feed_id}` | クエリ: `AI技術` | チャンネル: <#500> | 間隔: 30分"
+            "ニュースフィードを加えた。\nID: `{feed_id}` | クエリ: `AI技術` | チャンネル: <#500> | 間隔: 90分"
         )
     );
     // 表を通っても、数の形（last_run は小数の 0.0）が変わらないこと。
     assert_eq!(stored["last_run"].to_string(), "0.0");
     assert_eq!(
         stored,
-        &json!({"channel_id": 500, "query": "AI技術", "interval": 30, "last_run": 0.0, "seen_hashes": []})
+        &json!({"channel_id": 500, "query": "AI技術", "interval": 90, "last_run": 0.0, "seen_hashes": []})
     );
     let mut rest = saved.clone();
     rest.as_object_mut().unwrap().remove("news_feeds");

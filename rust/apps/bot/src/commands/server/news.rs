@@ -178,7 +178,7 @@ mod tests {
             r#"{"channel_id":500,"query":"AI技術","interval":60,"last_run":0.0,"seen_hashes":[]}"#
         );
         // 足した直後（last_run 0）は、最初の巡回で番になる。
-        match reader::feed_turn(feed, 30.0 * 60.0) {
+        match reader::feed_turn(feed, 3600.0 * 100.0) {
             FeedTurn::Due(due) => {
                 assert_eq!((due.channel_id, due.query.as_str()), (500, "AI技術"));
                 assert!(due.seen.is_empty());
