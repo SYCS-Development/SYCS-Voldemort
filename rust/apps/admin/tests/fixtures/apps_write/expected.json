@@ -16934,7 +16934,7 @@
       "headers": [
        [
         "content-length",
-        "289"
+        "290"
        ],
        [
         "content-security-policy",
@@ -16965,12 +16965,12 @@
         "DENY"
        ]
       ],
-      "body": "{\"errors\":{\"channel_id\":\"一覧にない項目です。選び直してください。\",\"query\":\"入力してください。\",\"interval\":\"5 以上で入力してください。\"},\"items\":[{\"id\":\"f1\",\"channel_id\":\"800000000000000001\",\"query\":\"地震\",\"interval\":30,\"last_run\":1779999000.5}]}",
+      "body": "{\"errors\":{\"channel_id\":\"一覧にない項目です。選び直してください。\",\"query\":\"入力してください。\",\"interval\":\"60 以上で入力してください。\"},\"items\":[{\"id\":\"f1\",\"channel_id\":\"800000000000000001\",\"query\":\"地震\",\"interval\":30,\"last_run\":1779999000.5}]}",
       "json": {
        "errors": {
         "channel_id": "一覧にない項目です。選び直してください。",
         "query": "入力してください。",
-        "interval": "5 以上で入力してください。"
+        "interval": "60 以上で入力してください。"
        },
        "items": [
         {

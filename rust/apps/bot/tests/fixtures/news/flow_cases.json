@@ -110,7 +110,7 @@
   }
  },
  {
-  "id": "zero-and-negative-intervals-always-run",
+  "id": "zero-and-negative-intervals-are-raised-to-an-hour",
   "guilds": {
    "1399617700363370556": {
     "news_feeds": {

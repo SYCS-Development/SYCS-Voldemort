@@ -708,7 +708,7 @@ mod tests {
             .unwrap();
         assert_eq!(feeds.max_items, Some(10));
         let interval = feeds.field("interval").unwrap();
-        assert_eq!((interval.min, interval.max), (Some(5), Some(1440)));
+        assert_eq!((interval.min, interval.max), (Some(60), Some(1440)));
         assert_eq!(interval.default, json!(60));
         assert!(rule("tts", "default_voice").free_text);
         assert_eq!(

@@ -57,7 +57,7 @@ use crate::{email_date, html_unescape, log_channel};
 pub const INTERVAL: Duration = Duration::from_secs(60);
 /// 回数の制限（429）が来た回のあと、次の巡回まで待つ時間（同じ相手へすぐ取りに行かない）。
 pub const THROTTLED_BACKOFF: Duration = Duration::from_secs(300);
-/// 区切りを数える時刻帯（日本時間。夏時間は無い）。60 分なら毎時 0 分、30 分なら 0 分と 30 分、1440 分なら 0 時。
+/// 区切りを数える時刻帯（日本時間。夏時間は無い）。60 分なら毎時 0 分、120 分なら 0・2・4…時の 0 分、1440 分なら 0 時。
 pub const SLOT_UTC_OFFSET_SECONDS: f64 = 9.0 * 3600.0;
 /// 1 回の巡回で 1 フィードから送る記事の上限。
 pub const MAX_PER_RUN: usize = 5;
@@ -69,6 +69,9 @@ pub const MAX_PER_RUN: usize = 5;
 pub const SEEN_KEEP: usize = 300;
 /// `interval` が無いときの分数。
 pub const DEFAULT_INTERVAL_MINUTES: i64 = 60;
+/// 間隔の下限（分）。管理画面も 60〜1440 分しか受け付けない。以前の設定で短い（0 以下も含む）フィードは、
+/// 60 分として回す（巡回は 1 分おきなので、短いままだと Google News を叩きすぎて 429 に当たる）。
+pub const MIN_INTERVAL_MINUTES: i64 = 60;
 /// 説明の上限（文字）。
 pub const DESC_MAX_CHARS: usize = 300;
 /// 要約の上限（文字）。
@@ -102,10 +105,11 @@ pub const SUMMARY_SYSTEM_PROMPT: &str = "あなたはニュース要約アシス
 
 /// 前に取った時刻のあとに、時計の区切りを 1 つ以上またいだか（番が来たか）。
 ///
-/// 区切りは日本時間で interval 分ごと（60 分なら毎時 0 分、30 分なら 0 分と 30 分、1440 分なら 0 時。日の長さで
+/// 区切りは日本時間で interval 分ごと（60 分なら毎時 0 分、120 分なら 0・2・4…時の 0 分、1440 分なら 0 時。日の長さで
 /// 割り切れない分数は、1970-01-01 0 時（日本時間）から数えた区切り）。19:39 に取ったら、次は 20:00 の区切りを
 /// 過ぎたとき。止まっていて区切りを飛ばしたフィードは、動き出した最初の巡回で 1 回取る（抜けた回の分を取り戻す）。
-/// interval が 0 以下は、以前と同じく毎回（Python の `now - last_run < interval * 60` が偽になる）。
+/// interval が 0 以下は毎回（Python の `now - last_run < interval * 60` が偽になる）。巡回では [`feed_turn`] が
+/// 下限（[`MIN_INTERVAL_MINUTES`]）まで上げてから呼ぶので、0 以下では呼ばれない。
 pub fn slot_passed(interval_minutes: i64, last_run: f64, now: f64) -> bool {
     if interval_minutes <= 0 {
         return now - last_run >= (interval_minutes as f64) * 60.0;
@@ -638,7 +642,7 @@ pub fn feed_turn(feed: &Value, now: f64) -> FeedTurn {
     let Some(last_run) = last_run else {
         return FeedTurn::Unreadable("last_run が数ではありません");
     };
-    if !slot_passed(interval, last_run, now) {
+    if !slot_passed(interval.max(MIN_INTERVAL_MINUTES), last_run, now) {
         return FeedTurn::NotDue;
     }
     let query = match feed.get("query") {
@@ -1080,11 +1084,11 @@ mod tests {
             v
         };
         let due = |v: &Value, now: f64| matches!(feed_turn(v, now), FeedTurn::Due(_));
-        // 30 分の区切り（日本時間の 0 分と 30 分）。区切りの 100 秒後に取ったら、次の区切りまでは番が来ない。
-        let b = 1800.0 * 30.0 - SLOT_UTC_OFFSET_SECONDS; // 区切りちょうどの時刻
+        // 区切り（ここでは 60 分。interval 30 は下限の 60 分に上がる）の 100 秒後に取ったら、次の区切りまでは番が来ない。
+        let b = 3600.0 * 30.0 - SLOT_UTC_OFFSET_SECONDS; // 区切りちょうどの時刻
         let at = |last: f64| feed(json!({"last_run": last}));
-        assert!(!due(&at(b + 100.0), b + 1799.9));
-        assert!(due(&at(b + 100.0), b + 1800.0));
+        assert!(!due(&at(b + 100.0), b + 3599.9));
+        assert!(due(&at(b + 100.0), b + 3600.0));
         // 19:39（日本時間）に取ったら、次は 20:00（60 分）。20:39 まで待たない。
         let hourly = |last: f64| feed(json!({"interval": 60, "last_run": last}));
         let jst = |h: f64, m: f64| (h * 3600.0 + m * 60.0) - SLOT_UTC_OFFSET_SECONDS + 86400.0;
@@ -1092,6 +1096,12 @@ mod tests {
         assert!(due(&hourly(jst(19.0, 39.0)), jst(20.0, 0.0)));
         // 止まっていて区切りを飛ばしたら、動いた最初の巡回で取る。
         assert!(due(&hourly(jst(17.0, 0.0)), jst(19.0, 39.0)));
+        // 60 分より短い（0 以下も）は 60 分として回す。
+        let short = |iv: Value, last: f64| feed(json!({"interval": iv, "last_run": last}));
+        assert!(!due(&short(json!(30), jst(19.0, 39.0)), jst(19.0, 59.0)));
+        assert!(due(&short(json!(30), jst(19.0, 39.0)), jst(20.0, 0.0)));
+        assert!(!due(&short(json!(0), jst(19.0, 39.0)), jst(19.0, 40.0)));
+        assert!(!due(&short(json!(-5), jst(19.0, 39.0)), jst(19.0, 40.0)));
         // 1440 分は日本時間の 0 時。
         let daily = |last: f64| feed(json!({"interval": 1440, "last_run": last}));
         assert!(!due(&daily(jst(0.0, 5.0)), jst(23.0, 59.0)));
@@ -1104,8 +1114,8 @@ mod tests {
         assert!(due(&json!({"channel_id": 5, "query": "q"}), 3600.0));
         // 文字列の数も読む（Python の int()・float()）。
         assert!(due(
-            &feed(json!({"interval": "1", "last_run": "940", "channel_id": " 5 "})),
-            1000.0
+            &feed(json!({"interval": "90", "last_run": "940", "channel_id": " 5 "})),
+            940.0 + 5400.0
         ));
         // 番でなければ、壊れたチャンネルも読まない。
         assert_eq!(
