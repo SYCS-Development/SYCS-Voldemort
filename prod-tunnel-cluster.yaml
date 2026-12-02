@@ -1,5 +1,5 @@
-# source: f1b16e980ff9eaae467f4175ca07038e9d78d903
-# 自動で作ったもの（.github/workflows/k8s.yml の render）。手で直さない。元は deploy/k8s/overlays/prod-tunnel-cluster（main の f1b16e980ff9eaae467f4175ca07038e9d78d903）。
+# source: 63eb51ec027ff861b902371164a9e98eb33e7f41
+# 自動で作ったもの（.github/workflows/k8s.yml の render）。手で直さない。元は deploy/k8s/overlays/prod-tunnel-cluster（main の 63eb51ec027ff861b902371164a9e98eb33e7f41）。
 # Secret（sycs-postgres・sycs-app・sycs-cloudflared）と ConfigMap の sycs-site は入っていない（手で作る。docs/K8S.ja.md の 3.）。
 apiVersion: v1
 kind: Namespace
@@ -616,7 +616,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-postgres-backup:sha-f1b16e980ff9eaae467f4175ca07038e9d78d903
+        image: ghcr.io/sycs-development/sycs-voldemort-postgres-backup:sha-63eb51ec027ff861b902371164a9e98eb33e7f41
         imagePullPolicy: Always
         name: postgres-backup
         resources:
@@ -730,7 +730,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-statuspage-report:sha-f1b16e980ff9eaae467f4175ca07038e9d78d903
+        image: ghcr.io/sycs-development/sycs-voldemort-statuspage-report:sha-63eb51ec027ff861b902371164a9e98eb33e7f41
         imagePullPolicy: Always
         name: statuspage-report
         resources:
@@ -856,7 +856,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-admin-rs:sha-f1b16e980ff9eaae467f4175ca07038e9d78d903
+        image: ghcr.io/sycs-development/sycs-voldemort-admin-rs:sha-63eb51ec027ff861b902371164a9e98eb33e7f41
         imagePullPolicy: Always
         livenessProbe:
           failureThreshold: 6
@@ -1141,7 +1141,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-cdn-rs:sha-f1b16e980ff9eaae467f4175ca07038e9d78d903
+        image: ghcr.io/sycs-development/sycs-voldemort-cdn-rs:sha-63eb51ec027ff861b902371164a9e98eb33e7f41
         imagePullPolicy: Always
         livenessProbe:
           failureThreshold: 6
@@ -1248,7 +1248,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-nginx:sha-f1b16e980ff9eaae467f4175ca07038e9d78d903
+        image: ghcr.io/sycs-development/sycs-voldemort-nginx:sha-63eb51ec027ff861b902371164a9e98eb33e7f41
         imagePullPolicy: Always
         lifecycle:
           preStop:
@@ -1380,7 +1380,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-web-rs:sha-f1b16e980ff9eaae467f4175ca07038e9d78d903
+        image: ghcr.io/sycs-development/sycs-voldemort-web-rs:sha-63eb51ec027ff861b902371164a9e98eb33e7f41
         imagePullPolicy: Always
         livenessProbe:
           failureThreshold: 6
@@ -1603,23 +1603,29 @@ spec:
       - args:
         - --config
         - /etc/wireproxy/config
+        - --info
+        - 0.0.0.0:9080
         image: ghcr.io/windtf/wireproxy:31a9a34498267d7fb8aeff05aba79d929b15eb39@sha256:24db66eec033a080d62ff2e39f8df36c215696053114d97e683873cbc18b7537
         livenessProbe:
           failureThreshold: 6
+          httpGet:
+            path: /readyz
+            port: info
           initialDelaySeconds: 10
           periodSeconds: 20
-          tcpSocket:
-            port: http
           timeoutSeconds: 3
         name: wireproxy
         ports:
         - containerPort: 8080
           name: http
+        - containerPort: 9080
+          name: info
         readinessProbe:
           failureThreshold: 3
+          httpGet:
+            path: /readyz
+            port: info
           periodSeconds: 10
-          tcpSocket:
-            port: http
           timeoutSeconds: 3
         resources:
           limits:
