@@ -237,7 +237,7 @@ impl DjaudioCache {
                 Ok(Ok(0)) => {}
                 Ok(Ok(_)) => info!(
                     "DJAudio のキャッシュを消しました（DB） token={}",
-                    sycs_core::log::short_secret(&token)
+                    sycs_core::log::short_secret(token)
                 ),
                 Ok(Err(e)) => {
                     warn!(
@@ -379,7 +379,7 @@ impl DjaudioCache {
         }
         info!(
             "DJAudio のキャッシュを消しました token={}",
-            sycs_core::log::short_secret(&token)
+            sycs_core::log::short_secret(token)
         );
     }
 

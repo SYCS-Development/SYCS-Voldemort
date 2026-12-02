@@ -267,7 +267,7 @@ impl Service {
             Ok(_) => {
                 debug!(
                     "キャッシュ登録: {} guild={guild_id} ({safe_title}) TTL={cache_ttl}s",
-                    sycs_core::log::short_secret(&token)
+                    sycs_core::log::short_secret(token)
                 );
                 Ok(())
             }
@@ -342,7 +342,7 @@ impl Downloader for Service {
                 Err(e) => {
                     warn!(
                         "キャッシュに Discord のメッセージの情報を書き足せませんでした（書き足さずに続けます） {}: {e}",
-                        sycs_core::log::short_secret(&token)
+                        sycs_core::log::short_secret(token)
                     );
                     return;
                 }
@@ -558,7 +558,7 @@ async fn remove_entries(
     match store.delete(&tokens).await {
         Ok(count) => {
             for token in &tokens {
-                debug!("キャッシュ削除: {}", sycs_core::log::short_secret(&token));
+                debug!("キャッシュ削除: {}", sycs_core::log::short_secret(token));
             }
             Some(count)
         }

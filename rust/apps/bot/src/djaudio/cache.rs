@@ -181,7 +181,7 @@ impl Cache {
         if let Err(e) = outcome {
             warn!(
                 "キャッシュに Discord のメッセージの情報を書き足せませんでした（書き足さずに続けます） {}: {e}",
-                sycs_core::log::short_secret(&token)
+                sycs_core::log::short_secret(token)
             );
         }
     }
@@ -264,7 +264,7 @@ impl Cache {
                 ),
             }
         }
-        debug!("キャッシュ削除: {}", sycs_core::log::short_secret(&token));
+        debug!("キャッシュ削除: {}", sycs_core::log::short_secret(token));
     }
 
     /// 書きかけのまま残った `*.json.tmp`（5 分より古いもの）を消す。Python の `_cleanup_orphaned_tmp_files`。

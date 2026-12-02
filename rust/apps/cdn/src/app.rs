@@ -545,7 +545,7 @@ impl App {
                     Ok(Err(e)) => {
                         warn!(
                             "DJAudio の置き場（DB）に届きません（古い置き場を見ます） token={}: {e}",
-                            sycs_core::log::short_secret(&token)
+                            sycs_core::log::short_secret(token)
                         );
                         db_down = true;
                     }
@@ -714,7 +714,7 @@ impl App {
         }
         info!(
             "配信: guild={guild_id} token={} → {name}（DB {start}-{end}/{size}）",
-            sycs_core::log::short_secret(&token)
+            sycs_core::log::short_secret(token)
         );
         let head = self.finish(request, path, Ok(head));
         if start == end {
@@ -819,7 +819,7 @@ impl App {
         check_regular_file(&payload)?;
         info!(
             "配信: guild={guild_id} token={} → {name}",
-            sycs_core::log::short_secret(&token)
+            sycs_core::log::short_secret(token)
         );
         Ok(file_reply(token, extension, &name))
     }
