@@ -312,6 +312,20 @@ pgAdmin を別に立てずに Postgres を見て触るための画面です。`D
 
 ---
 
+## 2.2 開発者パネルと SQL エディタの前の Cloudflare Access
+
+本番では、開発者パネルと SQL エディタの道（`/admin/dev`・`/admin/api/dev`・`/admin/api/sql`。下の道も含む）の前に
+Cloudflare Access が立ちます（Discord のログインとの二段構え。Access のアプリは「SYCS 開発者パネル」、ログインは
+運用者のメールに届くワンタイムコード、24 時間有効）。`/admin` のほか（監視・設定）は、Discord で管理者権限を持つ
+一般の利用者が使うので、Discord のログインだけです。
+
+- 最初に `/admin/dev` をブラウザで直に開き、Access にログインします（そのあと 24 時間は、デスクトップの中から使える）
+- Access のログインが切れていると、開発者パネルと SQL エディタは「Cloudflare Access のログインが切れています。
+  /admin/dev を開いて…」と出します（`webapp_admin/static/js/lib/api.js`）
+- 開発者パネルの API の道を足したり変えたりしたら、Access のアプリの道と `api.js` の `ACCESS_PATHS` も合わせます
+
+---
+
 ## 3. データ保存先
 
 - ギルドごとの Bot 設定: Postgres（`USER_STATE_POSTGRES_DB` の `bot_settings_guild` 表。表は、Bot か管理 UI が最初に起動したときに無ければ作る）。`data/settings.json` が残っていても、2026-11-25 より前の置き場の名残で、読まれない
