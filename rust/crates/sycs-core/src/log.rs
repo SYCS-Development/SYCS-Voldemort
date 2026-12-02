@@ -573,12 +573,12 @@ mod tests {
 
     use super::*;
 
-    /// 既定の絞り込みが読める形で、songbird だけを WARN からにしていること。
+    /// 既定の絞り込みが読める形で、songbird と sqlx の NOTICE だけを WARN からにしていること。
     #[test]
-    fn the_default_filter_quiets_songbird_only() {
+    fn the_default_filter_quiets_songbird_and_sqlx_notices_only() {
         assert!(tracing_subscriber::EnvFilter::try_new(DEFAULT_FILTER).is_ok());
         let parts: Vec<&str> = DEFAULT_FILTER.split(',').collect();
-        assert_eq!(parts, ["info", "songbird=warn"]);
+        assert_eq!(parts, ["info", "songbird=warn", "sqlx::postgres::notice=warn"]);
     }
 
     fn at(date: &str, time: &str) -> DateTime<FixedOffset> {
