@@ -417,5 +417,34 @@ class BrowserCheckTests(unittest.TestCase):
                 self.assertNotRegex(tags[0], self.DEFERRED)
 
 
+class AccessHintTests(unittest.TestCase):
+    """開発者パネルと SQL エディタは Cloudflare Access の後ろ。ログインが切れたら、ログインし直す道を案内する。"""
+
+    def test_the_guarded_paths_are_the_panels_api(self):
+        """api.js が Access の後ろと見なす道は、開発者パネルと SQL エディタが叩く道そのもの（片方だけ変えない）。"""
+        api = (ADMIN_JS / "lib" / "api.js").read_text(encoding="utf-8")
+        found = re.search(r"export const ACCESS_PATHS = \[(.*?)\];", api)
+        assert found is not None
+        guarded = set(re.findall(r'"([^"]+)"', found.group(1)))
+        bases = set()
+        for name in ("dev.js", "sql.js"):
+            base = re.search(r'^const BASE = "([^"]+)";$', (ADMIN_JS / "apps" / name).read_text(encoding="utf-8"), re.M)
+            assert base is not None, name
+            bases.add(base.group(1))
+        self.assertEqual(guarded, bases)
+        self.assertIn('export const ACCESS_LOGIN_PATH = "/admin/dev";', api)
+        self.assertIn('const ACCESS_PROBE = "/admin/api/dev/overview";', api)
+        # 転送を追わずに読み直して、別オリジンへの転送（Access）かを見分ける。
+        self.assertIn('redirect: "manual"', api)
+        self.assertIn('probe.type === "opaqueredirect"', api)
+
+    def test_the_doc_names_the_paths(self):
+        """手順書が、Access の後ろの道と、ログインし直す道を挙げている。"""
+        doc = (ROOT / "docs" / "ADMIN.ja.md").read_text(encoding="utf-8")
+        for path in ("/admin/dev", "/admin/api/dev", "/admin/api/sql"):
+            self.assertIn(f"`{path}`", doc)
+        self.assertIn("ACCESS_PATHS", doc)
+
+
 if __name__ == "__main__":
     unittest.main()
