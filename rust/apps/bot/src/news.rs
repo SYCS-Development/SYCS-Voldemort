@@ -822,7 +822,11 @@ impl News {
     /// プロキシ（WARP）を通して 429 だったときは、家の回線から 1 回だけ取り直す。WARP の出口の IP は大勢で
     /// 分け合うので、Google News に一時的に絞られることがある（2026-12-02、1 件目で 429）。
     pub async fn fetch(&self, query: &str) -> Fetched {
-        let route = if self.direct.is_some() { "WARP" } else { "直接" };
+        let route = if self.direct.is_some() {
+            "WARP"
+        } else {
+            "直接"
+        };
         let fetched = match self.fetch_with(&self.http, query, route).await {
             Fetched::Throttled => match &self.direct {
                 Some(direct) => self.fetch_with(direct, query, "家の回線").await,
@@ -1473,7 +1477,11 @@ mod tests {
             proxy: proxy.map(str::to_string),
             ..NewsConfig::from_env(&empty)
         };
-        assert!(News::new(with(Some("http://127.0.0.1:9")), groq()).direct.is_some());
+        assert!(
+            News::new(with(Some("http://127.0.0.1:9")), groq())
+                .direct
+                .is_some()
+        );
         assert!(News::new(with(None), groq()).direct.is_none());
     }
 
@@ -1501,10 +1509,15 @@ mod tests {
         // 2026-12-02 20:03:05 JST（= 11:03:05 UTC）に取った。
         let last = 1_796_209_385.0;
         let off = 180.0;
-        let due = |now: f64| matches!(
-            feed_turn(&json!({"channel_id": 5, "query": "q", "interval": 60, "last_run": last}), now - off),
-            FeedTurn::Due(_)
-        );
+        let due = |now: f64| {
+            matches!(
+                feed_turn(
+                    &json!({"channel_id": 5, "query": "q", "interval": 60, "last_run": last}),
+                    now - off
+                ),
+                FeedTurn::Due(_)
+            )
+        };
         assert!(!due(last + 3600.0 - 185.0), "21:00 に番が来た");
         assert!(!due(last + 3600.0 - 6.0), "21:02:59 に番が来た");
         assert!(due(last + 3600.0 - 5.0), "21:03 に番が来ない");
