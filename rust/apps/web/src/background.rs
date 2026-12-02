@@ -75,8 +75,8 @@ impl std::fmt::Debug for Duty {
     }
 }
 
-/// 担当になったとき・降りたときに、スケジューラを動かす・止める（[`Duty`] の中身を借りる）。ログの文は、外へ出す前の
-/// ままにしてある（`[WEB]` の名乗りも、ログの棚も変えない）。
+/// 担当になったとき・降りたときに、スケジューラを動かす・止める（[`Duty`] の中身を借りる）。ログの棚は web のまま
+/// （名乗りは手で書かない。棚はモジュールの名前から付く）。
 struct SchedulerRole<'a> {
     scheduler: &'a mut Option<Scheduler>,
     build: &'a (dyn Fn() -> Scheduler + Send + Sync),
@@ -85,8 +85,8 @@ struct SchedulerRole<'a> {
 impl Role for SchedulerRole<'_> {
     fn on_acquired(&mut self, gained: Gained) {
         *self.scheduler = Some((self.build)());
-        warn!(
-            "[WEB] スケジューラのロックを{}。定期ジョブの担当になった（起動時ジョブは走らせない）。",
+        info!(
+            "スケジューラのロックを{}。定期ジョブの担当になった（起動時ジョブは走らせない）。",
             match gained {
                 Gained::Regained => "取り直した",
                 Gained::TookOver => "引き継いだ",
@@ -96,25 +96,27 @@ impl Role for SchedulerRole<'_> {
 
     fn on_lost(&mut self) {
         warn!(
-            "[WEB] スケジューラのロックを持っていた DB 接続が切れていた。スケジューラを止めて取り直す（切れていた間に他のワーカーが引き継いでいる可能性がある）。"
+            "スケジューラのロックを持っていた DB 接続が切れていた。スケジューラを止めて取り直す（切れていた間に他のワーカーが引き継いでいる可能性がある）。"
         );
         stop(self.scheduler);
     }
 
     fn on_note(&mut self, note: Note<'_>) {
         match note {
-            Note::AcquireFailed(e) => warn!("[WEB] スケジューラのロックを取りに行けなかった: {e}"),
-            Note::TakenByOther => warn!(
-                "[WEB] スケジューラのロックは他のワーカーが持っている。このワーカーは担当を降りる。"
-            ),
-            Note::CloseFailed(e) => debug!("[WEB] 切れたロック用接続を捨てるときに失敗した（{e}）"),
-            Note::CloseTimedOut => debug!("[WEB] 切れたロック用接続を捨てるのに時間がかかりすぎた"),
-            Note::UnlockFailed(e) => {
-                error!("[WEB] スケジューラのadvisory lock解放に失敗した。（{e}）")
+            Note::AcquireFailed(e) => {
+                warn!("スケジューラのロックを取りに行けなかった（次の見張りでまた試す）: {e}")
             }
+            Note::TakenByOther => info!(
+                "スケジューラのロックは他のワーカーが持っている。このワーカーは担当を降りる。"
+            ),
+            Note::CloseFailed(e) => debug!("切れたロック用接続を捨てるときに失敗した（{e}）"),
+            Note::CloseTimedOut => debug!("切れたロック用接続を捨てるのに時間がかかりすぎた"),
+            Note::UnlockFailed(e) => warn!(
+                "スケジューラのロックを外せなかった（接続を閉じるので、ロックは Postgres 側で外れる）: {e}"
+            ),
             // 接続がもう切れていた。session の advisory lock は、セッションが終わった時点で Postgres が外している。
             Note::AlreadyGone(e) => info!(
-                "[WEB] スケジューラのロックを持つ接続は既に切れていた（ロックは Postgres 側で外れている）。（{e}）"
+                "スケジューラのロックを持つ接続は既に切れていた（ロックは Postgres 側で外れている）。（{e}）"
             ),
         }
     }
@@ -210,7 +212,9 @@ impl Background {
         let task = if config.scheduler_enabled {
             Some(tokio::spawn(run(pool, Arc::clone(&duty), duties, config)))
         } else {
-            info!("WEB_SCHEDULER_ENABLED=false: startup jobs and scheduler are disabled");
+            info!(
+                "WEB_SCHEDULER_ENABLED=false なので、起動時の仕事と定期の仕事は動かしません（表だけ揃えます）"
+            );
             // 定期の仕事を持たないプロセスでも、表は揃える（Python の lifespan は、WEB_SCHEDULER_ENABLED に関係なく
             // `init_db()` を呼ぶ）。揃えないと、定期の仕事を止めた 1 台だけの構成で、空の DB に表ができない。
             Some(tokio::spawn(wait_for_schema(pool, interval)))
@@ -254,7 +258,7 @@ async fn run(pool: PgPool, duty: Arc<Mutex<Duty>>, duties: Arc<dyn Duties>, conf
         match duty.try_acquire().await {
             Ok(acquired) => acquired,
             Err(e) => {
-                warn!("[WEB] スケジューラのロックを取りに行けなかった: {e}");
+                warn!("スケジューラのロックを取りに行けなかった（次の見張りでまた試す）: {e}");
                 false
             }
         }
@@ -297,7 +301,7 @@ async fn watch(duty: Arc<Mutex<Duty>>, interval: Duration) {
         if let Err(e) = checked
             && e.is_panic()
         {
-            error!("[WEB] スケジューラのロックの見張りで想定外の失敗: {e}");
+            error!("スケジューラのロックの見張りが落ちた（見張りは続ける）: {e}");
         }
     }
 }

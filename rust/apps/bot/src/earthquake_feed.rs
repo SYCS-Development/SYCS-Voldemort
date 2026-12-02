@@ -25,7 +25,7 @@ use serde_json::Value;
 use serenity::all::{Cache, ChannelId, CreateAttachment, CreateMessage, GuildId, Http};
 use sycs_core::ttl_cache::TtlCache;
 use tokio_tungstenite::tungstenite::Message;
-use tracing::{debug, error, info, warn};
+use tracing::{debug, info, warn};
 
 use crate::earthquake::{self, DetailUrls, Directory, Notice, NotifyType, Outbox};
 use crate::log_channel;
@@ -163,7 +163,7 @@ where
     let (stream, _) = tokio_tungstenite::connect_async(config.ws_url.as_str())
         .await
         .map_err(|e| e.to_string())?;
-    info!("[earthquake] P2PQuake WS 接続確立");
+    info!("地震の電文の WebSocket（P2PQuake）につながりました");
     let (mut sink, mut source) = stream.split();
     let mut waiting_pong = false;
     loop {
@@ -195,13 +195,13 @@ where
                 }
             }
             Some(Ok(Message::Close(frame))) => {
-                warn!("[earthquake] WS 切断: {frame:?}");
+                warn!("地震の電文の WebSocket を相手が閉じました（つなぎ直します）: {frame:?}");
                 return Ok(());
             }
             Some(Ok(_)) => {}
             Some(Err(e)) => return Err(e.to_string()),
             None => {
-                warn!("[earthquake] WS 切断");
+                warn!("地震の電文の WebSocket が終わりました（つなぎ直します）");
                 return Ok(());
             }
         }
@@ -218,13 +218,15 @@ where
 {
     let mut seen = SeenIds::default();
     loop {
-        if let Err(e) = read_until_closed(&config, &mut seen, &on_event).await {
-            error!("[earthquake] WS エラー: {e}");
+        // 切れるのはふつうに起きる（相手の再起動・TLS の close_notify の無い切断など）。自分でつなぎ直すので
+        // WARNING（ログのレベルの決まり）。閉じられたときは、閉じた理由を上で出してある。
+        let delay = config.reconnect_delay.as_secs();
+        match read_until_closed(&config, &mut seen, &on_event).await {
+            Err(e) => {
+                warn!("地震の電文の WebSocket が切れました（{delay}秒後につなぎ直します）: {e}");
+            }
+            Ok(()) => debug!("地震の電文の WebSocket に {delay}秒後につなぎ直します"),
         }
-        info!(
-            "[earthquake] {}秒後に再接続",
-            config.reconnect_delay.as_secs()
-        );
         tokio::time::sleep(config.reconnect_delay).await;
     }
 }
@@ -330,7 +332,7 @@ impl JmaDetailUrls {
             }
             // 配列でなければ使わない（覚えもしない）。
             Ok(_) => {}
-            Err(e) => debug!("[earthquake] JMA list fetch failed: {e}"),
+            Err(e) => debug!("気象庁の一覧を取れませんでした（前に取ったものを使います）: {e}"),
         }
         self.stale()
     }

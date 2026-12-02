@@ -40,7 +40,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use sqlx::PgPool;
-use tracing::{info, warn};
+use tracing::{error, info, warn};
 
 use crate::python;
 
@@ -126,7 +126,9 @@ fn reread_or_temporary(path: &Path, generated: String) -> Result<Resolved, Unrea
             source: Source::File,
         });
     }
-    warn!("セッションシークレットファイルを読み込めませんでした。一時キーを使用します。");
+    error!(
+        "セッションシークレットファイルを読み込めませんでした。一時キーで動きます（再起動でセッションが失効します）"
+    );
     Ok(Resolved {
         secret: generated,
         source: Source::Temporary,
@@ -173,8 +175,8 @@ pub fn resolve(
             reread_or_temporary(&secret_file, generated)
         }
         Err(e) => {
-            warn!(
-                "セッションシークレットの保存に失敗しました ({e})。{SECRET_ENV} を設定してください。\
+            error!(
+                "セッションシークレットを保存できませんでした（一時キーで動きます）: {e}。{SECRET_ENV} を設定してください。\
                  設定しない場合、再起動やワーカー切り替えでセッションが失効します。"
             );
             Ok(Resolved {
@@ -307,7 +309,7 @@ fn mirror_to_file(settings_dir: &Path, secret_file: &Path, secret: &str) {
         ),
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
         Err(e) => {
-            info!("表のセッションシークレットをファイルに書けませんでした（表の鍵で動きます）: {e}")
+            warn!("表のセッションシークレットをファイルに書けませんでした（表の鍵で動きます）: {e}")
         }
     }
 }
@@ -375,8 +377,8 @@ pub async fn resolve_shared(
                 })
             }
             None => {
-                warn!(
-                    "セッションシークレットの表に届かず（{reason}）、ファイルもありません。一時キーを使用します\
+                error!(
+                    "セッションシークレットの表に届かず（{reason}）、ファイルもありません。一時キーで動きます\
                      （再起動でセッションが失効します。Postgres に届くようになったら管理画面を起こし直してください）。"
                 );
                 Ok(Shared {

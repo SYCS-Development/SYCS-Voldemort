@@ -105,7 +105,7 @@ echo "5. ログインしていなければ /admin/login へ送る"
 if docker exec "$NAME" sh -c 'test -e /app/data/.admin_session_secret'; then
     fail "Postgres に届かないのに、秘密鍵のファイルを作った（あとで表の鍵と食い違う）"
 fi
-docker exec "$NAME" sh -c 'grep -q "一時キーを使用します" /app/data/logs/admin.log' || fail "admin.log に、その場限りの鍵の警告が無い"
+docker exec "$NAME" sh -c 'grep -q "一時キーで動きます" /app/data/logs/admin.log' || fail "admin.log に、その場限りの鍵の警告が無い"
 docker exec "$NAME" sh -c 'grep -q "管理画面を起動します" /app/data/logs/admin.log' || fail "admin.log に起動の行が無い"
 [ "$(docker exec "$NAME" date +%Z)" = "JST" ] || fail "コンテナの時刻が JST でない（tzdata が無い？）"
 echo "6. Postgres に届かなければ秘密鍵はその場限り（ファイルを作らない）。ログを SETTINGS_DIR に書く（JST）"

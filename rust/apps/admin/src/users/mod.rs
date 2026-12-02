@@ -36,7 +36,7 @@ use std::sync::Arc;
 use axum::http::Method;
 use chrono::{DateTime, Utc};
 use serde_json::{Map, Value};
-use tracing::warn;
+use tracing::debug;
 
 use crate::app::{AdminApp, Reply, Req, handler};
 use crate::errors::{Crash, Failure};
@@ -352,7 +352,7 @@ pub async fn list_states(app: Arc<AdminApp>, req: Req) -> Result<Reply, Failure>
     let rows = match (guild_id.get(), offset.get()) {
         (Some(guild), Some(skip)) => users.list(guild, keyword, limit, skip).await?,
         _ => {
-            warn!("利用者の状態の一覧: ID か飛ばす数が大きすぎます（行は空）");
+            debug!("利用者の状態の一覧: ID か飛ばす数が大きすぎます（行は空で返します）");
             Vec::new()
         }
     };
@@ -399,7 +399,7 @@ pub async fn user_detail(app: Arc<AdminApp>, req: Req) -> Result<Reply, Failure>
     let detail = match (guild_id.get(), user_id.get()) {
         (Some(guild), Some(user)) => app.users().detail(guild, user, event_limit).await?,
         _ => {
-            warn!("利用者の状態の詳細: ID が大きすぎます（記録が無い扱い）");
+            debug!("利用者の状態の詳細: ID が大きすぎます（記録が無い扱いで返します）");
             None
         }
     };

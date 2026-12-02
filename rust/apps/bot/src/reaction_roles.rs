@@ -150,10 +150,10 @@ pub async fn apply(cache: &Cache, http: &Http, settings: &SettingsCache, event: 
     match decide(snapshot.guild(guild_id.get()), &roles, message_id, emoji) {
         Decision::NotWatched => {}
         Decision::NoRoleFor(key) => {
-            debug!(message_id, key, "[reaction_role] 割り当ての無い絵文字");
+            debug!(message_id, key, "割り当ての無い絵文字なので何もしません");
         }
         Decision::MissingRole(role_id) => warn!(
-            "[reaction_role] 設定されたロールが見つかりません guild={guild_id} role_id={role_id}"
+            "設定されたロールが見つかりません（ロールは変えません） guild={guild_id} role_id={role_id}"
         ),
         Decision::Role(role_id, role_name) => {
             let result = match change {
@@ -173,12 +173,14 @@ pub async fn apply(cache: &Cache, http: &Http, settings: &SettingsCache, event: 
             };
             match (result, change) {
                 (Ok(()), Change::Add) => {
-                    info!("[reaction_role] add role={role_name} user={user_tag}")
+                    info!("リアクションロールを付けました role={role_name} user={user_tag}")
                 }
                 (Ok(()), Change::Remove) => {
-                    info!("[reaction_role] remove role={role_name} user={user_tag}")
+                    info!("リアクションロールを外しました role={role_name} user={user_tag}")
                 }
-                (Err(e), _) => warn!("[reaction_role] {change:?} のロールの変更に失敗: {e}"),
+                (Err(e), _) => {
+                    warn!("{change:?} のロールの変更に失敗しました（この 1 件は諦めます）: {e}")
+                }
             }
         }
     }

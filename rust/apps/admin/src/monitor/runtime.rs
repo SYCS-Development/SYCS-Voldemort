@@ -45,7 +45,7 @@ use serde_json::Value;
 use sqlx::PgPool;
 use sqlx::postgres::PgConnection;
 use tokio::sync::mpsc;
-use tracing::warn;
+use tracing::{debug, warn};
 
 use crate::errors::Crash;
 use crate::metrics::{INCIDENT_MAX_LINES, INCIDENTS_FILE, IncidentSink};
@@ -440,11 +440,11 @@ pub async fn incidents_text(
             Ok(Ok(lines)) if !lines.is_empty() => return Ok(Some(join_lines(&lines))),
             Ok(Ok(_)) => {}
             Ok(Err(e)) => {
-                warn!(
+                debug!(
                     "インシデントを受け渡しの DB から読めませんでした（ファイルを読みます）: {e}"
                 );
             }
-            Err(_) => warn!(
+            Err(_) => debug!(
                 "インシデントを受け渡しの DB から読むのに時間がかかりすぎました（ファイルを読みます）"
             ),
         }
@@ -476,13 +476,13 @@ pub async fn latest_backup(store: Option<&RuntimeStore>) -> Option<String> {
     match tokio::time::timeout(READ_TIMEOUT, store.latest_backup()).await {
         Ok(Ok(found)) => found,
         Ok(Err(e)) => {
-            warn!(
+            debug!(
                 "バックアップの結果を受け渡しの DB から読めませんでした（ファイルを読みます）: {e}"
             );
             None
         }
         Err(_) => {
-            warn!(
+            debug!(
                 "バックアップの結果を受け渡しの DB から読むのに時間がかかりすぎました（ファイルを読みます）"
             );
             None
@@ -499,10 +499,10 @@ pub fn spawn_incident_writer(store: Arc<RuntimeStore>) -> IncidentSink {
             match tokio::time::timeout(WRITE_TIMEOUT, store.append_incident(&line)).await {
                 Ok(Ok(())) => {}
                 Ok(Err(e)) => warn!(
-                    "インシデントを受け渡しの DB に書けませんでした（ファイルには書いてあります）: {e}"
+                    "インシデントを受け渡しの DB に書けませんでした（DB へは書かずに次へ進みます。ファイルには書いてあります）: {e}"
                 ),
                 Err(_) => warn!(
-                    "インシデントを受け渡しの DB に書くのに時間がかかりすぎました（ファイルには書いてあります）"
+                    "インシデントを受け渡しの DB に書くのに時間がかかりすぎました（DB へは書かずに次へ進みます。ファイルには書いてあります）"
                 ),
             }
         }

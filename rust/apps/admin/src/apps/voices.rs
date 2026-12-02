@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use serde_json::Value;
 use sycs_core::env::Env;
-use tracing::error;
+use tracing::warn;
 
 use crate::auth;
 use crate::python;
@@ -83,7 +83,10 @@ impl Voices {
         let response = match sent {
             Ok(response) => response,
             Err(e) => {
-                error!("[TTS] fetch_voices error: {}", e.without_url());
+                warn!(
+                    "読み上げの声の一覧を取れませんでした（声の選択肢は空にします）: {}",
+                    e.without_url()
+                );
                 return Vec::new();
             }
         };
@@ -98,14 +101,17 @@ impl Voices {
         let body = match response.bytes().await {
             Ok(body) => body,
             Err(e) => {
-                error!("[TTS] fetch_voices error: {}", e.without_url());
+                warn!(
+                    "読み上げの声の一覧を取れませんでした（声の選択肢は空にします）: {}",
+                    e.without_url()
+                );
                 return Vec::new();
             }
         };
         match auth::aiohttp_json(status, content_type.as_deref(), &body) {
             Ok(data) => voice_names(&data),
             Err(e) => {
-                error!("[TTS] fetch_voices error: {e}");
+                warn!("読み上げの声の一覧を読めませんでした（声の選択肢は空にします）: {e}");
                 Vec::new()
             }
         }

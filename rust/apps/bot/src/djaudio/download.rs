@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Map, Value};
 use sycs_core::url_safety::hostname_of;
 use tokio::sync::Mutex;
-use tracing::{error, info, warn};
+use tracing::{debug, error, info, warn};
 
 use crate::commands::settings::python_truthy;
 use crate::python_chars::{self, Class};
@@ -222,7 +222,7 @@ pub fn load_info_json(mp3: &Path) -> Result<Option<Value>, String> {
     let bytes = match std::fs::read(&path) {
         Ok(bytes) => bytes,
         Err(e) => {
-            warn!("info.json の読み込みに失敗しました: {e}");
+            warn!("info.json を読めませんでした（題はファイル名にして続けます）: {e}");
             return Ok(None);
         }
     };
@@ -231,7 +231,7 @@ pub fn load_info_json(mp3: &Path) -> Result<Option<Value>, String> {
     match serde_json::from_str(&text) {
         Ok(value) => Ok(Some(value)),
         Err(e) => {
-            warn!("info.json の読み込みに失敗しました: {e}");
+            warn!("info.json を読めませんでした（題はファイル名にして続けます）: {e}");
             Ok(None)
         }
     }
@@ -352,7 +352,10 @@ impl SoundCloudIds {
             if !force && state.0.as_deref() == Some(env) {
                 return state.0.clone();
             }
-            info!("SOUNDCLOUD_CLIENT_ID 環境変数を使用: {}…", head(env, 8));
+            info!(
+                "SoundCloud の client_id は環境変数 SOUNDCLOUD_CLIENT_ID のものを使います: {}…",
+                head(env, 8)
+            );
             *state = (Some(env.to_string()), Some(Instant::now()));
             return state.0.clone();
         }
@@ -363,7 +366,7 @@ impl SoundCloudIds {
             return state.0.clone();
         }
         info!(
-            "SoundCloud client_id を動的取得中 (force={})...",
+            "SoundCloud の client_id をページから取りに行きます (force={})",
             python_bool(force)
         );
         let found = scrape_client_id(&tools.soundcloud_page).await;
@@ -476,16 +479,19 @@ pub async fn scrape_client_id(page: &str) -> Option<String> {
     let html = match async { client.get(page).send().await?.text().await }.await {
         Ok(html) => html,
         Err(e) => {
-            error!("SoundCloud HTML fetch に失敗: {e}");
+            warn!("SoundCloud のページを取れませんでした（client_id はページから取れません）: {e}");
             return None;
         }
     };
-    info!("SoundCloud HTML 取得: len={}", html.chars().count());
+    debug!(
+        "SoundCloud のページを取りました: len={}",
+        html.chars().count()
+    );
     let urls = script_urls(&html);
-    info!("スクリプト URL {} 件発見", urls.len());
+    debug!("スクリプトの URL が {} 件ありました", urls.len());
     if urls.is_empty() {
-        error!(
-            "SoundCloud HTML にスクリプト URL がない (先頭500文字: {})",
+        warn!(
+            "SoundCloud のページにスクリプトの URL がありませんでした（client_id は取れません） (先頭500文字: {})",
             head(&html, 500)
         );
         return None;
@@ -494,15 +500,18 @@ pub async fn scrape_client_id(page: &str) -> Option<String> {
         match async { client.get(url).send().await?.text().await }.await {
             Ok(js) => {
                 if let Some(id) = find_client_id(&js) {
-                    info!("aiohttp scraper で client_id 取得成功: {}…", head(&id, 8));
+                    info!(
+                        "SoundCloud の client_id をページから取り直しました: {}…",
+                        head(&id, 8)
+                    );
                     return Some(id);
                 }
             }
-            Err(e) => warn!("スクリプト fetch 失敗 [{url}]: {e}"),
+            Err(e) => warn!("スクリプトを取れませんでした（次のスクリプトを見ます） [{url}]: {e}"),
         }
     }
-    error!(
-        "全スクリプトに client_id パターンが見つからなかった (試行 {} 件)",
+    warn!(
+        "どのスクリプトにも client_id が見つかりませんでした（client_id は取れません） (試行 {} 件)",
         urls.len().min(12)
     );
     None
@@ -520,30 +529,37 @@ pub async fn download_as_mp3(
 ) -> Result<Vec<PathBuf>, String> {
     let (mut code, mut err) = run_ytdlp(tools, url, output_dir, None).await?;
     if code != 0 && err.contains(SOUNDCLOUD_CLIENT_ID_ERROR) && is_soundcloud_url(url) {
-        error!("SoundCloud client_id エラーを検知。動的取得を試みる [{url}]");
+        warn!(
+            "SoundCloud の client_id のエラーです（client_id を取り直して、もう一度落とします） [{url}]"
+        );
         let id = ids.fetch(tools, false).await;
         match &id {
             Some(id) => {
-                error!(
-                    "client_id 取得成功 ({}…)。リトライ開始 [{url}]",
+                info!(
+                    "client_id を取れました ({}…)。もう一度落とします [{url}]",
                     head(id, 8)
                 );
                 (code, err) = run_ytdlp(tools, url, output_dir, Some(id)).await?;
             }
-            None => error!("client_id 取得失敗。リトライ不可 [{url}]"),
+            None => warn!("client_id を取れませんでした（取り直さずに失敗にします） [{url}]"),
         }
         if code != 0 && err.contains(SOUNDCLOUD_CLIENT_ID_ERROR) {
-            error!("client_id 指定でもエラー継続。強制再取得を試みる [{url}]");
+            warn!(
+                "client_id を指定してもエラーが続きます（client_id を強制的に取り直します） [{url}]"
+            );
             let fresh = ids.fetch(tools, true).await;
             if let Some(fresh) = fresh.filter(|f| Some(f) != id.as_ref()) {
-                error!("新 client_id ({}…) で最終リトライ [{url}]", head(&fresh, 8));
+                info!(
+                    "新しい client_id ({}…) で最後にもう一度落とします [{url}]",
+                    head(&fresh, 8)
+                );
                 (code, err) = run_ytdlp(tools, url, output_dir, Some(&fresh)).await?;
             }
         }
     }
     if code != 0 {
         let tail = last_chars(&err, 400);
-        error!("yt-dlp エラー [{url}]: {tail}");
+        warn!("yt-dlp で落とせませんでした（この URL は失敗にします） [{url}]: {tail}");
         return Err(tail);
     }
     mp3_files(output_dir)

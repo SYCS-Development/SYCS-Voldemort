@@ -302,7 +302,7 @@ impl ChunkBody {
                 }
                 Err(e) => {
                     warn!(
-                        "DJAudio の配信を途中で切りました token={} {}/{} バイト目: {e}",
+                        "DJAudio の塊を読めず、配信を途中で切りました（残りは送りません） token={} {}/{} バイト目: {e}",
                         body.token, at, body.end
                     );
                     Some((Err(e), None))
@@ -543,12 +543,15 @@ impl App {
                     }
                     Ok(Ok(None)) => {}
                     Ok(Err(e)) => {
-                        warn!("DJAudio の置き場（DB）に届きません token={token}: {e}");
+                        warn!(
+                            "DJAudio の置き場（DB）に届きません（古い置き場を見ます） token={}: {e}",
+                            sycs_core::log::short_secret(token)
+                        );
                         db_down = true;
                     }
                     Err(_) => {
                         warn!(
-                            "DJAudio の置き場（DB）が {} 秒で答えませんでした token={token}",
+                            "DJAudio の置き場（DB）が {} 秒で答えませんでした（古い置き場を見ます） token={token}",
                             DB_LOOKUP_TIMEOUT.as_secs()
                         );
                         db_down = true;
@@ -559,7 +562,7 @@ impl App {
         match tokio::task::spawn_blocking(move || self.respond_with(&request, db_down)).await {
             Ok(reply) => Answer::Whole(reply),
             Err(e) => {
-                error!("配信の処理が途中で止まりました: {e}");
+                error!("配信の処理が途中で落ちました（500 を返します）: {e}");
                 Answer::Whole(Reply {
                     status: 500,
                     headers: vec![("content-type", "text/plain; charset=utf-8".to_string())],
@@ -601,7 +604,7 @@ impl App {
                 // 数えない（Python の metrics_middleware も、例外のときは数える前に抜ける）。
                 self.metrics.record_exception(crash.kind);
                 error!(
-                    "Request failed method={} path={path} root={} detail={}",
+                    "要求の処理で拾えなかった失敗が起きました（500 を返します） method={} path={path} root={} detail={}",
                     request.method, crash.kind, crash.message
                 );
                 error_reply(request, path, 500, page::SERVER_ERROR, None, None)
@@ -635,8 +638,8 @@ impl App {
         if entry.guild_id != guild_id {
             if !info {
                 // リンクを別のサーバーへ転送されたとき。期限切れとは別に、ログに残す。
-                warn!(
-                    "guild_id 不一致: URL={guild_id} meta={} token={token}",
+                info!(
+                    "別のサーバーの URL で開かれたので断りました（403 を返します） URL={guild_id} meta={} token={token}",
                     entry.guild_id
                 );
             }
@@ -709,7 +712,10 @@ impl App {
                 &format!("bytes {start}-{}/{size}", end - 1),
             );
         }
-        info!("配信: guild={guild_id} token={token} → {name}（DB {start}-{end}/{size}）");
+        info!(
+            "配信: guild={guild_id} token={} → {name}（DB {start}-{end}/{size}）",
+            sycs_core::log::short_secret(token)
+        );
         let head = self.finish(request, path, Ok(head));
         if start == end {
             return Answer::Whole(head);
@@ -788,8 +794,8 @@ impl App {
         };
         if !same_guild(&meta, guild_id) {
             // リンクを別のサーバーへ転送されたとき。期限切れとは別に、ログに残す。
-            warn!(
-                "guild_id 不一致: URL={guild_id} meta={} token={token}",
+            info!(
+                "別のサーバーの URL で開かれたので断りました（403 を返します） URL={guild_id} meta={} token={token}",
                 python::str_of(meta.get("guild_id"))
             );
             return Ok(http_exception(
@@ -811,7 +817,10 @@ impl App {
         };
         let name = download_name(meta.get("filename"), token, extension)?;
         check_regular_file(&payload)?;
-        info!("配信: guild={guild_id} token={token} → {name}");
+        info!(
+            "配信: guild={guild_id} token={} → {name}",
+            sycs_core::log::short_secret(token)
+        );
         Ok(file_reply(token, extension, &name))
     }
 

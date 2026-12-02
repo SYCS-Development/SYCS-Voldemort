@@ -758,7 +758,7 @@ pub fn bypass_reason(
 pub fn log_bypass(guild_id: u64, user_id: u64, reason: &str, route: &str) {
     info!(
         guild_id,
-        user_id, "[SECURITY] 検査を飛ばしました（{reason}） 経路={route}"
+        user_id, "検査を飛ばしました（{reason}） 経路={route}"
     );
 }
 
@@ -908,7 +908,7 @@ pub async fn remove_role(
     if http_status(&e) == Some(StatusCode::FORBIDDEN) {
         return Err(StripFailure::Forbidden);
     }
-    tracing::error!("[SECURITY] strip roles failed: {e}");
+    warn!("ロールを剥がせませんでした（残りは剥がさず、結果をログチャンネルに出します）: {e}");
     Err(StripFailure::Failed(e.to_string()))
 }
 
@@ -936,7 +936,7 @@ pub async fn timeout_member(
     if http_status(&e) == Some(StatusCode::FORBIDDEN) {
         return Err(StripFailure::Forbidden);
     }
-    tracing::error!("[SECURITY] timeout failed: {e}");
+    warn!("タイムアウトできませんでした（結果をログチャンネルに出します）: {e}");
     Err(StripFailure::Failed(e.to_string()))
 }
 
@@ -1033,7 +1033,7 @@ pub async fn act_on_vc_raid(
         let user_id = target.user_id;
         let roles = &target.roles;
         let done = punish(sink.http, guild_id, user_id, roles, use_timeout, seconds).await;
-        warn!(%guild_id, %user_id, ?done, "[SECURITY] VCレイド検出");
+        warn!(%guild_id, %user_id, ?done, "VCレイドを検出して措置しました");
         let fields = vc_raid_fields(channel_id, &done);
         let sent = log_channel::log_action(
             sink,
@@ -1046,7 +1046,7 @@ pub async fn act_on_vc_raid(
         )
         .await;
         if let Err(e) = sent {
-            warn!(%guild_id, "VCレイドのログを送れませんでした: {e}");
+            warn!(%guild_id, "VCレイドのログを送れませんでした（送らずに続けます）: {e}");
         }
     }
 }

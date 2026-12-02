@@ -950,9 +950,9 @@ impl Recorder {
         tx.commit().await?;
         *ready = true;
         if force {
-            warn!("User state DB self-heal completed (force recheck).");
+            info!("利用者の状態の表を作り直しました（自己修復。このまま続けます）");
         } else {
-            info!("User state DB initialized.");
+            info!("利用者の状態の表を用意しました");
         }
         Ok(())
     }
@@ -970,13 +970,15 @@ impl Recorder {
         now: DateTime<Utc>,
     ) {
         if let Err(e) = self.ensure_tables(false).await {
-            error!("[user_state_service] 表を用意できませんでした: {e}");
+            error!("利用者の状態の表を用意できませんでした（この 1 件は記録しません）: {e}");
             return;
         }
         let write = plan(event, guild_settings, now);
         // 掃除は付随の処理。ここで止まると、掃除が失敗している間じゅう BAN も入退室も 1 件も残らない。
         if let Err(e) = self.cleanup_if_needed(write.at).await {
-            error!("[user_state_service] retention cleanup failed: {e}");
+            warn!(
+                "利用者の状態の保管期間の掃除に失敗しました（記録は続け、掃除は次の機会にやり直します）: {e}"
+            );
         }
         for attempt in 0..2 {
             match self.write(&write).await {
@@ -986,7 +988,7 @@ impl Recorder {
                         continue;
                     }
                     error!(
-                        "[user_state_service] failed to record event guild_id={} user_id={} event_type={}: {e}",
+                        "利用者の状態を記録できませんでした（この 1 件は失われます） guild_id={} user_id={} event_type={}: {e}",
                         write.guild_id, write.user_id, write.event_type
                     );
                     return;
@@ -1096,11 +1098,11 @@ impl Recorder {
         if !is_repairable(error) {
             return false;
         }
-        warn!("[user_state_service] {context} failed with DB error. trying self-heal: {error}");
+        warn!("{context} で DB の誤りが出ました（表を確かめ直して、もう一度やります）: {error}");
         match self.ensure_tables(true).await {
             Ok(()) => true,
             Err(e) => {
-                error!("[user_state_service] DB self-heal failed at {context}: {e}");
+                error!("{context} の自己修復に失敗しました（やり直さずに諦めます）: {e}");
                 false
             }
         }
@@ -1155,7 +1157,9 @@ where
                     return Some(hit.clone());
                 }
             }
-            Err(e) => debug!("[BOT_SETUP] audit log lookup failed target={target} err={e}"),
+            Err(e) => debug!(
+                "監査ログを読めませんでした（間をおいて読み直します） target={target} err={e}"
+            ),
         }
         if attempt < retries {
             tokio::time::sleep(retry_delay).await;

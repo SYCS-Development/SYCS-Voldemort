@@ -16,7 +16,7 @@ use songbird::Songbird;
 use songbird::events::{Event, EventContext, EventHandler, TrackEvent};
 use songbird::input::Input;
 use tokio::sync::oneshot;
-use tracing::{error, info, warn};
+use tracing::{info, warn};
 
 use crate::tts_voice::{BoxFuture, VoiceOut};
 
@@ -78,7 +78,7 @@ impl SongbirdOut {
             }
         }
         if !self.is_voice(guild, vc) {
-            warn!("[voice] vc_channel_id={vc} が見つからないか VC ではありません");
+            warn!("vc_channel_id={vc} が見つからないか VC ではありません（つなぎません）");
             return false;
         }
         // 既に別の VC に居れば、songbird が移る。切れた接続は張り直す。
@@ -89,7 +89,7 @@ impl SongbirdOut {
         {
             Ok(_) => true,
             Err(e) => {
-                error!("[voice] 接続エラー guild={guild}: {e}");
+                warn!("VC につなげませんでした guild={guild}: {e}");
                 false
             }
         }
@@ -184,9 +184,9 @@ impl VoiceOut for SongbirdOut {
                 return;
             }
             match self.manager.remove(GuildId::new(guild)).await {
-                Ok(()) => info!("[voice] 切断しました guild={guild}"),
+                Ok(()) => info!("VC から切断しました guild={guild}"),
                 Err(e) => warn!(
-                    "[voice] guild={guild} 切断に失敗しました（管理外の接続が残っている可能性）: {e}"
+                    "guild={guild} VC からの切断に失敗しました（管理外の接続が残っている可能性）: {e}"
                 ),
             }
         })

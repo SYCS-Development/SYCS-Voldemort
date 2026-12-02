@@ -333,13 +333,13 @@ fn child<'a, 'input>(
 /// RSS のバイト列から記事の一覧を作る。読めなければ空。Python の `_parse_rss`。
 pub fn parse_rss(raw: &[u8]) -> Vec<Article> {
     let Some(text) = decode_xml(raw) else {
-        error!("[news_service] RSS parse error: 読めない文字コードです");
+        warn!("ニュースの RSS が読めない文字コードでした（記事なしとして返します）");
         return Vec::new();
     };
     let doc = match roxmltree::Document::parse(&text) {
         Ok(doc) => doc,
         Err(e) => {
-            error!("[news_service] RSS parse error: {e}");
+            warn!("ニュースの RSS を XML として読めませんでした（記事なしとして返します）: {e}");
             return Vec::new();
         }
     };
@@ -481,7 +481,7 @@ impl News {
         let raw = match sent {
             Ok(response) if response.status().as_u16() != 200 => {
                 warn!(
-                    "[news_service] RSS fetch status={} query={query}",
+                    "ニュースの RSS が {} を返しました（記事なしとして返します） query={query}",
                     response.status().as_u16()
                 );
                 return Vec::new();
@@ -489,12 +489,16 @@ impl News {
             Ok(response) => match response.bytes().await {
                 Ok(raw) => raw,
                 Err(e) => {
-                    error!("[news_service] RSS fetch error query={query}: {e}");
+                    warn!(
+                        "ニュースの RSS を取れませんでした（記事なしとして返します） query={query}: {e}"
+                    );
                     return Vec::new();
                 }
             },
             Err(e) => {
-                error!("[news_service] RSS fetch error query={query}: {e}");
+                warn!(
+                    "ニュースの RSS を取れませんでした（記事なしとして返します） query={query}: {e}"
+                );
                 return Vec::new();
             }
         };
@@ -502,7 +506,7 @@ impl News {
         tokio::task::spawn_blocking(move || parse_rss(&raw))
             .await
             .unwrap_or_else(|e| {
-                error!("[news_service] RSS parse error: {e}");
+                error!("ニュースの RSS を読む処理が落ちました（記事なしとして返します）: {e}");
                 Vec::new()
             })
     }
@@ -528,7 +532,10 @@ impl News {
         {
             Ok(response) => response,
             Err(e) => {
-                warn!("[news_service] summarize failed url={}: {e}", article.link);
+                warn!(
+                    "ニュースの要約を作れませんでした（要約なしで送ります） url={}: {e}",
+                    article.link
+                );
                 return String::new();
             }
         };

@@ -610,7 +610,9 @@ pub async fn dispatch(deps: &Deps<'_>, command: &CommandInteraction) {
     let outcome = match route(&path) {
         Some(route) => run(deps, route, command, options).await,
         None => {
-            warn!("[CMD] /{path} {who} まだ移していないコマンドです");
+            warn!(
+                "/{path} {who} まだ移していないコマンドです（移していないことを返事で知らせます）"
+            );
             Ok((Reply::ephemeral(reply::NOT_PORTED), None))
         }
     };
@@ -624,7 +626,7 @@ pub async fn dispatch(deps: &Deps<'_>, command: &CommandInteraction) {
     }
     let mut unsent = None;
     if let Err(e) = respond(deps.http, command, reply).await {
-        warn!("[CMD] /{path} {who} 返事を送れませんでした: {e}");
+        warn!("/{path} {who} 返事を送れませんでした（失敗の知らせを送り直します）: {e}");
         unsent = Some(format!("返事を送れませんでした: {e}"));
     }
     // 中身は済んだのに返事を送れなかったとき（本文が 2000 文字を超えた、など）は、Python と同じく
@@ -632,10 +634,11 @@ pub async fn dispatch(deps: &Deps<'_>, command: &CommandInteraction) {
     let failure = match (failure, unsent) {
         (None, Some(e)) => {
             let ms = started.elapsed().as_millis();
-            error!("{}", activity::failed_line(&path, &who, ms, &e));
+            // 中身は済んでいて、返事だけを送れなかった（時間切れ・2000 文字超えなど）。その 1 件を諦めるだけ。
+            warn!("{}", activity::failed_line(&path, &who, ms, &e));
             let fallback = Reply::ephemeral(reply::FAILED);
             if let Err(e) = respond(deps.http, command, fallback).await {
-                warn!("[CMD] /{path} {who} 失敗の知らせも送れませんでした: {e}");
+                warn!("/{path} {who} 失敗の知らせも送れませんでした（諦めます）: {e}");
             }
             Some(e)
         }
@@ -720,14 +723,16 @@ pub async fn component(deps: &Deps<'_>, interaction: &ComponentInteraction) {
                 }
                 Err(e) => {
                     // 画面は残す（もう一度「確定」を押せる。Python も、書けなかったときは View を止めない）。
-                    error!("[CMD] 選択の確定で設定を書けませんでした guild={guild}: {e}");
+                    error!(
+                        "選択の確定で設定を書けませんでした（画面は残すので、もう一度確定できます） guild={guild}: {e}"
+                    );
                     say(reply::FAILED)
                 }
             }
         }
     };
     if let Err(e) = interaction.create_response(deps.http, response).await {
-        warn!("[CMD] 選択の画面への応答を送れませんでした: {e}");
+        warn!("選択の画面への応答を送れませんでした（諦めます）: {e}");
     }
 }
 

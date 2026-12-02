@@ -146,7 +146,7 @@ impl IncidentSink {
     pub fn send(&self, line: &str) {
         if let Err(e) = self.sender.try_send(line.to_string()) {
             warn!(
-                "インシデントを受け渡しの DB へ送れませんでした（ファイルには書いてあります）: {e}"
+                "インシデントを受け渡しの DB へ送れませんでした（DB へは送らずに捨てます。ファイルには書いてあります）: {e}"
             );
         }
     }
@@ -231,7 +231,7 @@ impl Incidents {
         let line = python::dumps(&value, python::COMPACT);
         if let Err(e) = self.append(&line) {
             warn!(
-                "インシデントを書けませんでした（{}）: {e}",
+                "インシデントをファイルに書けませんでした（受け渡しの DB へは送ります） {}: {e}",
                 self.file().display()
             );
         }

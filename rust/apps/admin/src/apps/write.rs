@@ -29,7 +29,7 @@
 use std::sync::Arc;
 
 use serde_json::{Map, Value};
-use tracing::{error, warn};
+use tracing::{error, info};
 
 use crate::app::{AdminApp, Reply, Req};
 use crate::apps::guild_data;
@@ -245,7 +245,7 @@ pub async fn save_app(app: Arc<AdminApp>, req: Req, site: Arc<Site>) -> Result<R
             Ok(_) => saved.push(Value::String(key)),
             Err(crash) => {
                 error!(
-                    "設定の保存に失敗 panel={} field={key}: {}: {}",
+                    "設定を保存できませんでした（画面に失敗を返します） panel={} field={key}: {}: {}",
                     panel.id, crash.kind, crash.message
                 );
                 let message = format!("保存できませんでした（{}）", crash.message);
@@ -314,7 +314,7 @@ pub async fn add_item(app: Arc<AdminApp>, req: Req, site: Arc<Site>) -> Result<R
         Ok(returned) => returned,
         Err(crash) => {
             error!(
-                "一覧への追加に失敗 panel={} collection={}: {}: {}",
+                "一覧に追加できませんでした（画面に失敗を返します） panel={} collection={}: {}: {}",
                 panel.id, collection.key, crash.kind, crash.message
             );
             let message = format!("追加できませんでした（{}）", crash.message);
@@ -360,7 +360,7 @@ pub async fn update_item(app: Arc<AdminApp>, req: Req, site: Arc<Site>) -> Resul
     };
     if let Err(crash) = run(panels, plan).await {
         error!(
-            "一覧の更新に失敗 panel={} collection={}: {}: {}",
+            "一覧を更新できませんでした（画面に失敗を返します） panel={} collection={}: {}: {}",
             panel.id, collection.key, crash.kind, crash.message
         );
         let message = format!("更新できませんでした（{}）", crash.message);
@@ -392,7 +392,7 @@ pub async fn remove_item(app: Arc<AdminApp>, req: Req, site: Arc<Site>) -> Resul
     };
     if let Err(crash) = run(panels, plan).await {
         error!(
-            "一覧からの削除に失敗 panel={} collection={}: {}: {}",
+            "一覧から削除できませんでした（画面に失敗を返します） panel={} collection={}: {}: {}",
             panel.id, collection.key, crash.kind, crash.message
         );
         let message = format!("削除できませんでした（{}）", crash.message);
@@ -440,8 +440,8 @@ pub async fn delete_guild_data(
         return Err(HttpError::with_detail(403, NOT_ADMIN).into());
     }
     let removed = guild_data::delete_guild_data(site.panels(), &guild_id).await?;
-    warn!(
-        "サーバーのデータを削除 guild={guild_id} user={user_id} 設定={} 履歴={} 現在状態={}",
+    info!(
+        "管理画面からサーバーのデータを削除しました guild={guild_id} user={user_id} 設定={} 履歴={} 現在状態={}",
         removed.settings, removed.events, removed.states
     );
     let removed = object(vec![

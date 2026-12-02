@@ -39,7 +39,7 @@ use std::time::Instant;
 
 use axum::http::Method;
 use serde_json::{Map, Value, json};
-use tracing::warn;
+use tracing::info;
 
 use crate::app::{AdminApp, Reply, Req, handler};
 use crate::errors::{Crash, Failure, HttpError};
@@ -340,9 +340,10 @@ impl SqlEditor {
         }
     }
 
-    /// 監査の記録（`logger.warning("SQL実行 …")`）を残す。テストが、記録が必ず残ることを確かめるために、控えも取る。
+    /// 監査の記録（Python は `logger.warning("SQL実行 …")`。利用の記録なので INFO）を残す。テストが、記録が必ず
+    /// 残ることを確かめるために、控えも取る。
     pub fn audit(&self, message: &str) {
-        warn!("{message}");
+        info!("{message}");
         let mut log = self
             .audit_log
             .lock()

@@ -143,7 +143,9 @@ impl ChannelCache {
         {
             Ok(answer) => answer,
             Err(e) => {
-                warn!("チャンネル一覧の取得に失敗 guild_id={guild_id}: {e}");
+                warn!(
+                    "チャンネル一覧を取れませんでした（前に取った一覧を出します） guild_id={guild_id}: {e}"
+                );
                 return stale();
             }
         };
@@ -155,13 +157,17 @@ impl ChannelCache {
                 .unwrap_or_else(PoisonError::into_inner)
                 .cooldown
                 .insert(guild_id.to_string(), until);
-            warn!("チャンネル一覧がレート制限されました guild_id={guild_id}: {wait:.0}秒待ちます");
+            warn!(
+                "チャンネル一覧がレート制限されました（{wait:.0} 秒は前に取った一覧を出します） guild_id={guild_id}"
+            );
             return stale();
         }
         let data = match answer.json {
             Ok(data) => data,
             Err(e) => {
-                warn!("チャンネル一覧の取得に失敗 guild_id={guild_id}: {e}");
+                warn!(
+                    "チャンネル一覧の答えを読めませんでした（前に取った一覧を出します） guild_id={guild_id}: {e}"
+                );
                 return stale();
             }
         };
@@ -367,7 +373,7 @@ pub async fn guild_roles(discord: &Discord, guild_id: &str) -> Vec<Value> {
     match sorted {
         Ok(roles) => roles,
         Err(e) => {
-            warn!("ロール一覧の取得に失敗 guild_id={guild_id}: {e}");
+            warn!("ロール一覧を取れませんでした（選択肢は空にします） guild_id={guild_id}: {e}");
             Vec::new()
         }
     }
@@ -442,7 +448,7 @@ impl Choices {
             };
             let items = result.unwrap_or_else(|e| {
                 warn!(
-                    "選択肢の取得に失敗しました source={} guild={guild_id}: {e}",
+                    "選択肢を取れませんでした（その選択肢は空にします） source={} guild={guild_id}: {e}",
                     source.as_str()
                 );
                 Vec::new()

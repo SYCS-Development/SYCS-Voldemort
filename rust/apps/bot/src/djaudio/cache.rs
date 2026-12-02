@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Map, Value, json};
-use tracing::{info, warn};
+use tracing::{debug, error, info, warn};
 
 use crate::python_chars::{self, Class};
 use crate::python_repr::python_str;
@@ -107,8 +107,9 @@ impl Cache {
     pub fn new(dir: impl Into<PathBuf>) -> Self {
         let dir = dir.into();
         if let Err(e) = std::fs::create_dir_all(&dir) {
-            warn!(
-                "DJAudio のキャッシュの置き場を作れませんでした {}: {e}",
+            // 置き場が無いと、DJAudio はファイルを置けず使えない（人が直すまで続く）。
+            error!(
+                "DJAudio のキャッシュの置き場を作れませんでした（DJAudio は保存に失敗し続けます） {}: {e}",
                 dir.display()
             );
         }
@@ -149,7 +150,7 @@ impl Cache {
             "expires_at": expires_at,
         });
         self.write_meta(token, &meta)?;
-        info!(
+        debug!(
             "キャッシュ登録: {token} guild={} ({safe_title}) TTL={}s",
             entry.guild_id, entry.ttl
         );
@@ -178,7 +179,10 @@ impl Cache {
             self.write_meta(token, &meta)
         })();
         if let Err(e) = outcome {
-            warn!("Discord メッセージ情報の更新失敗 {token}: {e}");
+            warn!(
+                "キャッシュに Discord のメッセージの情報を書き足せませんでした（書き足さずに続けます） {}: {e}",
+                sycs_core::log::short_secret(token)
+            );
         }
     }
 
@@ -207,11 +211,17 @@ impl Cache {
             {
                 Ok(Value::Object(meta)) => meta,
                 Ok(_) => {
-                    warn!("掃除中にエラー {}: 情報が辞書でない", path.display());
+                    warn!(
+                        "掃除で読めない情報がありました（この件は飛ばします） {}: 情報が辞書でない",
+                        path.display()
+                    );
                     continue;
                 }
                 Err(e) => {
-                    warn!("掃除中にエラー {}: {e}", path.display());
+                    warn!(
+                        "掃除で読めない情報がありました（この件は飛ばします） {}: {e}",
+                        path.display()
+                    );
                     continue;
                 }
             };
@@ -220,13 +230,19 @@ impl Cache {
                 Some(Value::Number(n)) => n.as_f64().unwrap_or(f64::INFINITY),
                 Some(Value::Bool(b)) => f64::from(u8::from(*b)),
                 Some(_) => {
-                    warn!("掃除中にエラー {}: 期限が数でない", path.display());
+                    warn!(
+                        "掃除で読めない情報がありました（この件は飛ばします） {}: 期限が数でない",
+                        path.display()
+                    );
                     continue;
                 }
             };
             if now > expires_at {
                 if !meta.contains_key("token") {
-                    warn!("掃除中にエラー {}: 'token'", path.display());
+                    warn!(
+                        "掃除で読めない情報がありました（この件は飛ばします） {}: 'token' が無い",
+                        path.display()
+                    );
                     continue;
                 }
                 expired.push(meta);
@@ -242,10 +258,13 @@ impl Cache {
             match std::fs::remove_file(&path) {
                 Ok(()) => {}
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                Err(e) => warn!("削除失敗 {}: {e}", path.display()),
+                Err(e) => warn!(
+                    "キャッシュのファイルを消せませんでした（残して続けます） {}: {e}",
+                    path.display()
+                ),
             }
         }
-        info!("キャッシュ削除: {token}");
+        debug!("キャッシュ削除: {}", sycs_core::log::short_secret(token));
     }
 
     /// 書きかけのまま残った `*.json.tmp`（5 分より古いもの）を消す。Python の `_cleanup_orphaned_tmp_files`。
@@ -273,11 +292,14 @@ impl Cache {
             match std::fs::remove_file(&path) {
                 Ok(()) => removed += 1,
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => removed += 1,
-                Err(e) => warn!("一時ファイルの削除に失敗 {}: {e}", path.display()),
+                Err(e) => warn!(
+                    "一時ファイルを消せませんでした（次の掃除で消し直します） {}: {e}",
+                    path.display()
+                ),
             }
         }
         if removed > 0 {
-            info!("DJAudio 書き込み中に残った一時ファイル {removed} 件を削除");
+            info!("DJAudio の書き込み中に残った一時ファイルを {removed} 件消しました");
         }
     }
 }

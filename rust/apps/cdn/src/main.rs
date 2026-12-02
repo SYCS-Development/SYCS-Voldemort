@@ -46,7 +46,9 @@ async fn main() -> ExitCode {
     let store = match sycs_core::db::runtime_pool(&env) {
         Ok(pool) => Store::new(pool),
         Err(e) => {
-            error!("受け渡しの DB（RUNTIME_POSTGRES_DB）の接続先が読めません: {e}");
+            error!(
+                "受け渡しの DB（RUNTIME_POSTGRES_DB）の接続先が読めません（起動をやめます）: {e}"
+            );
             return ExitCode::FAILURE;
         }
     };
@@ -66,7 +68,10 @@ async fn main() -> ExitCode {
     let listener = match listen.bind().await {
         Ok(listener) => listener,
         Err(e) => {
-            error!("{}:{} で待ち受けられません: {e}", listen.host, listen.port);
+            error!(
+                "{}:{} で待ち受けられません（起動をやめます）: {e}",
+                listen.host, listen.port
+            );
             return ExitCode::FAILURE;
         }
     };
@@ -76,7 +81,7 @@ async fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(e) => {
-            error!("配信の待ち受けが終わりました: {e}");
+            error!("配信の待ち受けが途中で終わりました（止まります）: {e}");
             ExitCode::FAILURE
         }
     }

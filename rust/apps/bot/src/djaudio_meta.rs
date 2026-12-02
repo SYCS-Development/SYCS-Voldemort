@@ -21,7 +21,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use serde_json::{Map, Value};
-use tracing::{info, warn};
+use tracing::{debug, warn};
 
 use crate::python_repr::{python_repr, python_str, repr_str};
 
@@ -404,17 +404,22 @@ impl Deezer {
         let url = match self.isrc_url(isrc) {
             Ok(u) => u,
             Err(e) => {
-                warn!("Deezer ISRC 検索エラー: {}", e.0);
+                warn!(
+                    "Deezer の ISRC の検索に失敗しました（ISRC では引かずに続けます）: {}",
+                    e.0
+                );
                 return Ok(None);
             }
         };
         match self.get(&url, self.api_timeout).await {
             Err(ClientError(e)) => {
-                warn!("Deezer ISRC 検索エラー: {e}");
+                warn!("Deezer の ISRC の検索に失敗しました（ISRC では引かずに続けます）: {e}");
                 Ok(None)
             }
             Ok((status, None)) => {
-                warn!("Deezer: ISRC={isrc_text} の検索で HTTP {status} エラー");
+                warn!(
+                    "Deezer の ISRC={isrc_text} の検索が HTTP {status} で断られました（ISRC では引かずに続けます）"
+                );
                 Ok(None)
             }
             Ok((_, Some(body))) => {
@@ -432,7 +437,7 @@ impl Deezer {
                     }
                 };
                 if has_error {
-                    info!("Deezer: ISRC={isrc_text} 未登録");
+                    debug!("Deezer: ISRC={isrc_text} は未登録");
                     return Ok(None);
                 }
                 Ok(Some(data))
@@ -457,18 +462,25 @@ impl Deezer {
             let url = match self.search_url(q) {
                 Ok(u) => u,
                 Err(e) => {
-                    warn!("Deezer テキスト検索エラー (q={}): {}", repr_str(q), e.0);
+                    warn!(
+                        "Deezer の文字の検索に失敗しました（次の検索語を試します） (q={}): {}",
+                        repr_str(q),
+                        e.0
+                    );
                     continue;
                 }
             };
             let body = match self.get(&url, self.api_timeout).await {
                 Err(ClientError(e)) => {
-                    warn!("Deezer テキスト検索エラー (q={}): {e}", repr_str(q));
+                    warn!(
+                        "Deezer の文字の検索に失敗しました（次の検索語を試します） (q={}): {e}",
+                        repr_str(q)
+                    );
                     continue;
                 }
                 Ok((status, None)) => {
                     warn!(
-                        "Deezer テキスト検索 HTTP {status} エラー (q={})",
+                        "Deezer の文字の検索が HTTP {status} で断られました（次の検索語を試します） (q={})",
                         repr_str(q)
                     );
                     continue;
@@ -498,7 +510,7 @@ impl Deezer {
                 }
                 if score >= HIGH_SCORE {
                     let title = get(&item, "title").map(python_repr).unwrap_or_default();
-                    info!(
+                    debug!(
                         "Deezer 高精度ヒット (score={score:.2}): q={} → {title}",
                         repr_str(q)
                     );
@@ -509,7 +521,7 @@ impl Deezer {
         match best {
             Some(item) if truthy(&item) && best_score >= MIN_SCORE => {
                 let title = get(&item, "title").map(python_repr).unwrap_or_default();
-                info!("Deezer ベストマッチ採用 (score={best_score:.2}): {title}");
+                debug!("Deezer ベストマッチ採用 (score={best_score:.2}): {title}");
                 Ok(Some(item))
             }
             _ => Ok(None),
@@ -530,18 +542,23 @@ impl Deezer {
         let url = match yarl::parse(url_text) {
             Ok(u) => u,
             Err(e) => {
-                warn!("カバー画像取得エラー: URL={url_text}, {}", e.0);
+                warn!(
+                    "カバー画像を取れませんでした（画像なしで続けます）: URL={url_text}, {}",
+                    e.0
+                );
                 return Ok(None);
             }
         };
         match self.get(&url, self.cover_timeout).await {
             Ok((200, Some(body))) => Ok(Some(body)),
             Ok((status, _)) => {
-                warn!("カバー画像取得エラー: URL={url_text}, HTTP {status}");
+                warn!(
+                    "カバー画像を取れませんでした（画像なしで続けます）: URL={url_text}, HTTP {status}"
+                );
                 Ok(None)
             }
             Err(ClientError(e)) => {
-                warn!("カバー画像取得エラー: URL={url_text}, {e}");
+                warn!("カバー画像を取れませんでした（画像なしで続けます）: URL={url_text}, {e}");
                 Ok(None)
             }
         }
@@ -603,7 +620,7 @@ pub async fn enrich_metadata(
             .await?;
     }
     let Some(data) = data.filter(truthy) else {
-        info!("Deezer: 該当なし ({name})");
+        debug!("Deezer: 該当なし（タグは書きません） ({name})");
         return Ok(false);
     };
     let url = cover_url(&data)?;
@@ -617,15 +634,15 @@ pub async fn enrich_metadata(
         tokio::task::spawn_blocking(move || id3::write_tags(&path, &data, cover.as_deref())).await;
     match written {
         Ok(Ok(())) => {
-            info!("Deezer メタデータ適用完了: {name}");
+            debug!("Deezer のメタデータを書きました: {name}");
             Ok(true)
         }
         Ok(Err(e)) => {
-            warn!("タグ書き込みエラー ({name}): {e}");
+            warn!("タグを書けませんでした（タグなしで続けます） ({name}): {e}");
             Ok(false)
         }
         Err(e) => {
-            warn!("タグ書き込みエラー ({name}): {e}");
+            warn!("タグを書けませんでした（タグなしで続けます） ({name}): {e}");
             Ok(false)
         }
     }

@@ -443,7 +443,7 @@ impl crate::errors::Pages for Pages {
             ctx,
         )
         .unwrap_or_else(|error| {
-            tracing::error!("エラーのページを描けませんでした: {error}");
+            tracing::error!("エラーのページを描けませんでした（素の文を返します）: {error}");
             RENDER_FAILED.to_string()
         })
     }

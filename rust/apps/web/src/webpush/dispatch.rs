@@ -285,12 +285,14 @@ impl StartupTestConfig {
     pub fn enabled(&self, in_container: impl Fn() -> bool) -> bool {
         if !self.mode {
             if self.run_midnight_job_on_boot || self.run_push_on_boot {
-                warn!("起動テスト設定を検出したが STARTUP_TEST_MODE=false のため無効化。");
+                warn!(
+                    "起動テスト設定を検出したが STARTUP_TEST_MODE=false のため、起動テストは走らせない。"
+                );
             }
             return false;
         }
         if self.require_docker && !in_container() {
-            warn!("起動テストモードをスキップ: コンテナ外で STARTUP_TEST_REQUIRE_DOCKER=true");
+            warn!("起動テストを走らせない: コンテナ外で STARTUP_TEST_REQUIRE_DOCKER=true");
             return false;
         }
         true
@@ -425,7 +427,7 @@ impl WebPushJobs {
             // Python: rollback → 枠を消して commit（それも落ちたら rollback して黙る）→ 例外をそのまま出す。
             if let Err(release) = self.store.release(dispatch_id).await {
                 warn!(
-                    "日次Push通知の枠を消せませんでした（{}: {}）",
+                    "日次Push通知の枠を消せませんでした（枠は残ったまま、送信の失敗を返します）（{}: {}）",
                     release.kind, release.message
                 );
             }
@@ -465,7 +467,7 @@ impl WebPushJobs {
         if !config.enabled(|| (self.in_container)()) {
             return;
         }
-        warn!(
+        info!(
             "起動テストモード有効: midnight_job={} push={} force_snapshot={}",
             python_bool(config.run_midnight_job_on_boot),
             python_bool(config.run_push_on_boot),
@@ -476,13 +478,13 @@ impl WebPushJobs {
             duties
                 .collect_daily_data(config.force_snapshot_refresh, config.force_snapshot_refresh)
                 .await;
-            warn!("起動時テスト: 0時更新ジョブを即時実行した。");
+            info!("起動時テスト: 0時更新ジョブを即時実行した。");
         }
         if config.run_push_on_boot
             && let Err(failure) = self.startup_push().await
         {
             error!(
-                "起動時テスト: Push通知の即時送信に失敗した。（{}: {}）",
+                "起動時テスト: Push通知の即時送信に失敗した（起動は続ける）。（{}: {}）",
                 failure.kind, failure.message
             );
         }
@@ -491,17 +493,17 @@ impl WebPushJobs {
     /// 起動時のテストの通知（Python の `_dispatch_startup_test_push_notification`。枠を取らず、記録も残さない）。
     async fn startup_push(&self) -> Result<(), Crash> {
         if !self.app.push().vapid().is_enabled() {
-            warn!("起動時テストPushをスキップ: Push通知が未設定");
+            info!("起動時テストPushをスキップ: Push通知が未設定");
             return Ok(());
         }
         let latest = latest_prices(&self.app).await?;
         let Some(top) = pick_top_delta(&latest)? else {
-            warn!("起動時テストPushをスキップ: 送信対象データが未取得");
+            info!("起動時テストPushをスキップ: 送信対象データが未取得");
             return Ok(());
         };
         let targets = self.store.subscriptions().await?;
         if targets.is_empty() {
-            warn!("起動時テストPushをスキップ: 購読ユーザーが存在しない");
+            info!("起動時テストPushをスキップ: 購読ユーザーが存在しない");
             return Ok(());
         }
         let date_text = top.date_text();
@@ -513,7 +515,7 @@ impl WebPushJobs {
         let payload = build_push_payload(STARTUP_TITLE, &body, PUBLIC_ROOT);
         let (success, stale) = self.send_all(&targets, &payload).await;
         self.store.delete_subscriptions(&stale).await?;
-        warn!(
+        info!(
             "起動時テストPushを送信した。snapshot={date_text} success={success} stale_removed={}",
             stale.len()
         );

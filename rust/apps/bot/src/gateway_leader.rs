@@ -40,7 +40,7 @@ use sqlx::PgPool;
 use sycs_core::env::Env;
 use sycs_core::leader::{Gained, Leader, Note, Role};
 use tokio::time::Instant;
-use tracing::{debug, error, info, warn};
+use tracing::{debug, info, warn};
 
 /// ゲートウェイにつなぐ Bot を 1 つに決める advisory lock の鍵（`sycs_runtime` の中）。ほかの鍵（Web の定期の仕事
 /// 721045501・管理画面の監視の巡回 721045601・表を作る 721045602・`sycs_core` のテストの 731000001/2）と重ねないこと。
@@ -258,9 +258,11 @@ struct GatewayRole {
 impl Role for GatewayRole {
     fn on_acquired(&mut self, gained: Gained) {
         match gained {
-            Gained::Regained => warn!("Bot の担当のロックを取り直しました"),
+            Gained::Regained => info!("Bot の担当のロックを取り直しました（担当を続けます）"),
             Gained::TookOver => {
-                warn!("Bot の担当のロックを、ほかの Bot が離したあとに取り直しました")
+                info!(
+                    "Bot の担当のロックを、ほかの Bot が離したあとに取り直しました（担当を続けます）"
+                )
             }
         }
     }
@@ -272,11 +274,25 @@ impl Role for GatewayRole {
 
     fn on_note(&mut self, note: Note<'_>) {
         match note {
-            Note::AcquireFailed(e) => warn!("Bot の担当のロックを取りに行けませんでした: {e}"),
-            Note::TakenByOther => warn!("Bot の担当のロックは、ほかの Bot が持っています"),
-            Note::CloseFailed(e) => debug!("切れたロック用接続を捨てるときに失敗した（{e}）"),
-            Note::CloseTimedOut => debug!("切れたロック用接続を捨てるのに時間がかかりすぎた"),
-            Note::UnlockFailed(e) => error!("Bot の担当のロックを外せませんでした（{e}）"),
+            Note::AcquireFailed(e) => {
+                warn!("Bot の担当のロックを取りに行けませんでした（次の見張りでまた試します）: {e}")
+            }
+            Note::TakenByOther => {
+                warn!(
+                    "Bot の担当のロックは、ほかの Bot が持っています（このプロセスは担当を降ります）"
+                )
+            }
+            Note::CloseFailed(e) => {
+                debug!("切れたロック用接続を捨てるときに失敗しました（もう使いません）（{e}）")
+            }
+            Note::CloseTimedOut => {
+                debug!("切れたロック用接続を捨てるのに時間がかかりすぎました（もう使いません）")
+            }
+            Note::UnlockFailed(e) => {
+                warn!(
+                    "Bot の担当のロックを外せませんでした（接続を閉じるので、ロックはそこで外れます）（{e}）"
+                )
+            }
             Note::AlreadyGone(e) => info!(
                 "Bot の担当のロックを持つ接続は既に切れていました（ロックは Postgres 側で外れている）。（{e}）"
             ),
@@ -503,7 +519,9 @@ impl Leadership {
             }
             Ok(_) => Confirmed::Replaced,
             Err(e) => {
-                warn!("Bot の担当の表（bot_leader）を書き直せませんでした: {e}");
+                warn!(
+                    "Bot の担当の表（bot_leader）を書き直せませんでした（この確かめは通らなかったことにします）: {e}"
+                );
                 Confirmed::No
             }
         }

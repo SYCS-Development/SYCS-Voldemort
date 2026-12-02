@@ -395,7 +395,7 @@ pub async fn send_log_embed(
     {
         Ok(message) => Some((channel, message.id)),
         Err(e) => {
-            debug!(%guild_id, "send_log_embed failed: {e}");
+            debug!(%guild_id, "ログチャンネルへ Embed を送れませんでした（送らずに続けます）: {e}");
             None
         }
     }

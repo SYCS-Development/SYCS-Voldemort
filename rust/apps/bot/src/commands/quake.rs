@@ -631,14 +631,16 @@ pub async fn component(deps: &Deps<'_>, interaction: &ComponentInteraction) {
                 }
                 Err(e) => {
                     // 画面は残す（もう一度「保存して閉じる」を押せる。Python も、書けなかったときは View を止めない）。
-                    error!("[CMD] 地震の通知の種類を保存できませんでした guild={guild}: {e}");
+                    error!(
+                        "地震の通知の種類を保存できませんでした（画面は残すので、もう一度保存できます） guild={guild}: {e}"
+                    );
                     say(reply::FAILED)
                 }
             }
         }
     };
     if let Err(e) = interaction.create_response(deps.http, response).await {
-        warn!("[CMD] 地震の通知の種類の画面への応答を送れませんでした: {e}");
+        warn!("地震の通知の種類の画面への応答を送れませんでした（諦めます）: {e}");
     }
 }
 

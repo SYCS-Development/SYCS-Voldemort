@@ -42,7 +42,9 @@ fn read_secret_file(path: Option<String>) -> Option<String> {
     match std::fs::read_to_string(&path) {
         Ok(text) => Some(python::strip(&text).to_string()).filter(|value| !value.is_empty()),
         Err(e) => {
-            tracing::warn!("シークレットファイルを読めませんでした {path}: {e}");
+            tracing::warn!(
+                "シークレットファイルを読めませんでした（無い扱いにします） {path}: {e}"
+            );
             None
         }
     }

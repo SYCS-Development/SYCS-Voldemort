@@ -215,9 +215,11 @@ impl DjaudioCache {
         if let Some(store) = &self.store {
             match tokio::time::timeout(STORE_TIMEOUT, store.list()).await {
                 Ok(Ok(entries)) => out.extend(entries.iter().map(|e| store_entry(e, now))),
-                Ok(Err(e)) => warn!("[DEV] DJAudio の置き場（DB）を読めませんでした: {e}"),
+                Ok(Err(e)) => warn!(
+                    "DJAudio の置き場（DB）を読めませんでした（古い置き場の分だけ出します）: {e}"
+                ),
                 Err(_) => warn!(
-                    "[DEV] DJAudio の置き場（DB）が {} 秒で答えませんでした",
+                    "DJAudio の置き場（DB）が {} 秒で答えませんでした（古い置き場の分だけ出します）",
                     STORE_TIMEOUT.as_secs()
                 ),
             }
@@ -233,13 +235,20 @@ impl DjaudioCache {
             let tokens = [token.to_string()];
             match tokio::time::timeout(STORE_TIMEOUT, store.delete(&tokens)).await {
                 Ok(Ok(0)) => {}
-                Ok(Ok(_)) => info!("キャッシュ削除: {token}（DB）"),
+                Ok(Ok(_)) => info!(
+                    "DJAudio のキャッシュを消しました（DB） token={}",
+                    sycs_core::log::short_secret(token)
+                ),
                 Ok(Err(e)) => {
-                    warn!("[DEV] DJAudio の札を置き場（DB）から消せませんでした {token}: {e}");
+                    warn!(
+                        "DJAudio の札を置き場（DB）から消せませんでした（503 を返します） token={token}: {e}"
+                    );
                     return Err(HttpError::with_detail(503, STORE_UNAVAILABLE).into());
                 }
                 Err(_) => {
-                    warn!("[DEV] DJAudio の置き場（DB）が答えず、{token} を消せませんでした");
+                    warn!(
+                        "DJAudio の置き場（DB）が答えず、札を消せませんでした（503 を返します） token={token}"
+                    );
                     return Err(HttpError::with_detail(503, STORE_UNAVAILABLE).into());
                 }
             }
@@ -262,12 +271,14 @@ impl DjaudioCache {
             Ok(Ok(expired)) if expired.is_empty() => Ok(StorePurge::Nothing),
             Ok(Ok(expired)) => Ok(StorePurge::AskBot(expired.len())),
             Ok(Err(e)) => {
-                warn!("[DEV] DJAudio の期限切れを置き場（DB）から読めませんでした: {e}");
+                warn!(
+                    "DJAudio の期限切れを置き場（DB）から読めませんでした（DB の分は数えずに返します）: {e}"
+                );
                 Ok(StorePurge::Unreachable)
             }
             Err(_) => {
                 warn!(
-                    "[DEV] DJAudio の置き場（DB）が {} 秒で答えませんでした",
+                    "DJAudio の置き場（DB）が {} 秒で答えませんでした（DB の分は数えずに返します）",
                     STORE_TIMEOUT.as_secs()
                 );
                 Ok(StorePurge::Unreachable)
@@ -360,10 +371,16 @@ impl DjaudioCache {
             match std::fs::remove_file(&path) {
                 Ok(()) => {}
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                Err(e) => warn!("削除失敗 {}: {e}", path.display()),
+                Err(e) => warn!(
+                    "DJAudio のキャッシュのファイルを消せませんでした（残して続けます） {}: {e}",
+                    path.display()
+                ),
             }
         }
-        info!("キャッシュ削除: {token}");
+        info!(
+            "DJAudio のキャッシュを消しました token={}",
+            sycs_core::log::short_secret(token)
+        );
     }
 
     /// 期限を過ぎた情報の印を集める（`_scan_expired`。拾わない例外は、何も消す前に返す）。
@@ -374,7 +391,10 @@ impl DjaudioCache {
             let bytes = match std::fs::read(&path) {
                 Ok(bytes) => bytes,
                 Err(e) => {
-                    warn!("掃除中にエラー {}: {e}", path.display());
+                    warn!(
+                        "DJAudio の情報のファイルを読めませんでした（このファイルは飛ばします） {}: {e}",
+                        path.display()
+                    );
                     continue;
                 }
             };
@@ -385,7 +405,10 @@ impl DjaudioCache {
             let meta: Value = match serde_json::from_str(text) {
                 Ok(meta) => meta,
                 Err(e) => {
-                    warn!("掃除中にエラー {}: {e}", path.display());
+                    warn!(
+                        "DJAudio の情報のファイルを読めませんでした（このファイルは飛ばします） {}: {e}",
+                        path.display()
+                    );
                     continue;
                 }
             };
@@ -395,7 +418,10 @@ impl DjaudioCache {
             }
             match fields.get("token") {
                 Some(token) => tokens.push(python::str_of(token)),
-                None => warn!("掃除中にエラー {}: 'token'", path.display()),
+                None => warn!(
+                    "DJAudio の情報のファイルに token がありません（このファイルは飛ばします） {}",
+                    path.display()
+                ),
             }
         }
         Ok(tokens)
@@ -408,7 +434,10 @@ impl DjaudioCache {
             for token in &tokens {
                 self.delete_entry(token);
             }
-            info!("DJAudio 期限切れキャッシュ {} 件を削除", tokens.len());
+            info!(
+                "DJAudio の期限切れのキャッシュを {} 件消しました",
+                tokens.len()
+            );
         }
         self.cleanup_orphaned_tmp(now);
         Ok(())
@@ -428,11 +457,14 @@ impl DjaudioCache {
             match std::fs::remove_file(&path) {
                 Ok(()) => removed += 1,
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => removed += 1,
-                Err(e) => warn!("一時ファイルの削除に失敗 {}: {e}", path.display()),
+                Err(e) => warn!(
+                    "DJAudio の書きかけの一時ファイルを消せませんでした（次の掃除でまた試します） {}: {e}",
+                    path.display()
+                ),
             }
         }
         if removed > 0 {
-            info!("DJAudio 書き込み中に残った一時ファイル {removed} 件を削除");
+            info!("DJAudio の書きかけのまま残った一時ファイルを {removed} 件消しました");
         }
     }
 }

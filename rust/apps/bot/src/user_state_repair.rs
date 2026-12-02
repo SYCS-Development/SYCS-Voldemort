@@ -211,7 +211,7 @@ pub async fn repair_user_state_integrity_at(
                 }
                 let shown = guild_id.map_or("None".to_string(), |g| g.to_string());
                 error!(
-                    "[user_state_service] repair_user_state_integrity failed guild_id={shown}: {e}"
+                    "利用者の状態の修復に失敗しました（今回は 0 件として終えます） guild_id={shown}: {e}"
                 );
                 return Ok(RepairStats::default());
             }

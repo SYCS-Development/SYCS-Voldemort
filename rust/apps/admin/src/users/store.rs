@@ -329,9 +329,9 @@ impl PgUserStates {
         tx.commit().await?;
         *ready = true;
         if force {
-            warn!("User state DB self-heal completed (force recheck).");
+            info!("利用者の状態の表を確かめ直しました（作り直しが済んだので、もう 1 回読みます）");
         } else {
-            info!("User state DB initialized.");
+            info!("利用者の状態の表を確かめました（無ければ作りました）");
         }
         Ok(())
     }
@@ -341,11 +341,15 @@ impl PgUserStates {
         if !failure.is_repairable() {
             return false;
         }
-        warn!("[user_state_service] {context} failed with DB error. trying self-heal: {failure}");
+        warn!(
+            "利用者の状態の表を読めませんでした（表を確かめ直して、もう 1 回だけ読みます） at={context}: {failure}"
+        );
         match self.ensure_tables(true).await {
             Ok(()) => true,
             Err(e) => {
-                error!("[user_state_service] DB self-heal failed at {context}: {e}");
+                error!(
+                    "利用者の状態の表を確かめ直せませんでした（読めないまま返します） at={context}: {e}"
+                );
                 false
             }
         }
@@ -372,7 +376,7 @@ impl PgUserStates {
                         continue;
                     }
                     error!(
-                        "[user_state_service] list_recent_user_states failed guild_id={guild_id}: {failure}"
+                        "利用者の状態の一覧を読めませんでした（空の一覧を返します） guild_id={guild_id}: {failure}"
                     );
                     return Ok(Vec::new());
                 }
@@ -423,7 +427,7 @@ impl PgUserStates {
                         continue;
                     }
                     error!(
-                        "[user_state_service] count_user_states failed guild_id={guild_id}: {failure}"
+                        "利用者の状態の数を読めませんでした（0 を返します） guild_id={guild_id}: {failure}"
                     );
                     return Ok(0);
                 }
@@ -471,7 +475,7 @@ impl PgUserStates {
                         continue;
                     }
                     error!(
-                        "[user_state_service] get_user_state_detail failed guild_id={guild_id} user_id={user_id}: {failure}"
+                        "利用者の状態の詳細を読めませんでした（記録が無い扱いで返します） guild_id={guild_id} user_id={user_id}: {failure}"
                     );
                     return Ok(None);
                 }

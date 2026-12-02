@@ -308,7 +308,7 @@ impl<O: Outlet> Answer<'_, O> {
         }
         match self.outlet.defer().await {
             Ok(()) => self.done = true,
-            Err(e) => warn!("defer に失敗: {e}"),
+            Err(e) => warn!("「考え中」を返せませんでした（そのまま本文を送りに行きます）: {e}"),
         }
     }
 
@@ -614,7 +614,7 @@ pub async fn run(
         // 定義では必須。届かなければ、ほかのコマンドと同じ断りを返す。
         let failed = Reply::ephemeral(reply::FAILED);
         if let Err(e) = super::respond(deps.http, command, failed).await {
-            warn!("[CMD] /metal 返事を送れませんでした: {e}");
+            warn!("/metal の断りの返事を送れませんでした（諦めます）: {e}");
         }
         return Err(super::CommandError::MissingOption("g").to_string());
     };

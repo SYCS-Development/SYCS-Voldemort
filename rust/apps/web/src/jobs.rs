@@ -34,7 +34,7 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use sycs_core::env::Env;
 use sycs_web::proxy::python_strip;
-use tracing::{error, info, warn};
+use tracing::{debug, error, info, warn};
 
 use crate::app::WebApp;
 use crate::dates::iso;
@@ -379,7 +379,7 @@ async fn run_task(duties: &dyn Duties, task: Task, id: &str) {
         Task::IntradayForecast => duties.collect_weekly_forecast_cache(true).await,
         Task::PushNotify => {
             if let Err(e) = duties.dispatch_top_delta_notification(false).await {
-                error!("Job \"{id}\" raised an exception（{e}）");
+                error!("定期の仕事 {id} が失敗した（次の回まで待つ）: {e}");
             }
         }
         Task::AutoRepair {
@@ -404,7 +404,7 @@ pub async fn run_startup_jobs(duties: &dyn Duties, config: &JobsConfig) {
             .await;
     }
     if let Err(e) = duties.dispatch_top_delta_notification(true).await {
-        error!("起動時の Web Push の配信に失敗した（{e}）");
+        error!("起動時の Web Push の配信に失敗した（起動は続ける）: {e}");
     }
     duties.run_startup_test_jobs().await;
 }
@@ -426,7 +426,7 @@ where
                 if round == 0 && heal(e.clone()).await {
                     continue;
                 }
-                error!("{failure}（{e}）");
+                error!("{failure}次の回まで待つ。（{e}）");
                 return None;
             }
         }
@@ -502,15 +502,17 @@ impl Jobs {
         if !error.repairable {
             return false;
         }
-        warn!("[WEB] {context} failed with DB error. trying self-heal: {error}");
+        warn!("{context} が DB の誤りで失敗した。表を揃え直して、もう 1 回だけやる: {error}");
         match schema::ensure(&self.pool).await {
             Ok(setup) if setup.allows_jobs() => true,
             Ok(other) => {
-                error!("[WEB] DB self-heal failed at {context}（表の版: {other:?}）");
+                error!(
+                    "{context} のために表を揃え直したが、定期の仕事を動かせる版ではない（やり直さない）。表の版: {other:?}"
+                );
                 false
             }
             Err(e) => {
-                error!("[WEB] DB self-heal failed at {context}（{e}）");
+                error!("{context} のために表を揃え直せなかった（やり直さない）: {e}");
                 false
             }
         }
@@ -543,7 +545,7 @@ impl Jobs {
     /// `as_of_date` が今日（JST）なら作らない。作ったら予測のキャッシュを捨てる。
     pub async fn collect_weekly_forecast_cache(&self, force_refresh: bool) {
         let Some(forecasts) = self.forecasts.as_deref() else {
-            info!("予測を作り直す口はまだ無い（W3-6 で入る）。7日予測データの更新は何もしない。");
+            debug!("予測を作り直す口はまだ無い（W3-6 で入る）。7日予測データの更新は何もしない。");
             return;
         };
         retry_once(
@@ -626,7 +628,7 @@ impl Jobs {
     /// 予測の答え合わせ（Python の `reconcile_forecast_accuracy_job`）。
     pub async fn reconcile_forecast_accuracy_job(&self) {
         let Some(forecasts) = self.forecasts.as_deref() else {
-            info!("予測の答え合わせの口はまだ無い（W3-6 で入る）。何もしない。");
+            debug!("予測の答え合わせの口はまだ無い（W3-6 で入る）。何もしない。");
             return;
         };
         retry_once(
@@ -657,7 +659,7 @@ impl Jobs {
         match self.push.as_deref() {
             Some(push) => push.dispatch_top_delta(enforce_schedule_time).await,
             None => {
-                info!("Web Push を配る口はまだ無い（W3-8 で入る）。日次の配信は何もしない。");
+                debug!("Web Push を配る口はまだ無い（W3-8 で入る）。日次の配信は何もしない。");
                 Ok(())
             }
         }

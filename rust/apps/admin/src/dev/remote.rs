@@ -226,7 +226,10 @@ impl Remote {
         let url = format!("{}?codes={QUAKE_CODES}&limit={limit}", self.quake_api);
         let failed = |error: String| {
             // 相手先が落ちている・経路が塞がっている、のどちらかを見分けられるように、行き先と理由を残す。
-            warn!("地震履歴の取得に失敗 {}: {error}", self.quake_api);
+            warn!(
+                "地震の履歴を取れませんでした（空の履歴と理由を画面に返します） {}: {error}",
+                self.quake_api
+            );
             QuakeHistory {
                 history: PyJson::List(Vec::new()),
                 lone_surrogate: false,
@@ -611,7 +614,7 @@ async fn discord_post(discord: &Discord, path: &str, payload: &Value) -> Option<
     let got = match discord.bot_post_json(path, body).await {
         Ok(got) => got,
         Err(e) => {
-            warn!("Discord API 呼び出しに失敗 POST {path}: {e}");
+            warn!("Discord API を呼べませんでした（送れなかった扱いにします） POST {path}: {e}");
             return None;
         }
     };
@@ -620,7 +623,7 @@ async fn discord_post(discord: &Discord, path: &str, payload: &Value) -> Option<
         Ok(value) => Some(value),
         Err(e) => {
             warn!(
-                "Discord API が {} を返しました POST {path}: {e}",
+                "Discord API の答えを読めませんでした（送れなかった扱いにします） status={} POST {path}: {e}",
                 got.status
             );
             None

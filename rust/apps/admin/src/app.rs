@@ -35,7 +35,7 @@ use serde_json::{Value, json};
 use sycs_core::env::Env;
 use sycs_core::metrics::Reporter;
 use sycs_web::proxy::{self, TrustedHosts};
-use tracing::{error, warn};
+use tracing::{debug, error, warn};
 
 use crate::errors::{self, ErrorPage, Failure, HttpError, Pages};
 use crate::metrics::{AdminMetrics, Clock, Incidents, Snapshot};
@@ -620,7 +620,7 @@ impl AdminApp {
             Err(crash) => {
                 self.metrics.record_exception(&crash, &snapshot);
                 error!(
-                    "Request failed method={} path={url_path} root={} detail={}",
+                    "要求の処理で拾えなかった失敗が起きました（500 を返します） method={} path={url_path} root={} detail={}",
                     incoming.method, crash.kind, crash.message
                 );
                 self.error_response(&ctx, &session, 500, errors::SERVER_ERROR, None, None, &[])
@@ -822,7 +822,7 @@ async fn serve_request(State(app): State<Arc<AdminApp>>, request: Request) -> Re
     let body = match axum::body::to_bytes(body, MAX_BODY_BYTES).await {
         Ok(body) => body,
         Err(e) => {
-            warn!("本文を読めませんでした（大きすぎるか、途中で切れた）: {e}");
+            debug!("本文を読めませんでした（大きすぎるか、途中で切れた。413 を返します）: {e}");
             return Reply::new(
                 413,
                 Some("text/plain; charset=utf-8"),

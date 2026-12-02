@@ -187,8 +187,9 @@ impl ValkeyStore {
                 );
             }
             Some(since) => warn!(
-                "メトリクスの置き場（Valkey）にまだ届きません（落ちてから {:.0} 秒。{error}）",
-                now.duration_since(since).as_secs_f64()
+                "メトリクスの置き場（Valkey）にまだ届きません（落ちてから {:.0} 秒。{error}）。あと {:.0} 秒は読みません",
+                now.duration_since(since).as_secs_f64(),
+                self.cooldown.as_secs_f64()
             ),
         }
     }

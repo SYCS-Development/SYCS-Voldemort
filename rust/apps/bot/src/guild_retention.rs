@@ -27,7 +27,7 @@ use std::collections::HashSet;
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use serde_json::Value;
 use sycs_core::settings::{SettingsCache, TOUCHED_AT_KEY, WriteError};
-use tracing::{error, info, warn};
+use tracing::{debug, error, info, warn};
 
 use crate::groq::python_is_space;
 use crate::user_state::Recorder;
@@ -194,7 +194,7 @@ pub async fn purge_abandoned_guilds(
 ) -> Result<Vec<String>, PurgeError> {
     if present.is_empty() {
         warn!(
-            "[retention] 居るギルドが 0 件なので、放棄ギルドの設定の掃除を飛ばします（ギルドの一覧がまだ無い等）"
+            "居るギルドが 0 件なので、放棄ギルドの設定の掃除を飛ばします（ギルドの一覧がまだ無い等）"
         );
         return Ok(Vec::new());
     }
@@ -224,14 +224,14 @@ pub async fn purge_abandoned_guilds(
             .transact(move |data| data.guilds.remove(&key).is_some())
             .await
             .map_err(PurgeError::Write)?;
-        info!("[settings] delete_guild_settings guild={id}");
+        debug!("ギルドの設定を消しました guild={id}");
         if deleted {
             removed.push(id);
         }
     }
     if !removed.is_empty() {
-        warn!(
-            "[retention] {}年以上触られていない退出済みギルドの設定を削除 guilds={}",
+        info!(
+            "{}年以上触られていない退出済みギルドの設定を消しました guilds={}",
             abandoned_after_days.div_euclid(365),
             python_list(&removed)
         );
@@ -269,7 +269,7 @@ pub async fn delete_guild_data(
         }
         Err(e) => {
             error!(
-                "[retention] 監査履歴を消せませんでした guild={guild_id}（設定は消します）: {e}"
+                "監査履歴を消せませんでした guild={guild_id}（履歴は残したまま、設定は消します）: {e}"
             );
         }
     }
@@ -277,10 +277,10 @@ pub async fn delete_guild_data(
     let deleted = settings
         .transact(move |data| data.guilds.remove(&key).is_some())
         .await?;
-    info!("[settings] delete_guild_settings guild={guild_id}");
+    debug!("ギルドの設定を消しました guild={guild_id}");
     removed.settings = u64::from(deleted);
-    warn!(
-        "[retention] ギルドのデータを削除 guild={guild_id} 設定={} 履歴={} 現在状態={}",
+    info!(
+        "ギルドのデータを消しました guild={guild_id} 設定={} 履歴={} 現在状態={}",
         removed.settings, removed.events, removed.states
     );
     Ok(removed)

@@ -33,7 +33,7 @@ use sqlx::postgres::PgPoolOptions;
 use sqlx::{PgConnection, PgPool};
 use sycs_core::db::{read_secret_file, userinfo, without_driver};
 use sycs_core::env::Env;
-use tracing::{error, info};
+use tracing::{error, info, warn};
 
 use crate::schema::{self, Setup};
 
@@ -162,7 +162,9 @@ pub async fn startup_schema_check(pool: &PgPool) -> bool {
     let setup = match schema::ensure(pool).await {
         Ok(setup) => setup,
         Err(e) => {
-            error!("DB の表の版を確かめられませんでした（{e}）。定期の仕事を動かしません。");
+            warn!(
+                "DB の表の版を確かめられませんでした（{e}）。定期の仕事は動かさず、間をおいて確かめ直します。"
+            );
             return false;
         }
     };

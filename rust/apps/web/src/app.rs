@@ -32,7 +32,7 @@ use sycs_web::proxy::{self, latin1};
 use sycs_web::query::QueryParams;
 use sycs_web::reply::Reply;
 use sycs_web::routing::{self, Found, Route};
-use tracing::{error, warn};
+use tracing::{debug, error};
 
 use crate::cache::Caches;
 use crate::clock::Clock;
@@ -417,7 +417,7 @@ async fn serve_request(State(app): State<Arc<WebApp>>, request: Request) -> Resp
     let body = match axum::body::to_bytes(body, MAX_BODY_BYTES).await {
         Ok(body) => body,
         Err(e) => {
-            warn!("本文を読めませんでした（大きすぎるか、途中で切れた）: {e}");
+            debug!("本文を読めませんでした（大きすぎるか、途中で切れた。413 を返します）: {e}");
             return Reply::plain(413, "Payload Too Large").into_response();
         }
     };

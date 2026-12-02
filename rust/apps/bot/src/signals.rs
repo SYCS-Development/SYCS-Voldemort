@@ -16,7 +16,7 @@ use std::time::Duration;
 
 use sqlx::PgPool;
 use sycs_core::signals::{self, Signal};
-use tracing::{info, warn};
+use tracing::{error, info, warn};
 
 use crate::dev_test_notify;
 
@@ -86,7 +86,7 @@ pub fn route(task: &str) -> Outcome {
 
 /// 取り出した依頼 1 件を受け取ったことを残し、扱いを決める。実行しないものはここで警告を出す。
 fn handle_one(signal: &Signal) -> Outcome {
-    info!(task = %signal.task, id = signal.id, "シグナル受信");
+    info!(task = %signal.task, id = signal.id, "管理画面からの依頼を受け取りました");
     let outcome = route(&signal.task);
     match outcome {
         Outcome::Run(_) => {}
@@ -96,7 +96,7 @@ fn handle_one(signal: &Signal) -> Outcome {
         ),
         Outcome::Unknown => match signal.task.strip_prefix("test_") {
             // Python の `_signal_test_notify` と同じ文（管理画面は知っている種類しか置かないので、ふつうは出ない）。
-            Some(kind) => warn!("[DEV] 未知の通知テストです: {kind}"),
+            Some(kind) => warn!("未知の通知テストなので何もしませんでした: {kind}"),
             None => warn!(task = %signal.task, "未知のシグナルなので何もしませんでした"),
         },
     }
@@ -138,14 +138,15 @@ where
         let job = tokio::spawn(run(task, signal.payload.clone()));
         match job.await {
             Ok(()) => {
-                info!(task = %signal.task, id = signal.id, "シグナル完了");
+                info!(task = %signal.task, id = signal.id, "管理画面からの依頼を終えました");
                 ran.push(Some(Ran::Completed));
             }
             Err(e) => {
-                warn!(
+                // パニックなどの拾えなかった失敗（バグ）。
+                error!(
                     task = %signal.task,
                     id = signal.id,
-                    "シグナル実行エラー（途中で落ちました。次の依頼へ進みます）: {e}"
+                    "管理画面からの依頼の実行が途中で落ちました（次の依頼へ進みます）: {e}"
                 );
                 ran.push(Some(Ran::Crashed));
             }

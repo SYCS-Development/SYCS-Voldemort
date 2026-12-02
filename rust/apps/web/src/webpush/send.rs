@@ -193,11 +193,16 @@ impl PushSender {
         match &outcome {
             Outcome::Rejected { status, message } if !outcome.remove() => {
                 let status = status.map_or_else(|| "None".to_string(), |code| code.to_string());
-                warn!("WebPush送信エラー: status={status} message={message}");
+                // 1 日 1 回の通知で購読ごとに 1 行まで。通知が届かないときに読む行なので WARNING のまま（docs/UPGRADE.ja.md）。
+                warn!(
+                    "WebPush送信エラー（この購読は残して次へ）: status={status} message={message}"
+                );
             }
-            Outcome::Vapid(reason) => warn!("WebPush VAPID設定エラー: {reason}"),
+            Outcome::Vapid(reason) => {
+                warn!("WebPush VAPID設定エラー（この購読には送らずに次へ）: {reason}")
+            }
             Outcome::Unexpected(reason) => {
-                error!("WebPush送信中に想定外エラー（{reason}）");
+                error!("WebPush送信中に想定外エラー（この購読には送らずに次へ）: {reason}");
             }
             _ => {}
         }

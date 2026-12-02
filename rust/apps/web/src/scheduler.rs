@@ -27,7 +27,7 @@ use chrono::{
     DateTime, Datelike, FixedOffset, NaiveDate, NaiveTime, TimeDelta, TimeZone, Timelike,
 };
 use tokio::task::{JoinHandle, JoinSet};
-use tracing::{error, info, warn};
+use tracing::{debug, error, warn};
 
 use crate::clock::{Clock, jst};
 
@@ -508,7 +508,7 @@ async fn run_loop(jobs: Vec<JobSpec>, clock: Arc<dyn Clock>) {
             if let Err(e) = done
                 && e.is_panic()
             {
-                error!("定期の仕事が途中で落ちました（panic）: {e}");
+                error!("定期の仕事が途中で落ちました（panic。次の時刻にまた走らせます）: {e}");
             }
         }
         let now = now_jst(clock.as_ref());
@@ -543,7 +543,7 @@ fn process_due(slots: &mut [Slot], tasks: &mut JoinSet<()>, clock: &Arc<dyn Cloc
         };
         if slot.running.load(Ordering::SeqCst) >= slot.spec.max_instances {
             warn!(
-                "Execution of job \"{}\" skipped: maximum number of running instances reached ({})",
+                "定期の仕事 {} の前の回がまだ走っているので、この回は飛ばします（同時に走らせる上限 {}）",
                 slot.spec.id, slot.spec.max_instances
             );
         } else {
@@ -559,17 +559,17 @@ fn process_due(slots: &mut [Slot], tasks: &mut JoinSet<()>, clock: &Arc<dyn Cloc
                     let started = now_jst(clock.as_ref());
                     if missed(run_time, started, grace) {
                         warn!(
-                            "Run time of job \"{id}\" was missed by {} 秒",
+                            "定期の仕事 {id} の時刻を {} 秒過ぎていたので、この回は飛ばします",
                             (started - run_time).num_milliseconds() as f64 / 1000.0
                         );
                         continue;
                     }
-                    info!(
-                        "Running job \"{id}\" (scheduled at {})",
+                    debug!(
+                        "定期の仕事 {id} を走らせます（予定の時刻 {}）",
                         isoformat(&run_time)
                     );
                     run().await;
-                    info!("Job \"{id}\" executed successfully");
+                    debug!("定期の仕事 {id} が終わりました");
                 }
             });
         }

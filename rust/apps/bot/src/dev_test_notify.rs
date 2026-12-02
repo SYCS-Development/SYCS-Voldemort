@@ -37,7 +37,7 @@ use serenity::all::{
     GuildId, Http, MessageId, ReactionType, UserId,
 };
 use sycs_core::settings::SettingsCache;
-use tracing::{info, warn};
+use tracing::info;
 
 use crate::commands::server::python::{dict_setting, first_chars, strip};
 use crate::commands::settings::python_truthy;
@@ -254,7 +254,7 @@ pub async fn run_test(
     match sent {
         Ok(result) => {
             info!(
-                "[DEV] test_notify({}): guild={guild_id} ch={channel} {result}",
+                "開発者パネルの通知テスト test_notify({}): guild={guild_id} ch={channel} {result}",
                 kind.name()
             );
             Outcome::Sent {
@@ -268,8 +268,9 @@ pub async fn run_test(
 
 /// 送らなかったことを Python と同じ文で残す。
 fn skipped(kind: Kind, guild_id: i128, reason: String) -> Outcome {
-    warn!(
-        "[DEV] test_notify({}): guild={guild_id} へ送れませんでした（理由: {reason}）",
+    // 送り先が未設定などの、パネルの操作の結果（理由はパネルにも返る）。利用の記録なので INFO。
+    info!(
+        "開発者パネルの通知テスト test_notify({}): guild={guild_id} へは送りませんでした（理由: {reason}）",
         kind.name()
     );
     Outcome::Skipped(reason)

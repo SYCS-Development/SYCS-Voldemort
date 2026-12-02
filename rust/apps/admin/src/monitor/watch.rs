@@ -44,7 +44,7 @@ use std::time::Duration;
 
 use serde_json::{Map, Value, json};
 use sycs_core::leader::{Gained, Leader, Note, Role};
-use tracing::{debug, error, info, warn};
+use tracing::{debug, info, warn};
 
 use crate::app::AdminApp;
 use crate::metrics::{Incidents, NewIncident, iso};
@@ -318,7 +318,10 @@ pub async fn import(app: &AdminApp) -> bool {
 pub async fn startup(app: &AdminApp) {
     let dir = &app.config().monitor_dir;
     if let Err(e) = std::fs::create_dir_all(dir) {
-        warn!("監視の置き場を作れません（{}）: {e}", dir.display());
+        warn!(
+            "監視の置き場を作れません（心拍のファイルは書けないまま続けます） {}: {e}",
+            dir.display()
+        );
     }
     let monitor = app.monitor();
     let started = match runtime::last_seen(app.runtime(), dir).await {
@@ -334,7 +337,7 @@ pub async fn startup(app: &AdminApp) {
         Err(e) => Err(e),
     };
     if let Err(e) = started {
-        warn!("監視の起動の処理に失敗しました: {e}");
+        warn!("監視の起動の処理に失敗しました（巡回は続けます）: {e}");
     }
 }
 
@@ -376,7 +379,9 @@ impl Role for Duty {
             }
             Note::CloseFailed(e) => debug!("切れたロック用接続を捨てるときに失敗した（{e}）"),
             Note::CloseTimedOut => debug!("切れたロック用接続を捨てるのに時間がかかりすぎた"),
-            Note::UnlockFailed(e) => error!("監視の巡回の担当のロックを外せなかった（{e}）"),
+            Note::UnlockFailed(e) => warn!(
+                "監視の巡回の担当のロックを外せなかった（接続を閉じるので、ロックは Postgres 側で外れる）: {e}"
+            ),
             Note::AlreadyGone(e) => info!(
                 "監視の巡回の担当のロックを持つ接続は既に切れていた（ロックは Postgres 側で外れている）。（{e}）"
             ),
