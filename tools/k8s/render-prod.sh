@@ -5,7 +5,7 @@
 #
 #   tools/k8s/render-prod.sh <イメージの名札> <書き出す先> [<いまの展開>]
 #
-# - 自分たちの 7 つのイメージ（ghcr.io/sukun-inu/sycs-voldemort-*）の名札を <イメージの名札>（sha-<コミット> か main）に
+# - 自分たちの 7 つのイメージ（ghcr.io/sycs-development/sycs-voldemort-*）の名札を <イメージの名札>（sha-<コミット> か main）に
 #   置き換える。postgres・valkey・cloudflared は overlay のまま
 # - 置き換えたイメージが GHCR にあるか確かめる（無い参照を Portainer に apply させない）
 # - <いまの展開> があれば、中身（層と設定。ラベルと作った時刻は見ない）が同じイメージは、いまの参照のままにする。
@@ -28,7 +28,7 @@ current=${3:-}
 root=$(git rev-parse --show-toplevel)
 source_sha=$(git -C "$root" rev-parse HEAD)
 overlay=deploy/k8s/overlays/prod-tunnel-cluster
-registry=ghcr.io/sukun-inu
+registry=ghcr.io/sycs-development
 names="sycs-voldemort-bot-rs sycs-voldemort-admin-rs sycs-voldemort-web-rs sycs-voldemort-cdn-rs sycs-voldemort-nginx sycs-voldemort-postgres-backup sycs-voldemort-statuspage-report"
 
 work=$(mktemp -d)

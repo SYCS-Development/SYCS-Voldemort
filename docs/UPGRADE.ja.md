@@ -46,7 +46,7 @@ Rust に切り替えたときの表は付録 C）。
 1. **スタックをリポジトリから取り直して、再デプロイする**（イメージを取り直す設定で）。Portainer の web エディタで
    compose だけを書き換える形にしないこと（リポジトリのファイルが取り直されない）。
    - 取ってくるのは 6 つ: `sycs-voldemort-bot-rs`・`admin-rs`・`web-rs`・`cdn-rs`・`nginx`・`postgres-backup`（どれも
-     `ghcr.io/sukun-inu/` の下の `:main`）。このサーバーでは何も作らない。変わっていない層は取り直さない
+     `ghcr.io/sycs-development/` の下の `:main`）。このサーバーでは何も作らない。変わっていない層は取り直さない
    - 取る途中で `timeout awaiting response headers` などで止まったら、GHCR の一時的な不調。少しおいて再デプロイし直す
      （サーバーで `docker pull <イメージ>` を手で打つと、取れた層は残り、続きから進む。2026-11-30 に実際に起きた）
    - 管理画面と Web のコンテナを作り直す数秒のあいだ、画面は nginx が 502 を返す
@@ -169,7 +169,7 @@ Rust に切り替えたときの表は付録 C）。
 ## 5. 戻し方
 
 **ひとつ前の版に戻す**（上げたら調子が悪い、というときの戻し方）。イメージの版を決め打ちにして
-再デプロイする（6. の表）。例: `WEB_IMAGE=ghcr.io/sukun-inu/sycs-voldemort-web-rs:sha-<ひとつ前のコミット>`。
+再デプロイする（6. の表）。例: `WEB_IMAGE=ghcr.io/sycs-development/sycs-voldemort-web-rs:sha-<ひとつ前のコミット>`。
 直ったら `:main` に戻すのを忘れないこと（決め打ちのままだと、次に上げても古い版のまま）。
 
 **Python（9d8e163）へ戻す。** Rust に切り替えたこと自体をやめるときの戻し方は、付録 C の「9d8e163 へ戻すとき」。
@@ -189,13 +189,13 @@ nginx を通して管理画面・Web・配信・`/metrics`・バックアップ�
 
 | サービス | イメージを選ぶ環境変数 | 既定 |
 |---|---|---|
-| Bot | `BOT_IMAGE` | `ghcr.io/sukun-inu/sycs-voldemort-bot-rs:main` |
-| 管理画面 | `ADMIN_IMAGE` | `ghcr.io/sukun-inu/sycs-voldemort-admin-rs:main` |
-| Web | `WEB_IMAGE` | `ghcr.io/sukun-inu/sycs-voldemort-web-rs:main` |
-| 配信 | `CDN_IMAGE` | `ghcr.io/sukun-inu/sycs-voldemort-cdn-rs:main` |
-| nginx | `NGINX_IMAGE` | `ghcr.io/sukun-inu/sycs-voldemort-nginx:main` |
-| バックアップ | `BACKUP_IMAGE` | `ghcr.io/sukun-inu/sycs-voldemort-postgres-backup:main` |
-| 稼働状況ページへ送る係 | `STATUSPAGE_IMAGE` | `ghcr.io/sukun-inu/sycs-voldemort-statuspage-report:main` |
+| Bot | `BOT_IMAGE` | `ghcr.io/sycs-development/sycs-voldemort-bot-rs:main` |
+| 管理画面 | `ADMIN_IMAGE` | `ghcr.io/sycs-development/sycs-voldemort-admin-rs:main` |
+| Web | `WEB_IMAGE` | `ghcr.io/sycs-development/sycs-voldemort-web-rs:main` |
+| 配信 | `CDN_IMAGE` | `ghcr.io/sycs-development/sycs-voldemort-cdn-rs:main` |
+| nginx | `NGINX_IMAGE` | `ghcr.io/sycs-development/sycs-voldemort-nginx:main` |
+| バックアップ | `BACKUP_IMAGE` | `ghcr.io/sycs-development/sycs-voldemort-postgres-backup:main` |
+| 稼働状況ページへ送る係 | `STATUSPAGE_IMAGE` | `ghcr.io/sycs-development/sycs-voldemort-statuspage-report:main` |
 
 - **版を決め打ちにする**: 名札を `:sha-<コミットの 40 桁>` にする（どのコミットにも、この名札がある）。全部を同じ版に
   揃えるなら、7 つとも同じコミットにする
@@ -375,7 +375,7 @@ Python のころとの違いは 4. にまとめてあります。次に上げる
 
 いつもの「上げる前に」（2.）に加えて、切り替えのときだけ要ったもの。
 
-1. **イメージがログインなしで取れること。** 本番のサーバーで `docker pull ghcr.io/sukun-inu/sycs-voldemort-nginx:main` が
+1. **イメージがログインなしで取れること。** 本番のサーバーで `docker pull ghcr.io/sycs-development/sycs-voldemort-nginx:main` が
    通ること（2026-11-30 に、6 つとも公開で取れることを確かめた。取れなければ、GitHub のパッケージの設定で公開にする）。
 2. **Portainer のスタックの環境変数を見直す。**
    - そのままでよい: `BOT_IMAGE`・`BOT_PULL_POLICY`（既定と同じ値になった）と、鍵やトークンの類

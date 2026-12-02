@@ -85,7 +85,7 @@ spec:
               readOnly: true
       containers:
         - name: admin
-          image: ghcr.io/sukun-inu/sycs-voldemort-admin-rs:main
+          image: ghcr.io/sycs-development/sycs-voldemort-admin-rs:main
           imagePullPolicy: Always
           envFrom:
             - configMapRef:

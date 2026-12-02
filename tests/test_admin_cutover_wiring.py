@@ -32,7 +32,7 @@ class AdminCutoverWiringTests(unittest.TestCase):
     def test_compose_pulls_the_published_image(self):
         """compose は、CI が置いた Rust の管理画面を取ってくる（作らない。環境変数で版を決め打ちにできる）。"""
         service = admin_service()
-        self.assertIn("    image: ${ADMIN_IMAGE:-ghcr.io/sukun-inu/sycs-voldemort-admin-rs:main}\n", service)
+        self.assertIn("    image: ${ADMIN_IMAGE:-ghcr.io/sycs-development/sycs-voldemort-admin-rs:main}\n", service)
         self.assertIn("    pull_policy: ${ADMIN_PULL_POLICY:-always}\n", service)
         self.assertIn("    container_name: sycs-voldemort-admin\n", service)
 

@@ -80,7 +80,7 @@ spec:
               readOnly: true
       containers:
         - name: bot
-          image: ghcr.io/sukun-inu/sycs-voldemort-bot-rs:main
+          image: ghcr.io/sycs-development/sycs-voldemort-bot-rs:main
           imagePullPolicy: Always
           envFrom:
             - configMapRef:

@@ -65,7 +65,7 @@ spec:
                     app.kubernetes.io/name: nginx
       containers:
         - name: nginx
-          image: ghcr.io/sukun-inu/sycs-voldemort-nginx:main
+          image: ghcr.io/sycs-development/sycs-voldemort-nginx:main
           imagePullPolicy: Always
           envFrom:
             - configMapRef:

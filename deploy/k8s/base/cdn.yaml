@@ -55,7 +55,7 @@ spec:
                     app.kubernetes.io/name: cdn
       containers:
         - name: cdn
-          image: ghcr.io/sukun-inu/sycs-voldemort-cdn-rs:main
+          image: ghcr.io/sycs-development/sycs-voldemort-cdn-rs:main
           imagePullPolicy: Always
           envFrom:
             - configMapRef:
