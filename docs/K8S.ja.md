@@ -280,7 +280,9 @@ nginx（ホストの 5001・8001）とぶつかりません。
 2026-12-02 にリポジトリを GitHub の Organization（SYCS-Development）へ移し、イメージの置き場も
 `ghcr.io/sycs-development/…` に変わりました。Org に新しくできたパッケージは非公開で始まることがあるので、7 つとも
 **Public** になっていることを確かめます（Org の Packages → 各パッケージ → Package settings → Change visibility）。
-それより前のイメージ（`ghcr.io/sukun-inu/…`。戻し先の `prod-9d8e163` など）は、もとの置き場に残っています。
+それより前のイメージ（`ghcr.io/sukun-inu/…`）は、2026-12-02 に全部消しました（本人の指示）。**戻せるのは Org へ移した
+あとの版（`ghcr.io/sycs-development/…:sha-<コミット>`）だけ**です。`kubectl rollout undo` や Portainer の以前の版への
+戻しは、古い ReplicaSet が消したイメージを指していることがあるので使わず、deploy/prod の版を戻します（10.2）。
 
 ---
 
