@@ -563,5 +563,49 @@ class CiTests(unittest.TestCase):
                 )
 
 
+class WarpProxyTests(unittest.TestCase):
+    """本番だけ、Groq へは Cloudflare WARP（wireproxy）を通す（本番のグローバル IP は Groq に 403 で断られる）。"""
+
+    PROXY = f"http://warp-proxy.{CLUSTER}:8080"
+
+    def test_only_groq_goes_through_the_proxy_in_prod(self):
+        """overlays/prod は Bot・管理画面・Web の GROQ_PROXY を warp-proxy に向ける。base（compose と同じ）は空。"""
+        for short in ("bot", "admin", "web"):
+            with self.subTest(short):
+                self.assertEqual(env_file(short)["GROQ_PROXY"], "")
+                self.assertEqual(prod_literals(short)["GROQ_PROXY"], self.PROXY)
+        for short in ("cdn", "nginx", "statuspage-report", "postgres-backup"):
+            self.assertNotIn("GROQ_PROXY", prod_literals(short) | env_file(short), short)
+
+    def test_the_proxy_is_one_pod_with_the_secret_key(self):
+        """warp-proxy は 1 つだけ（同じ WARP の鍵で 2 つはつながらない）。鍵は Secret の sycs-warp から読む。"""
+        kustomization = read(PROD / "kustomization.yaml")
+        self.assertIn("  - warp-proxy.yaml\n", kustomization)
+        self.assertIn("  - name: sycs-warp-proxy\n    files: [config=warp-proxy.conf]\n", kustomization)
+        text = read(PROD / "warp-proxy.yaml")
+        self.assertIn("  replicas: 1\n", text)
+        self.assertIn("  strategy:\n    type: Recreate\n", text)
+        self.assertRegex(text, r"secretName: sycs-warp\n\s+items:\n\s+- key: wg\.conf\n\s+path: wg\.conf\n")
+        self.assertRegex(text, r"image: ghcr\.io/windtf/wireproxy:[0-9a-f]{40}@sha256:[0-9a-f]{64}\n")
+        self.assertIn('args: ["--config", "/etc/wireproxy/config"]', text)
+        self.assertRegex(text, r"- name: config\n\s+mountPath: /etc/wireproxy\n")
+        self.assertRegex(text, r"- name: wg\n\s+mountPath: /run/warp\n")
+        self.assertIn("name: sycs-warp-proxy\n", text)
+        for forbidden in ("NET_ADMIN", "/dev/net/tun"):
+            self.assertNotIn(forbidden, text)
+        self.assertIn("kubectl -n sycs create secret generic sycs-warp --from-file=wg.conf=", read(DOC))
+
+    def test_the_ports_line_up(self):
+        """wireproxy が受ける口・コンテナの口・Service の口・GROQ_PROXY の口が同じ。鍵の置き場も付けた場所と同じ。"""
+        config = read(PROD / "warp-proxy.conf")
+        self.assertIn("WGConfig = /run/warp/wg.conf\n", config)
+        self.assertIn("[http]\nBindAddress = 0.0.0.0:8080\n", config)
+        text = read(PROD / "warp-proxy.yaml")
+        self.assertIn("containerPort: 8080\n", text)
+        self.assertRegex(text, r"port: 8080\n\s+targetPort: http\n")
+        self.assertIn("  name: warp-proxy\n", text)
+        self.assertTrue(self.PROXY.endswith(":8080"))
+
+
 if __name__ == "__main__":
     unittest.main()

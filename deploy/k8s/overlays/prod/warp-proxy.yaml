@@ -1,0 +1,114 @@
+# Groq への出口（wireproxy で Cloudflare WARP につなぐ、HTTP のプロキシ）。本番だけに置く。
+#
+# 本番のグローバル IP は、Groq に IP 単位で断られる（鍵が無くても 403 "Access denied. Please check your network
+# settings."）。Bot・管理画面・Web は、Groq へ送るときだけ GROQ_PROXY（このプロキシ）を通す（kustomization.yaml の
+# literals）。Discord など、ほかの外向きの通信は通さない。
+#
+# wireproxy は WireGuard をプロセスの中だけで動かす（トンネルのデバイスを作らない）。NET_ADMIN も /dev/net/tun も
+# 要らず、ほかのコンテナと同じ守りのまま動く。
+#
+# WARP の WireGuard の設定（wgcf で作った wg-quick の形。秘密鍵を含む）は Secret の sycs-warp（キー wg.conf）。
+# リポジトリには入れない（docs/K8S.ja.md の 3.5）。wireproxy の設定（どこで受けるか）は ConfigMap の sycs-warp-proxy
+# （warp-proxy.conf）。
+#
+# 1 つだけ動かす。同じ WARP の鍵で 2 つが同時につなぐと、Cloudflare 側で行き先が行き来して、どちらもつながらない。
+# 入れ替えるときも、古いものを止めてから起こす（その数秒、Groq の呼び出しは失敗して、次の呼び出しで戻る）。
+apiVersion: v1
+kind: Service
+metadata:
+  name: warp-proxy
+  labels:
+    app.kubernetes.io/name: warp-proxy
+spec:
+  selector:
+    app.kubernetes.io/name: warp-proxy
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: warp-proxy
+  labels:
+    app.kubernetes.io/name: warp-proxy
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: warp-proxy
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: warp-proxy
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        # イメージは distroless の nonroot（uid 65532）。USER が名前なので、runAsNonRoot を確かめられるよう数で書く。
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: wireproxy
+          # windtf/wireproxy の v1.1.3（31a9a34）。版の名札は出ていない（master への push ごとに latest とコミットの
+          # 名札だけ）ので、コミットの名札と digest で決め打ちにする。上げるときは、リリースのコミットの名札と digest を
+          # 両方書き換える。
+          image: ghcr.io/windtf/wireproxy:31a9a34498267d7fb8aeff05aba79d929b15eb39@sha256:24db66eec033a080d62ff2e39f8df36c215696053114d97e683873cbc18b7537
+          args: ["--config", "/etc/wireproxy/config"]
+          ports:
+            - name: http
+              containerPort: 8080
+          # 受けているか（トンネルの先が生きているかは見ない。Groq の呼び出しの失敗とログで分かる）。
+          readinessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: config
+              mountPath: /etc/wireproxy
+              readOnly: true
+            - name: wg
+              mountPath: /run/warp
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          configMap:
+            name: sycs-warp-proxy
+        - name: wg
+          secret:
+            secretName: sycs-warp
+            items:
+              - key: wg.conf
+                path: wg.conf
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 8Mi

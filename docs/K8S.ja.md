@@ -367,6 +367,38 @@ SYCS_SECURE_COOKIES=true
 意味が違うか、`overlays/prod` で決めている）。`ALLOWED_HOSTS` を変えるときは、nginx の `SYCS_WEB_ALLOWED_HOSTS` も
 同じ値にします（compose は 1 つの値を両方に渡していた）。変えたら `kubectl -n sycs rollout restart deployment` で
 読み直させます（この ConfigMap は名前にハッシュが付かないので、変えても Pod は入れ替わらない）。
+`GROQ_PROXY` も入れません（`overlays/prod` が warp-proxy に向けている。3.5）。
+
+### 3.5 `sycs-warp`（Groq への出口の WARP の鍵）
+
+本番のグローバル IP は、Groq に IP 単位で断られます（鍵が無くても 403 `Access denied. Please check your network
+settings.`）。`overlays/prod` は、Groq へ送るときだけ Cloudflare WARP を通します。
+
+- 出口は wireproxy（`overlays/prod/warp-proxy.yaml`）。WireGuard をプロセスの中だけで動かす HTTP のプロキシで、
+  NET_ADMIN もトンネルのデバイスも要りません。
+- Bot・管理画面・Web の `GROQ_PROXY` は `http://warp-proxy.sycs.svc.cluster.local:8080` です（`overlays/prod` の
+  literals）。Discord など、ほかの外向きの通信は通しません。
+
+WARP の WireGuard の設定（秘密鍵を含む）は、wgcf で作って Secret に入れます。
+
+```sh
+wgcf register      # WARP の登録（wgcf-account.toml ができる）
+wgcf generate      # wg-quick の形の設定（wgcf-profile.conf）
+kubectl -n sycs create secret generic sycs-warp --from-file=wg.conf=wgcf-profile.conf
+```
+
+- **warp-proxy は 1 つだけ**（Recreate）。同じ鍵で 2 つが同時につなぐと、どちらもつながりません。手で別の
+  wireproxy を立てて試すときは、warp-proxy を 0 にしてからにします。
+- Secret が無いと warp-proxy は起きず、Groq の呼び出しは失敗します（会話・投稿の判定・ニュースの要約・相場の
+  予測。どれも Groq なしで動き続けます）。
+- 確かめるときは Groq の答えで見ます（`cloudflare.com/cdn-cgi/trace` は WARP 越しにはつながりませんでした）。
+
+```sh
+kubectl -n sycs run groq-check --rm -i --restart=Never --image=curlimages/curl --   curl -sS -o /dev/null -w '%{http_code}
+' -x http://warp-proxy.sycs.svc.cluster.local:8080   https://api.groq.com/openai/v1/models
+```
+
+鍵を付けていないので、WARP を通っていれば 401、通っていなければ 403 です。
 
 ---
 
