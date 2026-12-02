@@ -67,21 +67,20 @@ spec:
           ports:
             - name: http
               containerPort: 8080
-            # 死活の口（wireproxy の --info。/readyz は CheckAlive が無ければ 200）。プロキシの口を TCP で叩くと、
-            # wireproxy が「read request failed: EOF」を 10 秒ごとに書くので、probe はこちらを読む。
+            # 死活の口（wireproxy の --info）。probe はこの口に TCP でつなぐだけにする。プロキシの口を TCP で叩くと
+            # 「read request failed: EOF」を、/readyz を HTTP で読むと「Health metric request」を、1 回ごとに書くため
+            # （本番で 14 時間に約 3,000 行。2026-12-02）。
             - name: info
               containerPort: 9080
           # 生きているか（トンネルの先が生きているかは見ない。Groq の呼び出しの失敗とログで分かる）。
           readinessProbe:
-            httpGet:
-              path: /readyz
+            tcpSocket:
               port: info
             periodSeconds: 10
             timeoutSeconds: 3
             failureThreshold: 3
           livenessProbe:
-            httpGet:
-              path: /readyz
+            tcpSocket:
               port: info
             initialDelaySeconds: 10
             periodSeconds: 20

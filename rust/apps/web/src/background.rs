@@ -266,10 +266,10 @@ async fn run(pool: PgPool, duty: Arc<Mutex<Duty>>, duties: Arc<dyn Duties>, conf
     if acquired {
         run_startup_jobs(duties.as_ref(), &config).await;
         duty.lock().await.start_scheduler();
-        info!("WEB_SCHEDULER_ENABLED=true: background scheduler started (advisory lock acquired)");
+        info!("定期の仕事の担当になりました（担当のロックを取りました）。この Web で定期の仕事を動かします");
     } else {
         info!(
-            "WEB_SCHEDULER_ENABLED=true だが他プロセスが定期ジョブのadvisory lockを保持しているため、このワーカーではスケジューラを起動しない。"
+            "定期の仕事はほかの Web が担当しています（担当のロックをほかが持っている）。この Web は待機して、担当が空いたら引き継ぎます"
         );
     }
     watch(duty, interval).await;

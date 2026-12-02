@@ -223,7 +223,9 @@ where
         let delay = config.reconnect_delay.as_secs();
         match read_until_closed(&config, &mut seen, &on_event).await {
             Err(e) => {
-                warn!("地震の電文の WebSocket が切れました（{delay}秒後につなぎ直します）: {e}");
+                // rustls の誤りの文の後ろには、説明のページの URL（: https://docs.rs/…）が付く。読む人には要らない。
+                let reason = e.split(": https://").next().unwrap_or(e.as_str());
+                warn!("地震の電文の WebSocket が切れました（{delay}秒後につなぎ直します）: {reason}");
             }
             Ok(()) => debug!("地震の電文の WebSocket に {delay}秒後につなぎ直します"),
         }

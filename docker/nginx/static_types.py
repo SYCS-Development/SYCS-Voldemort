@@ -49,7 +49,8 @@ def render(roots):
     # 分からない拡張子は、starlette（FileResponse）と同じ型。固定した基準（static_files の woff2 の答え）と、
     # tests/test_nginx_web.py が比べる。
     lines.append(f"default_type {UNKNOWN_TYPE};")
-    text_types = sorted({mime for mime in by_type if mime.startswith("text/")} | {"text/plain"})
+    # text/html は nginx の charset_types にいつも入っているので書かない（書くと「duplicate MIME type」の警告）。
+    text_types = sorted(({mime for mime in by_type if mime.startswith("text/")} | {"text/plain"}) - {"text/html"})
     lines.append("charset utf-8;")
     lines.append(f"charset_types {' '.join(text_types)};")
     return "\n".join(lines) + "\n"

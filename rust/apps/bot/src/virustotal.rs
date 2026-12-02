@@ -163,6 +163,14 @@ impl std::fmt::Display for ApiError {
     }
 }
 
+/// ログに出す URL の形（利用者が貼った URL なので、道や問い合わせは出さず、ホスト名だけ）。
+fn host_for_log(url: &str) -> String {
+    reqwest::Url::parse(url)
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_string))
+        .unwrap_or_else(|| "（読めない URL）".to_string())
+}
+
 /// 鍵が通らない（人が直すまで続く）ときの VirusTotal の誤りの種類。
 const KEY_ERROR_CODES: &[&str] = &[
     "WrongCredentialsError",
@@ -254,11 +262,11 @@ impl VirusTotal {
     /// 1 つの URL（リンクか添付ファイル）を調べる。Python の `vt_scan_target`。
     pub async fn scan_target(&self, url: &str) -> VtResult {
         if let Err(e) = (self.check)(url.to_string()).await {
-            warn!("内向きなど危ない URL なので調べません: {url} ({e})");
+            warn!("内向きなど危ない URL なので調べません: {} ({e})", host_for_log(url));
             return VtResult::new("skip", "url", 0, 0, Some(format!("unsafe_url:{e}")));
         }
         let content_type = self.content_type(url).await;
-        debug!("Content-Type {url} -> {content_type}");
+        debug!("Content-Type {} -> {content_type}", host_for_log(url));
         // Python と同じく大文字・小文字を区別する（Image/PNG は画像として飛ばさない）。
         if content_type.starts_with("image/") {
             return VtResult::new("skip", "image", 0, 0, Some("image".into()));
@@ -278,14 +286,14 @@ impl VirusTotal {
             Ok((status, ct)) if status < 400 && !ct.is_empty() => return ct,
             Ok(_) | Err(ProbeError::Other) => {}
             Err(ProbeError::Unsafe(e)) => {
-                warn!("種類を確かめる途中で危ない URL に当たったので調べません: {url} ({e})");
+                warn!("種類を確かめる途中で危ない URL に当たったので調べません: {} ({e})", host_for_log(url));
                 return String::new();
             }
         }
         match self.probe(reqwest::Method::GET, url).await {
             Ok((_, ct)) => ct,
             Err(ProbeError::Unsafe(e)) => {
-                warn!("種類を確かめる途中で危ない URL に当たったので調べません: {url} ({e})");
+                warn!("種類を確かめる途中で危ない URL に当たったので調べません: {} ({e})", host_for_log(url));
                 String::new()
             }
             Err(ProbeError::Other) => String::new(),

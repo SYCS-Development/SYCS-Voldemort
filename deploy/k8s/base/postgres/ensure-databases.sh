@@ -47,7 +47,7 @@ exists() {
 
 for DB_NAME in "$USER_STATE_DB" "$RUNTIME_DB"; do
 	if exists "$DB_NAME"; then
-		echo "Database already exists: $DB_NAME"
+		echo "DB はもうあります（作りません）: $DB_NAME"
 	elif psql -h "$PG_HOST" -p "$PG_PORT" -U "$PG_USER" -d postgres -c "CREATE DATABASE \"$DB_NAME\""; then
 		echo "Created database: $DB_NAME"
 	elif exists "$DB_NAME"; then

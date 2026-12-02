@@ -437,7 +437,8 @@ main() {
 
 	while :; do
 		wait="$(seconds_until_target)"
-		log "次のバックアップまで ${wait} 秒待つ"
+		next_at="$(date -d "@$(($(date +%s) + wait))" '+%m/%d %H:%M' 2>/dev/null || true)"
+		log "次のバックアップは ${next_at:-?}（あと ${wait} 秒）"
 		sleep "$wait"
 		# 失敗しても抜けない。restart: unless-stopped と組み合わせると、抜けた
 		# 瞬間に再起動して数秒おきにダンプを試し続ける形になり、Postgres に

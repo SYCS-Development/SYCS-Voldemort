@@ -274,10 +274,22 @@ pub async fn forget_old_heartbeats(app: &AdminApp) {
         return;
     }
     match monitor.store().forget(&stale).await {
-        Ok(removed) => info!(
-            "{forget_after:.0} 秒より古い台の心拍を {removed} 件消しました: {}",
-            stale.join(", ")
-        ),
+        Ok(removed) => {
+            // 台の ID（Pod の名前など）は毎回違うので並べない。app ごとの数にまとめる（hb:<app>:<台>）。
+            let mut per_app = std::collections::BTreeMap::<&str, usize>::new();
+            for key in &stale {
+                let app = key
+                    .strip_prefix("hb:")
+                    .and_then(|rest| rest.split(':').next())
+                    .unwrap_or("?");
+                *per_app.entry(app).or_default() += 1;
+            }
+            let apps: Vec<String> = per_app.iter().map(|(app, n)| format!("{app}×{n}")).collect();
+            info!(
+                "{forget_after:.0} 秒より古い台の心拍を {removed} 件消しました（{}）",
+                apps.join("・")
+            );
+        }
         Err(e) => warn!("古い台の心拍を消せませんでした（次の巡回でまた試します）: {e}"),
     }
 }

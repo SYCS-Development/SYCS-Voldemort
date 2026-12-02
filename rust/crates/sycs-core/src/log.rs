@@ -535,7 +535,8 @@ impl<S: Subscriber> Layer<S> for FileLayer {
 /// songbird は 1 回鳴らすたびに INFO を 10 行ほど出す（曲の出し入れ・話し中の切り替え）。読み上げは発言の
 /// たびに鳴るので、ログがそれで埋まる。音声の暗号（DAVE）の失敗は warn・error で出るので、WARN からでも
 /// 気づける。接続・切断・再生の始まりは、Bot 自身が INFO で残す（`[voice] 切断しました`・`[TTS] 再生開始`）。
-pub const DEFAULT_FILTER: &str = "info,songbird=warn";
+/// sqlx の NOTICE（`CREATE TABLE IF NOT EXISTS` の「relation … already exists, skipping」など）も WARN から。
+pub const DEFAULT_FILTER: &str = "info,songbird=warn,sqlx::postgres::notice=warn";
 
 /// プロセスのログを設置する。`<dir>/<name>.log` と `<dir>/<name>.jsonl` に書く。
 ///
