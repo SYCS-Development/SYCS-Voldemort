@@ -184,14 +184,16 @@ impl RateLimiter {
         // nginx の後ろでは、接続元はもう訪問者（グローバルの IP）に直してあり、その要求に X-Forwarded-For が付いているのは
         // ふつうのこと（数える相手もずれていない）。警告にするのは、接続元が私用・ループバックの帯域のとき（信じる帯域に
         // 入れ忘れたプロキシのしるし）だけ。ほかは debug に落とす（本番の WARNING が訪問者ごとに出て紛らわしかった）。
-        let looks_like_proxy = peer
-            .parse::<IpAddr>()
-            .is_ok_and(|ip| match ip {
-                IpAddr::V4(v4) => v4.is_private() || v4.is_loopback() || v4.is_link_local(),
-                IpAddr::V6(v6) => v6.is_loopback() || v6.is_unique_local() || v6.is_unicast_link_local(),
-            });
+        let looks_like_proxy = peer.parse::<IpAddr>().is_ok_and(|ip| match ip {
+            IpAddr::V4(v4) => v4.is_private() || v4.is_loopback() || v4.is_link_local(),
+            IpAddr::V6(v6) => {
+                v6.is_loopback() || v6.is_unique_local() || v6.is_unicast_link_local()
+            }
+        });
         if !looks_like_proxy {
-            debug!("[proxy] {peer} から X-Forwarded-For が来ましたが、信頼していないので無視しました（訪問者の要求）");
+            debug!(
+                "[proxy] {peer} から X-Forwarded-For が来ましたが、信頼していないので無視しました（訪問者の要求）"
+            );
             return;
         }
         warn!(
