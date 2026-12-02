@@ -623,7 +623,7 @@ async fn each_command_writes_through_the_table() {
     let said = run(&member, "news list", json!([])).await.unwrap();
     assert_eq!(
         said,
-        format!("**ニュースフィード一覧**\n`{feed_id}` | AI技術 | <#500> | 30分")
+        format!("**ニュースフィード一覧**\n`{feed_id}` | AI技術 | <#500> | 90分")
     );
     let said = run(&member, "sticky list", json!([])).await.unwrap();
     assert_eq!(said, "スティッキーメッセージは設定されておらぬ。");
