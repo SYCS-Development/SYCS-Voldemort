@@ -6,7 +6,8 @@
 //! - 数える相手（[`RateLimiter::client_ip`]）: 接続元（uvicorn が転送の見出しで直したあと）を [`parse_ip_token`] で
 //!   読み（読めなければ `unknown`）、それが信頼するプロキシの帯域に入るときだけ、`TRUST_CF_HEADERS` なら
 //!   CF-Connecting-IP → X-Real-IP → X-Forwarded-For の先頭、の順に見る。帯域の外から X-Forwarded-For が来たら、
-//!   接続元ごとに 1 回だけ警告のログ（Python の `warn_if_forwarded_ignored`）
+//!   接続元ごとに 1 回だけログ（Python の `warn_if_forwarded_ignored`）。警告にするのは接続元が私用・ループバックの
+//!   帯域のときだけ（入れ忘れたプロキシ）。グローバルの IP（nginx の後ろの訪問者）は debug
 //! - 数える場所: Valkey が使えれば ZSET（[`crate::shared`]。鍵 `sycs:ratelimit:api:<calculate|default>:<IP>`）、
 //!   使えなければプロセス内（Valkey が落ちた瞬間に制限が無くならないように）
 //!
@@ -23,7 +24,7 @@ use std::sync::{Mutex, PoisonError};
 use axum::http::HeaderMap;
 use sycs_core::python_repr::repr_float;
 use sycs_web::proxy::{Network, ip_address, latin1, python_strip};
-use tracing::warn;
+use tracing::{debug, warn};
 
 use crate::shared::SharedCache;
 
@@ -180,6 +181,19 @@ impl RateLimiter {
             return;
         }
         warned.insert(peer.to_string());
+        // nginx の後ろでは、接続元はもう訪問者（グローバルの IP）に直してあり、その要求に X-Forwarded-For が付いているのは
+        // ふつうのこと（数える相手もずれていない）。警告にするのは、接続元が私用・ループバックの帯域のとき（信じる帯域に
+        // 入れ忘れたプロキシのしるし）だけ。ほかは debug に落とす（本番の WARNING が訪問者ごとに出て紛らわしかった）。
+        let looks_like_proxy = peer
+            .parse::<IpAddr>()
+            .is_ok_and(|ip| match ip {
+                IpAddr::V4(v4) => v4.is_private() || v4.is_loopback() || v4.is_link_local(),
+                IpAddr::V6(v6) => v6.is_loopback() || v6.is_unique_local() || v6.is_unicast_link_local(),
+            });
+        if !looks_like_proxy {
+            debug!("[proxy] {peer} から X-Forwarded-For が来ましたが、信頼していないので無視しました（訪問者の要求）");
+            return;
+        }
         warn!(
             "[proxy] {peer} から X-Forwarded-For が来ましたが、信頼していないので無視しました。アクセス元はこのIPとして記録されます。プロキシならば TRUSTED_PROXY_CIDRS に {peer}/32 を足してください（現在の設定: {}）",
             self.config.trusted_setting
