@@ -1,5 +1,5 @@
-# source: 1ebe7b24add1d0115a30f7afbb941c5869649b07
-# 自動で作ったもの（.github/workflows/k8s.yml の render）。手で直さない。元は deploy/k8s/overlays/prod-tunnel-cluster（main の 1ebe7b24add1d0115a30f7afbb941c5869649b07）。
+# source: 7ec2d4ff2a0ed9a23fe0b1be814e7ae18232b9ea
+# 自動で作ったもの（.github/workflows/k8s.yml の render）。手で直さない。元は deploy/k8s/overlays/prod-tunnel-cluster（main の 7ec2d4ff2a0ed9a23fe0b1be814e7ae18232b9ea）。
 # Secret（sycs-postgres・sycs-app・sycs-cloudflared）と ConfigMap の sycs-site は入っていない（手で作る。docs/K8S.ja.md の 3.）。
 apiVersion: v1
 kind: Namespace
@@ -26,6 +26,7 @@ data:
   DEV_USER_ID: ""
   DISCORD_REDIRECT_URI: http://localhost:5001/admin/callback
   FLASK_SECURE_COOKIES: "false"
+  GROQ_PROXY: http://warp-proxy.sycs.svc.cluster.local:8080
   LOG_DB_RETENTION_DAYS: "1460"
   LOG_RETENTION_DAYS: "3"
   METRICS_ALLOWED_CIDRS: 127.0.0.1/32,::1/128,172.16.0.0/12,10.42.0.0/16
@@ -49,7 +50,7 @@ kind: ConfigMap
 metadata:
   labels:
     app.kubernetes.io/part-of: sycs-voldemort
-  name: sycs-admin-env-kgk7t256k4
+  name: sycs-admin-env-gbc9fh5gb2
   namespace: sycs
 ---
 apiVersion: v1
@@ -63,6 +64,7 @@ data:
   DJAUDIO_CACHE_MAX_TOTAL_BYTES: "1073741824"
   DJAUDIO_MAX_FILE_BYTES: "209715200"
   GROQ_MAX_RETRY_AFTER_SECONDS: "30"
+  GROQ_PROXY: http://warp-proxy.sycs.svc.cluster.local:8080
   LOG_RETENTION_DAYS: "3"
   METRICS_REPORT_INTERVAL_SECONDS: "30"
   NEW_ACCOUNT_THRESHOLD_DAYS: "7"
@@ -103,7 +105,7 @@ kind: ConfigMap
 metadata:
   labels:
     app.kubernetes.io/part-of: sycs-voldemort
-  name: sycs-bot-env-kkgcc7t4t9
+  name: sycs-bot-env-ht5ttdm2kk
   namespace: sycs
 ---
 apiVersion: v1
@@ -265,6 +267,21 @@ metadata:
 ---
 apiVersion: v1
 data:
+  config: |
+    # wireproxy の設定（warp-proxy.yaml が /etc/wireproxy/config に置く）。秘密は無い。
+    # WARP の WireGuard の設定（秘密鍵を含む）は、Secret の sycs-warp を /run/warp/wg.conf に付けて、ここから読む。
+    WGConfig = /run/warp/wg.conf
+
+    # Groq へ送るときだけ通す HTTP のプロキシ（CONNECT）。クラスターの中からだけ届く（Service は ClusterIP）。
+    [http]
+    BindAddress = 0.0.0.0:8080
+kind: ConfigMap
+metadata:
+  name: sycs-warp-proxy-96257m9chf
+  namespace: sycs
+---
+apiVersion: v1
+data:
   ALLOWED_HOSTS: metals.kawasaki-n3t.f5.si,localhost,127.0.0.1,::1
   API_CALCULATE_RATE_LIMIT_PER_MINUTE: "60"
   API_RATE_LIMIT_PER_MINUTE: "120"
@@ -288,6 +305,7 @@ data:
   FORECAST_SUMMARY_MAX_COMPLETION_TOKENS: "3000"
   FORECAST_TILT_MAX_PCT_PER_DAY: "0.15"
   FORECAST_WIDTH_REFERENCE_PCT: "12.0"
+  GROQ_PROXY: http://warp-proxy.sycs.svc.cluster.local:8080
   LOG_RETENTION_DAYS: "3"
   METAL_AUTO_REPAIR_ENABLED: "true"
   METAL_AUTO_REPAIR_FORCE_FORECAST_REFRESH: "false"
@@ -323,7 +341,7 @@ kind: ConfigMap
 metadata:
   labels:
     app.kubernetes.io/part-of: sycs-voldemort
-  name: sycs-web-env-bmg4h7ggf2
+  name: sycs-web-env-45d6f5tkm2
   namespace: sycs
 ---
 apiVersion: v1
@@ -442,6 +460,21 @@ spec:
     targetPort: valkey
   selector:
     app.kubernetes.io/name: valkey
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels:
+    app.kubernetes.io/name: warp-proxy
+  name: warp-proxy
+  namespace: sycs
+spec:
+  ports:
+  - name: http
+    port: 8080
+    targetPort: http
+  selector:
+    app.kubernetes.io/name: warp-proxy
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -580,7 +613,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sukun-inu/sycs-voldemort-postgres-backup:sha-1ebe7b24add1d0115a30f7afbb941c5869649b07
+        image: ghcr.io/sukun-inu/sycs-voldemort-postgres-backup:sha-7ec2d4ff2a0ed9a23fe0b1be814e7ae18232b9ea
         imagePullPolicy: Always
         name: postgres-backup
         resources:
@@ -693,7 +726,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sukun-inu/sycs-voldemort-statuspage-report:sha-1ebe7b24add1d0115a30f7afbb941c5869649b07
+        image: ghcr.io/sukun-inu/sycs-voldemort-statuspage-report:sha-7ec2d4ff2a0ed9a23fe0b1be814e7ae18232b9ea
         imagePullPolicy: Always
         name: statuspage-report
         resources:
@@ -814,11 +847,11 @@ spec:
               optional: true
         envFrom:
         - configMapRef:
-            name: sycs-admin-env-kgk7t256k4
+            name: sycs-admin-env-gbc9fh5gb2
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sukun-inu/sycs-voldemort-admin-rs:sha-1ebe7b24add1d0115a30f7afbb941c5869649b07
+        image: ghcr.io/sukun-inu/sycs-voldemort-admin-rs:sha-7ec2d4ff2a0ed9a23fe0b1be814e7ae18232b9ea
         imagePullPolicy: Always
         livenessProbe:
           failureThreshold: 6
@@ -873,7 +906,7 @@ spec:
         - /sycs/ensure-databases.sh
         envFrom:
         - configMapRef:
-            name: sycs-admin-env-kgk7t256k4
+            name: sycs-admin-env-gbc9fh5gb2
         - configMapRef:
             name: sycs-site
             optional: true
@@ -980,11 +1013,11 @@ spec:
               optional: true
         envFrom:
         - configMapRef:
-            name: sycs-bot-env-kkgcc7t4t9
+            name: sycs-bot-env-ht5ttdm2kk
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sukun-inu/sycs-voldemort-bot-rs:sha-2a1909df85655b6619aa4903b7960a0233115197
+        image: ghcr.io/sukun-inu/sycs-voldemort-bot-rs:sha-7ec2d4ff2a0ed9a23fe0b1be814e7ae18232b9ea
         imagePullPolicy: Always
         name: bot
         resources:
@@ -1015,7 +1048,7 @@ spec:
         - /sycs/ensure-databases.sh
         envFrom:
         - configMapRef:
-            name: sycs-bot-env-kkgcc7t4t9
+            name: sycs-bot-env-ht5ttdm2kk
         - configMapRef:
             name: sycs-site
             optional: true
@@ -1101,7 +1134,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sukun-inu/sycs-voldemort-cdn-rs:sha-1ebe7b24add1d0115a30f7afbb941c5869649b07
+        image: ghcr.io/sukun-inu/sycs-voldemort-cdn-rs:sha-7ec2d4ff2a0ed9a23fe0b1be814e7ae18232b9ea
         imagePullPolicy: Always
         livenessProbe:
           failureThreshold: 6
@@ -1207,7 +1240,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sukun-inu/sycs-voldemort-nginx:sha-1ebe7b24add1d0115a30f7afbb941c5869649b07
+        image: ghcr.io/sukun-inu/sycs-voldemort-nginx:sha-7ec2d4ff2a0ed9a23fe0b1be814e7ae18232b9ea
         imagePullPolicy: Always
         lifecycle:
           preStop:
@@ -1328,11 +1361,11 @@ spec:
               optional: true
         envFrom:
         - configMapRef:
-            name: sycs-web-env-bmg4h7ggf2
+            name: sycs-web-env-45d6f5tkm2
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sukun-inu/sycs-voldemort-web-rs:sha-1ebe7b24add1d0115a30f7afbb941c5869649b07
+        image: ghcr.io/sukun-inu/sycs-voldemort-web-rs:sha-7ec2d4ff2a0ed9a23fe0b1be814e7ae18232b9ea
         imagePullPolicy: Always
         livenessProbe:
           failureThreshold: 6
@@ -1387,7 +1420,7 @@ spec:
         - /sycs/ensure-databases.sh
         envFrom:
         - configMapRef:
-            name: sycs-web-env-bmg4h7ggf2
+            name: sycs-web-env-45d6f5tkm2
         - configMapRef:
             name: sycs-site
             optional: true
@@ -1527,6 +1560,91 @@ spec:
       - emptyDir:
           medium: Memory
           sizeLimit: 16Mi
+        name: tmp
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app.kubernetes.io/name: warp-proxy
+  name: warp-proxy
+  namespace: sycs
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: warp-proxy
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: warp-proxy
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - args:
+        - --config
+        - /etc/wireproxy/config
+        image: ghcr.io/windtf/wireproxy:31a9a34498267d7fb8aeff05aba79d929b15eb39@sha256:24db66eec033a080d62ff2e39f8df36c215696053114d97e683873cbc18b7537
+        livenessProbe:
+          failureThreshold: 6
+          initialDelaySeconds: 10
+          periodSeconds: 20
+          tcpSocket:
+            port: http
+          timeoutSeconds: 3
+        name: wireproxy
+        ports:
+        - containerPort: 8080
+          name: http
+        readinessProbe:
+          failureThreshold: 3
+          periodSeconds: 10
+          tcpSocket:
+            port: http
+          timeoutSeconds: 3
+        resources:
+          limits:
+            memory: 128Mi
+          requests:
+            cpu: 10m
+            memory: 32Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        volumeMounts:
+        - mountPath: /etc/wireproxy
+          name: config
+          readOnly: true
+        - mountPath: /run/warp
+          name: wg
+          readOnly: true
+        - mountPath: /tmp
+          name: tmp
+      enableServiceLinks: false
+      securityContext:
+        runAsGroup: 65532
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      volumes:
+      - configMap:
+          name: sycs-warp-proxy-96257m9chf
+        name: config
+      - name: wg
+        secret:
+          items:
+          - key: wg.conf
+            path: wg.conf
+          secretName: sycs-warp
+      - emptyDir:
+          medium: Memory
+          sizeLimit: 8Mi
         name: tmp
 ---
 apiVersion: apps/v1
