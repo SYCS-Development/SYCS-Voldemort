@@ -588,6 +588,9 @@ jobs:
           ACTOR: ${{ github.actor }}
           SHA: ${{ github.sha }}
         run: |
+          # docker push の結果を tee に流すので、pipefail が無いと push の失敗が隠れて成功になる（2026-12-02、Org へ
+          # 移した最初の push で bot・admin の :main だけ "denied" だったのに、このステップは通っていた）。
+          set -o pipefail
           for archive in "$RUNNER_TEMP"/images/*.tar.zst; do
             zstd -dc "$archive" | docker load
           done
