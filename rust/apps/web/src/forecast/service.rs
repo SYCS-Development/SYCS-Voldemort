@@ -401,7 +401,7 @@ impl WeeklyForecasts {
         .await?;
         if let Err(e) = record_forecast_snapshot(&self.pool, &payload).await {
             // 精度の記録の失敗は、予測の配信そのものの失敗にしない（Python の logger.exception）。
-            error!("予測精度ログの記録に失敗した。（{e}）");
+            error!("予測精度の記録を DB に書けなかった（予測はそのまま返す）: {e}");
         }
         Ok(payload)
     }

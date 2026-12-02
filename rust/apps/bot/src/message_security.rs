@@ -128,7 +128,7 @@ pub fn post_from_message(cache: &Cache, msg: &Message) -> Option<Post> {
         (None, Some(m)) => (m.roles.clone(), m.joined_at, m.nick.clone(), m.avatar),
         (None, None) => {
             warn!(
-                "[security] author が Member ではないため検査を飛ばします guild={guild_id} channel={} author={}(User)",
+                "作者がメンバーではないため、このメッセージの検査を飛ばします guild={guild_id} channel={} author={}(User)",
                 msg.channel_id,
                 compat::user_tag(&msg.author)
             );
@@ -569,7 +569,7 @@ async fn run_vt_scans<E: Effects>(
         let (id, result) = match joined {
             Ok((id, result)) => (id, result),
             Err(e) => {
-                error!("[SECURITY] VirusTotal の走査で予期しない失敗: {e}");
+                error!("VirusTotal の走査が予期せず落ちました（その件は走査できなかったことにして続けます）: {e}");
                 let reason = if e.is_panic() { "panic" } else { "cancelled" };
                 let failed = VtResult {
                     status: "error".into(),
@@ -590,7 +590,7 @@ async fn run_vt_scans<E: Effects>(
             let bar = security::progress_bar(done, targets.len(), 10);
             let embed = progress_embed(format!("VirusTotal解析中… {bar}"));
             if let Err(e) = fx.edit_log_embed(message, embed).await {
-                debug!("[SECURITY] プログレスメッセージ更新に失敗: {e}");
+                debug!("進み具合の Embed を書き換えられませんでした（以後の書き換えはやめます）: {e}");
                 progress = None;
             }
         }
@@ -668,7 +668,7 @@ pub async fn enforce<E: Effects>(
         match fx.delete_message(target.0, target.1).await {
             Ok(()) | Err(DeleteFailure::Gone) => out.deleted += 1,
             Err(DeleteFailure::Failed(e)) => {
-                warn!("[security] message delete failed: {e}");
+                warn!("投稿を消せませんでした（その件は飛ばして続けます）: {e}");
                 out.delete_failed += 1;
             }
         }
@@ -690,7 +690,7 @@ pub async fn enforce<E: Effects>(
     } else if action == Action::Danger {
         let removable = security::removable_roles(&post.roles, post.guild_id);
         let stripped = security::strip_each(&removable, |role| fx.remove_role(role)).await;
-        debug!(?stripped, "[security] ロールの剥奪");
+        debug!(?stripped, "ロールを剥がしました");
         out.stripped = Some(stripped);
     }
     out
@@ -734,7 +734,7 @@ pub async fn report<E: Effects>(
         match findings.progress {
             Some(message) => {
                 if let Err(e) = fx.edit_log_embed(message, embed).await {
-                    warn!("[security] progress_msg edit failed: {e}");
+                    warn!("進み具合の Embed を結果に書き換えられませんでした（結果のログだけ送ります）: {e}");
                 }
             }
             None => {
@@ -767,9 +767,9 @@ pub async fn report<E: Effects>(
     fx.log_action(level, "メッセージセキュリティ検査", &fields, Some(colour))
         .await;
     if acted {
-        info!("[SECURITY] DANGER");
+        info!("メッセージの検査で措置しました");
     } else {
-        info!("[SECURITY] SAFE");
+        debug!("メッセージの検査: 措置なし");
     }
 }
 
@@ -836,7 +836,7 @@ impl Effects for DiscordEffects<'_> {
         )
         .await;
         if let Err(e) = sent {
-            debug!("log_action failed: {e}");
+            debug!("検査のログをログチャンネルへ送れませんでした（送らずに終えます）: {e}");
         }
     }
 }

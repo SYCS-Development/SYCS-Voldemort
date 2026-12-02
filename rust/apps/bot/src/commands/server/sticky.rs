@@ -9,7 +9,7 @@
 use serde_json::{Value, json};
 use serenity::all::{ChannelId, Http, MessageId};
 use sycs_core::settings::{Settings, SettingsCache};
-use tracing::warn;
+use tracing::error;
 
 use super::python::{dict_setting, first_chars};
 use super::{child, guild_entry};
@@ -112,7 +112,7 @@ pub async fn delete(http: &Http, settings: &SettingsCache, guild_id: u64, channe
     }
     let removed = settings.transact(|s| remove(s, guild_id, channel_id)).await;
     if let Err(e) = removed {
-        warn!(channel_id, "スティッキーの設定を消せませんでした: {e}");
+        error!(channel_id, "スティッキーの設定を消せませんでした（設定は残ったままです）: {e}");
     }
 }
 

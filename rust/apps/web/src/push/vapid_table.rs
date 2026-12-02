@@ -37,7 +37,7 @@ use std::time::Duration;
 use p256::SecretKey;
 use sqlx::PgPool;
 use sycs_web::proxy::python_strip;
-use tracing::{info, warn};
+use tracing::{error, info, warn};
 
 use super::pybase64::urlsafe_b64encode_unpadded;
 use super::vapid::{
@@ -333,7 +333,7 @@ where
                     }
                 }
                 None => {
-                    warn!(
+                    error!(
                         "VAPID の鍵の表（{TABLE}）に届かず（{reason}）、鍵のファイルもありません。Push 通知を無効にして\
                          起動します（新しい鍵は作りません。Postgres に届くようになったら Web を起こし直してください）。"
                     );
@@ -368,7 +368,7 @@ where
             ),
             Ok(false) => {}
             Err(error) => {
-                info!("表の VAPID の鍵をファイルに書けませんでした（表の鍵で動きます）: {error}");
+                warn!("表の VAPID の鍵をファイルに書けませんでした（表の鍵で動きます）: {error}");
             }
         }
     }

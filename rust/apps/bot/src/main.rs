@@ -215,7 +215,8 @@ async fn main() -> ExitCode {
         Ended::Lost(lost) => {
             // 次の担当は、こちらの最後の確かめから BOT_LEADER_GRACE_SECONDS 経つとつなぐ。それまでに抜け終わる。
             // 表に「下りた」は書かない（DB に届かない・ほかの Bot が担当になっているかもしれない）。
-            error!(
+            // 担当を失うのは DB の瞬断などで起きうる。起こし直されて自分で戻るので WARNING。
+            warn!(
                 "{lost}。ほかの Bot が引き継いでも二重につながないよう、Discord から抜けて止まります（終了コード {}。compose・k8s が起こし直し、担当を取りに行くところからやり直します）",
                 gateway_leader::LOST_EXIT_CODE
             );
@@ -267,7 +268,7 @@ async fn wait_for_settings(pool: &sqlx::PgPool, config: &BotConfig) -> Option<Ar
                 delay = (delay * 2).min(Duration::from_secs(10));
             }
             Err(e) => {
-                warn!("設定を読み込めません: {e}");
+                warn!("設定を読み込めません（やり直す時間が尽きたので、ここでやめます）: {e}");
                 return None;
             }
         }

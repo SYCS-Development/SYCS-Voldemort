@@ -30,7 +30,7 @@ pub mod vapid_table;
 use std::sync::Arc;
 
 use sqlx::PgPool;
-use tracing::{info, warn};
+use tracing::{error, info, warn};
 
 pub use settings::PushSettings;
 
@@ -101,7 +101,7 @@ impl Push {
                 // Python は送るときに初めて秘密鍵を読む。読めない鍵に起動のときに気づけるよう、ここで 1 回読む
                 // （ログだけ。振る舞いは変えない）。
                 if let Err(error) = vapid.signing_keys() {
-                    warn!("VAPID の秘密鍵を読めません（通知を送るときに失敗します）: {error}");
+                    error!("VAPID の秘密鍵を読めません（通知を送るときに失敗します）: {error}");
                 }
             }
             _ if origin == KeyOrigin::Unavailable => warn!(

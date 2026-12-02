@@ -64,7 +64,7 @@ pub fn read_secret_file(path: Option<String>) -> Option<String> {
             (!trimmed.is_empty()).then(|| trimmed.to_string())
         }
         Err(e) => {
-            warn!("シークレットファイルを読めませんでした {path}: {e}");
+            warn!("シークレットファイルを読めませんでした（無い扱いにします） {path}: {e}");
             None
         }
     }

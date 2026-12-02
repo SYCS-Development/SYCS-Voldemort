@@ -171,6 +171,19 @@ fn category_in(sorted: &[(&'static str, &'static str)], target: &str) -> &'stati
 }
 
 /// target からカテゴリを引く。当たらなければ [`DEFAULT_CATEGORY`]。
+/// ログに出すための、合鍵にあたる値（DJAudio の配信リンクの token など）の短い形。先頭 8 文字と「…」。
+///
+/// 全部を出すと、ログを読める人が配信リンクを作れてしまう（ログのレベルの決まり: 秘密は出さない）。8 文字あれば、
+/// 同じ token のログどうしを見比べるのには足りる。
+pub fn short_secret(value: &str) -> String {
+    let head: String = value.chars().take(8).collect();
+    if head.len() < value.len() {
+        format!("{head}…")
+    } else {
+        head
+    }
+}
+
 pub fn category_for(target: &str) -> &'static str {
     category_in(sorted_rules(), target)
 }

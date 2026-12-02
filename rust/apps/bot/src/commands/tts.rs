@@ -17,7 +17,7 @@ use serenity::all::{
     CreateAutocompleteResponse, CreateEmbed, CreateInteractionResponse, GuildId,
 };
 use sycs_core::settings::Settings;
-use tracing::warn;
+use tracing::debug;
 
 use super::guards::{self, Standing};
 use super::reply::{self, EMBED_DESCRIPTION_BUDGET, Reply, cap_list_for_message};
@@ -717,7 +717,8 @@ pub async fn autocomplete(deps: &Deps<'_>, interaction: &CommandInteraction) -> 
         CreateAutocompleteResponse::new().set_choices(list),
     );
     if let Err(e) = interaction.create_response(deps.http, response).await {
-        warn!("[CMD] /{path} の声の補完を送れませんでした: {e}");
+        // 打つたびに来るので、間に合わなかった（Unknown interaction）などはよく起きる。
+        debug!("/{path} の声の補完を送れませんでした（この 1 回は諦めます）: {e}");
     }
     true
 }

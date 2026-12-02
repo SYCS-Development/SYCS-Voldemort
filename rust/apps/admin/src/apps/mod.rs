@@ -263,7 +263,7 @@ fn read_values(panel: &Panel, ctx: &Ctx<'_>) -> (Map<String, Value>, Map<String,
             }
             Err(crash) => {
                 error!(
-                    "設定値の読み取りに失敗 panel={} field={}: {}: {}",
+                    "設定値を読めませんでした（既定値を出します） panel={} field={}: {}: {}",
                     panel.id, field.key, crash.kind, crash.message
                 );
                 values.insert(field.key.clone(), field.default.clone());
@@ -289,7 +289,7 @@ fn read_collections(panel: &Panel, ctx: &Ctx<'_>) -> (Map<String, Value>, Map<St
             }
             Err(crash) => {
                 error!(
-                    "一覧の読み取りに失敗 panel={} collection={}: {}: {}",
+                    "一覧を読めませんでした（空の一覧を出します） panel={} collection={}: {}: {}",
                     panel.id, collection.key, crash.kind, crash.message
                 );
                 rows.insert(collection.key.clone(), Value::Array(Vec::new()));

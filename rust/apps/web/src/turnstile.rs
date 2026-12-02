@@ -19,7 +19,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use sycs_core::env::Env;
 use sycs_web::reply::Reply;
-use tracing::warn;
+use tracing::{debug, error, warn};
 
 use crate::app::{Req, WebApp};
 use crate::errors::{Failure, HttpError};
@@ -131,12 +131,12 @@ impl Turnstile {
             Ok(response) => match response.bytes().await {
                 Ok(bytes) => serde_json::from_slice::<Value>(&bytes).ok(),
                 Err(e) => {
-                    warn!("Turnstile の答えを読めません: {e}");
+                    warn!("Turnstile の答えを読めません（503 を返します）: {e}");
                     None
                 }
             },
             Err(e) => {
-                warn!("Turnstile の Siteverify に届きません: {e}");
+                warn!("Turnstile の Siteverify に届きません（503 を返します）: {e}");
                 None
             }
         };
@@ -151,7 +151,21 @@ impl Turnstile {
             .get("error-codes")
             .cloned()
             .unwrap_or(serde_json::Value::Null);
-        warn!("Turnstile の確かめに失敗: {codes}");
+        // 訪問者ごとに起きる失敗（期限切れ・使い回し・Bot）は debug。秘密鍵が無い・違うときだけは、全員が通れないので
+        // error にする（直すのは人）。
+        let secret_broken = codes.as_array().is_some_and(|list| {
+            list.iter().any(|code| {
+                matches!(
+                    code.as_str(),
+                    Some("missing-input-secret" | "invalid-input-secret")
+                )
+            })
+        });
+        if secret_broken {
+            error!("Turnstile の秘密鍵が無いか違います（全員に 403 を返します）: {codes}");
+        } else {
+            debug!("Turnstile の確かめに通りませんでした（403 を返します）: {codes}");
+        }
         Err(HttpError::new(403, FAILED_DETAIL).into())
     }
 }

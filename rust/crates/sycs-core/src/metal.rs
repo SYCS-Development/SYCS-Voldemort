@@ -24,7 +24,7 @@ use std::time::{Duration, Instant};
 use indexmap::IndexMap;
 use regex::Regex;
 use serde_json::Value;
-use tracing::{debug, error, warn};
+use tracing::{debug, warn};
 
 use crate::env::Env;
 use crate::python_repr::{python_repr, python_str};
@@ -262,7 +262,7 @@ impl MetalPrices {
             let single = match self.fetch_live_many(std::slice::from_ref(&code)).await {
                 Ok(single) => single,
                 Err(MetalError::Price(message)) => {
-                    error!("金属価格の個別取得にも失敗した code={code} err={message}");
+                    warn!("金属価格の個別取得にも失敗した（この金属は飛ばす） code={code} err={message}");
                     continue;
                 }
                 Err(e) => return Err(e),

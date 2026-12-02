@@ -462,7 +462,7 @@ impl TtsApi {
         let response = match sent {
             Ok(response) => response,
             Err(e) => {
-                tracing::error!("[TTS] fetch_voices error: {}", e.without_url());
+                tracing::warn!("声の一覧を取れませんでした（空の一覧を返します）: {}", e.without_url());
                 return Vec::new();
             }
         };
@@ -477,7 +477,7 @@ impl TtsApi {
             .is_some_and(|v| crate::metal::is_json_content_type(&v.to_ascii_lowercase()));
         let body = response.bytes().await.unwrap_or_default();
         if !is_json {
-            tracing::error!("[TTS] fetch_voices error: JSON でない応答");
+            tracing::warn!("声の一覧を取れませんでした（空の一覧を返します）: JSON でない応答");
             return Vec::new();
         }
         let data: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
@@ -509,7 +509,7 @@ impl TtsApi {
         let response = match sent {
             Ok(response) => response,
             Err(e) => {
-                tracing::error!("[TTS] synthesize error（{}ms）: {}", ms(), e.without_url());
+                tracing::warn!("読み上げを合成できませんでした（この発言は読み上げません）（{}ms）: {}", ms(), e.without_url());
                 return (None, ms());
             }
         };
@@ -524,7 +524,20 @@ impl TtsApi {
         if status != reqwest::StatusCode::OK {
             let text = String::from_utf8_lossy(&bytes);
             let head: String = text.chars().take(200).collect();
-            tracing::error!("[TTS] API {}（{}ms）: {head}", status.as_u16(), ms());
+            // 鍵が通らない（401・403）は人が直すまで続くので ERROR。ほか（429・5xx など）は 1 件を諦めるだけ。
+            if matches!(status.as_u16(), 401 | 403) {
+                tracing::error!(
+                    "読み上げの API に断られました（鍵を直すまで読み上げられません） {}（{}ms）: {head}",
+                    status.as_u16(),
+                    ms()
+                );
+            } else {
+                tracing::warn!(
+                    "読み上げの API に断られました（この発言は読み上げません） {}（{}ms）: {head}",
+                    status.as_u16(),
+                    ms()
+                );
+            }
             return (None, ms());
         }
         let url = serde_json::from_slice::<Value>(&bytes)
@@ -532,11 +545,11 @@ impl TtsApi {
             .filter(|_| is_json)
             .and_then(|data| data.get("url").map(python_str));
         let Some(url) = url else {
-            tracing::error!("[TTS] synthesize error（{}ms）: 応答に url が無い", ms());
+            tracing::warn!("読み上げを合成できませんでした（この発言は読み上げません）（{}ms）: 応答に url が無い", ms());
             return (None, ms());
         };
-        tracing::info!(
-            "[TTS] 合成 {}ms（{}文字 / voice={voice}）",
+        tracing::debug!(
+            "合成 {}ms（{}文字 / voice={voice}）",
             ms(),
             text.chars().count()
         );

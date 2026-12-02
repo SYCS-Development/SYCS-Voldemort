@@ -275,7 +275,7 @@ impl AppState {
         let outcome = dev_test_notify::run_signal(&deps, kind, payload).await;
         if let dev_test_notify::Outcome::Failed(e) = outcome {
             // Python では例外になり、依頼の巡回（_process_dev_signals）が残すところ。
-            tracing::error!("[DEV] シグナル実行エラー test_{}: {e}", kind.name());
+            warn!("開発者パネルの通知テスト test_{} を送れませんでした（この依頼は終えます）: {e}", kind.name());
         }
     }
 
@@ -360,7 +360,7 @@ impl AppState {
         let replay = match earthquake::parse_replay(payload) {
             Ok(replay) => replay,
             Err(e) => {
-                warn!("[DEV] eq_replay: 依頼を読めないので何もしませんでした: {e}");
+                warn!("地震のリプレイ（eq_replay）の依頼を読めないので何もしませんでした: {e}");
                 return;
             }
         };
@@ -374,7 +374,7 @@ impl AppState {
             )
             .await;
         // 0 件のときの理由は、通知の側が警告で出す。
-        info!("[DEV] eq_replay: {sent} 件へ送信");
+        info!("地震のリプレイ（eq_replay）: {sent} 件へ送りました");
     }
 }
 
@@ -544,7 +544,7 @@ impl Handler {
         )
         .await;
         if let Err(e) = sent {
-            warn!(%guild_id, "{what}のログを送れませんでした: {e}");
+            warn!(%guild_id, "{what}のログを送れませんでした（送らずに続けます）: {e}");
         }
     }
 
@@ -618,7 +618,7 @@ impl Handler {
         match decided {
             Ok(Some(utterance)) => self.speak(gid, utterance).await,
             Ok(None) => {}
-            Err(e) => warn!("[TTS] 読み上げを決められませんでした guild={gid}: {e}"),
+            Err(e) => warn!("読み上げを決められませんでした（この発言は読み上げません） guild={gid}: {e}"),
         }
     }
 
@@ -654,7 +654,7 @@ impl Handler {
             let tts = match crate::tts::settings(snapshot.guild(gid)) {
                 Ok(tts) => tts.clone(),
                 Err(e) => {
-                    warn!("[BOT_SETUP] TTS vc_notify error: {e}");
+                    warn!("VC の出入りの読み上げの設定を読めませんでした（読み上げません）: {e}");
                     return;
                 }
             };
@@ -701,7 +701,7 @@ impl Handler {
                     match decided {
                         Ok(Some(utterance)) => self.speak(gid, utterance).await,
                         Ok(None) => {}
-                        Err(e) => warn!("[BOT_SETUP] TTS vc_notify error: {e}"),
+                        Err(e) => warn!("VC の出入りの読み上げの設定を読めませんでした（読み上げません）: {e}"),
                     }
                 }
             }
@@ -749,7 +749,7 @@ impl Handler {
         )
         .await;
         if let Err(e) = outcome {
-            tracing::error!("[djaudio] 処理中に例外が起きました: {e}");
+            warn!("DJAudio の処理中に Discord との通信が失敗しました（この投稿は諦めます）: {e}");
         }
     }
 
@@ -818,7 +818,7 @@ impl Handler {
         )
         .await;
         if let Err(e) = sent {
-            warn!(guild_id = %guild.id, ?kind, "歓迎・お別れを送れませんでした: {e}");
+            warn!(guild_id = %guild.id, ?kind, "歓迎・お別れを送れませんでした（送らずに続けます）: {e}");
         }
     }
 }
@@ -1005,8 +1005,8 @@ impl EventHandler for Handler {
         // 登録は全体の置き換えなので、明示されたときだけ（切り替えまでは Python の Bot が登録している）。
         if self.state.config.sync_commands {
             match commands::sync(&ctx.http).await {
-                Ok(count) => info!("[BOT] 同期したコマンド {count} 個"),
-                Err(e) => warn!("スラッシュコマンドを登録できませんでした: {e}"),
+                Ok(count) => info!("スラッシュコマンドを {count} 個登録しました"),
+                Err(e) => warn!("スラッシュコマンドを登録できませんでした（前に登録したもののまま動きます）: {e}"),
             }
         }
     }
@@ -1338,7 +1338,7 @@ impl EventHandler for Handler {
             Plan::Nothing
             | Plan::Filtered(Filter::Pass | Filter::Hidden | Filter::MissingRole(false)) => {}
             Plan::Filtered(Filter::MissingRole(true)) => warn!(
-                "[BOT_SETUP] VC通知のフィルターロールが guild={guild_id} に見つかりません。                 非公開VCの通知が漏れないよう、見つかるまで通知を止めます。                 ロールを作り直すか、管理画面でフィルターの設定を外してください。"
+                "VC通知のフィルターロールが guild={guild_id} に見つかりません。非公開VCの通知が漏れないよう、見つかるまで通知を止めます。ロールを作り直すか、管理画面でフィルターの設定を外してください。"
             ),
             Plan::Send {
                 channel_id,
@@ -1353,7 +1353,7 @@ impl EventHandler for Handler {
                     .send_message(&ctx.http, message)
                     .await
                 {
-                    warn!(%guild_id, "VC 通知を送れませんでした: {e}");
+                    warn!(%guild_id, "VC 通知を送れませんでした（この通知は諦めます）: {e}");
                 }
             }
         }

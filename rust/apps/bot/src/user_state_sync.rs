@@ -914,7 +914,7 @@ pub async fn sync_guild_user_states_at(
     let banned: Vec<Seen> = request.banned_users.iter().map(Seen::banned).collect();
     // 保管期間の掃除は付随の処理。失敗しても同期は続ける。
     if let Err(e) = recorder.cleanup_if_needed(now).await {
-        error!("[user_state_service] retention cleanup failed before sync: {e}");
+        warn!("同期の前の保管期間の掃除に失敗しました（同期は続けます）: {e}");
     }
     for attempt in 0..2 {
         match run_sync_attempt(recorder, &ctx, &members, &banned, request.reconcile_missing).await {
@@ -924,7 +924,7 @@ pub async fn sync_guild_user_states_at(
                     continue;
                 }
                 error!(
-                    "[user_state_service] sync_guild_user_states failed guild_id={}: {e}",
+                    "利用者の状態の同期に失敗しました（このサーバーは 0 件として終えます） guild_id={}: {e}",
                     ctx.guild_id
                 );
                 return Ok(SyncStats::default());
@@ -980,12 +980,12 @@ pub async fn fetch_members(
         Ok(()) => (members, limit.is_none()),
         Err(e) if is_forbidden(&e) => {
             warn!(
-                "[BOT_SETUP] user_state sync: fetch_members forbidden guild={guild_id}. Fallback to cache."
+                "利用者の状態の同期: メンバーの一覧を取る権限がありません（キャッシュのメンバーで同期します） guild={guild_id}"
             );
             (cached(), false)
         }
         Err(e) => {
-            error!("[BOT_SETUP] user_state sync: fetch_members error guild={guild_id} err={e}");
+            warn!("利用者の状態の同期: メンバーの一覧を取れませんでした（キャッシュのメンバーで同期します） guild={guild_id} err={e}");
             (cached(), false)
         }
     }
@@ -1022,10 +1022,10 @@ pub async fn fetch_bans(http: &Http, guild_id: GuildId) -> Vec<User> {
     match result {
         Ok(()) => {}
         Err(e) if is_forbidden(&e) => {
-            warn!("[BOT_SETUP] user_state sync: bans forbidden guild={guild_id}. Skip ban sync.");
+            warn!("利用者の状態の同期: BAN の一覧を見る権限がありません（BAN の同期は飛ばします） guild={guild_id}");
         }
         Err(e) => {
-            error!("[BOT_SETUP] user_state sync: bans fetch error guild={guild_id} err={e}");
+            warn!("利用者の状態の同期: BAN の一覧を取れませんでした（取れた分だけで同期します） guild={guild_id} err={e}");
         }
     }
     users
@@ -1040,7 +1040,7 @@ fn py_bool(value: bool) -> &'static str {
 fn log_sync_completed(source: &str, totals: &GuildTotals) {
     let s = &totals.sync;
     info!(
-        "[BOT_SETUP] user_state sync completed source={source} members={} bans={} created={} updated={} \
+        "利用者の状態の同期を終えました source={source} members={} bans={} created={} updated={} \
          left={} events={} repaired_rows={} repaired_fixed={}",
         s.members_seen,
         s.bans_seen,
@@ -1146,7 +1146,7 @@ impl Syncer<'_> {
             RepairStats::default()
         };
         info!(
-            "[BOT_SETUP] user_state sync guild={guild_id} source={source} members={} bans={} created={} \
+            "利用者の状態の同期 guild={guild_id} source={source} members={} bans={} created={} \
              updated={} left={} events={} fetched_all={} repaired_rows={} repaired_fixed={}",
             stats.members_seen,
             stats.bans_seen,
@@ -1180,7 +1180,7 @@ impl Syncer<'_> {
         let _guard = lock.lock().await;
         let guilds = self.guilds();
         info!(
-            "[BOT_SETUP] user_state sync started source={source} guilds={}",
+            "利用者の状態の同期を始めます source={source} guilds={}",
             guilds.len()
         );
         let mut totals = GuildTotals::default();
@@ -1192,7 +1192,7 @@ impl Syncer<'_> {
                 Ok(counted) => totals.add(&counted),
                 Err(e) => {
                     error!(
-                        "[BOT_SETUP] user_state sync failed guild={guild_id} source={source} err={e}"
+                        "利用者の状態の同期に失敗しました（このサーバーは飛ばして次へ進みます） guild={guild_id} source={source} err={e}"
                     );
                 }
             }
@@ -1220,7 +1220,7 @@ impl Syncer<'_> {
         {
             Ok(removed) => removed,
             Err(e) => {
-                error!("[BOT_SETUP] 放棄ギルドの設定掃除に失敗: {e}");
+                error!("放棄ギルドの設定の掃除に失敗しました（今回は何も消しません）: {e}");
                 Vec::new()
             }
         }
@@ -1332,16 +1332,16 @@ pub fn start(ctx: &Context, state: &Arc<AppState>) {
         });
     };
     if on_ready {
-        launch("[BOT_SETUP] user_state sync fatal error", false);
+        launch("利用者の状態の起動後の同期が途中で落ちました（このプロセスでは、もう同期しません）", false);
         info!(
-            "[BOT] USER_STATE_SYNC_ON_READY=true: background sync task started (delay={}s)",
+            "USER_STATE_SYNC_ON_READY=true: 起動後の同期を始めました（{}秒待ってから同期します）",
             config.sync_delay.as_secs()
         );
     }
     if auto_repair {
-        launch("[BOT_SETUP] user_state auto_repair fatal error", true);
+        launch("利用者の状態の定期の修復が途中で落ちました（このプロセスでは、もう修復しません）", true);
         info!(
-            "[BOT] USER_STATE_AUTO_REPAIR_ENABLED=true: periodic repair started (interval={}s)",
+            "USER_STATE_AUTO_REPAIR_ENABLED=true: 定期の修復を始めました（{}秒おき）",
             config.repair_interval.as_secs()
         );
     }

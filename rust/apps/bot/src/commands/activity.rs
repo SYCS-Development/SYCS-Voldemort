@@ -18,19 +18,19 @@ pub fn describe(
 
 /// 成功して返ったコマンドの 1 行。Python の `_on_completion`。
 pub fn completed_line(path: &str, who: &str, elapsed_ms: u128) -> String {
-    format!("[CMD] /{path} {who} ok {elapsed_ms}ms")
+    format!("/{path} {who} ok {elapsed_ms}ms")
 }
 
 /// 中で失敗したコマンドの 1 行。Python の `_on_tree_error` の `CommandInvokeError`。
 pub fn failed_line(path: &str, who: &str, elapsed_ms: u128, error: &str) -> String {
-    format!("[CMD] /{path} {who} 実行エラー {elapsed_ms}ms: {error}")
+    format!("/{path} {who} 実行エラー {elapsed_ms}ms: {error}")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// 行の形が Python と同じであること（管理画面のログの検索で、同じ書き方で引けるように）。
+    /// 行の形（Python の形から、先頭の [CMD] の名札だけを外したもの。棚は command で自動で付く）。
     #[test]
     fn lines_match_python() {
         let who = describe(
@@ -46,11 +46,11 @@ mod tests {
         );
         assert_eq!(
             completed_line("log channel", &who, 12),
-            "[CMD] /log channel guild=1 user=ニック(2) ch=3 ok 12ms"
+            "/log channel guild=1 user=ニック(2) ch=3 ok 12ms"
         );
         assert_eq!(
             failed_line("chat set", &who, 5, "時間切れ"),
-            "[CMD] /chat set guild=1 user=ニック(2) ch=3 実行エラー 5ms: 時間切れ"
+            "/chat set guild=1 user=ニック(2) ch=3 実行エラー 5ms: 時間切れ"
         );
     }
 }

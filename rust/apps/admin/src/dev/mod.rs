@@ -271,7 +271,7 @@ impl DevPanel {
     ) -> Result<(), Failure> {
         let written = self.signals.write(task, payload, per_guild).await;
         written.map_err(|e| {
-            warn!("[DEV] Bot への依頼を保存できませんでした（{task}）: {e}");
+            error!("Bot への依頼を保存できませんでした（503 を返します） task={task}: {e}");
             Failure::from(HttpError::with_detail(503, SIGNAL_UNSAVED))
         })
     }
@@ -281,7 +281,7 @@ impl DevPanel {
         let tasks = match self.signals.pending().await {
             Ok(tasks) => tasks,
             Err(e) => {
-                warn!("[DEV] 待っている依頼を読めませんでした: {e}");
+                warn!("待っている依頼を読めませんでした（無い扱いで出します）: {e}");
                 Vec::new()
             }
         };
@@ -483,7 +483,7 @@ async fn discord_get(discord: &Discord, path: &str) -> Option<Value> {
     let got = match discord.bot_get(path).await {
         Ok(got) => got,
         Err(e) => {
-            warn!("Discord API 呼び出しに失敗 GET {path}: {e}");
+            warn!("Discord API を呼べませんでした（無い扱いにします） GET {path}: {e}");
             return None;
         }
     };
@@ -491,7 +491,10 @@ async fn discord_get(discord: &Discord, path: &str) -> Option<Value> {
         Ok(Value::Null) => None,
         Ok(value) => Some(value),
         Err(e) => {
-            warn!("Discord API が {} を返しました GET {path}: {e}", got.status);
+            warn!(
+                "Discord API の答えを読めませんでした（無い扱いにします） status={} GET {path}: {e}",
+                got.status
+            );
             None
         }
     }
@@ -795,7 +798,7 @@ async fn import_guild_settings(
     });
     if let Err(crash) = site.panels().settings().transact(mutation).await {
         error!(
-            "ギルド設定のインポートに失敗 guild_id={gid}: {}: {}",
+            "ギルド設定をインポートできませんでした（500 を返します） guild_id={gid}: {}: {}",
             crash.kind, crash.message
         );
         let message = format!("設定の保存に失敗しました（{}）", crash.message);
@@ -860,7 +863,9 @@ async fn purge_cache(app: Arc<AdminApp>, req: Req, site: Arc<Site>) -> Result<Re
             {
                 Ok(()) => format!("{CACHE_PURGED}{}", cache::store_purge_asked(count)),
                 Err(e) => {
-                    warn!("[DEV] Bot への依頼を保存できませんでした（djaudio_cache）: {e}");
+                    error!(
+                        "Bot への依頼を保存できませんでした（DB の期限切れは消えずに残ります） task=djaudio_cache: {e}"
+                    );
                     format!("{CACHE_PURGED}{}", cache::STORE_PURGE_UNSAVED)
                 }
             }

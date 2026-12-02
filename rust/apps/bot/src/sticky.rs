@@ -16,7 +16,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use serenity::all::{Cache, ChannelId, GuildId, Http, MessageId};
 use sycs_core::settings::{Settings, SettingsCache};
-use tracing::warn;
+use tracing::{error, warn};
 
 use crate::log_channel;
 
@@ -191,13 +191,14 @@ async fn post_latest(c: &StickyCtx<'_>, guild_id: u64, channel_id: u64) {
                 .transact(|s| record_posted(s, guild_id, channel_id, sent.id.get()))
                 .await;
             if let Err(e) = written {
-                warn!(
+                // 書き戻せないと、次の貼り直しでこのメッセージを消せず、2 つ残る。
+                error!(
                     channel_id,
-                    "スティッキーのメッセージ ID を書き戻せませんでした: {e}"
+                    "スティッキーのメッセージ ID を書き戻せませんでした（次の貼り直しで古いものが残ります）: {e}"
                 );
             }
         }
-        Err(e) => warn!(channel_id, "スティッキーを送れませんでした: {e}"),
+        Err(e) => warn!(channel_id, "スティッキーを送れませんでした（次の発言でまた貼り直します）: {e}"),
     }
 }
 
@@ -249,7 +250,7 @@ pub async fn process_pending(c: &StickyCtx<'_>, handles: impl Fn(u64) -> bool) {
                     .transact(|s| forget(s, guild_id, channel_id))
                     .await
                 {
-                    warn!(channel_id, "スティッキーの設定を消せませんでした: {e}");
+                    warn!(channel_id, "スティッキーの設定を消せませんでした（次の巡回で消し直します）: {e}");
                 }
             }
             _ => {}

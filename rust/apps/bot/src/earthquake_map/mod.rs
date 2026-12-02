@@ -114,7 +114,7 @@ where
             Ok::<_, reqwest::Error>(Some(response.bytes().await?.to_vec()))
         };
         fetched.await.unwrap_or_else(|e| {
-            debug!("[earthquake] tile {zoom}/{x}/{y} fetch error: {e}");
+            debug!("地図のタイル {zoom}/{x}/{y} を取れませんでした（そのタイルは描きません）: {e}");
             None
         })
     }
@@ -126,7 +126,7 @@ where
         let points = match compose::plot_points(&request.points) {
             Ok(points) => points,
             Err(e) => {
-                error!("[earthquake] map generation error: {e:?}");
+                error!("地図を作れませんでした（地図なしで送ります）: {e:?}");
                 return None;
             }
         };
@@ -145,11 +145,11 @@ where
         let text = match text {
             Ok(Ok(text)) => text,
             Ok(Err(e)) => {
-                error!("[earthquake] map generation error: {e}");
+                error!("地図を作れませんでした（地図なしで送ります）: {e}");
                 return None;
             }
             Err(e) => {
-                error!("[earthquake] map generation error: {e}");
+                error!("地図を作れませんでした（地図なしで送ります）: {e}");
                 return None;
             }
         };
@@ -173,11 +173,11 @@ where
         match drawn {
             Ok(Ok(png)) => Some(png),
             Ok(Err(e)) => {
-                error!("[earthquake] map generation error: {e}");
+                error!("地図を作れませんでした（地図なしで送ります）: {e}");
                 None
             }
             Err(e) => {
-                error!("[earthquake] map generation error: {e}");
+                error!("地図を作れませんでした（地図なしで送ります）: {e}");
                 None
             }
         }

@@ -19,7 +19,7 @@ use chrono::NaiveDate;
 use sqlx::PgPool;
 use sycs_core::metal::{MetalError, MetalPrices, PricesByCode};
 use sycs_core::python_repr::repr_float;
-use tracing::error;
+use tracing::warn;
 
 use crate::dates::iso;
 use crate::jobs::JobError;
@@ -199,7 +199,7 @@ async fn fetch_all_prices(
     let by_code = match source.fetch_prices(&codes).await {
         Ok(by_code) => by_code,
         Err(e) => {
-            error!("価格取得に失敗した。（{e}）");
+            warn!("価格を取れなかった（この回の取り込みは諦める）: {e}");
             return Err(JobError::new("RuntimeError", ALL_FAILED));
         }
     };
@@ -207,7 +207,7 @@ async fn fetch_all_prices(
     for (key, code) in TRACKED {
         match by_code.get(code) {
             Some(value) => prices.push((key, Scaled4::from_float(*value)?)),
-            None => error!("価格取得に失敗: {key} ({code})"),
+            None => warn!("価格を取れなかった（この金属は飛ばす）: {key} ({code})"),
         }
     }
     if prices.is_empty() {

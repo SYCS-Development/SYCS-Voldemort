@@ -334,7 +334,7 @@ pub async fn run(
     };
     // Python と同じく、このコマンドの受け皿 → 全体の受け皿の順に知らせる（まだ応答していないので、1 通目が応答）。
     if let Err(e) = send_messages(deps, command, failure_messages(which), false).await {
-        warn!("[DJAudio] 失敗の知らせを送れませんでした: {e}");
+        warn!("/djaudio の失敗の知らせを送れませんでした（諦めます）: {e}");
     }
     Err(failure)
 }

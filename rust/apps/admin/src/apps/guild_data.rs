@@ -19,7 +19,7 @@ use std::sync::Arc;
 use serde_json::Value;
 use sqlx::PgPool;
 use sycs_core::user_state::is_repairable;
-use tracing::{error, warn};
+use tracing::{error, info, warn};
 
 use crate::apps::Panels;
 use crate::apps::setters;
@@ -127,11 +127,11 @@ impl PgUserStateEraser {
                 Ok(counts) => return Ok(counts),
                 Err(e) if first && is_repairable(&e) => {
                     warn!(
-                        "[user_state_service] delete_guild_user_states failed with DB error. trying self-heal: {e}"
+                        "利用者の状態の消去が DB の失敗で止まりました（表を確かめ直して、もう 1 回だけ消します）: {e}"
                     );
                     if let Err(heal) = self.users.ensure_tables(true).await {
                         error!(
-                            "[user_state_service] DB self-heal failed at delete_guild_user_states: {heal}"
+                            "利用者の状態の表を確かめ直せませんでした（消さずに失敗を返します）: {heal}"
                         );
                         return Err(e.to_string());
                     }
@@ -160,7 +160,7 @@ pub async fn delete_guild_data(panels: &Panels, guild_id: &str) -> Result<Remove
         }
         Err(e) => {
             error!(
-                "[retention] 監査履歴を消せませんでした guild={guild_id}（設定は消します）: {e}"
+                "監査履歴を消せませんでした（履歴は残ったまま、設定は消します） guild={guild_id}: {e}"
             );
         }
     }
@@ -171,8 +171,8 @@ pub async fn delete_guild_data(panels: &Panels, guild_id: &str) -> Result<Remove
         .await?;
     store::log_write("delete_guild_settings", guild_id);
     removed.settings = i64::from(python::truthy(&deleted));
-    warn!(
-        "[retention] ギルドのデータを削除 guild={guild_id} 設定={} 履歴={} 現在状態={}",
+    info!(
+        "ギルドのデータを削除しました guild={guild_id} 設定={} 履歴={} 現在状態={}",
         removed.settings, removed.events, removed.states
     );
     Ok(removed)

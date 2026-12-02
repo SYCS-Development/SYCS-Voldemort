@@ -253,7 +253,7 @@ pub fn update_once<G: Gauges, O: Outlet>(
     let text = match measure(gauges, shard.latency) {
         Ok(text) => text,
         Err(message) => {
-            error!("ステータス更新エラー: {message}");
+            error!("ステータス欄の文を作れませんでした（この回は送らず、次の回にまた作ります）: {message}");
             return Step::Failed(message);
         }
     };

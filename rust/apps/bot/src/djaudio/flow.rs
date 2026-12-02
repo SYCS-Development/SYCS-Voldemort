@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 use serenity::all::{Colour, CreateEmbed, CreateEmbedFooter};
 use sycs_core::ttl_cache::TtlCache;
 use tokio::sync::Semaphore;
-use tracing::{debug, error, info, warn};
+use tracing::{debug, info, warn};
 
 use super::download::extract_urls;
 use super::settings::Runtime;
@@ -236,7 +236,7 @@ pub fn result_embed(
 async fn add_reaction_safe<O: Outlet>(outlet: &O, emoji: &str) -> Result<(), DiscordError> {
     match outlet.add_reaction(emoji).await {
         Err(DiscordError::Refused(e)) => {
-            debug!("[DJAudio] リアクション追加に失敗 {emoji}: {e}");
+            debug!("リアクションを付けられませんでした（付けずに続けます） {emoji}: {e}");
             Ok(())
         }
         other => other,
@@ -247,7 +247,7 @@ async fn add_reaction_safe<O: Outlet>(outlet: &O, emoji: &str) -> Result<(), Dis
 async fn remove_reaction_safe<O: Outlet>(outlet: &O, emoji: &str) -> Result<(), DiscordError> {
     match outlet.remove_own_reaction(emoji).await {
         Err(DiscordError::Refused(e)) => {
-            debug!("[DJAudio] リアクション除去に失敗 {emoji}: {e}");
+            debug!("リアクションを外せませんでした（外さずに続けます） {emoji}: {e}");
             Ok(())
         }
         other => other,
@@ -380,17 +380,17 @@ async fn process_url<O: Outlet, D: Downloader>(
     let (notice, what) = match outcome {
         Ok(()) => return Ok(()),
         Err(Failure::TimedOut) => {
-            error!("タイムアウト [{url}]");
+            warn!("時間切れで処理をやめました（時間切れを知らせます） [{url}]");
             (TIMED_OUT.to_string(), "タイムアウト通知")
         }
         Err(Failure::TooLarge(limit_bytes)) => {
-            error!(
-                "処理失敗 [{url}]: ファイルが上限（{limit_bytes} バイト）より大きいので配信しない"
+            info!(
+                "ファイルが上限（{limit_bytes} バイト）より大きいので配信しません（失敗を知らせます） [{url}]"
             );
             (too_large_notice(limit_bytes), "失敗通知")
         }
         Err(Failure::Other(e)) => {
-            error!("処理失敗 [{url}]: {e}");
+            warn!("処理に失敗しました（失敗を知らせます） [{url}]: {e}");
             (FAILED.to_string(), "失敗通知")
         }
     };
@@ -401,7 +401,7 @@ async fn process_url<O: Outlet, D: Downloader>(
     };
     match tell.await {
         Err(DiscordError::Refused(e)) => {
-            warn!("[DJAudio] {what}を送れませんでした [{url}]: {e}");
+            warn!("{what}を送れませんでした（諦めます） [{url}]: {e}");
             Ok(())
         }
         other => other,

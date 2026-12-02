@@ -23,7 +23,7 @@ use serenity::all::{
     CommandInteraction, CreateAutocompleteResponse, CreateInteractionResponse, RoleId,
 };
 use sycs_core::settings::Settings;
-use tracing::warn;
+use tracing::{debug, warn};
 
 use super::guards::{self, Standing};
 use super::reply::{self, Reply};
@@ -438,7 +438,7 @@ pub async fn autocomplete(deps: &Deps<'_>, interaction: &CommandInteraction) {
         Err(e) => {
             // Python も、候補の関数が例外を出したら何も返さない（利用者には「読み込めませんでした」と出る）。
             warn!(
-                "[CMD] /{path} の補完（{}）を作れませんでした: {e}",
+                "/{path} の補完（{}）を作れませんでした（候補を返さずに終えます）: {e}",
                 focused.name
             );
             return;
@@ -452,7 +452,8 @@ pub async fn autocomplete(deps: &Deps<'_>, interaction: &CommandInteraction) {
         CreateAutocompleteResponse::new().set_choices(list),
     );
     if let Err(e) = interaction.create_response(deps.http, response).await {
-        warn!("[CMD] /{path} の補完の候補を送れませんでした: {e}");
+        // 打つたびに来るので、間に合わなかった（Unknown interaction）などはよく起きる。
+        debug!("/{path} の補完の候補を送れませんでした（この 1 回は諦めます）: {e}");
     }
 }
 

@@ -333,7 +333,7 @@ pub fn parse_shapes(json: &str) -> Result<Shapes, String> {
 pub fn prefecture_shapes() -> &'static Shapes {
     static SHAPES: LazyLock<Shapes> = LazyLock::new(|| {
         parse_shapes(SHAPE_JSON).unwrap_or_else(|e| {
-            tracing::warn!("[earthquake] 県の輪郭を読めませんでした（塗りなしで描きます）: {e}");
+            tracing::error!("県の輪郭を読めませんでした（塗りなしで描きます）: {e}");
             Shapes::new()
         })
     });

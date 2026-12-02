@@ -24,7 +24,7 @@ use std::time::Duration;
 
 use sqlx::pool::PoolConnection;
 use sqlx::{PgPool, Postgres};
-use tracing::{debug, error, info, warn};
+use tracing::{debug, info, warn};
 
 /// ロックを取りに行く（待たない）。
 pub const TRY_LOCK_SQL: &str = "SELECT pg_try_advisory_lock($1)";
@@ -99,13 +99,17 @@ pub trait Role {
 /// [`Role::on_note`] の既定（どの仕事のものかを書かない、共通の文）。
 pub fn log_note(note: &Note<'_>) {
     match note {
-        Note::AcquireFailed(e) => warn!("担当のロックを取りに行けなかった: {e}"),
+        Note::AcquireFailed(e) => {
+            warn!("担当のロックを取りに行けなかった（次の見張りでまた試す）: {e}")
+        }
         Note::TakenByOther => {
-            warn!("担当のロックは他のプロセスが持っている。このプロセスは担当を降りる。")
+            info!("担当のロックは他のプロセスが持っている。このプロセスは担当を降りる。")
         }
         Note::CloseFailed(e) => debug!("切れたロック用接続を捨てるときに失敗した（{e}）"),
         Note::CloseTimedOut => debug!("切れたロック用接続を捨てるのに時間がかかりすぎた"),
-        Note::UnlockFailed(e) => error!("担当のロックを外せなかった（{e}）"),
+        Note::UnlockFailed(e) => warn!(
+            "担当のロックを外せなかった（接続を閉じるので、ロックは Postgres 側で外れる）: {e}"
+        ),
         Note::AlreadyGone(e) => info!(
             "担当のロックを持つ接続は既に切れていた（ロックは Postgres 側で外れている）。（{e}）"
         ),

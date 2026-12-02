@@ -8,7 +8,7 @@
 //!
 //! 地図（震度の分布）は別の部品が作る。ここでは付けない。
 
-use tracing::warn;
+use tracing::{error, warn};
 
 use crate::earthquake::{Images, MapRequest};
 
@@ -21,17 +21,17 @@ impl Images for DrawnBadges {
     async fn badge(&self, scale: i64) -> Option<Vec<u8>> {
         if sycs_text::badge::badge_glyphs(scale).is_none() {
             // 呼ぶ側も震度が分かるときだけ呼ぶが、「最大震度 -1」の札を貼る事故はここでも止める。
-            warn!("[earthquake] 震度 {scale} は札にできないので作りません");
+            warn!("震度 {scale} は札にできないので作りません（札なしで送ります）");
             return None;
         }
         match tokio::task::spawn_blocking(move || sycs_text::badge::generate_badge(scale)).await {
             Ok(Ok(png)) => Some(png),
             Ok(Err(error)) => {
-                warn!("[earthquake] 震度の札を作れませんでした: {error}");
+                warn!("震度の札を作れませんでした（札なしで送ります）: {error}");
                 None
             }
             Err(error) => {
-                warn!("[earthquake] 震度の札を作る処理が落ちました: {error}");
+                error!("震度の札を作る処理が落ちました（札なしで送ります）: {error}");
                 None
             }
         }

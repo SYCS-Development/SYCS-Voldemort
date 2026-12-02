@@ -298,15 +298,32 @@ impl Chats {
             });
             request_body(&talk.history, now)
         };
+        // 鍵が無い・鍵が通らない（401・403）は人が直すまで続くので ERROR。回数制限・5xx・時間切れなどは
+        // 次の発言で取り直せるので WARNING（ログのレベルの決まり）。
+        let mut needs_human = false;
         let answer = match self.groq.chat_completion(BUCKET, TIMEOUT, &body).await {
             Ok(response) => answer_text(&response),
-            Err(e) => Err(error_text(&e)),
+            Err(e) => {
+                needs_human = matches!(
+                    e,
+                    GroqError::NoKey
+                        | GroqError::Status {
+                            status: 401 | 403,
+                            ..
+                        }
+                );
+                Err(error_text(&e))
+            }
         };
         let reply = match answer {
             Ok(reply) => Some(reply),
             Err(reason) => {
                 // 中身はここにだけ残す（利用者には返さない）。
-                error!("{FAILED_PREFIX}: {reason}");
+                if needs_human {
+                    error!("{FAILED_PREFIX}（鍵を直すまで AI の返事は失敗の文になります）: {reason}");
+                } else {
+                    warn!("{FAILED_PREFIX}（この発言には失敗の文を返します）: {reason}");
+                }
                 None
             }
         };
@@ -455,7 +472,7 @@ impl Outlet for DiscordOutlet<'_> {
             Ok(_) => true,
             Err(e) => {
                 warn!(
-                    "AI の返事を送れませんでした channel={}: {e}",
+                    "AI の返事を送れませんでした（この発言への返事は諦めます） channel={}: {e}",
                     self.channel_id
                 );
                 false
@@ -476,7 +493,7 @@ impl Outlet for DiscordOutlet<'_> {
         .await;
         if let Err(e) = sent {
             warn!(
-                "AI の会話のログを送れませんでした guild={}: {e}",
+                "AI の会話のログを送れませんでした（送らずに続けます） guild={}: {e}",
                 self.guild_id
             );
         }

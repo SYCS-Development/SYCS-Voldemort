@@ -117,7 +117,7 @@ pub fn write_crash(error: &WriteError) -> Crash {
 
 /// 書き込みを呼んだことのログ（Python の `settings_store.awrite` の `[settings] 関数 guild=…`。値は書かない）。
 pub fn log_write(function: &str, guild_id: &str) {
-    info!("[settings] {function} guild={guild_id}");
+    info!("設定を書きました: {function} guild={guild_id}");
 }
 
 /// Postgres を使わない置き場の中身。
@@ -240,7 +240,7 @@ impl SettingsStore {
                     }
                     Err(e) => {
                         warn!(
-                            "[settings] Postgres から読み込めませんでした（{} 秒後にやり直します）: {e}",
+                            "設定を Postgres から読み込めませんでした（{} 秒後にやり直します）: {e}",
                             delay.as_secs()
                         );
                         tokio::time::sleep(delay).await;
@@ -342,7 +342,7 @@ pub fn from_env(env: &Env) -> SettingsStore {
     let backend = env.string("SETTINGS_BACKEND", "file").to_lowercase();
     if backend != "postgres" {
         warn!(
-            "SETTINGS_BACKEND={backend} ですが、Rust の管理画面は Postgres の設定（bot_settings_guild）だけを読みます"
+            "SETTINGS_BACKEND={backend} は使いません（Rust の管理画面は Postgres の設定 bot_settings_guild だけを読みます）"
         );
     }
     let config = StoreConfig::from_env(env);
@@ -353,7 +353,7 @@ pub fn from_env(env: &Env) -> SettingsStore {
     {
         Ok(pool) => SettingsStore::start_postgres(pool, &config),
         Err(e) => {
-            error!("設定のデータベースの接続先が読めません: {e}");
+            error!("設定のデータベースの接続先が読めません（設定を読む画面はすべて失敗します）: {e}");
             SettingsStore::failing(&format!("設定のデータベースの接続先が読めません: {e}"))
         }
     }

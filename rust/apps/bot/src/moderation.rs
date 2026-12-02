@@ -237,13 +237,13 @@ impl Moderation {
         let reply = match self.groq.chat_completion(BUCKET, TIMEOUT, &body).await {
             Ok(response) => reply_of(&response).map(str::to_string),
             Err(e) => {
-                warn!("[SECURITY] Groq判定失敗: {e}");
+                warn!("Groq の判定に失敗しました（この投稿は判定なしで続けます）: {e}");
                 // 失敗は覚えない。覚えると、次の同じ投稿も判定されないまま通る。
                 return Verdict::Unknown;
             }
         };
         let Some(reply) = reply else {
-            warn!("[SECURITY] Groq判定失敗: 応答に答えの文がありません");
+            warn!("Groq の判定に失敗しました（この投稿は判定なしで続けます）: 応答に答えの文がありません");
             return Verdict::Unknown;
         };
         let verdict = verdict_of(&reply);

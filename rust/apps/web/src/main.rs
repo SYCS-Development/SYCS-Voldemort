@@ -66,14 +66,14 @@ async fn main() -> ExitCode {
     let config = match Config::from_process() {
         Ok(config) => config,
         Err(e) => {
-            error!("Web を起動できません: {e}");
+            error!("Web を起動できません（止まります）: {e}");
             return ExitCode::FAILURE;
         }
     };
     let jobs_config = match JobsConfig::from_process() {
         Ok(config) => config,
         Err(e) => {
-            error!("Web を起動できません: {e}");
+            error!("Web を起動できません（止まります）: {e}");
             return ExitCode::FAILURE;
         }
     };
@@ -89,7 +89,7 @@ async fn main() -> ExitCode {
     let pool = match db::connect_lazy(&env) {
         Ok(pool) => pool,
         Err(e) => {
-            error!("Postgres の接続先が読めません（POSTGRES_DSN か POSTGRES_*）: {e}");
+            error!("Postgres の接続先が読めません（POSTGRES_DSN か POSTGRES_*。起動をやめます）: {e}");
             return ExitCode::FAILURE;
         }
     };
@@ -99,7 +99,7 @@ async fn main() -> ExitCode {
     let push = match Push::from_process(pool.clone()).await {
         Ok(push) => push,
         Err(e) => {
-            error!("VAPID の鍵を用意できません: {e}");
+            error!("VAPID の鍵を用意できません（起動をやめます）: {e}");
             return ExitCode::FAILURE;
         }
     };
@@ -121,7 +121,10 @@ async fn main() -> ExitCode {
     let listener = match listen.bind().await {
         Ok(listener) => listener,
         Err(e) => {
-            error!("{}:{} で待ち受けられません: {e}", listen.host, listen.port);
+            error!(
+                "{}:{} で待ち受けられません（起動をやめます）: {e}",
+                listen.host, listen.port
+            );
             return ExitCode::FAILURE;
         }
     };
@@ -133,7 +136,7 @@ async fn main() -> ExitCode {
     let sender = match PushSender::new(clock::system(), Arc::new(OsRandomness)) {
         Ok(sender) => sender,
         Err(e) => {
-            error!("Web Push の送り手を用意できません: {e}");
+            error!("Web Push の送り手を用意できません（起動をやめます）: {e}");
             return ExitCode::FAILURE;
         }
     };
@@ -158,7 +161,7 @@ async fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(e) => {
-            error!("Web の待ち受けが終わりました: {e}");
+            error!("Web の待ち受けが途中で終わりました（止まります）: {e}");
             ExitCode::FAILURE
         }
     }

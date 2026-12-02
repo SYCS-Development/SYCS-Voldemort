@@ -1052,7 +1052,7 @@ pub fn collect_targets(
             Evaluation::Target(channel_id) => targets.push((guild_id, channel_id)),
             Evaluation::Skip(_) => {}
             Evaluation::Broken(e) => {
-                error!("[earthquake] guild={guild_id} の対象判定に失敗: {e}");
+                error!("guild={guild_id} の送り先を決められませんでした（このサーバーには送りません）: {e}");
             }
         }
     }
@@ -1090,13 +1090,13 @@ pub fn diagnose_no_target(
 pub fn override_target(directory: &dyn Directory, guild_id: u64, channel_id: i64) -> Vec<Target> {
     if !directory.has_guild(guild_id) {
         warn!(
-            "[earthquake] guild={guild_id}: bot がこのギルドをまだキャッシュしていません（未参加、または再起動直後）"
+            "guild={guild_id}: bot がこのギルドをまだキャッシュしていません（未参加、または再起動直後）。送りません"
         );
         return Vec::new();
     }
     if !directory.is_text_channel(guild_id, channel_id) {
         warn!(
-            "[earthquake] guild={guild_id}: 指定チャンネル（{channel_id}）が見つからないか、テキストチャンネルではありません"
+            "guild={guild_id}: 指定チャンネル（{channel_id}）が見つからないか、テキストチャンネルではありません。送りません"
         );
         return Vec::new();
     }
@@ -1250,7 +1250,9 @@ pub async fn dispatch<O: Outbox>(
     for (&(guild_id, channel_id), result) in targets.iter().zip(results) {
         match result {
             Ok(()) => ok += 1,
-            Err(e) => error!("[{tag}] send error guild={guild_id} ch={channel_id}: {e}"),
+            Err(e) => warn!(
+                "{tag} の通知を送れませんでした（このチャンネルは飛ばします） guild={guild_id} ch={channel_id}: {e}"
+            ),
         }
     }
     ok
@@ -1361,7 +1363,7 @@ fn quake_targets<D: Directory, O, I, U>(
 ) -> Vec<Target> {
     if let (Some(guild_id), Some(channel_id)) = (only_guild, override_channel) {
         if !(deps.handles)(guild_id) {
-            warn!("[earthquake] guild={guild_id}: このプロセスが扱わないサーバーなので送りません");
+            warn!("guild={guild_id}: このプロセスが扱わないサーバーなので送りません");
             return Vec::new();
         }
         return override_target(deps.directory, guild_id, channel_id);
@@ -1379,7 +1381,7 @@ fn quake_targets<D: Directory, O, I, U>(
     // ほとんどのサーバーが対象外なのがふつうなので出さない（ログが警告で埋まる）。
     if let (true, Some(guild_id)) = (targets.is_empty(), only_guild) {
         warn!(
-            "[earthquake] guild={guild_id}: 送信先が0件でした（理由: {}）",
+            "guild={guild_id}: 送信先が0件でした。送りません（理由: {}）",
             diagnose_no_target(
                 deps.settings,
                 deps.directory,

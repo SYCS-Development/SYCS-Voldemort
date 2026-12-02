@@ -456,13 +456,13 @@ fn child<'a, 'input>(
 /// Python の `_parse_rss`。
 pub fn parse_rss(raw: &[u8]) -> Vec<Article> {
     let Some(text) = decode_xml(raw) else {
-        error!("[news_service] RSS parse error: 読めない文字コードです");
+        warn!("RSS を読めませんでした（この回は記事なしにします）: 読めない文字コードです");
         return Vec::new();
     };
     let doc = match roxmltree::Document::parse(&text) {
         Ok(doc) => doc,
         Err(e) => {
-            error!("[news_service] RSS parse error: {e}");
+            warn!("RSS を読めませんでした（この回は記事なしにします）: {e}");
             return Vec::new();
         }
     };
@@ -751,7 +751,7 @@ impl News {
                 Ok(proxy) => builder = builder.proxy(proxy),
                 // 読めなければ直に取る。URL は認証を含みうるので出さない。
                 Err(_) => warn!(
-                    "[news_service] NEWS_PROXY を読めないので、プロキシを通さずに取る（http://ホスト:ポート の形で書く）"
+                    "NEWS_PROXY を読めないので、プロキシを通さずに取ります（http://ホスト:ポート の形で書く）"
                 ),
             }
         }
@@ -802,13 +802,13 @@ impl News {
                     .unwrap_or("-")
                     .to_string();
                 warn!(
-                    "[news_service] RSS fetch status=429 query={query} retry-after={retry_after}（この回の巡回を打ち切り、次の巡回で取り直します）"
+                    "RSS の取得が status=429 で断られました query={query} retry-after={retry_after}（この回の巡回を打ち切り、次の巡回で取り直します）"
                 );
                 return Fetched::Throttled;
             }
             Ok(response) if response.status().as_u16() != 200 => {
                 warn!(
-                    "[news_service] RSS fetch status={} query={query}",
+                    "RSS の取得が status={} で断られました（このフィードは次の番で取り直します） query={query}",
                     response.status().as_u16()
                 );
                 return Fetched::Articles(Vec::new());
@@ -816,12 +816,12 @@ impl News {
             Ok(response) => match response.bytes().await {
                 Ok(raw) => raw,
                 Err(e) => {
-                    error!("[news_service] RSS fetch error query={query}: {e}");
+                    warn!("RSS を取れませんでした（このフィードは次の番で取り直します） query={query}: {e}");
                     return Fetched::Articles(Vec::new());
                 }
             },
             Err(e) => {
-                error!("[news_service] RSS fetch error query={query}: {e}");
+                warn!("RSS を取れませんでした（このフィードは次の番で取り直します） query={query}: {e}");
                 return Fetched::Articles(Vec::new());
             }
         };
@@ -829,7 +829,7 @@ impl News {
         let articles = tokio::task::spawn_blocking(move || parse_rss(&raw))
             .await
             .unwrap_or_else(|e| {
-                error!("[news_service] RSS parse error: {e}");
+                error!("RSS を読む処理が落ちました（この回は記事なしにします）: {e}");
                 Vec::new()
             });
         Fetched::Articles(articles)
@@ -856,7 +856,7 @@ impl News {
         {
             Ok(response) => response,
             Err(e) => {
-                warn!("[news_service] summarize failed url={}: {e}", article.link);
+                warn!("記事を要約できませんでした（要約なしで送ります） url={}: {e}", article.link);
                 return String::new();
             }
         };
@@ -934,7 +934,7 @@ where
         let Some(feeds) = feeds.as_object() else {
             warn!(
                 guild_id,
-                "[news_service] news_feeds が辞書ではないので、このギルドを飛ばします"
+                "news_feeds が辞書ではないので、このギルドを飛ばします"
             );
             continue;
         };
@@ -946,7 +946,7 @@ where
                     warn!(
                         guild_id,
                         feed = %feed_id,
-                        "[news_service] フィードの設定を読めないので飛ばします: {why}"
+                        "フィードの設定を読めないので飛ばします: {why}"
                     );
                     continue;
                 }
@@ -974,7 +974,9 @@ where
                 };
                 match sent {
                     Ok(()) => seen.push(json!(url_hash(&article.link))),
-                    Err(e) => error!("[news_service] send error feed={feed_id}: {e}"),
+                    Err(e) => {
+                        warn!("記事を送れませんでした（この記事は次の番で送り直します） feed={feed_id}: {e}")
+                    }
                 }
             }
             outlet.save_state(guild_id, feed_id, now, &seen).await;
@@ -1018,7 +1020,7 @@ impl Outlet for DiscordOutlet<'_> {
             warn!(
                 guild_id,
                 feed = %feed_id,
-                "[news_service] 巡回の結果を書けませんでした（次の巡回で同じ記事を送り直すことがあります）: {e}"
+                "巡回の結果を書けませんでした（次の巡回で同じ記事を送り直すことがあります）: {e}"
             );
         }
     }

@@ -28,7 +28,7 @@ use std::time::Duration;
 use regex::Regex;
 use serde_json::{Map, Value};
 use sycs_core::env::Env;
-use tracing::warn;
+use tracing::{error, warn};
 
 use crate::errors::Crash;
 use crate::python;
@@ -116,7 +116,9 @@ impl DiscordConfig {
         let prompt = if prompt.is_empty() || prompt == "none" || prompt == "consent" {
             prompt
         } else {
-            warn!("DISCORD_OAUTH_PROMPT={prompt} は無効なため無視します。");
+            warn!(
+                "DISCORD_OAUTH_PROMPT={prompt} は使えない値です（none か consent でないので、付けずに送ります）"
+            );
             String::new()
         };
         Self {
@@ -605,7 +607,9 @@ impl Discord {
     /// トークンが無い・取れない・読めないときは空（誰にとっても「管理できるサーバーが無い」）。
     pub async fn bot_guild_ids(&self) -> HashSet<String> {
         if self.config.bot_token.is_empty() {
-            warn!("DISCORD_BOT_TOKEN が未設定のため Bot ギルド一覧を取得できません。");
+            error!(
+                "DISCORD_BOT_TOKEN が無いので Bot のサーバー一覧を取れません（管理できるサーバーは無い扱いにします）"
+            );
             return HashSet::new();
         }
         let ids = self
@@ -615,12 +619,12 @@ impl Discord {
         match ids {
             Ok(ids) => {
                 if ids.is_empty() {
-                    warn!("Bot がどのサーバーにも参加していません。");
+                    warn!("Bot がどのサーバーにも入っていません（管理できるサーバーは無い扱いです）");
                 }
                 ids
             }
             Err(e) => {
-                warn!("Bot ギルド一覧取得失敗: {e}");
+                warn!("Bot ギルド一覧取得失敗（管理できるサーバーは無い扱いにします）: {e}");
                 HashSet::new()
             }
         }
@@ -653,7 +657,9 @@ impl Discord {
         match counted {
             Ok(count) => count,
             Err(e) => {
-                warn!("get_bot_guild_count: Discord API 失敗、フォールバックを使用: {e}");
+                warn!(
+                    "Bot のサーバー数を Discord から取れませんでした（設定に残る数で代わりにします）: {e}"
+                );
                 0
             }
         }
@@ -691,7 +697,9 @@ impl Discord {
             Fetched::Json(value) => value,
             Fetched::NotFound => return Ok(Some(false)),
             Fetched::Failed(e) => {
-                warn!("user_still_admin: 確認できませんでした guild={guild_id}: {e}");
+                warn!(
+                    "いまも管理者か確かめられませんでした（分からない扱いで続けます） guild={guild_id}: {e}"
+                );
                 return Ok(None);
             }
         };
@@ -702,7 +710,9 @@ impl Discord {
             Fetched::Json(value) => value,
             Fetched::NotFound => return Ok(Some(false)),
             Fetched::Failed(e) => {
-                warn!("user_still_admin: 確認できませんでした guild={guild_id}: {e}");
+                warn!(
+                    "いまも管理者か確かめられませんでした（分からない扱いで続けます） guild={guild_id}: {e}"
+                );
                 return Ok(None);
             }
         };
@@ -767,7 +777,7 @@ impl GuildCount {
         if count == 0 {
             match (self.stored)() {
                 Ok(stored) => count = stored,
-                Err(e) => warn!("get_bot_guild_count: settings_store フォールバックも失敗: {e}"),
+                Err(e) => warn!("Bot のサーバー数を設定からも取れませんでした（0 として出します）: {e}"),
             }
         }
         *self.cache.lock().unwrap_or_else(PoisonError::into_inner) = Some((count, at));

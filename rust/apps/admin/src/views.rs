@@ -612,7 +612,7 @@ async fn landing(app: Arc<AdminApp>, req: Req, site: Arc<Site>) -> Result<Reply,
     let invite = site.invite_url();
     let count = site.guild_count.get(&site.discord, || app.now()).await;
     let count = i64::try_from(count).unwrap_or_else(|_| {
-        warn!("Bot のサーバー数 {count} が大きすぎる");
+        warn!("Bot のサーバー数 {count} が大きすぎます（上限の数として出します）");
         i64::MAX
     });
     render(&app, &req, |visit| {

@@ -159,7 +159,7 @@ pub fn paste_tiles(
     for ((tx, ty), raw) in coords.iter().zip(tiles) {
         let Some(raw) = raw else { continue };
         let Some(gray) = decode_gray(raw) else {
-            tracing::debug!("[earthquake] tile {tx}/{ty} decode error");
+            tracing::debug!("地図のタイル {tx}/{ty} を読めませんでした（そのタイルは描きません）");
             continue;
         };
         let at = (

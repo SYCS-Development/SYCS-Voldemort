@@ -38,7 +38,7 @@ use sycs_core::db::djaudio::{
     Store,
 };
 use sycs_core::env::Env;
-use tracing::{info, warn};
+use tracing::{debug, info, warn};
 
 use crate::commands::server::python::int_text;
 use crate::commands::settings::python_truthy;
@@ -101,7 +101,7 @@ impl Config {
             .to_string();
         if base_url.contains("localhost") || base_url.contains("127.0.0.1") {
             warn!(
-                "[DJAudio] DJAUDIO_BASE_URL={base_url} (デフォルト値。本番では DJAUDIO_BASE_URL 環境変数を設定してください。\
+                "DJAUDIO_BASE_URL={base_url} (既定値のまま動きます。本番では DJAUDIO_BASE_URL 環境変数を設定してください。\
                  未設定のままだと配信リンクがサーバー外から開けません)"
             );
         }
@@ -122,7 +122,7 @@ impl Config {
         let max_total_bytes = bytes("DJAUDIO_CACHE_MAX_TOTAL_BYTES", DEFAULT_MAX_TOTAL_BYTES);
         if max_total_bytes < max_file_bytes {
             warn!(
-                "[DJAudio] DJAUDIO_CACHE_MAX_TOTAL_BYTES（{max_total_bytes}）が DJAUDIO_MAX_FILE_BYTES（{max_file_bytes}）より小さい。\
+                "DJAUDIO_CACHE_MAX_TOTAL_BYTES（{max_total_bytes}）が DJAUDIO_MAX_FILE_BYTES（{max_file_bytes}）より小さい。\
                  大きいファイルは入れた直後に上限の掃除で消えます"
             );
         }
@@ -259,13 +259,16 @@ impl Service {
         // 一時ファイルは、入れても入れなくても消す（入れ物の一時ディレクトリも、あとで消える）。
         if let Err(e) = tokio::fs::remove_file(&mp3).await {
             warn!(
-                "DJAudio の一時ファイルを消せませんでした {}: {e}",
+                "DJAudio の一時ファイルを消せませんでした（残して続けます） {}: {e}",
                 mp3.display()
             );
         }
         match inserted {
             Ok(_) => {
-                info!("キャッシュ登録: {token} guild={guild_id} ({safe_title}) TTL={cache_ttl}s");
+                debug!(
+                    "キャッシュ登録: {} guild={guild_id} ({safe_title}) TTL={cache_ttl}s",
+                    sycs_core::log::short_secret(&token)
+                );
                 Ok(())
             }
             Err(InsertError::TooLarge { limit }) => {
@@ -337,7 +340,10 @@ impl Downloader for Service {
                 // 表に無い（古い置き場へ入れたもの）なら、古い置き場の札に書き足す。
                 Ok(false) => {}
                 Err(e) => {
-                    warn!("Discord メッセージ情報の更新失敗 {token}: {e}");
+                    warn!(
+                        "キャッシュに Discord のメッセージの情報を書き足せませんでした（書き足さずに続けます） {}: {e}",
+                        sycs_core::log::short_secret(&token)
+                    );
                     return;
                 }
             }
@@ -509,20 +515,20 @@ pub async fn cleanup_store(
     match store.expired(now).await {
         Ok(expired) => {
             if let Some(count) = remove_entries(store, &expired, discord, &handles).await {
-                info!("DJAudio 期限切れキャッシュ {count} 件を削除（DB）");
+                info!("DJAudio の期限切れのキャッシュを {count} 件消しました（DB）");
             }
         }
-        Err(e) => warn!("DJAudio の期限切れを置き場（DB）から読めませんでした: {e}"),
+        Err(e) => warn!("DJAudio の期限切れを置き場（DB）から読めませんでした（次の掃除で読み直します）: {e}"),
     }
     match store.over_limit(max_total_bytes).await {
         Ok(over) => {
             if let Some(count) = remove_entries(store, &over, discord, &handles).await {
                 warn!(
-                    "DJAudio の置き場（DB）の合計が上限（{max_total_bytes} バイト）を超えたので、期限の近いもの {count} 件を削除"
+                    "DJAudio の置き場（DB）の合計が上限（{max_total_bytes} バイト）を超えたので、期限の近いものを {count} 件消しました"
                 );
             }
         }
-        Err(e) => warn!("DJAudio の置き場（DB）の合計を数えられませんでした: {e}"),
+        Err(e) => warn!("DJAudio の置き場（DB）の合計を数えられませんでした（次の掃除で数え直します）: {e}"),
     }
 }
 
@@ -548,12 +554,12 @@ async fn remove_entries(
     match store.delete(&tokens).await {
         Ok(count) => {
             for token in &tokens {
-                info!("キャッシュ削除: {token}");
+                debug!("キャッシュ削除: {}", sycs_core::log::short_secret(&token));
             }
             Some(count)
         }
         Err(e) => {
-            warn!("DJAudio の札を置き場（DB）から消せませんでした: {e}");
+            warn!("DJAudio の札を置き場（DB）から消せませんでした（次の掃除で消し直します）: {e}");
             None
         }
     }
@@ -593,7 +599,7 @@ pub async fn cleanup_expired(
             tokens.iter().for_each(|t| deleter.delete_entry(t))
         })
         .await;
-        info!("DJAudio 期限切れキャッシュ {count} 件を削除");
+        info!("DJAudio の期限切れのキャッシュを {count} 件消しました");
     }
     let sweeper = cache.clone();
     let _ = tokio::task::spawn_blocking(move || sweeper.cleanup_orphaned_tmp(now)).await;
@@ -611,7 +617,7 @@ async fn delete_link_message(
     // 数として読めない ID は Python の ValueError（警告）。読めても 64 ビットに収まらない・0 以下の ID は、
     // どのチャンネルとも合わない（Python の get_channel は None）。
     let Some(channel_id) = int_text(channel_text) else {
-        warn!("メッセージ削除失敗 {message_text}: チャンネルの ID が数でない");
+        warn!("リンクを載せたメッセージを消せませんでした（この件は飛ばします） {message_text}: チャンネルの ID が数でない");
         return;
     };
     let Some((kind, guild)) = channel_id
@@ -626,16 +632,16 @@ async fn delete_link_message(
         return;
     }
     let Some(message_id) = int_text(message_text) else {
-        warn!("メッセージ削除失敗 {message_text}: メッセージの ID が数でない");
+        warn!("リンクを載せたメッセージを消せませんでした（この件は飛ばします） {message_text}: メッセージの ID が数でない");
         return;
     };
     if !messageable(kind) {
-        warn!("メッセージ削除失敗 {message_text}: メッセージを持てないチャンネル");
+        warn!("リンクを載せたメッセージを消せませんでした（この件は飛ばします） {message_text}: メッセージを持てないチャンネル");
         return;
     }
     let ids = (channel_id.parse::<u64>(), message_id.parse::<u64>());
     let (Ok(channel), Ok(message)) = ids else {
-        warn!("メッセージ削除失敗 {message_text}: ID が大きすぎる");
+        warn!("リンクを載せたメッセージを消せませんでした（この件は飛ばします） {message_text}: ID が大きすぎる");
         return;
     };
     let (channel, message) = (ChannelId::new(channel), MessageId::new(message.max(1)));
@@ -645,8 +651,8 @@ async fn delete_link_message(
     }
     .await;
     match outcome {
-        Ok(()) => info!("Discord メッセージ削除: {message_text}"),
-        Err(e) => warn!("メッセージ削除失敗 {message_text}: {e}"),
+        Ok(()) => debug!("リンクを載せたメッセージを消しました: {message_text}"),
+        Err(e) => warn!("リンクを載せたメッセージを消せませんでした（この件は飛ばします） {message_text}: {e}"),
     }
 }
 
@@ -665,7 +671,7 @@ pub async fn cleanup_forever(
     handles: impl Fn(u64) -> bool,
 ) {
     info!(
-        "DJAudio キャッシュ掃除ループ開始（{}秒間隔）",
+        "DJAudio のキャッシュの掃除を始めました（{}秒おき）",
         cache::CLEANUP_INTERVAL.as_secs()
     );
     loop {

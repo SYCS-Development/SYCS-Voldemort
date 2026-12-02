@@ -118,7 +118,7 @@ impl Cache {
         let dir = dir.into();
         if let Err(e) = std::fs::create_dir_all(&dir) {
             warn!(
-                "DJAudio のキャッシュの置き場を作れませんでした {}: {e}",
+                "DJAudio のキャッシュの置き場を作れませんでした（古い置き場のファイルは配れないまま続けます） {}: {e}",
                 dir.display()
             );
         }
@@ -185,7 +185,7 @@ impl Cache {
                     .file_name()
                     .map(|n| n.to_string_lossy().into_owned())
                     .unwrap_or_default();
-                warn!("キャッシュメタデータが壊れています {name}: {e}");
+                warn!("DJAudio のキャッシュの情報が壊れています（期限切れとして返します） {name}: {e}");
                 return Ok(None);
             }
         };

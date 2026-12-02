@@ -192,12 +192,12 @@ impl RateLimiter {
         });
         if !looks_like_proxy {
             debug!(
-                "[proxy] {peer} から X-Forwarded-For が来ましたが、信頼していないので無視しました（訪問者の要求）"
+                "{peer} から X-Forwarded-For が来ましたが、信頼していないので無視しました（訪問者の要求）"
             );
             return;
         }
         warn!(
-            "[proxy] {peer} から X-Forwarded-For が来ましたが、信頼していないので無視しました。アクセス元はこのIPとして記録されます。プロキシならば TRUSTED_PROXY_CIDRS に {peer}/32 を足してください（現在の設定: {}）",
+            "{peer} から X-Forwarded-For が来ましたが、信頼していないので無視しました。アクセス元はこのIPとして記録されます。プロキシならば TRUSTED_PROXY_CIDRS に {peer}/32 を足してください（現在の設定: {}）",
             self.config.trusted_setting
         );
     }

@@ -113,7 +113,7 @@ async fn main() -> ExitCode {
         Some(value) => match value.into_string() {
             Ok(value) => Some(value),
             Err(_) => {
-                error!("{} が UTF-8 ではありません", secret::SECRET_ENV);
+                error!("{} が UTF-8 ではありません（起動をやめます）", secret::SECRET_ENV);
                 return ExitCode::FAILURE;
             }
         },
@@ -121,7 +121,7 @@ async fn main() -> ExitCode {
     let pool = match db::connect_lazy(&env) {
         Ok(pool) => pool,
         Err(e) => {
-            error!("データベースの接続先が読めません: {e}");
+            error!("データベースの接続先が読めません（起動をやめます）: {e}");
             return ExitCode::FAILURE;
         }
     };
@@ -129,7 +129,7 @@ async fn main() -> ExitCode {
     let runtime_pool = match sycs_core::db::runtime_pool(&env) {
         Ok(pool) => pool,
         Err(e) => {
-            error!("受け渡しの DB（RUNTIME_POSTGRES_DB）の接続先が読めません: {e}");
+            error!("受け渡しの DB（RUNTIME_POSTGRES_DB）の接続先が読めません（起動をやめます）: {e}");
             return ExitCode::FAILURE;
         }
     };
@@ -145,14 +145,14 @@ async fn main() -> ExitCode {
     {
         Ok(resolved) => resolved,
         Err(e) => {
-            error!("{e}");
+            error!("管理画面を起動できません（止まります）: {e}");
             return ExitCode::FAILURE;
         }
     };
     let metrics_path =
         monitor::prometheus::metrics_path(std::env::var("METRICS_PATH").ok().as_deref());
     if !metrics_path.starts_with('/') {
-        error!("METRICS_PATH は / で始めてください（いまは {metrics_path:?}）");
+        error!("METRICS_PATH は / で始めてください（いまは {metrics_path:?}。起動をやめます）");
         return ExitCode::FAILURE;
     }
     if env.int("ADMIN_WORKERS", 1, Some(1), None) > 1 {
@@ -178,7 +178,7 @@ async fn main() -> ExitCode {
     let panels = match Panels::from_env(&env, settings) {
         Ok(panels) => Arc::new(panels.with_user_state_eraser(eraser)),
         Err(e) => {
-            error!("読み上げの API の口を作れません: {e}");
+            error!("読み上げの API の口を作れません（起動をやめます）: {e}");
             return ExitCode::FAILURE;
         }
     };
@@ -188,7 +188,7 @@ async fn main() -> ExitCode {
     let (pages, site) = match load_site(discord, stored, panels, dev) {
         Ok(loaded) => loaded,
         Err(e) => {
-            error!("{e}");
+            error!("管理画面を起動できません（止まります）: {e}");
             return ExitCode::FAILURE;
         }
     };
@@ -219,7 +219,10 @@ async fn main() -> ExitCode {
     let listener = match listen.bind().await {
         Ok(listener) => listener,
         Err(e) => {
-            error!("{}:{} で待ち受けられません: {e}", listen.host, listen.port);
+            error!(
+                "{}:{} で待ち受けられません（起動をやめます）: {e}",
+                listen.host, listen.port
+            );
             return ExitCode::FAILURE;
         }
     };
@@ -229,7 +232,7 @@ async fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(e) => {
-            error!("管理画面の待ち受けが終わりました: {e}");
+            error!("管理画面の待ち受けが途中で終わりました（止まります）: {e}");
             ExitCode::FAILURE
         }
     }

@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
-use tracing::{error, info, warn};
+use tracing::{debug, warn};
 
 /// つながらなかったときに、やり直す回数（Python の `_RECONNECT_RETRIES`）。
 pub const RECONNECT_RETRIES: u32 = 3;
@@ -193,7 +193,7 @@ pub async fn synthesize_and_enqueue(
     if let Ok(vc) = u64::try_from(utterance.vc_channel_id)
         && nobody_to_hear(out, guild, vc)
     {
-        info!("[TTS] VC空のため合成しない guild={guild}");
+        debug!("VC に誰もいないので合成しません guild={guild}");
         return;
     }
     let (url, synth_ms) = tts
@@ -315,7 +315,7 @@ async fn player_loop(
     while let Some(item) = queue.recv().await {
         // 合成している間に全員が抜けたものを、空の VC で鳴らしに行かない。
         if nobody_to_hear(out.as_ref(), guild, item.vc_channel_id) {
-            info!("[TTS] VC空のためスキップ guild={guild}");
+            debug!("VC に誰もいないので読み上げを飛ばします guild={guild}");
             continue;
         }
         let mut connected = false;
@@ -325,28 +325,28 @@ async fn player_loop(
                 break;
             }
             if attempt < RECONNECT_RETRIES {
-                info!(
-                    "[TTS] reconnect attempt {}/{RECONNECT_RETRIES} guild={guild}",
+                warn!(
+                    "VC につなげませんでした（つなぎ直します {}/{RECONNECT_RETRIES}） guild={guild}",
                     attempt + 1
                 );
                 tokio::time::sleep(retry_delay).await;
             }
         }
         if !connected {
-            error!(
-                "[TTS] failed to connect after {} attempts, dropping item guild={guild}",
+            warn!(
+                "VC に {} 回つなげなかったので、この読み上げは捨てます guild={guild}",
                 RECONNECT_RETRIES + 1
             );
             continue;
         }
         let wait_ms = u64::try_from(item.queued_at.elapsed().as_millis()).unwrap_or(u64::MAX);
-        info!(
-            "[TTS] 再生開始 guild={guild} 合成={}ms 待ち={wait_ms}ms 計={}ms",
+        debug!(
+            "再生開始 guild={guild} 合成={}ms 待ち={wait_ms}ms 計={}ms",
             item.synth_ms,
             item.synth_ms.saturating_add(wait_ms)
         );
         if let Err(e) = out.play(guild, item.audio_url).await {
-            warn!("[TTS] play error: {e}");
+            warn!("読み上げを再生できませんでした（次の読み上げへ進みます）: {e}");
         }
     }
 }

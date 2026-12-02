@@ -27,7 +27,7 @@ use sha2::{Digest, Sha256};
 use sycs_core::env::Env;
 use sycs_core::ttl_cache::TtlCache;
 use sycs_core::url_safety::{self, UrlSafetyError};
-use tracing::{error, info, warn};
+use tracing::{debug, error, warn};
 
 /// これ以上のエンジンが危険と判定したら「危険」。Python の `MALICIOUS_THRESHOLD`。
 pub const MALICIOUS_THRESHOLD: i64 = 10;
@@ -163,6 +163,24 @@ impl std::fmt::Display for ApiError {
     }
 }
 
+/// 鍵が通らない（人が直すまで続く）ときの VirusTotal の誤りの種類。
+const KEY_ERROR_CODES: &[&str] = &[
+    "WrongCredentialsError",
+    "AuthenticationRequiredError",
+    "ForbiddenError",
+];
+
+/// VirusTotal の呼び出しの失敗を残す。鍵が通らないときは ERROR、ほか（回数の制限・5xx・通信の失敗）は、その 1 件を
+/// 走査できなかったことにするだけなので WARNING（ログのレベルの決まり）。
+fn log_api_failure(what: &str, e: &ApiError) {
+    match e {
+        ApiError::Api { code, .. } if KEY_ERROR_CODES.contains(&code.as_str()) => {
+            error!("VirusTotal の{what}が鍵で断られました（鍵を直すまで走査できません）: {e}");
+        }
+        _ => warn!("VirusTotal の{what}に失敗しました（この件は走査できなかったことにします）: {e}"),
+    }
+}
+
 impl From<reqwest::Error> for ApiError {
     fn from(e: reqwest::Error) -> Self {
         Self::Other(e.to_string())
@@ -234,11 +252,11 @@ impl VirusTotal {
     /// 1 つの URL（リンクか添付ファイル）を調べる。Python の `vt_scan_target`。
     pub async fn scan_target(&self, url: &str) -> VtResult {
         if let Err(e) = (self.check)(url.to_string()).await {
-            warn!("[VT] unsafe URL blocked: {url} ({e})");
+            warn!("内向きなど危ない URL なので調べません: {url} ({e})");
             return VtResult::new("skip", "url", 0, 0, Some(format!("unsafe_url:{e}")));
         }
         let content_type = self.content_type(url).await;
-        info!("[VT] Content-Type {url} -> {content_type}");
+        debug!("Content-Type {url} -> {content_type}");
         // Python と同じく大文字・小文字を区別する（Image/PNG は画像として飛ばさない）。
         if content_type.starts_with("image/") {
             return VtResult::new("skip", "image", 0, 0, Some("image".into()));
@@ -258,14 +276,14 @@ impl VirusTotal {
             Ok((status, ct)) if status < 400 && !ct.is_empty() => return ct,
             Ok(_) | Err(ProbeError::Other) => {}
             Err(ProbeError::Unsafe(e)) => {
-                warn!("[VT] unsafe URL blocked in content-type probe: {url} ({e})");
+                warn!("種類を確かめる途中で危ない URL に当たったので調べません: {url} ({e})");
                 return String::new();
             }
         }
         match self.probe(reqwest::Method::GET, url).await {
             Ok((_, ct)) => ct,
             Err(ProbeError::Unsafe(e)) => {
-                warn!("[VT] unsafe URL blocked in content-type fallback: {url} ({e})");
+                warn!("種類を確かめる途中で危ない URL に当たったので調べません: {url} ({e})");
                 String::new()
             }
             Err(ProbeError::Other) => String::new(),
@@ -316,13 +334,13 @@ impl VirusTotal {
         let mut current = url.to_string();
         for _ in 0..=self.config.max_redirects {
             if let Err(e) = (self.check)(current.clone()).await {
-                error!("[VT] file download failed: {e}");
+                warn!("VirusTotal に送るファイルを落とせませんでした（このファイルは走査できなかったことにします）: {e}");
                 return Err(failed(e.to_string()));
             }
             let mut response = match self.web.get(&current).send().await {
                 Ok(r) => r,
                 Err(e) => {
-                    error!("[VT] file download failed: {e}");
+                    warn!("VirusTotal に送るファイルを落とせませんでした（このファイルは走査できなかったことにします）: {e}");
                     return Err(failed(e.to_string()));
                 }
             };
@@ -357,7 +375,7 @@ impl VirusTotal {
                     }
                     Ok(None) => return Ok(data),
                     Err(e) => {
-                        error!("[VT] file download failed: {e}");
+                        warn!("VirusTotal に送るファイルを落とせませんでした（このファイルは走査できなかったことにします）: {e}");
                         return Err(failed(e.to_string()));
                     }
                 }
@@ -380,7 +398,7 @@ impl VirusTotal {
         let result = match self.scan_url(api_key, url).await {
             Ok(stats) => VtResult::stats("ok", "url", &stats),
             Err(e) => {
-                error!("[VT] URL scan exception: {e}");
+                log_api_failure("URL の走査", &e);
                 VtResult::new("error", "url", 0, 0, Some(e.to_string()))
             }
         };
@@ -407,7 +425,7 @@ impl VirusTotal {
             }
             Err(ApiError::Api { .. }) => {}
             Err(e) => {
-                error!("[VT] File scan exception: {e}");
+                log_api_failure("ファイルの走査", &e);
                 return VtResult::new("error", "file", 0, 0, Some(e.to_string()));
             }
         }
@@ -420,17 +438,14 @@ impl VirusTotal {
                         VtResult::stats("conflict_fallback", "file", &attrs["last_analysis_stats"])
                     }
                     Err(e) => {
-                        error!("[VT] File scan conflict fallback failed: {e}");
+                        log_api_failure("ファイルの走査（登録済みの結果の読み直し）", &e);
                         VtResult::new("error", "file", 0, 0, Some(e.to_string()))
                     }
                 }
             }
-            Err(e @ ApiError::Api { .. }) => {
-                error!("[VT] File scan API error: {e}");
-                VtResult::new("error", "file", 0, 0, Some(e.to_string()))
-            }
+            // API の誤り（ConflictError 以外）も、通信の失敗も、同じく残す。
             Err(e) => {
-                error!("[VT] File scan exception: {e}");
+                log_api_failure("ファイルの走査", &e);
                 VtResult::new("error", "file", 0, 0, Some(e.to_string()))
             }
         }

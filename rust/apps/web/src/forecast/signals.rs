@@ -536,7 +536,7 @@ pub async fn fetch_usdjpy_signal(
     match loaded {
         Ok(payload) => fx_from_payload(&payload),
         Err(reason) => {
-            warn!("USD/JPYデータ取得に失敗: {reason}");
+            warn!("USD/JPYデータを取れなかった（為替の材料なしで予測する）: {reason}");
             Ok(FxSignal::empty())
         }
     }
@@ -548,7 +548,7 @@ pub fn fx_from_payload(payload: &PyJson) -> Result<FxSignal, Crash> {
         Some(PyJson::Dict(pairs)) if !pairs.is_empty() => pairs,
         _ => {
             warn!(
-                "USD/JPYデータのレスポンス形式が想定外: {}",
+                "USD/JPYデータのレスポンス形式が想定外（為替の材料なしで予測する）: {}",
                 py_repr(payload)
             );
             return Ok(FxSignal::empty());
@@ -793,11 +793,13 @@ pub async fn fetch_news_for_query(
     let body = match fetch(http, &url).await {
         Ok((_, body)) => body,
         Err(FetchError::Status(status)) => {
-            warn!("ニュースRSS取得に失敗 query={query} err=status={status} url={url}");
+            warn!(
+                "ニュースRSSを取れなかった（この検索語は記事なしで進める） query={query} err=status={status} url={url}"
+            );
             return (Vec::new(), 0.0);
         }
         Err(FetchError::Other(reason)) => {
-            warn!("ニュースRSS取得に失敗 query={query} err={reason}");
+            warn!("ニュースRSSを取れなかった（この検索語は記事なしで進める） query={query} err={reason}");
             return (Vec::new(), 0.0);
         }
     };
@@ -805,7 +807,9 @@ pub async fn fetch_news_for_query(
         Ok(found) => found,
         Err(reason) => {
             let head = String::from_utf8_lossy(&body[..body.len().min(300)]).into_owned();
-            warn!("ニュースRSSパースに失敗 query={query} err={reason} body_head={head:?}");
+            warn!(
+                "ニュースRSSを読めなかった（この検索語は記事なしで進める） query={query} err={reason} body_head={head:?}"
+            );
             (Vec::new(), 0.0)
         }
     }
@@ -1063,7 +1067,7 @@ pub async fn fetch_llm_signal(
     let (content, finish_reason) = match chat.complete(call).await {
         Ok(answer) => answer,
         Err(reason) => {
-            warn!("LLM予測判定の取得に失敗: {reason}");
+            warn!("LLM予測判定を取れなかった（LLM の材料なしで予測する）: {reason}");
             return Ok(LlmSignal::empty(&config.llm_model, "LLM call failed"));
         }
     };
@@ -1071,7 +1075,7 @@ pub async fn fetch_llm_signal(
         Some(parsed) if parsed.truthy() => llm_scores(&parsed, &config.llm_model),
         _ => {
             warn!(
-                "LLM予測判定のJSONパースに失敗した。finish_reason={} content_len={} content_head={}",
+                "LLM予測判定をJSONとして読めなかった（LLM の材料なしで予測する）。finish_reason={} content_len={} content_head={}",
                 finish_reason.as_deref().unwrap_or("None"),
                 content.chars().count(),
                 head_repr(&content, 200)
@@ -1222,7 +1226,7 @@ pub fn accepted_summaries(
         let direction = expected_direction.get(metal.key).copied().unwrap_or("flat");
         if contradicts_direction(text, direction) {
             warn!(
-                "予測の向きと矛盾する要約を破棄した metal={} direction={direction} summary={}",
+                "予測の向きと矛盾する要約を捨てた（この金属は要約なし） metal={} direction={direction} summary={}",
                 metal.key,
                 head_repr(text, 120)
             );
@@ -1270,7 +1274,7 @@ pub async fn fetch_forecast_summaries(
     let (content, finish_reason) = match chat.complete(call).await {
         Ok(answer) => answer,
         Err(reason) => {
-            warn!("予測根拠の要約取得に失敗: {reason}");
+            warn!("予測根拠の要約を取れなかった（要約なしで出す）: {reason}");
             return Ok(empty_summaries());
         }
     };
@@ -1278,7 +1282,7 @@ pub async fn fetch_forecast_summaries(
         Some(parsed) if parsed.truthy() => Ok(accepted_summaries(&parsed, &expected_direction)),
         _ => {
             warn!(
-                "予測根拠の要約JSONパースに失敗した。finish_reason={} content_len={} content_head={}",
+                "予測根拠の要約をJSONとして読めなかった（要約なしで出す）。finish_reason={} content_len={} content_head={}",
                 finish_reason.as_deref().unwrap_or("None"),
                 content.chars().count(),
                 head_repr(&content, 200)

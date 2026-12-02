@@ -21,7 +21,7 @@ use serde_json::Value;
 use sycs_core::env::Env;
 use sycs_core::python_json::{self, COMPACT};
 use sycs_core::python_repr::repr_float;
-use tracing::{info, warn};
+use tracing::{debug, info, warn};
 
 /// 鍵の頭（Python の `KEY_PREFIX`）。
 pub const KEY_PREFIX: &str = "sycs";
@@ -142,7 +142,7 @@ impl SharedCache {
             Ok(value) => Some(value),
             Err(_) => {
                 // 別の版の自分が書いた、あるいは他人が同じ鍵を使った。作り直せるので捨てる（Python と同じ）。
-                warn!("共有キャッシュの値を復号できませんでした（捨てます）: {namespace}/{key}");
+                debug!("共有キャッシュの値を復号できませんでした（捨てて作り直します）: {namespace}/{key}");
                 None
             }
         }
