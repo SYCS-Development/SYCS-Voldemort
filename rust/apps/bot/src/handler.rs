@@ -226,7 +226,10 @@ impl AppState {
             signals::Task::Sticky => {
                 sticky::process_pending(&self.sticky(ctx), |g| self.config.handles(g)).await;
             }
-            signals::Task::NewsFeeds => self.run_news(ctx).await,
+            signals::Task::NewsFeeds => {
+                // 開発者パネルからの「いま回す」。429 で打ち切っても、次は 1 分おきの巡回が取り直す。
+                let _ = self.run_news(ctx).await;
+            }
             signals::Task::EarthquakeReconnect => self.restart_earthquake_feed(ctx),
             signals::Task::EqReplay => self.replay_earthquake(ctx, &payload).await,
             signals::Task::DjaudioCache => {
