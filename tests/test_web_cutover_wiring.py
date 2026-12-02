@@ -59,7 +59,7 @@ class WebCutoverWiringTests(unittest.TestCase):
     def test_compose_pulls_the_published_image(self):
         """compose は、CI が置いた Rust の Web を取ってくる（作らない。環境変数で版を決め打ちにできる）。"""
         service = web_service()
-        self.assertIn("    image: ${WEB_IMAGE:-ghcr.io/sukun-inu/sycs-voldemort-web-rs:main}\n", service)
+        self.assertIn("    image: ${WEB_IMAGE:-ghcr.io/sycs-development/sycs-voldemort-web-rs:main}\n", service)
         self.assertIn("    pull_policy: ${WEB_PULL_POLICY:-always}\n", service)
         self.assertIn("    container_name: sycs-voldemort-web\n", service)
 

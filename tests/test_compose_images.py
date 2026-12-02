@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 COMPOSE = ROOT / "docker-compose.yml"
 RUST_WORKFLOW = ROOT / ".github" / "workflows" / "rust.yml"
 
-REGISTRY = "ghcr.io/sukun-inu/sycs-voldemort-"
+REGISTRY = "ghcr.io/sycs-development/sycs-voldemort-"
 # 自分たちのイメージの書き方: ${<頭>_IMAGE:-ghcr.io/…/sycs-voldemort-<名前>:main}（環境変数で差し替えられる）。
 OURS = re.compile(r"\$\{([A-Z]+)_IMAGE:-" + re.escape(REGISTRY) + r"([a-z-]+):main\}")
 # 公式のイメージ（版を決め打ちにして使うもの）。

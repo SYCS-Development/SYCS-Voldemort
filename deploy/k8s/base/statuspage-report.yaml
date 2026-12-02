@@ -28,7 +28,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: statuspage-report
-          image: ghcr.io/sukun-inu/sycs-voldemort-statuspage-report:main
+          image: ghcr.io/sycs-development/sycs-voldemort-statuspage-report:main
           imagePullPolicy: Always
           envFrom:
             - configMapRef:

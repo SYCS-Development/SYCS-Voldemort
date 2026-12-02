@@ -146,7 +146,7 @@ services:
     # スクリプトはイメージに焼いてある（docker/postgres-backup.Dockerfile。CI が作って GHCR に置く）。**ホストの
     # ファイルをバインドマウントしてはいけない**（理由は Dockerfile の冒頭。要約すると、デプロイ先にファイルが
     # 無いと Docker が空のディレクトリを作って黙ってマウントし、バックアップが 1 度も動かないまま再起動を繰り返す）。
-    image: ${BACKUP_IMAGE:-ghcr.io/sukun-inu/sycs-voldemort-postgres-backup:main}
+    image: ${BACKUP_IMAGE:-ghcr.io/sycs-development/sycs-voldemort-postgres-backup:main}
     pull_policy: ${BACKUP_PULL_POLICY:-always}
     container_name: sycs-voldemort-postgres-backup
     restart: unless-stopped
@@ -202,7 +202,7 @@ services:
     #   BOT_PULL_POLICY   既定は always（再デプロイのたびに、その名札のいまの版を取り直す）。GHCR に届かない
     #                     ときに手元の版のまま上げ直すなら missing
     # 上げ方・確かめ方・戻し方は docs/UPGRADE.ja.md。
-    image: ${BOT_IMAGE:-ghcr.io/sukun-inu/sycs-voldemort-bot-rs:main}
+    image: ${BOT_IMAGE:-ghcr.io/sycs-development/sycs-voldemort-bot-rs:main}
     pull_policy: ${BOT_PULL_POLICY:-always}
     container_name: sycs-voldemort
     restart: unless-stopped
@@ -324,7 +324,7 @@ services:
     #
     # **/static と /dlaudio は返さない**（/static は下の nginx、/dlaudio は Rust の配信）。外からは nginx を通して
     # 使う（ホストの口は nginx が持つ。このコンテナはホストに口を出さない）。
-    image: ${ADMIN_IMAGE:-ghcr.io/sukun-inu/sycs-voldemort-admin-rs:main}
+    image: ${ADMIN_IMAGE:-ghcr.io/sycs-development/sycs-voldemort-admin-rs:main}
     pull_policy: ${ADMIN_PULL_POLICY:-always}
     container_name: sycs-voldemort-admin
     restart: unless-stopped
@@ -426,7 +426,7 @@ services:
     #
     # **画面（index.html・sw.js・manifest）と /static は返さない**（下の nginx が返す）。答えるのは /api と /health
     # だけ。外からは nginx を通して使う（ホストの口は nginx が持つ。このコンテナはホストに口を出さない）。
-    image: ${WEB_IMAGE:-ghcr.io/sukun-inu/sycs-voldemort-web-rs:main}
+    image: ${WEB_IMAGE:-ghcr.io/sycs-development/sycs-voldemort-web-rs:main}
     pull_policy: ${WEB_PULL_POLICY:-always}
     container_name: sycs-voldemort-web
     restart: unless-stopped
@@ -526,7 +526,7 @@ services:
   # （/app/data/logs）を書くため。sycs_runtime に届かなくても起動は止めない（届かない間は、古い置き場に無いリンクに
   # 503 の案内を返す）ので、Postgres の healthy は待たない（待つのはパスワードのファイルができることだけ）。
   sycs-voldemort-cdn:
-    image: ${CDN_IMAGE:-ghcr.io/sukun-inu/sycs-voldemort-cdn-rs:main}
+    image: ${CDN_IMAGE:-ghcr.io/sycs-development/sycs-voldemort-cdn-rs:main}
     pull_policy: ${CDN_PULL_POLICY:-always}
     container_name: sycs-voldemort-cdn
     restart: unless-stopped
@@ -571,7 +571,7 @@ services:
   # 確かめたものを置き場から送り、ほかは上流（管理画面・Web）へ回す。Web の上流へ回すのは /api と /health だけ。
   # イメージは CI が作って GHCR に置いたもの。NGINX_IMAGE・NGINX_PULL_POLICY は Bot と同じ使い方。
   sycs-voldemort-nginx:
-    image: ${NGINX_IMAGE:-ghcr.io/sukun-inu/sycs-voldemort-nginx:main}
+    image: ${NGINX_IMAGE:-ghcr.io/sycs-development/sycs-voldemort-nginx:main}
     pull_policy: ${NGINX_PULL_POLICY:-always}
     container_name: sycs-voldemort-nginx
     restart: unless-stopped
@@ -618,7 +618,7 @@ services:
   # 送る先は api.statuspage.io だけ。ホストに口は出さず、自分のボリュームも持たない（覚えるのは /tmp の中だけで、
   # 起き直したら Statuspage のいまの状態を読み直す）。付けるのは、Postgres のパスワードを読むための shared_secrets だけ。
   statuspage-report:
-    image: ${STATUSPAGE_IMAGE:-ghcr.io/sukun-inu/sycs-voldemort-statuspage-report:main}
+    image: ${STATUSPAGE_IMAGE:-ghcr.io/sycs-development/sycs-voldemort-statuspage-report:main}
     pull_policy: ${STATUSPAGE_PULL_POLICY:-always}
     container_name: sycs-voldemort-statuspage-report
     restart: unless-stopped

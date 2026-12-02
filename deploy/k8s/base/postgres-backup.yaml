@@ -73,7 +73,7 @@ spec:
               readOnly: true
       containers:
         - name: postgres-backup
-          image: ghcr.io/sukun-inu/sycs-voldemort-postgres-backup:main
+          image: ghcr.io/sycs-development/sycs-voldemort-postgres-backup:main
           imagePullPolicy: Always
           envFrom:
             - configMapRef:

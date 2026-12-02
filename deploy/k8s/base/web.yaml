@@ -85,7 +85,7 @@ spec:
               readOnly: true
       containers:
         - name: web
-          image: ghcr.io/sukun-inu/sycs-voldemort-web-rs:main
+          image: ghcr.io/sycs-development/sycs-voldemort-web-rs:main
           imagePullPolicy: Always
           envFrom:
             - configMapRef:

@@ -17,19 +17,19 @@ resources:
 # イメージの版。いまの compose と同じ main（再デプロイのたびに取り直す。imagePullPolicy: Always）。版を決め打ちに
 # するとき・戻すときは newTag を sha-<コミット> にする（compose の *_IMAGE と同じ使い方。docs/UPGRADE.ja.md）。
 images:
-  - name: ghcr.io/sukun-inu/sycs-voldemort-bot-rs
+  - name: ghcr.io/sycs-development/sycs-voldemort-bot-rs
     newTag: main
-  - name: ghcr.io/sukun-inu/sycs-voldemort-admin-rs
+  - name: ghcr.io/sycs-development/sycs-voldemort-admin-rs
     newTag: main
-  - name: ghcr.io/sukun-inu/sycs-voldemort-web-rs
+  - name: ghcr.io/sycs-development/sycs-voldemort-web-rs
     newTag: main
-  - name: ghcr.io/sukun-inu/sycs-voldemort-cdn-rs
+  - name: ghcr.io/sycs-development/sycs-voldemort-cdn-rs
     newTag: main
-  - name: ghcr.io/sukun-inu/sycs-voldemort-nginx
+  - name: ghcr.io/sycs-development/sycs-voldemort-nginx
     newTag: main
-  - name: ghcr.io/sukun-inu/sycs-voldemort-postgres-backup
+  - name: ghcr.io/sycs-development/sycs-voldemort-postgres-backup
     newTag: main
-  - name: ghcr.io/sukun-inu/sycs-voldemort-statuspage-report
+  - name: ghcr.io/sycs-development/sycs-voldemort-statuspage-report
     newTag: main
 
 # 信じるプロキシの帯域と、/metrics を読ませる帯域に、k3s の Pod の帯域（既定の --cluster-cidr。10.42.0.0/16）を足す。
