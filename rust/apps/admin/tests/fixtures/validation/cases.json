@@ -70,7 +70,7 @@
    "choices": "full",
    "incoming": {"channel_id": "800000000000000001", "query": " 地震 "}
   },
-  {"name": "feed_missing_required", "panel": "news-feeds", "collection": "feeds", "choices": "full", "incoming": {"interval": 5}},
+  {"name": "feed_missing_required", "panel": "news-feeds", "collection": "feeds", "choices": "full", "incoming": {"interval": 90}},
   {
    "name": "feed_unknown_key",
    "panel": "news-feeds",

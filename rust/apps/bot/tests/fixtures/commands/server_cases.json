@@ -2515,7 +2515,7 @@
   "options": {
    "channel": 500,
    "query": "Rust `async`",
-   "interval": 5
+   "interval": 90
   },
   "before": {
    "a": 1,
@@ -2542,13 +2542,13 @@
   }
  },
  {
-  "id": "news-add-interval-below-5-is-refused",
+  "id": "news-add-interval-below-60-is-refused",
   "path": "news add",
   "who": "admin",
   "options": {
    "channel": 500,
    "query": "q",
-   "interval": 4
+   "interval": 59
   },
   "before": {
    "news_feeds": {

@@ -1402,7 +1402,7 @@ mod tests {
         assert_eq!(c.summary_model, "other/model");
         assert_eq!(
             (INTERVAL, MAX_PER_RUN, SEEN_KEEP),
-            (Duration::from_secs(300), 5, 300)
+            (Duration::from_secs(60), 5, 300)
         );
         assert_eq!(
             (DESC_MAX_CHARS, SUMMARY_MAX_CHARS, BLUE),

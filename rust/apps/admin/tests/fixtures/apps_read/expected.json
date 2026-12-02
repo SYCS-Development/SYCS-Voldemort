@@ -8128,7 +8128,7 @@
       "headers": [
        [
         "content-length",
-        "1329"
+        "1330"
        ],
        [
         "content-security-policy",
@@ -8159,7 +8159,7 @@
         "DENY"
        ]
       ],
-      "body": "{\"id\":\"news-feeds\",\"title\":\"ニュースフィード\",\"icon\":\"bi-newspaper\",\"group\":\"自動通知\",\"path\":\"/admin/settings/news-feeds\",\"kind\":\"schema\",\"client\":null,\"layout\":\"stack\",\"window\":{\"w\":820,\"h\":640},\"sections\":[{\"title\":\"フィード\",\"fields\":[],\"collections\":[{\"key\":\"feeds\",\"label\":\"登録済みフィード\",\"id_key\":\"id\",\"item_label\":\"フィード\",\"fields\":[{\"key\":\"channel_id\",\"label\":\"送信先チャンネル\",\"widget\":\"channel\",\"nullable\":false,\"required\":true,\"choice_source\":\"channels\"},{\"key\":\"query\",\"label\":\"検索クエリ\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":200},{\"key\":\"interval\",\"label\":\"取得間隔（分）\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"min\":5,\"max\":1440,\"default\":60}],\"can_add\":true,\"can_remove\":true,\"can_update\":true,\"max_items\":10,\"help\":\"最大 10 件まで登録できます。\"}]}],\"choices\":{\"channels\":[{\"value\":\"800000000000000001\",\"label\":\"# general\"},{\"value\":\"800000000000000005\",\"label\":\"# 数の ID\"},{\"value\":\"800000000000000003\",\"label\":\"# 雑談\"},{\"value\":\"800000000000000002\",\"label\":\"# <b>\\\"お知らせ\\\" & 'news'</b>\"}]},\"values\":{},\"collections\":{\"feeds\":[{\"id\":\"f1\",\"channel_id\":\"800000000000000001\",\"query\":\"地震\",\"interval\":30,\"last_run\":1779999000.5},{\"id\":\"f2\",\"channel_id\":\"\",\"query\":\"\",\"interval\":0,\"last_run\":null}]}}",
+      "body": "{\"id\":\"news-feeds\",\"title\":\"ニュースフィード\",\"icon\":\"bi-newspaper\",\"group\":\"自動通知\",\"path\":\"/admin/settings/news-feeds\",\"kind\":\"schema\",\"client\":null,\"layout\":\"stack\",\"window\":{\"w\":820,\"h\":640},\"sections\":[{\"title\":\"フィード\",\"fields\":[],\"collections\":[{\"key\":\"feeds\",\"label\":\"登録済みフィード\",\"id_key\":\"id\",\"item_label\":\"フィード\",\"fields\":[{\"key\":\"channel_id\",\"label\":\"送信先チャンネル\",\"widget\":\"channel\",\"nullable\":false,\"required\":true,\"choice_source\":\"channels\"},{\"key\":\"query\",\"label\":\"検索クエリ\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":200},{\"key\":\"interval\",\"label\":\"取得間隔（分）\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"min\":60,\"max\":1440,\"default\":60}],\"can_add\":true,\"can_remove\":true,\"can_update\":true,\"max_items\":10,\"help\":\"最大 10 件まで登録できます。\"}]}],\"choices\":{\"channels\":[{\"value\":\"800000000000000001\",\"label\":\"# general\"},{\"value\":\"800000000000000005\",\"label\":\"# 数の ID\"},{\"value\":\"800000000000000003\",\"label\":\"# 雑談\"},{\"value\":\"800000000000000002\",\"label\":\"# <b>\\\"お知らせ\\\" & 'news'</b>\"}]},\"values\":{},\"collections\":{\"feeds\":[{\"id\":\"f1\",\"channel_id\":\"800000000000000001\",\"query\":\"地震\",\"interval\":30,\"last_run\":1779999000.5},{\"id\":\"f2\",\"channel_id\":\"\",\"query\":\"\",\"interval\":0,\"last_run\":null}]}}",
       "json": {
        "id": "news-feeds",
        "title": "ニュースフィード",
@@ -11492,7 +11492,7 @@
       "headers": [
        [
         "content-length",
-        "1332"
+        "1333"
        ],
        [
         "content-security-policy",
@@ -11523,7 +11523,7 @@
         "DENY"
        ]
       ],
-      "body": "{\"id\":\"news-feeds\",\"title\":\"ニュースフィード\",\"icon\":\"bi-newspaper\",\"group\":\"自動通知\",\"path\":\"/admin/settings/news-feeds\",\"kind\":\"schema\",\"client\":null,\"layout\":\"stack\",\"window\":{\"w\":820,\"h\":640},\"sections\":[{\"title\":\"フィード\",\"fields\":[],\"collections\":[{\"key\":\"feeds\",\"label\":\"登録済みフィード\",\"id_key\":\"id\",\"item_label\":\"フィード\",\"fields\":[{\"key\":\"channel_id\",\"label\":\"送信先チャンネル\",\"widget\":\"channel\",\"nullable\":false,\"required\":true,\"choice_source\":\"channels\"},{\"key\":\"query\",\"label\":\"検索クエリ\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":200},{\"key\":\"interval\",\"label\":\"取得間隔（分）\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"min\":5,\"max\":1440,\"default\":60}],\"can_add\":true,\"can_remove\":true,\"can_update\":true,\"max_items\":10,\"help\":\"最大 10 件まで登録できます。\"}]}],\"choices\":{\"channels\":[{\"value\":\"800000000000000001\",\"label\":\"# general\"},{\"value\":\"800000000000000005\",\"label\":\"# 数の ID\"},{\"value\":\"800000000000000003\",\"label\":\"# 雑談\"},{\"value\":\"800000000000000002\",\"label\":\"# <b>\\\"お知らせ\\\" & 'news'</b>\"}]},\"values\":{},\"collections\":{\"feeds\":[]},\"errors\":{\"feeds\":\"設定を Postgres から 30 秒以内に読み込めませんでした。接続先と、ログの [settings] の警告を確かめてください。\"}}",
+      "body": "{\"id\":\"news-feeds\",\"title\":\"ニュースフィード\",\"icon\":\"bi-newspaper\",\"group\":\"自動通知\",\"path\":\"/admin/settings/news-feeds\",\"kind\":\"schema\",\"client\":null,\"layout\":\"stack\",\"window\":{\"w\":820,\"h\":640},\"sections\":[{\"title\":\"フィード\",\"fields\":[],\"collections\":[{\"key\":\"feeds\",\"label\":\"登録済みフィード\",\"id_key\":\"id\",\"item_label\":\"フィード\",\"fields\":[{\"key\":\"channel_id\",\"label\":\"送信先チャンネル\",\"widget\":\"channel\",\"nullable\":false,\"required\":true,\"choice_source\":\"channels\"},{\"key\":\"query\",\"label\":\"検索クエリ\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":200},{\"key\":\"interval\",\"label\":\"取得間隔（分）\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"min\":60,\"max\":1440,\"default\":60}],\"can_add\":true,\"can_remove\":true,\"can_update\":true,\"max_items\":10,\"help\":\"最大 10 件まで登録できます。\"}]}],\"choices\":{\"channels\":[{\"value\":\"800000000000000001\",\"label\":\"# general\"},{\"value\":\"800000000000000005\",\"label\":\"# 数の ID\"},{\"value\":\"800000000000000003\",\"label\":\"# 雑談\"},{\"value\":\"800000000000000002\",\"label\":\"# <b>\\\"お知らせ\\\" & 'news'</b>\"}]},\"values\":{},\"collections\":{\"feeds\":[]},\"errors\":{\"feeds\":\"設定を Postgres から 30 秒以内に読み込めませんでした。接続先と、ログの [settings] の警告を確かめてください。\"}}",
       "json": {
        "id": "news-feeds",
        "title": "ニュースフィード",
@@ -13157,7 +13157,7 @@
       "headers": [
        [
         "content-length",
-        "1228"
+        "1229"
        ],
        [
         "content-security-policy",
@@ -13188,7 +13188,7 @@
         "DENY"
        ]
       ],
-      "body": "{\"id\":\"news-feeds\",\"title\":\"ニュースフィード\",\"icon\":\"bi-newspaper\",\"group\":\"自動通知\",\"path\":\"/admin/settings/news-feeds\",\"kind\":\"schema\",\"client\":null,\"layout\":\"stack\",\"window\":{\"w\":820,\"h\":640},\"sections\":[{\"title\":\"フィード\",\"fields\":[],\"collections\":[{\"key\":\"feeds\",\"label\":\"登録済みフィード\",\"id_key\":\"id\",\"item_label\":\"フィード\",\"fields\":[{\"key\":\"channel_id\",\"label\":\"送信先チャンネル\",\"widget\":\"channel\",\"nullable\":false,\"required\":true,\"choice_source\":\"channels\"},{\"key\":\"query\",\"label\":\"検索クエリ\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":200},{\"key\":\"interval\",\"label\":\"取得間隔（分）\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"min\":5,\"max\":1440,\"default\":60}],\"can_add\":true,\"can_remove\":true,\"can_update\":true,\"max_items\":10,\"help\":\"最大 10 件まで登録できます。\"}]}],\"choices\":{\"channels\":[{\"value\":\"800000000000000001\",\"label\":\"# general\"},{\"value\":\"800000000000000005\",\"label\":\"# 数の ID\"},{\"value\":\"800000000000000003\",\"label\":\"# 雑談\"},{\"value\":\"800000000000000002\",\"label\":\"# <b>\\\"お知らせ\\\" & 'news'</b>\"}]},\"values\":{},\"collections\":{\"feeds\":[]},\"errors\":{\"feeds\":\"invalid literal for int() with base 10: 'abc'\"}}",
+      "body": "{\"id\":\"news-feeds\",\"title\":\"ニュースフィード\",\"icon\":\"bi-newspaper\",\"group\":\"自動通知\",\"path\":\"/admin/settings/news-feeds\",\"kind\":\"schema\",\"client\":null,\"layout\":\"stack\",\"window\":{\"w\":820,\"h\":640},\"sections\":[{\"title\":\"フィード\",\"fields\":[],\"collections\":[{\"key\":\"feeds\",\"label\":\"登録済みフィード\",\"id_key\":\"id\",\"item_label\":\"フィード\",\"fields\":[{\"key\":\"channel_id\",\"label\":\"送信先チャンネル\",\"widget\":\"channel\",\"nullable\":false,\"required\":true,\"choice_source\":\"channels\"},{\"key\":\"query\",\"label\":\"検索クエリ\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":200},{\"key\":\"interval\",\"label\":\"取得間隔（分）\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"min\":60,\"max\":1440,\"default\":60}],\"can_add\":true,\"can_remove\":true,\"can_update\":true,\"max_items\":10,\"help\":\"最大 10 件まで登録できます。\"}]}],\"choices\":{\"channels\":[{\"value\":\"800000000000000001\",\"label\":\"# general\"},{\"value\":\"800000000000000005\",\"label\":\"# 数の ID\"},{\"value\":\"800000000000000003\",\"label\":\"# 雑談\"},{\"value\":\"800000000000000002\",\"label\":\"# <b>\\\"お知らせ\\\" & 'news'</b>\"}]},\"values\":{},\"collections\":{\"feeds\":[]},\"errors\":{\"feeds\":\"invalid literal for int() with base 10: 'abc'\"}}",
       "json": {
        "id": "news-feeds",
        "title": "ニュースフィード",

@@ -87300,12 +87300,12 @@
    "collection": "feeds",
    "choices": "full",
    "incoming": {
-    "interval": 5
+    "interval": 90
    },
    "result": {
     "value": [
      {
-      "interval": 5
+      "interval": 90
      },
      {
       "channel_id": "入力してください。",
@@ -87332,7 +87332,7 @@
       "query": "a"
      },
      {
-      "interval": "5 以上で入力してください。",
+      "interval": "60 以上で入力してください。",
       "extra": "不明な項目です。"
      }
     ]
