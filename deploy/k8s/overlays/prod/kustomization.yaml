@@ -12,6 +12,7 @@ namespace: sycs
 resources:
   - ../../base
   - metrics-service.yaml
+  - warp-proxy.yaml
 
 # イメージの版。いまの compose と同じ main（再デプロイのたびに取り直す。imagePullPolicy: Always）。版を決め打ちに
 # するとき・戻すときは newTag を sha-<コミット> にする（compose の *_IMAGE と同じ使い方。docs/UPGRADE.ja.md）。
@@ -46,7 +47,12 @@ images:
 #                                     本番で行数を測って直す（式は docs/K8S.ja.md の 2.4）。compose の既定（30）は変えない
 #   DJAUDIO_CACHE_MAX_TOTAL_BYTES     配信の音声（DB の djaudio_chunk）の合計の上限を 1GiB に（compose の既定は 5GiB）。
 #                                     1 つの上限（DJAUDIO_MAX_FILE_BYTES。200MiB）より大きいこと
+#   GROQ_PROXY                        Groq へ送るときだけ通すプロキシ（warp-proxy.yaml。Cloudflare WARP の出口）。
+#                                     本番のグローバル IP は Groq に 403 で断られる。compose の既定（空＝直に送る）は変えない
 configMapGenerator:
+  # wireproxy の設定（warp-proxy.yaml が /etc/wireproxy/config に置く）。
+  - name: sycs-warp-proxy
+    files: [config=warp-proxy.conf]
   - name: sycs-admin-env
     behavior: merge
     literals:
@@ -54,16 +60,19 @@ configMapGenerator:
       - "METRICS_ALLOWED_CIDRS=127.0.0.1/32,::1/128,172.16.0.0/12,10.42.0.0/16"
       - "LOG_RETENTION_DAYS=3"
       - "LOG_DB_RETENTION_DAYS=1460"
+      - "GROQ_PROXY=http://warp-proxy.sycs.svc.cluster.local:8080"
   - name: sycs-bot-env
     behavior: merge
     literals:
       - "LOG_RETENTION_DAYS=3"
       - "DJAUDIO_CACHE_MAX_TOTAL_BYTES=1073741824"
+      - "GROQ_PROXY=http://warp-proxy.sycs.svc.cluster.local:8080"
   - name: sycs-web-env
     behavior: merge
     literals:
       - "TRUSTED_PROXY_CIDRS=127.0.0.1/32,::1/128,172.16.0.0/12,10.42.0.0/16"
       - "LOG_RETENTION_DAYS=3"
+      - "GROQ_PROXY=http://warp-proxy.sycs.svc.cluster.local:8080"
   - name: sycs-cdn-env
     behavior: merge
     literals:
