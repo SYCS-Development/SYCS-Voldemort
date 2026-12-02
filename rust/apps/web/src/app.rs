@@ -40,11 +40,11 @@ use crate::config::Config;
 use crate::errors::{Crash, Failure, HttpError, validation_reply};
 use crate::hosts::HostCheck;
 use crate::push::Push;
-use crate::turnstile::Turnstile;
 use crate::ratelimit::{CALCULATE_PATH, RateLimiter, WINDOW_SECONDS};
 use crate::security;
 use crate::shared::SharedCache;
 use crate::store::{PriceStore, Unconfigured};
+use crate::turnstile::Turnstile;
 
 /// 受け取る本文の上限（nginx の `client_max_body_size 100m` と同じ）。
 pub const MAX_BODY_BYTES: usize = 100 * 1024 * 1024;

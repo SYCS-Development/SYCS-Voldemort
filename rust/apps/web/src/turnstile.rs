@@ -35,8 +35,7 @@ const VERIFY_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_TOKEN_LEN: usize = 2048;
 
 /// トークンが無いときの文（403）。
-pub const MISSING_DETAIL: &str =
-    "ボット確認（Turnstile）のトークンがありません。ページを読み込み直してから、もう一度試してください。";
+pub const MISSING_DETAIL: &str = "ボット確認（Turnstile）のトークンがありません。ページを読み込み直してから、もう一度試してください。";
 /// Cloudflare が「失敗」と答えたときの文（403）。
 pub const FAILED_DETAIL: &str =
     "ボット確認（Turnstile）に失敗しました。ページを読み込み直してから、もう一度試してください。";
@@ -105,7 +104,11 @@ impl Turnstile {
     }
 
     /// トークンを Siteverify に確かめる。確かめないときは何もしない。
-    pub async fn verify(&self, token: Option<&str>, remote_ip: Option<&str>) -> Result<(), Failure> {
+    pub async fn verify(
+        &self,
+        token: Option<&str>,
+        remote_ip: Option<&str>,
+    ) -> Result<(), Failure> {
         let Some(secret) = self.secret.as_deref() else {
             return Ok(());
         };
@@ -182,7 +185,11 @@ mod tests {
                 if let Some(end) = text.find("\r\n\r\n") {
                     let length = text[..end]
                         .lines()
-                        .find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap_or(0)))
+                        .find_map(|l| {
+                            l.to_ascii_lowercase()
+                                .strip_prefix("content-length:")
+                                .map(|v| v.trim().parse::<usize>().unwrap_or(0))
+                        })
                         .unwrap_or(0);
                     if buf.len() >= end + 4 + length || n == 0 {
                         let reply = format!(
@@ -218,7 +225,11 @@ mod tests {
     /// トークンが無い・空・長すぎるなら、Cloudflare に聞かずに 403。
     #[tokio::test]
     async fn a_missing_token_is_refused() {
-        let t = Turnstile::new(Some("site".into()), Some("secret".into()), "http://127.0.0.1:9/".into());
+        let t = Turnstile::new(
+            Some("site".into()),
+            Some("secret".into()),
+            "http://127.0.0.1:9/".into(),
+        );
         assert_eq!(t.site_key(), Some("site"));
         assert_eq!(status(t.verify(None, None).await), 403);
         assert_eq!(status(t.verify(Some("  "), None).await), 403);
@@ -231,15 +242,22 @@ mod tests {
     async fn a_good_token_passes() {
         let (url, seen) = fake(r#"{"success":true,"error-codes":[]}"#).await;
         let t = Turnstile::new(Some("site".into()), Some("secret".into()), url);
-        assert_eq!(status(t.verify(Some("tok"), Some("198.51.100.7")).await), 200);
+        assert_eq!(
+            status(t.verify(Some("tok"), Some("198.51.100.7")).await),
+            200
+        );
         let body: Value = serde_json::from_str(&seen.await.unwrap()).unwrap();
-        assert_eq!(body, json!({"secret": "secret", "response": "tok", "remoteip": "198.51.100.7"}));
+        assert_eq!(
+            body,
+            json!({"secret": "secret", "response": "tok", "remoteip": "198.51.100.7"})
+        );
     }
 
     /// Cloudflare が失敗と答えれば 403。
     #[tokio::test]
     async fn a_bad_token_is_refused() {
-        let (url, _seen) = fake(r#"{"success":false,"error-codes":["invalid-input-response"]}"#).await;
+        let (url, _seen) =
+            fake(r#"{"success":false,"error-codes":["invalid-input-response"]}"#).await;
         let t = Turnstile::new(None, Some("secret".into()), url);
         assert_eq!(status(t.verify(Some("tok"), None).await), 403);
     }
@@ -247,7 +265,11 @@ mod tests {
     /// 確かめられない（届かない・読めない答え）なら、通さずに 503。
     #[tokio::test]
     async fn an_unreachable_check_is_not_a_pass() {
-        let t = Turnstile::new(None, Some("secret".into()), "http://127.0.0.1:9/siteverify".into());
+        let t = Turnstile::new(
+            None,
+            Some("secret".into()),
+            "http://127.0.0.1:9/siteverify".into(),
+        );
         assert_eq!(status(t.verify(Some("tok"), None).await), 503);
         let (url, _seen) = fake("not json").await;
         let t = Turnstile::new(None, Some("secret".into()), url);
