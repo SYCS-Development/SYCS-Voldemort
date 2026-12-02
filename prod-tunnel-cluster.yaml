@@ -1,5 +1,5 @@
-# source: a979e166d5b084db466278c175bac8ba73286396
-# 自動で作ったもの（.github/workflows/k8s.yml の render）。手で直さない。元は deploy/k8s/overlays/prod-tunnel-cluster（main の a979e166d5b084db466278c175bac8ba73286396）。
+# source: f1b16e980ff9eaae467f4175ca07038e9d78d903
+# 自動で作ったもの（.github/workflows/k8s.yml の render）。手で直さない。元は deploy/k8s/overlays/prod-tunnel-cluster（main の f1b16e980ff9eaae467f4175ca07038e9d78d903）。
 # Secret（sycs-postgres・sycs-app・sycs-cloudflared）と ConfigMap の sycs-site は入っていない（手で作る。docs/K8S.ja.md の 3.）。
 apiVersion: v1
 kind: Namespace
@@ -502,6 +502,7 @@ metadata:
   namespace: sycs
 spec:
   replicas: 2
+  revisionHistoryLimit: 2
   selector:
     matchLabels:
       app.kubernetes.io/name: cloudflared
@@ -595,6 +596,7 @@ metadata:
   namespace: sycs
 spec:
   replicas: 1
+  revisionHistoryLimit: 2
   selector:
     matchLabels:
       app.kubernetes.io/name: postgres-backup
@@ -614,7 +616,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-postgres-backup:sha-a979e166d5b084db466278c175bac8ba73286396
+        image: ghcr.io/sycs-development/sycs-voldemort-postgres-backup:sha-f1b16e980ff9eaae467f4175ca07038e9d78d903
         imagePullPolicy: Always
         name: postgres-backup
         resources:
@@ -701,6 +703,7 @@ metadata:
   namespace: sycs
 spec:
   replicas: 1
+  revisionHistoryLimit: 2
   selector:
     matchLabels:
       app.kubernetes.io/name: statuspage-report
@@ -727,7 +730,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-statuspage-report:sha-a979e166d5b084db466278c175bac8ba73286396
+        image: ghcr.io/sycs-development/sycs-voldemort-statuspage-report:sha-f1b16e980ff9eaae467f4175ca07038e9d78d903
         imagePullPolicy: Always
         name: statuspage-report
         resources:
@@ -773,6 +776,7 @@ metadata:
   namespace: sycs
 spec:
   replicas: 2
+  revisionHistoryLimit: 2
   selector:
     matchLabels:
       app.kubernetes.io/name: admin
@@ -852,7 +856,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-admin-rs:sha-a979e166d5b084db466278c175bac8ba73286396
+        image: ghcr.io/sycs-development/sycs-voldemort-admin-rs:sha-f1b16e980ff9eaae467f4175ca07038e9d78d903
         imagePullPolicy: Always
         livenessProbe:
           failureThreshold: 6
@@ -963,6 +967,7 @@ metadata:
 spec:
   minReadySeconds: 10
   replicas: 2
+  revisionHistoryLimit: 2
   selector:
     matchLabels:
       app.kubernetes.io/name: bot
@@ -1104,6 +1109,7 @@ metadata:
   namespace: sycs
 spec:
   replicas: 2
+  revisionHistoryLimit: 2
   selector:
     matchLabels:
       app.kubernetes.io/name: cdn
@@ -1135,7 +1141,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-cdn-rs:sha-a979e166d5b084db466278c175bac8ba73286396
+        image: ghcr.io/sycs-development/sycs-voldemort-cdn-rs:sha-f1b16e980ff9eaae467f4175ca07038e9d78d903
         imagePullPolicy: Always
         livenessProbe:
           failureThreshold: 6
@@ -1210,6 +1216,7 @@ metadata:
   namespace: sycs
 spec:
   replicas: 2
+  revisionHistoryLimit: 2
   selector:
     matchLabels:
       app.kubernetes.io/name: nginx
@@ -1241,7 +1248,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-nginx:sha-a979e166d5b084db466278c175bac8ba73286396
+        image: ghcr.io/sycs-development/sycs-voldemort-nginx:sha-f1b16e980ff9eaae467f4175ca07038e9d78d903
         imagePullPolicy: Always
         lifecycle:
           preStop:
@@ -1310,6 +1317,7 @@ metadata:
   namespace: sycs
 spec:
   replicas: 2
+  revisionHistoryLimit: 2
   selector:
     matchLabels:
       app.kubernetes.io/name: web
@@ -1372,7 +1380,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-web-rs:sha-a979e166d5b084db466278c175bac8ba73286396
+        image: ghcr.io/sycs-development/sycs-voldemort-web-rs:sha-f1b16e980ff9eaae467f4175ca07038e9d78d903
         imagePullPolicy: Always
         livenessProbe:
           failureThreshold: 6
@@ -1484,6 +1492,7 @@ metadata:
   namespace: sycs
 spec:
   replicas: 1
+  revisionHistoryLimit: 2
   selector:
     matchLabels:
       app.kubernetes.io/name: valkey
@@ -1578,6 +1587,7 @@ metadata:
   namespace: sycs
 spec:
   replicas: 1
+  revisionHistoryLimit: 2
   selector:
     matchLabels:
       app.kubernetes.io/name: warp-proxy
@@ -1666,6 +1676,7 @@ metadata:
   namespace: sycs
 spec:
   replicas: 1
+  revisionHistoryLimit: 2
   selector:
     matchLabels:
       app.kubernetes.io/name: postgres
