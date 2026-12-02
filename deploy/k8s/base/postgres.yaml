@@ -36,6 +36,9 @@ metadata:
   annotations:
     reloader.stakater.com/auto: "false"
 spec:
+  # 古い ReplicaSet（StatefulSet は ControllerRevision）を残す数。戻すのは deploy/prod の版で（docs/K8S.ja.md の 10.2）、
+  # 古いものは消したイメージを指すことがあるので、溜めない。
+  revisionHistoryLimit: 2
   serviceName: postgres
   replicas: 1
   selector:

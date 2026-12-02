@@ -34,6 +34,9 @@ metadata:
   labels:
     app.kubernetes.io/name: warp-proxy
 spec:
+  # 古い ReplicaSet（StatefulSet は ControllerRevision）を残す数。戻すのは deploy/prod の版で（docs/K8S.ja.md の 10.2）、
+  # 古いものは消したイメージを指すことがあるので、溜めない。
+  revisionHistoryLimit: 2
   replicas: 1
   strategy:
     type: Recreate

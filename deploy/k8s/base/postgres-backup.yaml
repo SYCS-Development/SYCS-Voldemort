@@ -24,6 +24,9 @@ metadata:
   labels:
     app.kubernetes.io/name: postgres-backup
 spec:
+  # 古い ReplicaSet（StatefulSet は ControllerRevision）を残す数。戻すのは deploy/prod の版で（docs/K8S.ja.md の 10.2）、
+  # 古いものは消したイメージを指すことがあるので、溜めない。
+  revisionHistoryLimit: 2
   replicas: 1
   # 古いものを止めてから新しいものを起こす（同時に 2 つ動かさない。PVC も 1 つの Pod にしか付かない）。
   strategy:

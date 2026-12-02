@@ -400,6 +400,13 @@ class RolloutTests(unittest.TestCase):
                 self.assertIn("  minAvailable: 1\n", text)
                 self.assertIn("      maxSurge: 1\n      maxUnavailable: 0\n", text)
 
+    def test_old_revisions_are_not_hoarded(self):
+        """Deployment・StatefulSet は古い版を 2 つまでしか残さない（古いものは消したイメージを指すことがある）。"""
+        for name, text in all_manifests().items():
+            controllers = len(re.findall(r"^kind: (?:Deployment|StatefulSet)$", text, re.MULTILINE))
+            with self.subTest(name):
+                self.assertEqual(text.count("\n  revisionHistoryLimit: 2\n"), controllers)
+
     def test_bot_has_time_to_step_down(self):
         """Bot の猶予は、compose の docker stop（10 秒）より長く、担当の待ち（BOT_LEADER_GRACE_SECONDS）より短い。"""
         grace = re.search(r"terminationGracePeriodSeconds: (\d+)\n", manifest("bot"))
