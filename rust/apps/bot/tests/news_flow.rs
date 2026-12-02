@@ -603,13 +603,14 @@ async fn summaries_are_remembered_between_rounds() {
     let outlet = recorder(&case);
     let snapshot = || Arc::new(outlet.state.lock().unwrap().clone());
     news::run_news_feeds(&news, &outlet, snapshot, |_| true, NOW).await;
-    news::run_news_feeds(&news, &outlet, snapshot, |_| true, NOW + 1800.0).await;
+    // 2 回目は次の区切り（interval は下限の 60 分。日本時間の毎時 0 分）を過ぎてから。
+    news::run_news_feeds(&news, &outlet, snapshot, |_| true, NOW + 3600.0).await;
     let (rss, _, groq, _) = fakes.log().await;
     assert_eq!(rss.len(), 2);
     assert_eq!(outlet.sends.lock().unwrap().len(), 6, "送り直していない");
     assert_eq!(groq.len(), 3, "覚えた要約を使わずに尋ね直した");
-    // 2 回目は interval が経っているから走る。経っていなければ走らない。
-    news::run_news_feeds(&news, &outlet, snapshot, |_| true, NOW + 1800.0 + 1799.0).await;
+    // 区切りを過ぎていなければ走らない（NOW は毎時 0 分の 5 分後。+3600+1799 は同じ時の 34 分 59 秒）。
+    news::run_news_feeds(&news, &outlet, snapshot, |_| true, NOW + 3600.0 + 1799.0).await;
     assert_eq!(fakes.log().await.0.len(), 2, "interval の前に取りに行った");
 }
 
