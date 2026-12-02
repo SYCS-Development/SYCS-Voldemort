@@ -9,14 +9,16 @@ use sycs_web::reply::Reply;
 /// CSP（`SecurityHeadersMiddleware` と同じ文字。基準の答えにも全文が出る）。
 pub const CONTENT_SECURITY_POLICY: &str = concat!(
     "default-src 'self'; ",
-    "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; ",
-    "script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com; ",
+    "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com https://challenges.cloudflare.com; ",
+    "script-src-elem 'self' 'unsafe-inline' https://static.cloudflareinsights.com https://challenges.cloudflare.com; ",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; ",
     "font-src 'self' https://fonts.gstatic.com; ",
     "img-src 'self' data: https:; ",
     "connect-src 'self' https: https://cloudflareinsights.com https://static.cloudflareinsights.com; ",
     "manifest-src 'self'; ",
     "worker-src 'self' blob:; ",
+    // Push 通知の登録の前のボット除け（Cloudflare Turnstile。crate::turnstile）のスクリプトと見えない枠。
+    "frame-src https://challenges.cloudflare.com; ",
     "frame-ancestors 'none'; ",
     "base-uri 'self'; ",
     "form-action 'self'",

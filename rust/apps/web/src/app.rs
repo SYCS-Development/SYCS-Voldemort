@@ -40,6 +40,7 @@ use crate::config::Config;
 use crate::errors::{Crash, Failure, HttpError, validation_reply};
 use crate::hosts::HostCheck;
 use crate::push::Push;
+use crate::turnstile::Turnstile;
 use crate::ratelimit::{CALCULATE_PATH, RateLimiter, WINDOW_SECONDS};
 use crate::security;
 use crate::shared::SharedCache;
@@ -134,6 +135,7 @@ pub struct WebApp {
     limiter: RateLimiter,
     prices: Arc<dyn PriceStore>,
     push: Arc<Push>,
+    turnstile: Arc<Turnstile>,
 }
 
 impl std::fmt::Debug for WebApp {
@@ -164,6 +166,7 @@ impl WebApp {
             limiter,
             prices: Arc::new(Unconfigured),
             push: Arc::new(Push::unconfigured()),
+            turnstile: Arc::new(Turnstile::disabled()),
         }
     }
 
@@ -177,6 +180,17 @@ impl WebApp {
     pub fn with_push(mut self, push: Arc<Push>) -> Self {
         self.push = push;
         self
+    }
+
+    /// Push 通知の登録の前のボット除け（Turnstile）を差し込む（本番は環境変数から。テストは確かめないもの）。
+    pub fn with_turnstile(mut self, turnstile: Arc<Turnstile>) -> Self {
+        self.turnstile = turnstile;
+        self
+    }
+
+    /// Push 通知の登録の前のボット除け（Turnstile）。
+    pub fn turnstile(&self) -> &Turnstile {
+        self.turnstile.as_ref()
     }
 
     /// 設定。

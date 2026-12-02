@@ -47,6 +47,8 @@ images:
 #                                     本番で行数を測って直す（式は docs/K8S.ja.md の 2.4）。compose の既定（30）は変えない
 #   DJAUDIO_CACHE_MAX_TOTAL_BYTES     配信の音声（DB の djaudio_chunk）の合計の上限を 1GiB に（compose の既定は 5GiB）。
 #                                     1 つの上限（DJAUDIO_MAX_FILE_BYTES。200MiB）より大きいこと
+#   TURNSTILE_SITE_KEY                Push 通知の登録の前のボット除け（Turnstile）の公開のキー（Cloudflare のウィジェット
+#                                     「SYCS Push 通知の登録」。秘密ではない）。秘密のキーは Secret の sycs-app
 #   GROQ_PROXY                        Groq へ送るときだけ通すプロキシ（warp-proxy.yaml。Cloudflare WARP の出口）。
 #                                     本番のグローバル IP は Groq に 403 で断られる。compose の既定（空＝直に送る）は変えない
 configMapGenerator:
@@ -73,6 +75,7 @@ configMapGenerator:
       - "TRUSTED_PROXY_CIDRS=127.0.0.1/32,::1/128,172.16.0.0/12,10.42.0.0/16"
       - "LOG_RETENTION_DAYS=3"
       - "GROQ_PROXY=http://warp-proxy.sycs.svc.cluster.local:8080"
+      - "TURNSTILE_SITE_KEY=0x4AAAAAAGcEhs4lf3ypdEbS"
   - name: sycs-cdn-env
     behavior: merge
     literals:

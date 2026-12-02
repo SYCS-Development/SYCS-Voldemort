@@ -21,6 +21,7 @@ use crate::forecast;
 use crate::history;
 use crate::prices;
 use crate::push::api as push;
+use crate::turnstile;
 
 /// SPA の受け皿が index.html にしない、予約の先頭（Python の `RESERVED_TOP_LEVEL_PATHS`）。
 pub const RESERVED_TOP_LEVEL_PATHS: [&str; 8] = [
@@ -49,6 +50,8 @@ pub fn default_routes() -> Vec<Route<Handler>> {
         ),
         Route::new("/api/purity/options", &get, handler(prices::purity_options)),
         Route::new("/api/push/public-key", &get, handler(push::public_key)),
+        // Push 通知の登録の前のボット除け（Turnstile）の公開のキー。Python の頃には無かった経路。
+        Route::new("/api/push/turnstile", &get, handler(turnstile::site_key)),
         Route::new("/api/push/subscribe", &post, handler(push::subscribe)),
         Route::new("/api/push/unsubscribe", &post, handler(push::unsubscribe)),
         Route::new("/api/prices/calculate", &get, handler(prices::calculate)),
@@ -97,6 +100,7 @@ mod tests {
                 "/api/prices/forecast-weekly",
                 "/api/purity/options",
                 "/api/push/public-key",
+                "/api/push/turnstile",
                 "/api/push/subscribe",
                 "/api/push/unsubscribe",
                 "/api/prices/calculate",
@@ -107,7 +111,7 @@ mod tests {
         assert_eq!(
             methods,
             [
-                "GET", "GET", "GET", "GET", "GET", "POST", "POST", "GET", "GET"
+                "GET", "GET", "GET", "GET", "GET", "GET", "POST", "POST", "GET", "GET"
             ]
         );
     }

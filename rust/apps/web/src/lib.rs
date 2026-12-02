@@ -63,6 +63,7 @@ pub mod security;
 pub mod shared;
 pub mod store;
 pub mod store_pg;
+pub mod turnstile;
 pub mod webpush;
 
 /// ログの名前（`web.log`・`web.jsonl`。Python の `web_main.py` と同じ）。
