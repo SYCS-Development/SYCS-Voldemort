@@ -177,7 +177,21 @@ async fn main() -> ExitCode {
         config.trusted.setting()
     );
     let discord = DiscordConfig::from_process();
-    info!("Discord のログインの設定: {discord:?}");
+    let set = |value: &str| {
+        if value.is_empty() {
+            "無し"
+        } else {
+            "設定あり"
+        }
+    };
+    info!(
+        "Discord のログイン: client_id={} 戻り先={} client_secret={} Bot のトークン={}（サーバーの一覧は {} 秒覚える）",
+        discord.client_id,
+        discord.redirect_uri,
+        set(&discord.client_secret),
+        set(&discord.bot_token),
+        discord.guilds_max_age
+    );
     let settings = Arc::new(apps::store::from_env(&env));
     let stored = apps::stored_guild_count(&settings);
     let panels = match Panels::from_env(&env, settings) {

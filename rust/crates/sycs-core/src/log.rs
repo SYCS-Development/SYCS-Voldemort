@@ -535,7 +535,8 @@ impl<S: Subscriber> Layer<S> for FileLayer {
 /// songbird は 1 回鳴らすたびに INFO を 10 行ほど出す（曲の出し入れ・話し中の切り替え）。読み上げは発言の
 /// たびに鳴るので、ログがそれで埋まる。音声の暗号（DAVE）の失敗は warn・error で出るので、WARN からでも
 /// 気づける。接続・切断・再生の始まりは、Bot 自身が INFO で残す（`[voice] 切断しました`・`[TTS] 再生開始`）。
-pub const DEFAULT_FILTER: &str = "info,songbird=warn";
+/// sqlx の NOTICE（`CREATE TABLE IF NOT EXISTS` の「relation … already exists, skipping」など）も WARN から。
+pub const DEFAULT_FILTER: &str = "info,songbird=warn,sqlx::postgres::notice=warn";
 
 /// プロセスのログを設置する。`<dir>/<name>.log` と `<dir>/<name>.jsonl` に書く。
 ///
@@ -572,12 +573,15 @@ mod tests {
 
     use super::*;
 
-    /// 既定の絞り込みが読める形で、songbird だけを WARN からにしていること。
+    /// 既定の絞り込みが読める形で、songbird と sqlx の NOTICE だけを WARN からにしていること。
     #[test]
-    fn the_default_filter_quiets_songbird_only() {
+    fn the_default_filter_quiets_songbird_and_sqlx_notices_only() {
         assert!(tracing_subscriber::EnvFilter::try_new(DEFAULT_FILTER).is_ok());
         let parts: Vec<&str> = DEFAULT_FILTER.split(',').collect();
-        assert_eq!(parts, ["info", "songbird=warn"]);
+        assert_eq!(
+            parts,
+            ["info", "songbird=warn", "sqlx::postgres::notice=warn"]
+        );
     }
 
     fn at(date: &str, time: &str) -> DateTime<FixedOffset> {

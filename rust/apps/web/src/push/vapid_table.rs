@@ -37,7 +37,7 @@ use std::time::Duration;
 use p256::SecretKey;
 use sqlx::PgPool;
 use sycs_web::proxy::python_strip;
-use tracing::{error, info, warn};
+use tracing::{debug, error, info, warn};
 
 use super::pybase64::urlsafe_b64encode_unpadded;
 use super::vapid::{
@@ -368,7 +368,11 @@ where
             ),
             Ok(false) => {}
             Err(error) => {
-                warn!("表の VAPID の鍵をファイルに書けませんでした（表の鍵で動きます）: {error}");
+                // 古い版へ戻すときのための写しなので、書けなくても困らない。k8s では /shared が読み取り専用で、起動の
+                // たびにここへ来る（ログのレベルの決まり: 対応は要らないので DEBUG）。
+                debug!(
+                    "表の VAPID の鍵をファイルに写せませんでした（表の鍵で動きます。写しは古い版へ戻すときだけ使う）: {error}"
+                );
             }
         }
     }

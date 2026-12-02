@@ -560,12 +560,17 @@ else
 		umask 077
 		printf 'Authorization: OAuth %s\n' "$API_KEY" >"$STATE/auth"
 	)
+	# ID が空のものは、名前を 1 行にまとめて出す（部品ごとに 1 行ずつだと、起動のたびに並ぶ）。
+	missing=""
 	for name in bot admin web cdn; do
-		[ -n "$(get "COMPONENT_$name")" ] || log "$(get "LABEL_$name"): コンポーネントの ID が空なので、状態は送らない"
+		[ -n "$(get "COMPONENT_$name")" ] || missing="$missing $(get "LABEL_$name")"
 	done
+	[ -z "$missing" ] || log "コンポーネントの ID が空なので、状態は送らない:$missing"
+	missing=""
 	for name in admin web nginx gateway db; do
-		[ -n "$(get "METRIC_$name")" ] || log "$(get "LABEL_$name"): メトリクスの ID が空なので、グラフの点は送らない"
+		[ -n "$(get "METRIC_$name")" ] || missing="$missing $(get "LABEL_$name")"
 	done
+	[ -z "$missing" ] || log "メトリクスの ID が空なので、グラフの点は送らない:$missing"
 	log "$INTERVAL 秒おきに確かめて、$API_BASE のページ $PAGE_ID へ送る"
 	if [ "$INCIDENTS" = true ]; then
 		log "部品を major_outage にしたらインシデントを起こし、戻ったら resolved にする（購読者への通知: $INCIDENT_NOTIFY）"

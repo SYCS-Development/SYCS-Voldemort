@@ -598,8 +598,9 @@ class WarpProxyTests(unittest.TestCase):
         self.assertRegex(text, r"secretName: sycs-warp\n\s+items:\n\s+- key: wg\.conf\n\s+path: wg\.conf\n")
         self.assertRegex(text, r"image: ghcr\.io/windtf/wireproxy:[0-9a-f]{40}@sha256:[0-9a-f]{64}\n")
         self.assertIn('args: ["--config", "/etc/wireproxy/config", "--info", "0.0.0.0:9080"]', text)
-        # 死活は --info の /readyz で見る（プロキシの口を TCP で叩くと EOF のログが 10 秒ごとに出る）。
-        self.assertEqual(text.count("path: /readyz\n              port: info\n"), 2)
+        # 死活は --info の口に TCP でつなぐだけ（プロキシの口や /readyz を叩くと、1 回ごとにログが出る）。
+        self.assertEqual(text.count("tcpSocket:\n              port: info\n"), 2)
+        self.assertNotIn("path: /readyz", text)
         self.assertIn("containerPort: 9080\n", text)
         self.assertRegex(text, r"- name: config\n\s+mountPath: /etc/wireproxy\n")
         self.assertRegex(text, r"- name: wg\n\s+mountPath: /run/warp\n")

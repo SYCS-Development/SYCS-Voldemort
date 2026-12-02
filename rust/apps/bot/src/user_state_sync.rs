@@ -52,7 +52,7 @@ use sqlx::{PgConnection, Row};
 use sycs_core::env::Env;
 use sycs_core::settings::SettingsCache;
 use tokio::sync::Mutex;
-use tracing::{error, info, warn};
+use tracing::{debug, error, info, warn};
 
 use crate::config::BotConfig;
 use crate::guild_retention;
@@ -1151,7 +1151,8 @@ impl Syncer<'_> {
         } else {
             RepairStats::default()
         };
-        info!(
+        // サーバーごとの行は数が多い（定期の修復で毎回全部のサーバー）ので DEBUG。まとめは log_sync_completed が INFO。
+        debug!(
             "利用者の状態の同期 guild={guild_id} source={source} members={} bans={} created={} \
              updated={} left={} events={} fetched_all={} repaired_rows={} repaired_fixed={}",
             stats.members_seen,
@@ -1185,7 +1186,7 @@ impl Syncer<'_> {
     ) -> GuildTotals {
         let _guard = lock.lock().await;
         let guilds = self.guilds();
-        info!(
+        debug!(
             "利用者の状態の同期を始めます source={source} guilds={}",
             guilds.len()
         );

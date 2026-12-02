@@ -341,8 +341,9 @@ impl SettingsStore {
 pub fn from_env(env: &Env) -> SettingsStore {
     let backend = env.string("SETTINGS_BACKEND", "file").to_lowercase();
     if backend != "postgres" {
-        warn!(
-            "SETTINGS_BACKEND={backend} は使いません（Rust の管理画面は Postgres の設定 bot_settings_guild だけを読みます）"
+        // 古い Python の頃の環境変数が残っているだけで、動きには関わらない（ログのレベルの決まり: 対応は要らない）。
+        info!(
+            "環境変数 SETTINGS_BACKEND={backend} は読みません（Rust の管理画面は Postgres の bot_settings_guild だけを読みます。消して構いません）"
         );
     }
     let config = StoreConfig::from_env(env);
