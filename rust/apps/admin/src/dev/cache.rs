@@ -434,7 +434,10 @@ impl DjaudioCache {
             for token in &tokens {
                 self.delete_entry(token);
             }
-            info!("DJAudio の期限切れのキャッシュを {} 件消しました", tokens.len());
+            info!(
+                "DJAudio の期限切れのキャッシュを {} 件消しました",
+                tokens.len()
+            );
         }
         self.cleanup_orphaned_tmp(now);
         Ok(())

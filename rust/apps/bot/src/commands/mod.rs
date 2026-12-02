@@ -610,7 +610,9 @@ pub async fn dispatch(deps: &Deps<'_>, command: &CommandInteraction) {
     let outcome = match route(&path) {
         Some(route) => run(deps, route, command, options).await,
         None => {
-            warn!("/{path} {who} まだ移していないコマンドです（移していないことを返事で知らせます）");
+            warn!(
+                "/{path} {who} まだ移していないコマンドです（移していないことを返事で知らせます）"
+            );
             Ok((Reply::ephemeral(reply::NOT_PORTED), None))
         }
     };
@@ -721,7 +723,9 @@ pub async fn component(deps: &Deps<'_>, interaction: &ComponentInteraction) {
                 }
                 Err(e) => {
                     // 画面は残す（もう一度「確定」を押せる。Python も、書けなかったときは View を止めない）。
-                    error!("選択の確定で設定を書けませんでした（画面は残すので、もう一度確定できます） guild={guild}: {e}");
+                    error!(
+                        "選択の確定で設定を書けませんでした（画面は残すので、もう一度確定できます） guild={guild}: {e}"
+                    );
                     say(reply::FAILED)
                 }
             }

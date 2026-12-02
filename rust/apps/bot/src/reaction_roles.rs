@@ -178,7 +178,9 @@ pub async fn apply(cache: &Cache, http: &Http, settings: &SettingsCache, event: 
                 (Ok(()), Change::Remove) => {
                     info!("リアクションロールを外しました role={role_name} user={user_tag}")
                 }
-                (Err(e), _) => warn!("{change:?} のロールの変更に失敗しました（この 1 件は諦めます）: {e}"),
+                (Err(e), _) => {
+                    warn!("{change:?} のロールの変更に失敗しました（この 1 件は諦めます）: {e}")
+                }
             }
         }
     }

@@ -489,12 +489,16 @@ impl News {
             Ok(response) => match response.bytes().await {
                 Ok(raw) => raw,
                 Err(e) => {
-                    warn!("ニュースの RSS を取れませんでした（記事なしとして返します） query={query}: {e}");
+                    warn!(
+                        "ニュースの RSS を取れませんでした（記事なしとして返します） query={query}: {e}"
+                    );
                     return Vec::new();
                 }
             },
             Err(e) => {
-                warn!("ニュースの RSS を取れませんでした（記事なしとして返します） query={query}: {e}");
+                warn!(
+                    "ニュースの RSS を取れませんでした（記事なしとして返します） query={query}: {e}"
+                );
                 return Vec::new();
             }
         };

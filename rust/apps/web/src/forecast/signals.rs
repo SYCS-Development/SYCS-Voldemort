@@ -799,7 +799,9 @@ pub async fn fetch_news_for_query(
             return (Vec::new(), 0.0);
         }
         Err(FetchError::Other(reason)) => {
-            warn!("ニュースRSSを取れなかった（この検索語は記事なしで進める） query={query} err={reason}");
+            warn!(
+                "ニュースRSSを取れなかった（この検索語は記事なしで進める） query={query} err={reason}"
+            );
             return (Vec::new(), 0.0);
         }
     };

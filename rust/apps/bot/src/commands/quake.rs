@@ -631,7 +631,9 @@ pub async fn component(deps: &Deps<'_>, interaction: &ComponentInteraction) {
                 }
                 Err(e) => {
                     // 画面は残す（もう一度「保存して閉じる」を押せる。Python も、書けなかったときは View を止めない）。
-                    error!("地震の通知の種類を保存できませんでした（画面は残すので、もう一度保存できます） guild={guild}: {e}");
+                    error!(
+                        "地震の通知の種類を保存できませんでした（画面は残すので、もう一度保存できます） guild={guild}: {e}"
+                    );
                     say(reply::FAILED)
                 }
             }

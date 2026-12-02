@@ -142,7 +142,9 @@ impl SharedCache {
             Ok(value) => Some(value),
             Err(_) => {
                 // 別の版の自分が書いた、あるいは他人が同じ鍵を使った。作り直せるので捨てる（Python と同じ）。
-                debug!("共有キャッシュの値を復号できませんでした（捨てて作り直します）: {namespace}/{key}");
+                debug!(
+                    "共有キャッシュの値を復号できませんでした（捨てて作り直します）: {namespace}/{key}"
+                );
                 None
             }
         }

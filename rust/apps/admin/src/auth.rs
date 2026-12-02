@@ -619,7 +619,9 @@ impl Discord {
         match ids {
             Ok(ids) => {
                 if ids.is_empty() {
-                    warn!("Bot がどのサーバーにも入っていません（管理できるサーバーは無い扱いです）");
+                    warn!(
+                        "Bot がどのサーバーにも入っていません（管理できるサーバーは無い扱いです）"
+                    );
                 }
                 ids
             }
@@ -777,7 +779,9 @@ impl GuildCount {
         if count == 0 {
             match (self.stored)() {
                 Ok(stored) => count = stored,
-                Err(e) => warn!("Bot のサーバー数を設定からも取れませんでした（0 として出します）: {e}"),
+                Err(e) => {
+                    warn!("Bot のサーバー数を設定からも取れませんでした（0 として出します）: {e}")
+                }
             }
         }
         *self.cache.lock().unwrap_or_else(PoisonError::into_inner) = Some((count, at));

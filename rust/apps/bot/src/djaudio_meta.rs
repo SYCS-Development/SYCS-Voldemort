@@ -404,7 +404,10 @@ impl Deezer {
         let url = match self.isrc_url(isrc) {
             Ok(u) => u,
             Err(e) => {
-                warn!("Deezer の ISRC の検索に失敗しました（ISRC では引かずに続けます）: {}", e.0);
+                warn!(
+                    "Deezer の ISRC の検索に失敗しました（ISRC では引かずに続けます）: {}",
+                    e.0
+                );
                 return Ok(None);
             }
         };
@@ -414,7 +417,9 @@ impl Deezer {
                 Ok(None)
             }
             Ok((status, None)) => {
-                warn!("Deezer の ISRC={isrc_text} の検索が HTTP {status} で断られました（ISRC では引かずに続けます）");
+                warn!(
+                    "Deezer の ISRC={isrc_text} の検索が HTTP {status} で断られました（ISRC では引かずに続けます）"
+                );
                 Ok(None)
             }
             Ok((_, Some(body))) => {
@@ -457,13 +462,20 @@ impl Deezer {
             let url = match self.search_url(q) {
                 Ok(u) => u,
                 Err(e) => {
-                    warn!("Deezer の文字の検索に失敗しました（次の検索語を試します） (q={}): {}", repr_str(q), e.0);
+                    warn!(
+                        "Deezer の文字の検索に失敗しました（次の検索語を試します） (q={}): {}",
+                        repr_str(q),
+                        e.0
+                    );
                     continue;
                 }
             };
             let body = match self.get(&url, self.api_timeout).await {
                 Err(ClientError(e)) => {
-                    warn!("Deezer の文字の検索に失敗しました（次の検索語を試します） (q={}): {e}", repr_str(q));
+                    warn!(
+                        "Deezer の文字の検索に失敗しました（次の検索語を試します） (q={}): {e}",
+                        repr_str(q)
+                    );
                     continue;
                 }
                 Ok((status, None)) => {
@@ -530,14 +542,19 @@ impl Deezer {
         let url = match yarl::parse(url_text) {
             Ok(u) => u,
             Err(e) => {
-                warn!("カバー画像を取れませんでした（画像なしで続けます）: URL={url_text}, {}", e.0);
+                warn!(
+                    "カバー画像を取れませんでした（画像なしで続けます）: URL={url_text}, {}",
+                    e.0
+                );
                 return Ok(None);
             }
         };
         match self.get(&url, self.cover_timeout).await {
             Ok((200, Some(body))) => Ok(Some(body)),
             Ok((status, _)) => {
-                warn!("カバー画像を取れませんでした（画像なしで続けます）: URL={url_text}, HTTP {status}");
+                warn!(
+                    "カバー画像を取れませんでした（画像なしで続けます）: URL={url_text}, HTTP {status}"
+                );
                 Ok(None)
             }
             Err(ClientError(e)) => {

@@ -518,7 +518,9 @@ pub async fn cleanup_store(
                 info!("DJAudio の期限切れのキャッシュを {count} 件消しました（DB）");
             }
         }
-        Err(e) => warn!("DJAudio の期限切れを置き場（DB）から読めませんでした（次の掃除で読み直します）: {e}"),
+        Err(e) => warn!(
+            "DJAudio の期限切れを置き場（DB）から読めませんでした（次の掃除で読み直します）: {e}"
+        ),
     }
     match store.over_limit(max_total_bytes).await {
         Ok(over) => {
@@ -528,7 +530,9 @@ pub async fn cleanup_store(
                 );
             }
         }
-        Err(e) => warn!("DJAudio の置き場（DB）の合計を数えられませんでした（次の掃除で数え直します）: {e}"),
+        Err(e) => warn!(
+            "DJAudio の置き場（DB）の合計を数えられませんでした（次の掃除で数え直します）: {e}"
+        ),
     }
 }
 
@@ -617,7 +621,9 @@ async fn delete_link_message(
     // 数として読めない ID は Python の ValueError（警告）。読めても 64 ビットに収まらない・0 以下の ID は、
     // どのチャンネルとも合わない（Python の get_channel は None）。
     let Some(channel_id) = int_text(channel_text) else {
-        warn!("リンクを載せたメッセージを消せませんでした（この件は飛ばします） {message_text}: チャンネルの ID が数でない");
+        warn!(
+            "リンクを載せたメッセージを消せませんでした（この件は飛ばします） {message_text}: チャンネルの ID が数でない"
+        );
         return;
     };
     let Some((kind, guild)) = channel_id
@@ -632,16 +638,22 @@ async fn delete_link_message(
         return;
     }
     let Some(message_id) = int_text(message_text) else {
-        warn!("リンクを載せたメッセージを消せませんでした（この件は飛ばします） {message_text}: メッセージの ID が数でない");
+        warn!(
+            "リンクを載せたメッセージを消せませんでした（この件は飛ばします） {message_text}: メッセージの ID が数でない"
+        );
         return;
     };
     if !messageable(kind) {
-        warn!("リンクを載せたメッセージを消せませんでした（この件は飛ばします） {message_text}: メッセージを持てないチャンネル");
+        warn!(
+            "リンクを載せたメッセージを消せませんでした（この件は飛ばします） {message_text}: メッセージを持てないチャンネル"
+        );
         return;
     }
     let ids = (channel_id.parse::<u64>(), message_id.parse::<u64>());
     let (Ok(channel), Ok(message)) = ids else {
-        warn!("リンクを載せたメッセージを消せませんでした（この件は飛ばします） {message_text}: ID が大きすぎる");
+        warn!(
+            "リンクを載せたメッセージを消せませんでした（この件は飛ばします） {message_text}: ID が大きすぎる"
+        );
         return;
     };
     let (channel, message) = (ChannelId::new(channel), MessageId::new(message.max(1)));
@@ -652,7 +664,9 @@ async fn delete_link_message(
     .await;
     match outcome {
         Ok(()) => debug!("リンクを載せたメッセージを消しました: {message_text}"),
-        Err(e) => warn!("リンクを載せたメッセージを消せませんでした（この件は飛ばします） {message_text}: {e}"),
+        Err(e) => warn!(
+            "リンクを載せたメッセージを消せませんでした（この件は飛ばします） {message_text}: {e}"
+        ),
     }
 }
 

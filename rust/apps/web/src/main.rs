@@ -89,7 +89,9 @@ async fn main() -> ExitCode {
     let pool = match db::connect_lazy(&env) {
         Ok(pool) => pool,
         Err(e) => {
-            error!("Postgres の接続先が読めません（POSTGRES_DSN か POSTGRES_*。起動をやめます）: {e}");
+            error!(
+                "Postgres の接続先が読めません（POSTGRES_DSN か POSTGRES_*。起動をやめます）: {e}"
+            );
             return ExitCode::FAILURE;
         }
     };

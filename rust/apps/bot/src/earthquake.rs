@@ -1052,7 +1052,9 @@ pub fn collect_targets(
             Evaluation::Target(channel_id) => targets.push((guild_id, channel_id)),
             Evaluation::Skip(_) => {}
             Evaluation::Broken(e) => {
-                error!("guild={guild_id} の送り先を決められませんでした（このサーバーには送りません）: {e}");
+                error!(
+                    "guild={guild_id} の送り先を決められませんでした（このサーバーには送りません）: {e}"
+                );
             }
         }
     }

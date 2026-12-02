@@ -285,7 +285,9 @@ impl StartupTestConfig {
     pub fn enabled(&self, in_container: impl Fn() -> bool) -> bool {
         if !self.mode {
             if self.run_midnight_job_on_boot || self.run_push_on_boot {
-                warn!("起動テスト設定を検出したが STARTUP_TEST_MODE=false のため、起動テストは走らせない。");
+                warn!(
+                    "起動テスト設定を検出したが STARTUP_TEST_MODE=false のため、起動テストは走らせない。"
+                );
             }
             return false;
         }

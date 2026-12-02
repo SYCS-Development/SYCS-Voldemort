@@ -275,7 +275,10 @@ impl AppState {
         let outcome = dev_test_notify::run_signal(&deps, kind, payload).await;
         if let dev_test_notify::Outcome::Failed(e) = outcome {
             // Python では例外になり、依頼の巡回（_process_dev_signals）が残すところ。
-            warn!("開発者パネルの通知テスト test_{} を送れませんでした（この依頼は終えます）: {e}", kind.name());
+            warn!(
+                "開発者パネルの通知テスト test_{} を送れませんでした（この依頼は終えます）: {e}",
+                kind.name()
+            );
         }
     }
 
@@ -618,7 +621,9 @@ impl Handler {
         match decided {
             Ok(Some(utterance)) => self.speak(gid, utterance).await,
             Ok(None) => {}
-            Err(e) => warn!("読み上げを決められませんでした（この発言は読み上げません） guild={gid}: {e}"),
+            Err(e) => {
+                warn!("読み上げを決められませんでした（この発言は読み上げません） guild={gid}: {e}")
+            }
         }
     }
 
@@ -701,7 +706,9 @@ impl Handler {
                     match decided {
                         Ok(Some(utterance)) => self.speak(gid, utterance).await,
                         Ok(None) => {}
-                        Err(e) => warn!("VC の出入りの読み上げの設定を読めませんでした（読み上げません）: {e}"),
+                        Err(e) => warn!(
+                            "VC の出入りの読み上げの設定を読めませんでした（読み上げません）: {e}"
+                        ),
                     }
                 }
             }
@@ -1006,7 +1013,9 @@ impl EventHandler for Handler {
         if self.state.config.sync_commands {
             match commands::sync(&ctx.http).await {
                 Ok(count) => info!("スラッシュコマンドを {count} 個登録しました"),
-                Err(e) => warn!("スラッシュコマンドを登録できませんでした（前に登録したもののまま動きます）: {e}"),
+                Err(e) => warn!(
+                    "スラッシュコマンドを登録できませんでした（前に登録したもののまま動きます）: {e}"
+                ),
             }
         }
     }

@@ -816,12 +816,16 @@ impl News {
             Ok(response) => match response.bytes().await {
                 Ok(raw) => raw,
                 Err(e) => {
-                    warn!("RSS を取れませんでした（このフィードは次の番で取り直します） query={query}: {e}");
+                    warn!(
+                        "RSS を取れませんでした（このフィードは次の番で取り直します） query={query}: {e}"
+                    );
                     return Fetched::Articles(Vec::new());
                 }
             },
             Err(e) => {
-                warn!("RSS を取れませんでした（このフィードは次の番で取り直します） query={query}: {e}");
+                warn!(
+                    "RSS を取れませんでした（このフィードは次の番で取り直します） query={query}: {e}"
+                );
                 return Fetched::Articles(Vec::new());
             }
         };
@@ -856,7 +860,10 @@ impl News {
         {
             Ok(response) => response,
             Err(e) => {
-                warn!("記事を要約できませんでした（要約なしで送ります） url={}: {e}", article.link);
+                warn!(
+                    "記事を要約できませんでした（要約なしで送ります） url={}: {e}",
+                    article.link
+                );
                 return String::new();
             }
         };
@@ -975,7 +982,9 @@ where
                 match sent {
                     Ok(()) => seen.push(json!(url_hash(&article.link))),
                     Err(e) => {
-                        warn!("記事を送れませんでした（この記事は次の番で送り直します） feed={feed_id}: {e}")
+                        warn!(
+                            "記事を送れませんでした（この記事は次の番で送り直します） feed={feed_id}: {e}"
+                        )
                     }
                 }
             }

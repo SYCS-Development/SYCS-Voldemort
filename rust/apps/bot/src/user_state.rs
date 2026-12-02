@@ -976,7 +976,9 @@ impl Recorder {
         let write = plan(event, guild_settings, now);
         // 掃除は付随の処理。ここで止まると、掃除が失敗している間じゅう BAN も入退室も 1 件も残らない。
         if let Err(e) = self.cleanup_if_needed(write.at).await {
-            warn!("利用者の状態の保管期間の掃除に失敗しました（記録は続け、掃除は次の機会にやり直します）: {e}");
+            warn!(
+                "利用者の状態の保管期間の掃除に失敗しました（記録は続け、掃除は次の機会にやり直します）: {e}"
+            );
         }
         for attempt in 0..2 {
             match self.write(&write).await {
@@ -1155,7 +1157,9 @@ where
                     return Some(hit.clone());
                 }
             }
-            Err(e) => debug!("監査ログを読めませんでした（間をおいて読み直します） target={target} err={e}"),
+            Err(e) => debug!(
+                "監査ログを読めませんでした（間をおいて読み直します） target={target} err={e}"
+            ),
         }
         if attempt < retries {
             tokio::time::sleep(retry_delay).await;

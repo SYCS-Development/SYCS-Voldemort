@@ -46,7 +46,9 @@ async fn main() -> ExitCode {
     let store = match sycs_core::db::runtime_pool(&env) {
         Ok(pool) => Store::new(pool),
         Err(e) => {
-            error!("受け渡しの DB（RUNTIME_POSTGRES_DB）の接続先が読めません（起動をやめます）: {e}");
+            error!(
+                "受け渡しの DB（RUNTIME_POSTGRES_DB）の接続先が読めません（起動をやめます）: {e}"
+            );
             return ExitCode::FAILURE;
         }
     };

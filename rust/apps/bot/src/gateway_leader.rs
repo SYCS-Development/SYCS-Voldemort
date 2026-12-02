@@ -260,7 +260,9 @@ impl Role for GatewayRole {
         match gained {
             Gained::Regained => info!("Bot の担当のロックを取り直しました（担当を続けます）"),
             Gained::TookOver => {
-                info!("Bot の担当のロックを、ほかの Bot が離したあとに取り直しました（担当を続けます）")
+                info!(
+                    "Bot の担当のロックを、ほかの Bot が離したあとに取り直しました（担当を続けます）"
+                )
             }
         }
     }
@@ -276,12 +278,20 @@ impl Role for GatewayRole {
                 warn!("Bot の担当のロックを取りに行けませんでした（次の見張りでまた試します）: {e}")
             }
             Note::TakenByOther => {
-                warn!("Bot の担当のロックは、ほかの Bot が持っています（このプロセスは担当を降ります）")
+                warn!(
+                    "Bot の担当のロックは、ほかの Bot が持っています（このプロセスは担当を降ります）"
+                )
             }
-            Note::CloseFailed(e) => debug!("切れたロック用接続を捨てるときに失敗しました（もう使いません）（{e}）"),
-            Note::CloseTimedOut => debug!("切れたロック用接続を捨てるのに時間がかかりすぎました（もう使いません）"),
+            Note::CloseFailed(e) => {
+                debug!("切れたロック用接続を捨てるときに失敗しました（もう使いません）（{e}）")
+            }
+            Note::CloseTimedOut => {
+                debug!("切れたロック用接続を捨てるのに時間がかかりすぎました（もう使いません）")
+            }
             Note::UnlockFailed(e) => {
-                warn!("Bot の担当のロックを外せませんでした（接続を閉じるので、ロックはそこで外れます）（{e}）")
+                warn!(
+                    "Bot の担当のロックを外せませんでした（接続を閉じるので、ロックはそこで外れます）（{e}）"
+                )
             }
             Note::AlreadyGone(e) => info!(
                 "Bot の担当のロックを持つ接続は既に切れていました（ロックは Postgres 側で外れている）。（{e}）"
@@ -509,7 +519,9 @@ impl Leadership {
             }
             Ok(_) => Confirmed::Replaced,
             Err(e) => {
-                warn!("Bot の担当の表（bot_leader）を書き直せませんでした（この確かめは通らなかったことにします）: {e}");
+                warn!(
+                    "Bot の担当の表（bot_leader）を書き直せませんでした（この確かめは通らなかったことにします）: {e}"
+                );
                 Confirmed::No
             }
         }

@@ -353,7 +353,9 @@ pub fn from_env(env: &Env) -> SettingsStore {
     {
         Ok(pool) => SettingsStore::start_postgres(pool, &config),
         Err(e) => {
-            error!("設定のデータベースの接続先が読めません（設定を読む画面はすべて失敗します）: {e}");
+            error!(
+                "設定のデータベースの接続先が読めません（設定を読む画面はすべて失敗します）: {e}"
+            );
             SettingsStore::failing(&format!("設定のデータベースの接続先が読めません: {e}"))
         }
     }

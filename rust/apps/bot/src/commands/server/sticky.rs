@@ -112,7 +112,10 @@ pub async fn delete(http: &Http, settings: &SettingsCache, guild_id: u64, channe
     }
     let removed = settings.transact(|s| remove(s, guild_id, channel_id)).await;
     if let Err(e) = removed {
-        error!(channel_id, "スティッキーの設定を消せませんでした（設定は残ったままです）: {e}");
+        error!(
+            channel_id,
+            "スティッキーの設定を消せませんでした（設定は残ったままです）: {e}"
+        );
     }
 }
 

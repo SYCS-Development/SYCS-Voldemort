@@ -352,7 +352,10 @@ impl SoundCloudIds {
             if !force && state.0.as_deref() == Some(env) {
                 return state.0.clone();
             }
-            info!("SoundCloud の client_id は環境変数 SOUNDCLOUD_CLIENT_ID のものを使います: {}…", head(env, 8));
+            info!(
+                "SoundCloud の client_id は環境変数 SOUNDCLOUD_CLIENT_ID のものを使います: {}…",
+                head(env, 8)
+            );
             *state = (Some(env.to_string()), Some(Instant::now()));
             return state.0.clone();
         }
@@ -480,7 +483,10 @@ pub async fn scrape_client_id(page: &str) -> Option<String> {
             return None;
         }
     };
-    debug!("SoundCloud のページを取りました: len={}", html.chars().count());
+    debug!(
+        "SoundCloud のページを取りました: len={}",
+        html.chars().count()
+    );
     let urls = script_urls(&html);
     debug!("スクリプトの URL が {} 件ありました", urls.len());
     if urls.is_empty() {
@@ -494,7 +500,10 @@ pub async fn scrape_client_id(page: &str) -> Option<String> {
         match async { client.get(url).send().await?.text().await }.await {
             Ok(js) => {
                 if let Some(id) = find_client_id(&js) {
-                    info!("SoundCloud の client_id をページから取り直しました: {}…", head(&id, 8));
+                    info!(
+                        "SoundCloud の client_id をページから取り直しました: {}…",
+                        head(&id, 8)
+                    );
                     return Some(id);
                 }
             }
@@ -520,7 +529,9 @@ pub async fn download_as_mp3(
 ) -> Result<Vec<PathBuf>, String> {
     let (mut code, mut err) = run_ytdlp(tools, url, output_dir, None).await?;
     if code != 0 && err.contains(SOUNDCLOUD_CLIENT_ID_ERROR) && is_soundcloud_url(url) {
-        warn!("SoundCloud の client_id のエラーです（client_id を取り直して、もう一度落とします） [{url}]");
+        warn!(
+            "SoundCloud の client_id のエラーです（client_id を取り直して、もう一度落とします） [{url}]"
+        );
         let id = ids.fetch(tools, false).await;
         match &id {
             Some(id) => {
@@ -533,10 +544,15 @@ pub async fn download_as_mp3(
             None => warn!("client_id を取れませんでした（取り直さずに失敗にします） [{url}]"),
         }
         if code != 0 && err.contains(SOUNDCLOUD_CLIENT_ID_ERROR) {
-            warn!("client_id を指定してもエラーが続きます（client_id を強制的に取り直します） [{url}]");
+            warn!(
+                "client_id を指定してもエラーが続きます（client_id を強制的に取り直します） [{url}]"
+            );
             let fresh = ids.fetch(tools, true).await;
             if let Some(fresh) = fresh.filter(|f| Some(f) != id.as_ref()) {
-                info!("新しい client_id ({}…) で最後にもう一度落とします [{url}]", head(&fresh, 8));
+                info!(
+                    "新しい client_id ({}…) で最後にもう一度落とします [{url}]",
+                    head(&fresh, 8)
+                );
                 (code, err) = run_ytdlp(tools, url, output_dir, Some(&fresh)).await?;
             }
         }

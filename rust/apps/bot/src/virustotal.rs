@@ -177,7 +177,9 @@ fn log_api_failure(what: &str, e: &ApiError) {
         ApiError::Api { code, .. } if KEY_ERROR_CODES.contains(&code.as_str()) => {
             error!("VirusTotal の{what}が鍵で断られました（鍵を直すまで走査できません）: {e}");
         }
-        _ => warn!("VirusTotal の{what}に失敗しました（この件は走査できなかったことにします）: {e}"),
+        _ => {
+            warn!("VirusTotal の{what}に失敗しました（この件は走査できなかったことにします）: {e}")
+        }
     }
 }
 
@@ -334,13 +336,17 @@ impl VirusTotal {
         let mut current = url.to_string();
         for _ in 0..=self.config.max_redirects {
             if let Err(e) = (self.check)(current.clone()).await {
-                warn!("VirusTotal に送るファイルを落とせませんでした（このファイルは走査できなかったことにします）: {e}");
+                warn!(
+                    "VirusTotal に送るファイルを落とせませんでした（このファイルは走査できなかったことにします）: {e}"
+                );
                 return Err(failed(e.to_string()));
             }
             let mut response = match self.web.get(&current).send().await {
                 Ok(r) => r,
                 Err(e) => {
-                    warn!("VirusTotal に送るファイルを落とせませんでした（このファイルは走査できなかったことにします）: {e}");
+                    warn!(
+                        "VirusTotal に送るファイルを落とせませんでした（このファイルは走査できなかったことにします）: {e}"
+                    );
                     return Err(failed(e.to_string()));
                 }
             };
@@ -375,7 +381,9 @@ impl VirusTotal {
                     }
                     Ok(None) => return Ok(data),
                     Err(e) => {
-                        warn!("VirusTotal に送るファイルを落とせませんでした（このファイルは走査できなかったことにします）: {e}");
+                        warn!(
+                            "VirusTotal に送るファイルを落とせませんでした（このファイルは走査できなかったことにします）: {e}"
+                        );
                         return Err(failed(e.to_string()));
                     }
                 }

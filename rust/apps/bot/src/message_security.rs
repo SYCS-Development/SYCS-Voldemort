@@ -569,7 +569,9 @@ async fn run_vt_scans<E: Effects>(
         let (id, result) = match joined {
             Ok((id, result)) => (id, result),
             Err(e) => {
-                error!("VirusTotal の走査が予期せず落ちました（その件は走査できなかったことにして続けます）: {e}");
+                error!(
+                    "VirusTotal の走査が予期せず落ちました（その件は走査できなかったことにして続けます）: {e}"
+                );
                 let reason = if e.is_panic() { "panic" } else { "cancelled" };
                 let failed = VtResult {
                     status: "error".into(),
@@ -590,7 +592,9 @@ async fn run_vt_scans<E: Effects>(
             let bar = security::progress_bar(done, targets.len(), 10);
             let embed = progress_embed(format!("VirusTotal解析中… {bar}"));
             if let Err(e) = fx.edit_log_embed(message, embed).await {
-                debug!("進み具合の Embed を書き換えられませんでした（以後の書き換えはやめます）: {e}");
+                debug!(
+                    "進み具合の Embed を書き換えられませんでした（以後の書き換えはやめます）: {e}"
+                );
                 progress = None;
             }
         }
@@ -734,7 +738,9 @@ pub async fn report<E: Effects>(
         match findings.progress {
             Some(message) => {
                 if let Err(e) = fx.edit_log_embed(message, embed).await {
-                    warn!("進み具合の Embed を結果に書き換えられませんでした（結果のログだけ送ります）: {e}");
+                    warn!(
+                        "進み具合の Embed を結果に書き換えられませんでした（結果のログだけ送ります）: {e}"
+                    );
                 }
             }
             None => {

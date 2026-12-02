@@ -198,7 +198,10 @@ async fn post_latest(c: &StickyCtx<'_>, guild_id: u64, channel_id: u64) {
                 );
             }
         }
-        Err(e) => warn!(channel_id, "スティッキーを送れませんでした（次の発言でまた貼り直します）: {e}"),
+        Err(e) => warn!(
+            channel_id,
+            "スティッキーを送れませんでした（次の発言でまた貼り直します）: {e}"
+        ),
     }
 }
 
@@ -250,7 +253,10 @@ pub async fn process_pending(c: &StickyCtx<'_>, handles: impl Fn(u64) -> bool) {
                     .transact(|s| forget(s, guild_id, channel_id))
                     .await
                 {
-                    warn!(channel_id, "スティッキーの設定を消せませんでした（次の巡回で消し直します）: {e}");
+                    warn!(
+                        channel_id,
+                        "スティッキーの設定を消せませんでした（次の巡回で消し直します）: {e}"
+                    );
                 }
             }
             _ => {}

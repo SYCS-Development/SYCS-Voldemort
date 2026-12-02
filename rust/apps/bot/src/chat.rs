@@ -320,7 +320,9 @@ impl Chats {
             Err(reason) => {
                 // 中身はここにだけ残す（利用者には返さない）。
                 if needs_human {
-                    error!("{FAILED_PREFIX}（鍵を直すまで AI の返事は失敗の文になります）: {reason}");
+                    error!(
+                        "{FAILED_PREFIX}（鍵を直すまで AI の返事は失敗の文になります）: {reason}"
+                    );
                 } else {
                     warn!("{FAILED_PREFIX}（この発言には失敗の文を返します）: {reason}");
                 }

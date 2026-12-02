@@ -185,7 +185,9 @@ impl Cache {
                     .file_name()
                     .map(|n| n.to_string_lossy().into_owned())
                     .unwrap_or_default();
-                warn!("DJAudio のキャッシュの情報が壊れています（期限切れとして返します） {name}: {e}");
+                warn!(
+                    "DJAudio のキャッシュの情報が壊れています（期限切れとして返します） {name}: {e}"
+                );
                 return Ok(None);
             }
         };

@@ -462,7 +462,10 @@ impl TtsApi {
         let response = match sent {
             Ok(response) => response,
             Err(e) => {
-                tracing::warn!("声の一覧を取れませんでした（空の一覧を返します）: {}", e.without_url());
+                tracing::warn!(
+                    "声の一覧を取れませんでした（空の一覧を返します）: {}",
+                    e.without_url()
+                );
                 return Vec::new();
             }
         };
@@ -509,7 +512,11 @@ impl TtsApi {
         let response = match sent {
             Ok(response) => response,
             Err(e) => {
-                tracing::warn!("読み上げを合成できませんでした（この発言は読み上げません）（{}ms）: {}", ms(), e.without_url());
+                tracing::warn!(
+                    "読み上げを合成できませんでした（この発言は読み上げません）（{}ms）: {}",
+                    ms(),
+                    e.without_url()
+                );
                 return (None, ms());
             }
         };
@@ -545,7 +552,10 @@ impl TtsApi {
             .filter(|_| is_json)
             .and_then(|data| data.get("url").map(python_str));
         let Some(url) = url else {
-            tracing::warn!("読み上げを合成できませんでした（この発言は読み上げません）（{}ms）: 応答に url が無い", ms());
+            tracing::warn!(
+                "読み上げを合成できませんでした（この発言は読み上げません）（{}ms）: 応答に url が無い",
+                ms()
+            );
             return (None, ms());
         };
         tracing::debug!(

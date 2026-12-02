@@ -985,7 +985,9 @@ pub async fn fetch_members(
             (cached(), false)
         }
         Err(e) => {
-            warn!("利用者の状態の同期: メンバーの一覧を取れませんでした（キャッシュのメンバーで同期します） guild={guild_id} err={e}");
+            warn!(
+                "利用者の状態の同期: メンバーの一覧を取れませんでした（キャッシュのメンバーで同期します） guild={guild_id} err={e}"
+            );
             (cached(), false)
         }
     }
@@ -1022,10 +1024,14 @@ pub async fn fetch_bans(http: &Http, guild_id: GuildId) -> Vec<User> {
     match result {
         Ok(()) => {}
         Err(e) if is_forbidden(&e) => {
-            warn!("利用者の状態の同期: BAN の一覧を見る権限がありません（BAN の同期は飛ばします） guild={guild_id}");
+            warn!(
+                "利用者の状態の同期: BAN の一覧を見る権限がありません（BAN の同期は飛ばします） guild={guild_id}"
+            );
         }
         Err(e) => {
-            warn!("利用者の状態の同期: BAN の一覧を取れませんでした（取れた分だけで同期します） guild={guild_id} err={e}");
+            warn!(
+                "利用者の状態の同期: BAN の一覧を取れませんでした（取れた分だけで同期します） guild={guild_id} err={e}"
+            );
         }
     }
     users
@@ -1332,14 +1338,20 @@ pub fn start(ctx: &Context, state: &Arc<AppState>) {
         });
     };
     if on_ready {
-        launch("利用者の状態の起動後の同期が途中で落ちました（このプロセスでは、もう同期しません）", false);
+        launch(
+            "利用者の状態の起動後の同期が途中で落ちました（このプロセスでは、もう同期しません）",
+            false,
+        );
         info!(
             "USER_STATE_SYNC_ON_READY=true: 起動後の同期を始めました（{}秒待ってから同期します）",
             config.sync_delay.as_secs()
         );
     }
     if auto_repair {
-        launch("利用者の状態の定期の修復が途中で落ちました（このプロセスでは、もう修復しません）", true);
+        launch(
+            "利用者の状態の定期の修復が途中で落ちました（このプロセスでは、もう修復しません）",
+            true,
+        );
         info!(
             "USER_STATE_AUTO_REPAIR_ENABLED=true: 定期の修復を始めました（{}秒おき）",
             config.repair_interval.as_secs()

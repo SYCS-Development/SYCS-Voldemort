@@ -113,7 +113,10 @@ async fn main() -> ExitCode {
         Some(value) => match value.into_string() {
             Ok(value) => Some(value),
             Err(_) => {
-                error!("{} が UTF-8 ではありません（起動をやめます）", secret::SECRET_ENV);
+                error!(
+                    "{} が UTF-8 ではありません（起動をやめます）",
+                    secret::SECRET_ENV
+                );
                 return ExitCode::FAILURE;
             }
         },
@@ -129,7 +132,9 @@ async fn main() -> ExitCode {
     let runtime_pool = match sycs_core::db::runtime_pool(&env) {
         Ok(pool) => pool,
         Err(e) => {
-            error!("受け渡しの DB（RUNTIME_POSTGRES_DB）の接続先が読めません（起動をやめます）: {e}");
+            error!(
+                "受け渡しの DB（RUNTIME_POSTGRES_DB）の接続先が読めません（起動をやめます）: {e}"
+            );
             return ExitCode::FAILURE;
         }
     };

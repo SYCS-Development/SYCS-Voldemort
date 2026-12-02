@@ -243,7 +243,9 @@ impl Moderation {
             }
         };
         let Some(reply) = reply else {
-            warn!("Groq の判定に失敗しました（この投稿は判定なしで続けます）: 応答に答えの文がありません");
+            warn!(
+                "Groq の判定に失敗しました（この投稿は判定なしで続けます）: 応答に答えの文がありません"
+            );
             return Verdict::Unknown;
         };
         let verdict = verdict_of(&reply);

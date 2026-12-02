@@ -211,11 +211,17 @@ impl Cache {
             {
                 Ok(Value::Object(meta)) => meta,
                 Ok(_) => {
-                    warn!("掃除で読めない情報がありました（この件は飛ばします） {}: 情報が辞書でない", path.display());
+                    warn!(
+                        "掃除で読めない情報がありました（この件は飛ばします） {}: 情報が辞書でない",
+                        path.display()
+                    );
                     continue;
                 }
                 Err(e) => {
-                    warn!("掃除で読めない情報がありました（この件は飛ばします） {}: {e}", path.display());
+                    warn!(
+                        "掃除で読めない情報がありました（この件は飛ばします） {}: {e}",
+                        path.display()
+                    );
                     continue;
                 }
             };
@@ -224,13 +230,19 @@ impl Cache {
                 Some(Value::Number(n)) => n.as_f64().unwrap_or(f64::INFINITY),
                 Some(Value::Bool(b)) => f64::from(u8::from(*b)),
                 Some(_) => {
-                    warn!("掃除で読めない情報がありました（この件は飛ばします） {}: 期限が数でない", path.display());
+                    warn!(
+                        "掃除で読めない情報がありました（この件は飛ばします） {}: 期限が数でない",
+                        path.display()
+                    );
                     continue;
                 }
             };
             if now > expires_at {
                 if !meta.contains_key("token") {
-                    warn!("掃除で読めない情報がありました（この件は飛ばします） {}: 'token' が無い", path.display());
+                    warn!(
+                        "掃除で読めない情報がありました（この件は飛ばします） {}: 'token' が無い",
+                        path.display()
+                    );
                     continue;
                 }
                 expired.push(meta);
@@ -246,7 +258,10 @@ impl Cache {
             match std::fs::remove_file(&path) {
                 Ok(()) => {}
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                Err(e) => warn!("キャッシュのファイルを消せませんでした（残して続けます） {}: {e}", path.display()),
+                Err(e) => warn!(
+                    "キャッシュのファイルを消せませんでした（残して続けます） {}: {e}",
+                    path.display()
+                ),
             }
         }
         debug!("キャッシュ削除: {}", sycs_core::log::short_secret(&token));
@@ -277,7 +292,10 @@ impl Cache {
             match std::fs::remove_file(&path) {
                 Ok(()) => removed += 1,
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => removed += 1,
-                Err(e) => warn!("一時ファイルを消せませんでした（次の掃除で消し直します） {}: {e}", path.display()),
+                Err(e) => warn!(
+                    "一時ファイルを消せませんでした（次の掃除で消し直します） {}: {e}",
+                    path.display()
+                ),
             }
         }
         if removed > 0 {
