@@ -262,7 +262,10 @@ impl VirusTotal {
     /// 1 つの URL（リンクか添付ファイル）を調べる。Python の `vt_scan_target`。
     pub async fn scan_target(&self, url: &str) -> VtResult {
         if let Err(e) = (self.check)(url.to_string()).await {
-            warn!("内向きなど危ない URL なので調べません: {} ({e})", host_for_log(url));
+            warn!(
+                "内向きなど危ない URL なので調べません: {} ({e})",
+                host_for_log(url)
+            );
             return VtResult::new("skip", "url", 0, 0, Some(format!("unsafe_url:{e}")));
         }
         let content_type = self.content_type(url).await;
@@ -286,14 +289,20 @@ impl VirusTotal {
             Ok((status, ct)) if status < 400 && !ct.is_empty() => return ct,
             Ok(_) | Err(ProbeError::Other) => {}
             Err(ProbeError::Unsafe(e)) => {
-                warn!("種類を確かめる途中で危ない URL に当たったので調べません: {} ({e})", host_for_log(url));
+                warn!(
+                    "種類を確かめる途中で危ない URL に当たったので調べません: {} ({e})",
+                    host_for_log(url)
+                );
                 return String::new();
             }
         }
         match self.probe(reqwest::Method::GET, url).await {
             Ok((_, ct)) => ct,
             Err(ProbeError::Unsafe(e)) => {
-                warn!("種類を確かめる途中で危ない URL に当たったので調べません: {} ({e})", host_for_log(url));
+                warn!(
+                    "種類を確かめる途中で危ない URL に当たったので調べません: {} ({e})",
+                    host_for_log(url)
+                );
                 String::new()
             }
             Err(ProbeError::Other) => String::new(),

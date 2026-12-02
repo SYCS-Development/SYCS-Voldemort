@@ -284,7 +284,10 @@ pub async fn forget_old_heartbeats(app: &AdminApp) {
                     .unwrap_or("?");
                 *per_app.entry(app).or_default() += 1;
             }
-            let apps: Vec<String> = per_app.iter().map(|(app, n)| format!("{app}×{n}")).collect();
+            let apps: Vec<String> = per_app
+                .iter()
+                .map(|(app, n)| format!("{app}×{n}"))
+                .collect();
             info!(
                 "{forget_after:.0} 秒より古い台の心拍を {removed} 件消しました（{}）",
                 apps.join("・")

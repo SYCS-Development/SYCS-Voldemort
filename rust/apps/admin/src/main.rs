@@ -177,7 +177,13 @@ async fn main() -> ExitCode {
         config.trusted.setting()
     );
     let discord = DiscordConfig::from_process();
-    let set = |value: &str| if value.is_empty() { "無し" } else { "設定あり" };
+    let set = |value: &str| {
+        if value.is_empty() {
+            "無し"
+        } else {
+            "設定あり"
+        }
+    };
     info!(
         "Discord のログイン: client_id={} 戻り先={} client_secret={} Bot のトークン={}（サーバーの一覧は {} 秒覚える）",
         discord.client_id,
