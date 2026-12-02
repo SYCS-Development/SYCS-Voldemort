@@ -274,8 +274,13 @@ docker image ls --format '{{.Repository}}:{{.Tag}} {{.Size}}' | grep -E 'sycs-vo
 k3s は Docker とは別の containerd で動くので、同じ VM に並べられます。(b) ではノードに口を開かないので、compose の
 nginx（ホストの 5001・8001）とぶつかりません。
 
-イメージ（`ghcr.io/sukun-inu/…`）は、いまの compose と同じく、ログインせずに取ってくる前提です。GHCR の
+イメージ（`ghcr.io/sycs-development/…`）は、いまの compose と同じく、ログインせずに取ってくる前提です。GHCR の
 パッケージを非公開にしたら、`imagePullSecrets` が要ります。
+
+2026-12-02 にリポジトリを GitHub の Organization（SYCS-Development）へ移し、イメージの置き場も
+`ghcr.io/sycs-development/…` に変わりました。Org に新しくできたパッケージは非公開で始まることがあるので、7 つとも
+**Public** になっていることを確かめます（Org の Packages → 各パッケージ → Package settings → Change visibility）。
+それより前のイメージ（`ghcr.io/sukun-inu/…`。戻し先の `prod-9d8e163` など）は、もとの置き場に残っています。
 
 ---
 
@@ -601,7 +606,7 @@ Kubernetes の Git デプロイは **kustomize を読めず**、1 枚のマニ�
 
 1. Portainer で環境「K3S-本番環境」を選び、**Applications → Create from manifest**
 2. Namespace は `sycs`（マニフェストの中にも書いてある）。**Build method** を **Git repository** に
-3. Repository URL: `https://github.com/sukun-inu/SYCS-Voldemort`（公開なので認証は要らない）
+3. Repository URL: `https://github.com/SYCS-Development/SYCS-Voldemort`（公開なので認証は要らない）
 4. Repository reference: `refs/heads/deploy/prod`
 5. Manifest path: `prod-tunnel-cluster.yaml`
 6. **GitOps updates** を入れる。どちらか:
