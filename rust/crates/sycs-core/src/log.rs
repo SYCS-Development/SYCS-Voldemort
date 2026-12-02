@@ -170,7 +170,6 @@ fn category_in(sorted: &[(&'static str, &'static str)], target: &str) -> &'stati
         .map_or(DEFAULT_CATEGORY, |(_, category)| category)
 }
 
-/// target からカテゴリを引く。当たらなければ [`DEFAULT_CATEGORY`]。
 /// ログに出すための、合鍵にあたる値（DJAudio の配信リンクの token など）の短い形。先頭 8 文字と「…」。
 ///
 /// 全部を出すと、ログを読める人が配信リンクを作れてしまう（ログのレベルの決まり: 秘密は出さない）。8 文字あれば、
@@ -184,6 +183,7 @@ pub fn short_secret(value: &str) -> String {
     }
 }
 
+/// target からカテゴリを引く。当たらなければ [`DEFAULT_CATEGORY`]。
 pub fn category_for(target: &str) -> &'static str {
     category_in(sorted_rules(), target)
 }
