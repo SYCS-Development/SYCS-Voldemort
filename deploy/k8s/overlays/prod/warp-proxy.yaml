@@ -1,4 +1,4 @@
-# Groq への出口（wireproxy で Cloudflare WARP につなぐ、HTTP のプロキシ）。本番だけに置く。
+# Groq とニュースの RSS（Google News）への出口（wireproxy で Cloudflare WARP につなぐ、HTTP のプロキシ）。本番だけに置く。
 #
 # 本番のグローバル IP は、Groq に IP 単位で断られる（鍵が無くても 403 "Access denied. Please check your network
 # settings."）。Bot・管理画面・Web は、Groq へ送るときだけ GROQ_PROXY（このプロキシ）を通す（kustomization.yaml の

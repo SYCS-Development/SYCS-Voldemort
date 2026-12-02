@@ -458,6 +458,8 @@ fn news_for(fakes: &Fakes, key: Option<&str>, fetch_timeout: Duration) -> News {
         rss_base: fakes.rss_base().into(),
         fetch_timeout,
         naive_zone: NaiveZone::Utc,
+        fetch_spacing: Duration::ZERO,
+        proxy: None,
     };
     News::new(config, Arc::new(groq))
 }
@@ -610,3 +612,39 @@ async fn summaries_are_remembered_between_rounds() {
     news::run_news_feeds(&news, &outlet, snapshot, |_| true, NOW + 1800.0 + 1799.0).await;
     assert_eq!(fakes.log().await.0.len(), 2, "interval の前に取りに行った");
 }
+
+/// 回数の制限（429）が来たら、その回の巡回を打ち切り、時刻を書かない（次の巡回で取り直す）。残りのフィードにも
+/// 取りに行かない（同じ相手なので、続けると制限が延びる）。2026-12-02 に本番で Google News の 429 が出た。
+#[tokio::test(flavor = "multi_thread")]
+async fn a_rate_limited_round_stops_and_keeps_the_time() {
+    let (base, seen) = start_fake().await;
+    let fakes = Fakes::Inside { base, seen };
+    let news = news_for(&fakes, Some("test-key"), news::FETCH_TIMEOUT);
+    let outlet = recorder(&json!({
+        "guilds": {"1": {"news_feeds": {
+            "a": {"channel_id": 10, "query": "status:429", "interval": 30},
+            "b": {"channel_id": 10, "query": "feed:basic", "interval": 30},
+        }}},
+        "text_channels": {"1": [10]},
+    }));
+    let snapshot = || Arc::new(outlet.state.lock().unwrap().clone());
+    news::run_news_feeds(&news, &outlet, snapshot, |_| true, NOW).await;
+    let (rss, _, groq, _) = fakes.log().await;
+    assert_eq!(rss.len(), 1, "429 のあとに残りのフィードへ取りに行った: {rss:?}");
+    assert!(rss[0].contains("status:429") || rss[0].contains("status%3A429"), "{rss:?}");
+    assert!(groq.is_empty());
+    assert!(outlet.sends.lock().unwrap().is_empty());
+    assert!(
+        outlet.writes.lock().unwrap().is_empty(),
+        "429 の回に時刻を書いた（次の巡回まで番が来なくなる）"
+    );
+}
+
+/// RSS はブラウザの名前で取りに行く（ボットと名乗ると Google News が厳しく数える）。
+#[test]
+fn the_fetcher_does_not_call_itself_a_bot() {
+    let ua = news::USER_AGENT.to_ascii_lowercase();
+    assert!(!ua.contains("bot") && !ua.contains("compatible"), "{ua}");
+    assert!(news::FETCH_SPACING >= Duration::from_secs(1));
+}
+

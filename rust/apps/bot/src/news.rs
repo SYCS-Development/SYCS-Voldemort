@@ -67,8 +67,13 @@ pub const DESC_MAX_CHARS: usize = 300;
 pub const SUMMARY_MAX_CHARS: usize = 400;
 /// RSS を取るときの待ち時間。
 pub const FETCH_TIMEOUT: Duration = Duration::from_secs(15);
-/// RSS を取るときに名乗る名前。
-pub const USER_AGENT: &str = "Mozilla/5.0 (compatible; DiscordBot/1.0)";
+/// RSS を取るときに名乗る名前（ふつうのブラウザの名前）。
+///
+/// 以前は Python の頃と同じ `Mozilla/5.0 (compatible; DiscordBot/1.0)` だった。Google News はボットと名乗る取り方を
+/// 厳しく数え、本番で 429 が出た（2026-12-02）ので、ブラウザの名前にした。
+pub const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+/// 1 回の巡回で、フィードとフィードのあいだに空ける時間（同じ相手〔Google News〕へ続けて取りに行かない）。
+pub const FETCH_SPACING: Duration = Duration::from_secs(2);
 /// Google News の場所。
 pub const RSS_BASE: &str = "https://news.google.com";
 /// Groq の用途の名前。
@@ -107,6 +112,11 @@ pub struct NewsConfig {
     pub fetch_timeout: Duration,
     /// 時刻帯の書いていない日付の読み方。
     pub naive_zone: NaiveZone,
+    /// フィードとフィードのあいだに空ける時間（[`FETCH_SPACING`]。テストは 0）。
+    pub fetch_spacing: Duration,
+    /// RSS を取るときだけ通すプロキシ（`NEWS_PROXY`、`http://ホスト:ポート`。無ければ直に取る）。本番は Groq と同じ
+    /// warp-proxy（Cloudflare WARP）を通す。出口の IP が Google News に 429 で断られたため。
+    pub proxy: Option<String>,
 }
 
 impl NewsConfig {
@@ -117,8 +127,19 @@ impl NewsConfig {
             rss_base: RSS_BASE.into(),
             fetch_timeout: FETCH_TIMEOUT,
             naive_zone: NaiveZone::System,
+            fetch_spacing: FETCH_SPACING,
+            proxy: env.raw("NEWS_PROXY"),
         }
     }
+}
+
+/// RSS を取った結果（[`News::fetch`]）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Fetched {
+    /// 取れた記事（取れなかった・読めなかったときは空。その回は時刻を進める。Python と同じ）。
+    Articles(Vec<Article>),
+    /// 回数の制限（429）。その回の巡回を打ち切り、時刻を進めない（次の巡回で取り直す）。
+    Throttled,
 }
 
 /// RSS の記事 1 件。Python の `_parse_rss` が作る辞書と同じ中身。
@@ -681,11 +702,20 @@ pub struct News {
 impl News {
     /// 作る。Groq は、ほかの用途（投稿の判定など）と同じものを渡す（用途ごとの枠を共有するため）。
     pub fn new(config: NewsConfig, groq: Arc<Groq>) -> Self {
-        let http = reqwest::Client::builder()
+        let mut builder = reqwest::Client::builder()
             .timeout(config.fetch_timeout)
-            .user_agent(USER_AGENT)
-            .build()
-            .unwrap_or_default();
+            .user_agent(USER_AGENT);
+        if let Some(url) = config.proxy.as_deref() {
+            // 決めたプロキシを足すと、環境変数のプロキシ（HTTPS_PROXY など）は見なくなる。
+            match reqwest::Proxy::all(url) {
+                Ok(proxy) => builder = builder.proxy(proxy),
+                // 読めなければ直に取る。URL は認証を含みうるので出さない。
+                Err(_) => warn!(
+                    "[news_service] NEWS_PROXY を読めないので、プロキシを通さずに取る（http://ホスト:ポート の形で書く）"
+                ),
+            }
+        }
+        let http = builder.build().unwrap_or_default();
         Self {
             config,
             http,
@@ -704,8 +734,16 @@ impl News {
     }
 
     /// Google News の RSS を取って読む。通信の失敗も読めない XML も空にする（1 つのフィードの失敗で、
-    /// ほかのギルド・ほかのフィードを止めない）。Python の `_fetch_articles`。
+    /// ほかのギルド・ほかのフィードを止めない）。Python の `_fetch_articles`。回数の制限（429）も空。
     pub async fn fetch_articles(&self, query: &str) -> Vec<Article> {
+        match self.fetch(query).await {
+            Fetched::Articles(articles) => articles,
+            Fetched::Throttled => Vec::new(),
+        }
+    }
+
+    /// RSS を取る。回数の制限（429）だけは、空と分けて返す（巡回はその回を打ち切り、時刻を進めない）。
+    pub async fn fetch(&self, query: &str) -> Fetched {
         let url = rss_url(&self.config.rss_base, query);
         let mut sent = self.http.get(&url).send().await;
         // 応答の前に接続が切れたら、もう 1 回だけ送り直す（Python が使う aiohttp と同じ。時間切れや、
@@ -716,32 +754,45 @@ impl News {
             sent = self.http.get(&url).send().await;
         }
         let raw = match sent {
+            Ok(response) if response.status().as_u16() == 429 => {
+                let retry_after = response
+                    .headers()
+                    .get("retry-after")
+                    .and_then(|v| v.to_str().ok())
+                    .unwrap_or("-")
+                    .to_string();
+                warn!(
+                    "[news_service] RSS fetch status=429 query={query} retry-after={retry_after}（この回の巡回を打ち切り、次の巡回で取り直します）"
+                );
+                return Fetched::Throttled;
+            }
             Ok(response) if response.status().as_u16() != 200 => {
                 warn!(
                     "[news_service] RSS fetch status={} query={query}",
                     response.status().as_u16()
                 );
-                return Vec::new();
+                return Fetched::Articles(Vec::new());
             }
             Ok(response) => match response.bytes().await {
                 Ok(raw) => raw,
                 Err(e) => {
                     error!("[news_service] RSS fetch error query={query}: {e}");
-                    return Vec::new();
+                    return Fetched::Articles(Vec::new());
                 }
             },
             Err(e) => {
                 error!("[news_service] RSS fetch error query={query}: {e}");
-                return Vec::new();
+                return Fetched::Articles(Vec::new());
             }
         };
         // 読むのは CPU の仕事なので、別のスレッドでする（記事 100 件ぶんがまとめて走る）。
-        tokio::task::spawn_blocking(move || parse_rss(&raw))
+        let articles = tokio::task::spawn_blocking(move || parse_rss(&raw))
             .await
             .unwrap_or_else(|e| {
                 error!("[news_service] RSS parse error: {e}");
                 Vec::new()
-            })
+            });
+        Fetched::Articles(articles)
     }
 
     /// Groq で 400 文字までの要約を作る。鍵が無い・失敗したときは空（要約なしで送る）。
@@ -816,6 +867,7 @@ where
         .keys()
         .filter_map(|k| k.parse().ok())
         .collect();
+    let mut fetched_any = false;
     for guild_id in guild_ids {
         if !handles(guild_id) {
             continue;
@@ -847,7 +899,17 @@ where
             if !outlet.is_text_channel(guild_id, feed.channel_id) {
                 continue;
             }
-            let articles = news.fetch_articles(&feed.query).await;
+            // 同じ相手（Google News）へ続けて取りに行かないよう、2 つ目からは間を空ける。
+            if fetched_any && !news.config.fetch_spacing.is_zero() {
+                tokio::time::sleep(news.config.fetch_spacing).await;
+            }
+            fetched_any = true;
+            let articles = match news.fetch(&feed.query).await {
+                Fetched::Articles(articles) => articles,
+                // 回数の制限: この回はここで打ち切る（残りのフィードも同じ相手なので、続けると制限が延びる）。
+                // 時刻を書かないので、このフィードと残りは次の巡回（5 分後）に番が来る。
+                Fetched::Throttled => return,
+            };
             let mut seen = feed.seen;
             for article in articles_to_send(&articles, &seen) {
                 let summary = news.summarize(article).await;

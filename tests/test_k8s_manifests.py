@@ -583,6 +583,9 @@ class WarpProxyTests(unittest.TestCase):
                 self.assertEqual(prod_literals(short)["GROQ_PROXY"], self.PROXY)
         for short in ("cdn", "nginx", "statuspage-report", "postgres-backup"):
             self.assertNotIn("GROQ_PROXY", prod_literals(short) | env_file(short), short)
+        # ニュース（Google News の RSS）も、本番だけ Bot が同じ warp-proxy を通す。
+        self.assertEqual(env_file("bot")["NEWS_PROXY"], "")
+        self.assertEqual(prod_literals("bot")["NEWS_PROXY"], self.PROXY)
 
     def test_the_proxy_is_one_pod_with_the_secret_key(self):
         """warp-proxy は 1 つだけ（同じ WARP の鍵で 2 つはつながらない）。鍵は Secret の sycs-warp から読む。"""

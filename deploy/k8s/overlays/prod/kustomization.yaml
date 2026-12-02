@@ -50,6 +50,8 @@ images:
 #   TURNSTILE_SITE_KEY                Push 通知の登録の前のボット除け（Turnstile）の公開のキー（Cloudflare のウィジェット
 #                                     「SYCS Push 通知の登録」。秘密ではない）。秘密のキーは Secret の sycs-app
 #   GROQ_PROXY                        Groq へ送るときだけ通すプロキシ（warp-proxy.yaml。Cloudflare WARP の出口）。
+#   NEWS_PROXY                        Bot がニュース（Google News の RSS）を取るときだけ通すプロキシ（同じ warp-proxy）。
+#                                     出口の IP が Google News に 429 で断られた（2026-12-02）
 #                                     本番のグローバル IP は Groq に 403 で断られる。compose の既定（空＝直に送る）は変えない
 configMapGenerator:
   # wireproxy の設定（warp-proxy.yaml が /etc/wireproxy/config に置く）。
@@ -69,6 +71,7 @@ configMapGenerator:
       - "LOG_RETENTION_DAYS=3"
       - "DJAUDIO_CACHE_MAX_TOTAL_BYTES=1073741824"
       - "GROQ_PROXY=http://warp-proxy.sycs.svc.cluster.local:8080"
+      - "NEWS_PROXY=http://warp-proxy.sycs.svc.cluster.local:8080"
   - name: sycs-web-env
     behavior: merge
     literals:
