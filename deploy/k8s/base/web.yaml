@@ -120,6 +120,13 @@ spec:
                   name: sycs-app
                   key: VAPID_PRIVATE_KEY
                   optional: true
+            # Push 通知の登録の前のボット除け（Turnstile）の秘密のキー。無ければ確かめない（docs/K8S.ja.md の 3.2）。
+            - name: TURNSTILE_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: sycs-app
+                  key: TURNSTILE_SECRET_KEY
+                  optional: true
           ports:
             - name: http
               containerPort: 8000

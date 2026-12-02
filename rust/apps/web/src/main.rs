@@ -41,6 +41,7 @@ use sycs_webapp::jobs::{Jobs, JobsConfig};
 use sycs_webapp::push::Push;
 use sycs_webapp::shared::SharedCache;
 use sycs_webapp::store_pg::PgPriceStore;
+use sycs_webapp::turnstile::Turnstile;
 use sycs_webapp::webpush::{
     OsRandomness, PgDispatchStore, PushSender, StartupTestConfig, WebPushJobs,
 };
@@ -104,7 +105,8 @@ async fn main() -> ExitCode {
     };
     let app = WebApp::new(config, clock::system(), shared)
         .with_prices(Arc::new(PgPriceStore::new(pool.clone())))
-        .with_push(Arc::new(push));
+        .with_push(Arc::new(push))
+        .with_turnstile(Arc::new(Turnstile::from_env(&env)));
     let app = Arc::new(app);
     // 心拍は hb:web:<台>（台は METRICS_INSTANCE → HOSTNAME → web-<PID>。k8s の Pod はどれも PID が 1）。
     let reporter = Reporter::from_env(APP_NAME, &env);

@@ -85,6 +85,8 @@ docker compose up -d
 | `GROQ_RETRY_BASE_DELAY_SECONDS` | 任意 | 429リトライの基準待機秒(指数バックオフ、`Retry-After`ヘッダが無い場合に使用、既定 `2.0`) |
 | `GROQ_RETRY_MAX_DELAY_SECONDS` | 任意 | 429リトライ待機秒の上限（既定 `20.0`） |
 | `GROQ_PROXY` | 任意 | Groq へ送るときだけ通すプロキシ（`http://ホスト:ポート`。既定は空＝直に送る）。本番のグローバル IP は Groq に断られる（鍵が無くても 403 `Access denied. Please check your network settings.`）ので、Cloudflare WARP のプロキシの HTTP の口を書く。`socks5://` は使えない。Discord など、ほかの外向きの通信は通さない。Bot・管理画面・Web の 3 つが読む。k3s の本番は `overlays/prod` が warp-proxy（wireproxy）に向けている（`docs/K8S.ja.md` の 3.5） |
+| `TURNSTILE_SITE_KEY` | 任意 | Web。Push 通知の登録の前のボット除け（Cloudflare Turnstile）の公開のキー。秘密のキーと組で使う（k3s の本番は `overlays/prod` に入れてある） |
+| `TURNSTILE_SECRET_KEY` | 任意 | Web。Turnstile の秘密のキー。**空なら確かめない**（公開のキーも画面へ渡さない）。入れると、`POST /api/push/subscribe` は見出し `X-Turnstile-Token` のトークンを Cloudflare の Siteverify に確かめてから登録する（無い・失敗は 403、確かめられなければ 503） |
 | `VIRUSTOTAL_API_KEY` | 任意 | URL/ファイルスキャン |
 | `VT_MAX_DOWNLOAD_BYTES` | 任意 | VTスキャン時の最大ダウンロードサイズ（既定 `20971520` = 20MB） |
 | `SETTINGS_DIR` | 任意 | ログ（`logs/`）と DJAudio の置き場（`djaudio_cache/`）の親。compose では `/app/data`（ボリューム） |

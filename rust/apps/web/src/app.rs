@@ -44,6 +44,7 @@ use crate::ratelimit::{CALCULATE_PATH, RateLimiter, WINDOW_SECONDS};
 use crate::security;
 use crate::shared::SharedCache;
 use crate::store::{PriceStore, Unconfigured};
+use crate::turnstile::Turnstile;
 
 /// 受け取る本文の上限（nginx の `client_max_body_size 100m` と同じ）。
 pub const MAX_BODY_BYTES: usize = 100 * 1024 * 1024;
@@ -134,6 +135,7 @@ pub struct WebApp {
     limiter: RateLimiter,
     prices: Arc<dyn PriceStore>,
     push: Arc<Push>,
+    turnstile: Arc<Turnstile>,
 }
 
 impl std::fmt::Debug for WebApp {
@@ -164,6 +166,7 @@ impl WebApp {
             limiter,
             prices: Arc::new(Unconfigured),
             push: Arc::new(Push::unconfigured()),
+            turnstile: Arc::new(Turnstile::disabled()),
         }
     }
 
@@ -177,6 +180,17 @@ impl WebApp {
     pub fn with_push(mut self, push: Arc<Push>) -> Self {
         self.push = push;
         self
+    }
+
+    /// Push 通知の登録の前のボット除け（Turnstile）を差し込む（本番は環境変数から。テストは確かめないもの）。
+    pub fn with_turnstile(mut self, turnstile: Arc<Turnstile>) -> Self {
+        self.turnstile = turnstile;
+        self
+    }
+
+    /// Push 通知の登録の前のボット除け（Turnstile）。
+    pub fn turnstile(&self) -> &Turnstile {
+        self.turnstile.as_ref()
     }
 
     /// 設定。

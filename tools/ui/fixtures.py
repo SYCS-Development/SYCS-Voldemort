@@ -256,6 +256,9 @@ def web_api(target: str) -> tuple[int, dict] | None:
             "notify_time_jst": "11:00",
             "reason": "画面の確かめ用の答えです（通知は使えません）。",
         }
+    if parts.path == "/api/push/turnstile":
+        # ボット除け（Turnstile）は確かめない（公開のキーを渡さない。画面は Turnstile を読まない）。
+        return 200, {"site_key": None}
     return None
 
 

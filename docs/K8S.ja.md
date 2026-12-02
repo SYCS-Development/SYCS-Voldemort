@@ -322,6 +322,7 @@ kubectl -n sycs create secret generic sycs-app \
   --from-literal=VIRUSTOTAL_API_KEY="$VIRUSTOTAL_API_KEY" \
   --from-literal=VAPID_PUBLIC_KEY="$VAPID_PUBLIC_KEY" \
   --from-literal=VAPID_PRIVATE_KEY="$VAPID_PRIVATE_KEY" \
+  --from-literal=TURNSTILE_SECRET_KEY="$TURNSTILE_SECRET_KEY" \
   --from-literal=STATUSPAGE_API_KEY="$STATUSPAGE_API_KEY"
 ```
 
@@ -332,6 +333,7 @@ kubectl -n sycs create secret generic sycs-app \
 | `METALPRICE_API_KEY`・`GROQ_API_KEY` | Bot・管理画面・Web |
 | `VIRUSTOTAL_API_KEY` | Bot・管理画面 |
 | `VAPID_PUBLIC_KEY`・`VAPID_PRIVATE_KEY` | Web（ふつうは空。入れると表の鍵より勝つ） |
+| `TURNSTILE_SECRET_KEY` | Web。Push 通知の登録の前のボット除け（Cloudflare Turnstile）の秘密のキー。Cloudflare の Turnstile の画面のウィジェット「SYCS Push 通知の登録」から写す。空なら確かめない。あとから足すときは `kubectl -n sycs edit secret sycs-app` か、同じコマンドで作り直す |
 | `STATUSPAGE_API_KEY` | Statuspage への報告（空なら送らない） |
 
 `ADMIN_FLASK_SECRET_KEY` も、ふつうは空です（入れると表の鍵より勝つ。[DESIGN.ja.md](DESIGN.ja.md) の 2.4）。

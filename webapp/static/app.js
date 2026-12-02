@@ -1778,10 +1778,81 @@ function setPushButtonState({ subscribed, disabled }) {
   }
 }
 
+// Push 通知の登録の前のボット除け（Cloudflare Turnstile。サーバー側は rust/apps/web/src/turnstile.rs）。
+// 公開のキーが無ければ（サーバーが確かめない設定なら）、トークンを取らずに送る。
+const TURNSTILE_SCRIPT = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+let turnstileSiteKeyPromise = null;
+let turnstileScriptPromise = null;
+
+function turnstileSiteKey() {
+  if (!turnstileSiteKeyPromise) {
+    turnstileSiteKeyPromise = fetch(appUrl("api/push/turnstile"), { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : {}))
+      .then((payload) => payload.site_key || null)
+      .catch(() => null);
+  }
+  return turnstileSiteKeyPromise;
+}
+
+function loadTurnstile() {
+  if (!turnstileScriptPromise) {
+    turnstileScriptPromise = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = TURNSTILE_SCRIPT;
+      script.async = true;
+      script.onload = () => resolve(window.turnstile);
+      script.onerror = () => {
+        turnstileScriptPromise = null;
+        reject(new Error("ボット確認（Turnstile）を読み込めませんでした。"));
+      };
+      document.head.appendChild(script);
+    });
+  }
+  return turnstileScriptPromise;
+}
+
+async function turnstileToken() {
+  const siteKey = await turnstileSiteKey();
+  if (!siteKey) {
+    return null;
+  }
+  const turnstile = await loadTurnstile();
+  let box = document.getElementById("turnstileBox");
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "turnstileBox";
+    document.body.appendChild(box);
+  }
+  return new Promise((resolve, reject) => {
+    const finish = (widgetId) => window.setTimeout(() => turnstile.remove(widgetId), 0);
+    const widgetId = turnstile.render(box, {
+      sitekey: siteKey,
+      action: "push-subscribe",
+      callback: (token) => {
+        finish(widgetId);
+        resolve(token);
+      },
+      "error-callback": () => {
+        finish(widgetId);
+        reject(new Error("ボット確認（Turnstile）に失敗しました。ページを読み込み直してください。"));
+      },
+      "timeout-callback": () => {
+        finish(widgetId);
+        reject(new Error("ボット確認（Turnstile）が時間切れになりました。もう一度試してください。"));
+      },
+    });
+  });
+}
+
 async function syncPushSubscription(subscription) {
+  const headers = { "Content-Type": "application/json" };
+  const token = await turnstileToken();
+  if (token) {
+    headers["X-Turnstile-Token"] = token;
+  }
   const response = await fetch(appUrl("api/push/subscribe"), {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers,
     body: JSON.stringify(subscription.toJSON()),
   });
   if (!response.ok) {

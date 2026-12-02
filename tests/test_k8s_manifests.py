@@ -305,7 +305,7 @@ class SecretTests(unittest.TestCase):
         keys = set()
         for short in SERVICES.values():
             keys |= {key for secret, key in secret_refs(manifest(short)).values() if secret == "sycs-app"}
-        self.assertEqual(len(keys), 11)
+        self.assertEqual(len(keys), 12)
         for key in sorted(keys):
             self.assertIn(f"--from-literal={key}=", doc)
         self.assertIn("kubectl -n sycs create secret generic sycs-postgres", doc)

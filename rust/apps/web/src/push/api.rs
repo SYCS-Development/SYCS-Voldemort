@@ -4,7 +4,7 @@
 //! | 経路 | 答え |
 //! |---|---|
 //! | `GET /api/push/public-key` | `{"enabled","public_key","notify_time_jst","reason"}`（無効なら public_key は null、reason は `vapid_not_configured_or_generation_failed`）。`Cache-Control` は `PUSH_PUBLIC_KEY_CACHE_SECONDS` |
-//! | `POST /api/push/subscribe` | 本文の検証（422）→ 無効なら 503 → 送り先の確かめ（400）→ 同じ endpoint があれば鍵と User-Agent を書き換え（変わったときだけ）、無ければ数えて上限なら 429、足す（同時の登録とぶつかっても成功）→ `{"ok":true}` |
+//! | `POST /api/push/subscribe` | 本文の検証（422）→ ボット除け（Turnstile。秘密のキーがあるときだけ。無い・失敗は 403、確かめられなければ 503。[`crate::turnstile`]）→ 無効なら 503 → 送り先の確かめ（400）→ 同じ endpoint があれば鍵と User-Agent を書き換え（変わったときだけ）、無ければ数えて上限なら 429、足す（同時の登録とぶつかっても成功）→ `{"ok":true}` |
 //! | `POST /api/push/unsubscribe` | 本文の検証（422）→ strip した endpoint の行を消す（有効かも送り先の形も見ない）→ `{"ok":true,"deleted":<数>}` |
 //!
 //! 本文の検証が先（FastAPI は本文を読んで検証してから関数を呼ぶ）。答えの JSON は FastAPI の応答のモデルの書き方
@@ -64,6 +64,13 @@ pub async fn public_key(app: Arc<WebApp>, _req: Req) -> Result<Reply, Failure> {
 pub async fn subscribe(app: Arc<WebApp>, req: Req) -> Result<Reply, Failure> {
     let parsed = body::read_body(&req)?;
     let request = body::subscribe_body(&parsed).map_err(Failure::Validation)?;
+    // 本文の検証のあと、登録の前に、ボット除け（Turnstile）のトークンを確かめる（crate::turnstile）。
+    app.turnstile()
+        .verify(
+            req.header(crate::turnstile::TOKEN_HEADER).as_deref(),
+            req.client.as_deref(),
+        )
+        .await?;
     let answer = subscribe_core(app.push(), request, req.header("user-agent")).await?;
     Ok(Reply::json(200, &answer))
 }
