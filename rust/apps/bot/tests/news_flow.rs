@@ -630,8 +630,15 @@ async fn a_rate_limited_round_stops_and_keeps_the_time() {
     let snapshot = || Arc::new(outlet.state.lock().unwrap().clone());
     news::run_news_feeds(&news, &outlet, snapshot, |_| true, NOW).await;
     let (rss, _, groq, _) = fakes.log().await;
-    assert_eq!(rss.len(), 1, "429 のあとに残りのフィードへ取りに行った: {rss:?}");
-    assert!(rss[0].contains("status:429") || rss[0].contains("status%3A429"), "{rss:?}");
+    assert_eq!(
+        rss.len(),
+        1,
+        "429 のあとに残りのフィードへ取りに行った: {rss:?}"
+    );
+    assert!(
+        rss[0].contains("status:429") || rss[0].contains("status%3A429"),
+        "{rss:?}"
+    );
     assert!(groq.is_empty());
     assert!(outlet.sends.lock().unwrap().is_empty());
     assert!(
@@ -647,4 +654,3 @@ fn the_fetcher_does_not_call_itself_a_bot() {
     assert!(!ua.contains("bot") && !ua.contains("compatible"), "{ua}");
     assert!(news::FETCH_SPACING >= Duration::from_secs(1));
 }
-
