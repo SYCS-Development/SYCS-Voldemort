@@ -338,6 +338,9 @@ python scripts/export_settings_to_file.py
 
 ### 27467d6 へ戻すとき
 
+> **2026-12-02 から、この戻し方は使えません。** `ghcr.io/sukun-inu/…` のイメージは全部消しました（リポジトリを
+> Org〔SYCS-Development〕へ移したあと。本人の指示）。下は、そのときの記録として残します。
+
 - **Bot（Rust）だけを戻す（まずこちら）:** スタックは今のまま、`BOT_IMAGE` を
   `ghcr.io/sukun-inu/sycs-voldemort-bot-rs:sha-27467d6d54a088651d889d819ac655f793bb44a7` にして再デプロイする。
 - **スタックごと 27467d6 に戻す:** 27467d6 で再デプロイする（イメージも作り直す）。ただし **Rust の Bot の DJAudio が
