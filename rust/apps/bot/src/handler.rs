@@ -277,7 +277,7 @@ impl AppState {
     }
 
     /// ニュースを 1 回巡回する。Python の `run_news_feeds`。
-    async fn run_news(&self, ctx: &Context) {
+    async fn run_news(&self, ctx: &Context) -> news::Round {
         let outlet = DiscordOutlet {
             cache: &ctx.cache,
             http: &ctx.http,
@@ -290,7 +290,7 @@ impl AppState {
             |g| self.config.handles(g),
             news::unix_now(),
         )
-        .await;
+        .await
     }
 
     /// 地震の電文の受け取りを始める（動いていれば止めてから）。Python の `_signal_earthquake_reconnect`。
@@ -467,7 +467,8 @@ async fn sticky_forever(ctx: Context, state: Arc<AppState>) {
     }
 }
 
-/// ニュースを 5 分ごとに巡回する。Python の news_feed_task。
+/// ニュースを 1 分ごとに（分の変わり目に合わせて）巡回する。Python の news_feed_task（5 分おき）から変えた。
+/// 各フィードの番は時計の区切りで決まる（[`news::slot_passed`]）。回数の制限（429）の回のあとは 5 分待つ。
 ///
 /// 1 回ぶんを別のタスクで走らせる。途中で落ちても（パニック）、次の回は走る（Python の `_safe` と同じ。
 /// 取得先が一時的におかしいだけで、配信が止まったままにならないようにする）。
@@ -475,10 +476,14 @@ async fn news_forever(ctx: Context, state: Arc<AppState>) {
     loop {
         let (ctx, state) = (ctx.clone(), Arc::clone(&state));
         let run = tokio::spawn(async move { state.run_news(&ctx).await });
-        if let Err(e) = run.await {
-            warn!("ニュースの巡回が途中で落ちました（次の回は走ります）: {e}");
-        }
-        tokio::time::sleep(news::INTERVAL).await;
+        let throttled = match run.await {
+            Ok(round) => round == news::Round::Throttled,
+            Err(e) => {
+                warn!("ニュースの巡回が途中で落ちました（次の回は走ります）: {e}");
+                false
+            }
+        };
+        news::sleep_until_next_tick(throttled).await;
     }
 }
 

@@ -49,8 +49,16 @@ use tracing::{error, warn};
 use crate::groq::{Groq, python_float, python_is_space};
 use crate::{email_date, html_unescape, log_channel};
 
-/// 巡回の間隔。Python の news_feed_task と同じ 5 分。
-pub const INTERVAL: Duration = Duration::from_secs(300);
+/// 巡回の間隔（1 分。分の変わり目に合わせて回す。[`sleep_until_next_tick`]）。
+///
+/// 以前は Python の news_feed_task と同じ 5 分おきで、各フィードは「前に取った時刻から interval 分」で番が来た
+/// ので、取りに行く時刻が Bot の起動した時刻に引きずられていた（19:39 に起動すると 20:39・21:39…）。いまは
+/// 時計の区切り（[`feed_turn`]）で番を決めるので、区切りを過ぎた最初の 1 分で取りに行けるよう、1 分おきに見る。
+pub const INTERVAL: Duration = Duration::from_secs(60);
+/// 回数の制限（429）が来た回のあと、次の巡回まで待つ時間（同じ相手へすぐ取りに行かない）。
+pub const THROTTLED_BACKOFF: Duration = Duration::from_secs(300);
+/// 区切りを数える時刻帯（日本時間。夏時間は無い）。60 分なら毎時 0 分、30 分なら 0 分と 30 分、1440 分なら 0 時。
+pub const SLOT_UTC_OFFSET_SECONDS: f64 = 9.0 * 3600.0;
 /// 1 回の巡回で 1 フィードから送る記事の上限。
 pub const MAX_PER_RUN: usize = 5;
 /// 覚えておく「送った記事」の数（Python の `NEWS_SEEN_HASHES_KEEP`）。
@@ -91,6 +99,34 @@ pub const BLUE: u32 = 0x34_98_DB;
 pub const BOT_ICON_URL: &str = "https://cdn.discordapp.com/avatars/1350672236612288633/9d80744c9723eba8795a7eb3659552b3.webp?size=1024";
 /// 要約のシステムへの指示。
 pub const SUMMARY_SYSTEM_PROMPT: &str = "あなたはニュース要約アシスタントです。事実のみを簡潔に日本語で要約してください。推測・断定・誇張表現は避け、400文字以内で出力してください。前置きや箇条書き記号は不要です。";
+
+/// 前に取った時刻のあとに、時計の区切りを 1 つ以上またいだか（番が来たか）。
+///
+/// 区切りは日本時間で interval 分ごと（60 分なら毎時 0 分、30 分なら 0 分と 30 分、1440 分なら 0 時。日の長さで
+/// 割り切れない分数は、1970-01-01 0 時（日本時間）から数えた区切り）。19:39 に取ったら、次は 20:00 の区切りを
+/// 過ぎたとき。止まっていて区切りを飛ばしたフィードは、動き出した最初の巡回で 1 回取る（抜けた回の分を取り戻す）。
+/// interval が 0 以下は、以前と同じく毎回（Python の `now - last_run < interval * 60` が偽になる）。
+pub fn slot_passed(interval_minutes: i64, last_run: f64, now: f64) -> bool {
+    if interval_minutes <= 0 {
+        return now - last_run >= (interval_minutes as f64) * 60.0;
+    }
+    let width = (interval_minutes as f64) * 60.0;
+    let slot = |t: f64| ((t + SLOT_UTC_OFFSET_SECONDS) / width).floor();
+    slot(now) > slot(last_run)
+}
+
+/// 次の巡回まで寝る（分の変わり目まで。区切りの 0 分を過ぎた最初の巡回で取りに行けるように）。
+pub async fn sleep_until_next_tick(throttled: bool) {
+    if throttled {
+        tokio::time::sleep(THROTTLED_BACKOFF).await;
+        return;
+    }
+    let now = unix_now();
+    let step = INTERVAL.as_secs_f64();
+    // 変わり目のちょうどに起きると、時計のずれで前の分のまま見ることがあるので、1 秒遅らせる。
+    let wait = (step - now.rem_euclid(step)) + 1.0;
+    tokio::time::sleep(Duration::from_secs_f64(wait)).await;
+}
 
 /// 時刻帯の書いていない日付を、どの時刻帯の時刻として読むか。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -602,7 +638,7 @@ pub fn feed_turn(feed: &Value, now: f64) -> FeedTurn {
     let Some(last_run) = last_run else {
         return FeedTurn::Unreadable("last_run が数ではありません");
     };
-    if now - last_run < (interval as f64) * 60.0 {
+    if !slot_passed(interval, last_run, now) {
         return FeedTurn::NotDue;
     }
     let query = match feed.get("query") {
@@ -852,11 +888,26 @@ pub trait Outlet: Sync {
     ) -> impl Future<Output = ()> + Send;
 }
 
+/// 1 回の巡回の終わり方。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Round {
+    /// 最後まで回った。
+    Done,
+    /// 回数の制限（429）で打ち切った（次の巡回まで [`THROTTLED_BACKOFF`] 待つ）。
+    Throttled,
+}
+
 /// 全ギルド・全フィードを巡回する。Python の `run_news_feeds`。
 ///
 /// `snapshot` はいまの設定（ギルドごとに取り直す。Python もギルドごとに読む）。`handles` が偽のギルドは
 /// 飛ばす（`BOT_ONLY_GUILD_ID`）。`now` は巡回の始めの時刻（UNIX 秒。全フィードに同じ値を書く）。
-pub async fn run_news_feeds<O, S, H>(news: &News, outlet: &O, snapshot: S, handles: H, now: f64)
+pub async fn run_news_feeds<O, S, H>(
+    news: &News,
+    outlet: &O,
+    snapshot: S,
+    handles: H,
+    now: f64,
+) -> Round
 where
     O: Outlet,
     S: Fn() -> Arc<Settings> + Sync,
@@ -908,7 +959,7 @@ where
                 Fetched::Articles(articles) => articles,
                 // 回数の制限: この回はここで打ち切る（残りのフィードも同じ相手なので、続けると制限が延びる）。
                 // 時刻を書かないので、このフィードと残りは次の巡回（5 分後）に番が来る。
-                Fetched::Throttled => return,
+                Fetched::Throttled => return Round::Throttled,
             };
             let mut seen = feed.seen;
             for article in articles_to_send(&articles, &seen) {
@@ -925,6 +976,7 @@ where
             outlet.save_state(guild_id, feed_id, now, &seen).await;
         }
     }
+    Round::Done
 }
 
 /// 本物の Discord と設定への出口。
@@ -1028,8 +1080,22 @@ mod tests {
             v
         };
         let due = |v: &Value, now: f64| matches!(feed_turn(v, now), FeedTurn::Due(_));
-        assert!(!due(&feed(json!({})), 1000.0 + 1799.9));
-        assert!(due(&feed(json!({})), 1000.0 + 1800.0));
+        // 30 分の区切り（日本時間の 0 分と 30 分）。区切りの 100 秒後に取ったら、次の区切りまでは番が来ない。
+        let b = 1800.0 * 30.0 - SLOT_UTC_OFFSET_SECONDS; // 区切りちょうどの時刻
+        let at = |last: f64| feed(json!({"last_run": last}));
+        assert!(!due(&at(b + 100.0), b + 1799.9));
+        assert!(due(&at(b + 100.0), b + 1800.0));
+        // 19:39（日本時間）に取ったら、次は 20:00（60 分）。20:39 まで待たない。
+        let hourly = |last: f64| feed(json!({"interval": 60, "last_run": last}));
+        let jst = |h: f64, m: f64| (h * 3600.0 + m * 60.0) - SLOT_UTC_OFFSET_SECONDS + 86400.0;
+        assert!(!due(&hourly(jst(19.0, 39.0)), jst(19.0, 59.0) + 59.9));
+        assert!(due(&hourly(jst(19.0, 39.0)), jst(20.0, 0.0)));
+        // 止まっていて区切りを飛ばしたら、動いた最初の巡回で取る。
+        assert!(due(&hourly(jst(17.0, 0.0)), jst(19.0, 39.0)));
+        // 1440 分は日本時間の 0 時。
+        let daily = |last: f64| feed(json!({"interval": 1440, "last_run": last}));
+        assert!(!due(&daily(jst(0.0, 5.0)), jst(23.0, 59.0)));
+        assert!(due(&daily(jst(23.0, 59.0)), jst(24.0, 0.0)));
         // interval の既定は 60 分、last_run の既定は 0。
         assert_eq!(
             feed_turn(&json!({"channel_id": 5, "query": "q"}), 3599.0),
