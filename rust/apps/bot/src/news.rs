@@ -91,6 +91,8 @@ pub const FETCH_SPACING: Duration = Duration::from_secs(5);
 /// Google News を取りに行くので 429 に当たった（2026-12-02）。フィードごとに 0〜9 分のどれかへ散らす
 /// （どの分かはギルドとフィードの ID で決まり、毎回同じ。[`stagger_seconds`]）。間隔の下限（60 分）より短いこと。
 pub const STAGGER_MINUTES: i64 = 10;
+// ずらしは間隔の下限より短くないと、次の区切りの番を飛ばす（コンパイルのときに確かめる）。
+const _: () = assert!(STAGGER_MINUTES < MIN_INTERVAL_MINUTES);
 /// Google News の場所。
 pub const RSS_BASE: &str = "https://news.google.com";
 /// Groq の用途の名前。
@@ -1500,7 +1502,6 @@ mod tests {
         assert_eq!(minutes.len(), 10, "散っていない: {minutes:?}");
         assert_eq!(stagger_seconds(1, "a", 0), 0.0);
         assert_eq!(stagger_seconds(1, "a", -5), 0.0);
-        assert!(STAGGER_MINUTES < MIN_INTERVAL_MINUTES);
     }
 
     /// ずらした区切り: 3 分ずらしのフィードは、毎時 3 分に番が来る（0 分には来ない）。
