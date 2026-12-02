@@ -146,10 +146,12 @@ impl Turnstile {
         if answer.get("success").and_then(Value::as_bool) == Some(true) {
             return Ok(());
         }
-        warn!(
-            "Turnstile の確かめに失敗: {}",
-            answer.get("error-codes").cloned().unwrap_or(Value::Null)
-        );
+        // tracing のマクロの中では Value が tracing の Value（trait）に読まれるので、外で作ってから渡す。
+        let codes = answer
+            .get("error-codes")
+            .cloned()
+            .unwrap_or(serde_json::Value::Null);
+        warn!("Turnstile の確かめに失敗: {codes}");
         Err(HttpError::new(403, FAILED_DETAIL).into())
     }
 }
