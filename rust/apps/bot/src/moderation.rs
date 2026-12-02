@@ -424,6 +424,7 @@ mod tests {
             retry_base_delay: 0.5,
             retry_max_delay: 0.5,
             max_retry_after: 30.0,
+            proxy: None,
         });
         Moderation::new(Arc::new(groq), 300.0)
     }

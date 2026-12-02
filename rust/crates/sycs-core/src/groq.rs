@@ -58,6 +58,12 @@ pub struct GroqConfig {
     pub retry_max_delay: f64,
     /// `retry-after` に従って待つ長さの上限（秒、`GROQ_MAX_RETRY_AFTER_SECONDS`、既定 30・下限 0）。
     pub max_retry_after: f64,
+    /// Groq へ送るときだけ通すプロキシ（`GROQ_PROXY`。`http://ホスト:ポート`。無ければ直に送る）。
+    ///
+    /// 本番のグローバル IP は Groq に断られる（鍵が無くても 403 "Access denied. Please check your network
+    /// settings."）ので、Cloudflare WARP のプロキシを通す。Discord など、ほかの外向きの通信は通さない。
+    /// `socks5://` は使えない（reqwest の socks を入れていない）。WARP の HTTP の口を使う。
+    pub proxy: Option<String>,
 }
 
 /// 鍵は表示しない（設定をログに出しても漏れないように）。
@@ -67,6 +73,8 @@ impl std::fmt::Debug for GroqConfig {
             .field("api_key", &self.api_key.as_ref().map(|_| "***"))
             .field("base_url", &self.base_url)
             .field("max_concurrent", &self.max_concurrent)
+            // プロキシの URL は認証を含みうるので、有無だけ。
+            .field("proxy", &self.proxy.as_ref().map(|_| "***"))
             .finish_non_exhaustive()
     }
 }
@@ -93,6 +101,7 @@ impl GroqConfig {
             retry_base_delay: base,
             retry_max_delay: env.float("GROQ_RETRY_MAX_DELAY_SECONDS", 20.0, Some(base), None),
             max_retry_after: env.float("GROQ_MAX_RETRY_AFTER_SECONDS", 30.0, Some(0.0), None),
+            proxy: env.raw("GROQ_PROXY"),
         }
     }
 }
@@ -277,10 +286,18 @@ impl Groq {
 
     /// 送り手の名前を決めて作る（Web の予測が使う）。
     pub fn with_user_agent(config: GroqConfig, user_agent: &str) -> Self {
-        let http = reqwest::Client::builder()
-            .user_agent(user_agent)
-            .build()
-            .unwrap_or_default();
+        let mut builder = reqwest::Client::builder().user_agent(user_agent);
+        if let Some(url) = config.proxy.as_deref() {
+            // 決めたプロキシを足すと、環境変数のプロキシ（HTTPS_PROXY など）は見なくなる。
+            match reqwest::Proxy::all(url) {
+                Ok(proxy) => builder = builder.proxy(proxy),
+                // 読めなければ直に送る（本番なら 403 で失敗する）。URL は認証を含みうるので出さない。
+                Err(_) => warn!(
+                    "GROQ_PROXY を読めないので、プロキシを通さずに送る（http://ホスト:ポート の形で書く。socks5:// は使えない）"
+                ),
+            }
+        }
+        let http = builder.build().unwrap_or_default();
         Self {
             config,
             http,
@@ -679,16 +696,19 @@ mod tests {
         );
         assert_eq!((c.retry_base_delay, c.retry_max_delay), (2.0, 20.0));
         assert_eq!(c.max_retry_after, 30.0);
+        assert_eq!(c.proxy, None, "既定は直に送る");
         let c = GroqConfig::from_env(&env(&[
             ("GROQ_RETRY_BASE_DELAY_SECONDS", "30"),
             ("GROQ_MAX_CONCURRENT_REQUESTS", "0"),
             ("GROQ_API_KEY", " k "),
             ("GROQ_MAX_RETRY_AFTER_SECONDS", "-5"),
+            ("GROQ_PROXY", " http://warp:40000 "),
         ]));
         assert_eq!((c.retry_base_delay, c.retry_max_delay), (30.0, 30.0));
         assert_eq!(c.max_retry_after, 0.0, "下限は 0");
         assert_eq!(c.max_concurrent, 1);
         assert_eq!(c.api_key.as_deref(), Some("k"));
+        assert_eq!(c.proxy.as_deref(), Some("http://warp:40000"));
         let set = GroqConfig::from_env(&env(&[("GROQ_MAX_RETRY_AFTER_SECONDS", "7.5")]));
         assert_eq!(set.max_retry_after, 7.5);
     }
@@ -703,6 +723,7 @@ mod tests {
             retry_base_delay: 0.5,
             retry_max_delay: 0.5,
             max_retry_after: 30.0,
+            proxy: None,
         }))
     }
 

@@ -29,6 +29,8 @@ struct Seen {
     counts: HashMap<String, usize>,
     bodies: Vec<Value>,
     auth_ok: bool,
+    /// 要求の行の宛先（プロキシとして受けたら `http://ホスト/…` の形で来る）。
+    targets: Vec<String>,
 }
 
 type Shared = Arc<Mutex<Seen>>;
@@ -162,7 +164,13 @@ async fn start_fake() -> (String, Shared) {
                     }
                     buf.extend_from_slice(&tmp[..n]);
                 }
-                let path = head.split(' ').nth(1).unwrap_or("").to_string();
+                let target = head.split(' ').nth(1).unwrap_or("").to_string();
+                // プロキシとして受けたときは、宛先が `http://ホスト/…` で来る。道だけを見る。
+                let path = match target.strip_prefix("http://") {
+                    Some(rest) => rest.find('/').map_or("/", |i| &rest[i..]).to_string(),
+                    None => target.clone(),
+                };
+                seen.lock().unwrap().targets.push(target);
                 if path != "/openai/v1/chat/completions" {
                     let _ = sock.write_all(&error(404, &[])).await;
                     return;
@@ -212,6 +220,7 @@ fn config(base: &str, key: Option<&str>) -> GroqConfig {
         retry_base_delay: 2.0,
         retry_max_delay: 20.0,
         max_retry_after: 30.0,
+        proxy: None,
     }
 }
 
@@ -454,4 +463,26 @@ async fn no_key_means_no_request() {
         .await;
     assert!(matches!(result, Err(GroqError::NoKey)));
     assert_eq!(total(&seen), 0);
+}
+
+/// `GROQ_PROXY` を決めると、Groq への要求はそのプロキシを通ること（本番のグローバル IP は Groq に 403 で
+/// 断られるので、Cloudflare WARP の HTTP の口を通す）。宛先の名前は引けないもの（`.invalid`）にして、直に
+/// 送っていたら届かないようにしてある。
+#[tokio::test]
+async fn the_proxy_carries_the_request() {
+    let (proxy, seen) = start_fake().await;
+    let groq = Groq::new(GroqConfig {
+        proxy: Some(proxy),
+        ..config("http://groq.invalid", Some("test-key"))
+    });
+    let result = groq
+        .chat_completion(moderation::BUCKET, Duration::from_secs(5), &json!({}))
+        .await;
+    assert!(result.is_ok(), "{result:?}");
+    let seen = seen.lock().unwrap();
+    assert_eq!(
+        seen.targets,
+        ["http://groq.invalid/openai/v1/chat/completions"]
+    );
+    assert!(seen.auth_ok, "鍵はプロキシを通しても同じに付く");
 }

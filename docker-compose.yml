@@ -228,6 +228,9 @@ services:
       - DISCORD_BOT_TOKEN=${DISCORD_BOT_TOKEN}
       - METALPRICE_API_KEY=${METALPRICE_API_KEY}
       - GROQ_API_KEY=${GROQ_API_KEY}
+      # Groq へ送るときだけ通すプロキシ（http://ホスト:ポート）。本番のグローバル IP は Groq に 403 で断られるので、
+      # Cloudflare WARP の HTTP の口を書く。空なら直に送る。
+      - GROQ_PROXY=${GROQ_PROXY:-}
       # Groq の回数制限の retry-after に従って待つ長さの上限（秒）。これより長い指示は、この秒数だけ待って再試行する。
       - GROQ_MAX_RETRY_AFTER_SECONDS=${GROQ_MAX_RETRY_AFTER_SECONDS:-30}
       - VIRUSTOTAL_API_KEY=${VIRUSTOTAL_API_KEY}
@@ -347,6 +350,9 @@ services:
       - METALPRICE_API_KEY=${METALPRICE_API_KEY}
       - OPENAI_API_KEY=${OPENAI_API_KEY}
       - GROQ_API_KEY=${GROQ_API_KEY}
+      # Groq へ送るときだけ通すプロキシ（http://ホスト:ポート）。本番のグローバル IP は Groq に 403 で断られるので、
+      # Cloudflare WARP の HTTP の口を書く。空なら直に送る。
+      - GROQ_PROXY=${GROQ_PROXY:-}
       - VIRUSTOTAL_API_KEY=${VIRUSTOTAL_API_KEY}
       - DEV_USER_ID=${DEV_USER_ID:-}
       # TTS: macOS TTS API サーバーの URL（声一覧取得に使用）
@@ -438,6 +444,9 @@ services:
       - TZ=Asia/Tokyo
       - METALPRICE_API_KEY=${METALPRICE_API_KEY}
       - GROQ_API_KEY=${GROQ_API_KEY}
+      # Groq へ送るときだけ通すプロキシ（http://ホスト:ポート）。本番のグローバル IP は Groq に 403 で断られるので、
+      # Cloudflare WARP の HTTP の口を書く。空なら直に送る。
+      - GROQ_PROXY=${GROQ_PROXY:-}
       - POSTGRES_HOST=postgres
       - POSTGRES_PORT=5432
       - POSTGRES_DB=${POSTGRES_DB:-metal_prices}

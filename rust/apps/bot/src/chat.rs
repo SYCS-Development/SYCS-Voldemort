@@ -502,6 +502,7 @@ mod tests {
             retry_base_delay: 0.0,
             retry_max_delay: 0.0,
             max_retry_after: 30.0,
+            proxy: None,
         })))
     }
 
