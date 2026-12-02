@@ -1,5 +1,5 @@
-# source: f1a3431afb84f0056e606fc61eda05a2d22902d0
-# 自動で作ったもの（.github/workflows/k8s.yml の render）。手で直さない。元は deploy/k8s/overlays/prod-tunnel-cluster（main の f1a3431afb84f0056e606fc61eda05a2d22902d0）。
+# source: bb57ca7a2a54f9e4d227394f4b213eb110fdb6fb
+# 自動で作ったもの（.github/workflows/k8s.yml の render）。手で直さない。元は deploy/k8s/overlays/prod-tunnel-cluster（main の bb57ca7a2a54f9e4d227394f4b213eb110fdb6fb）。
 # Secret（sycs-postgres・sycs-app・sycs-cloudflared）と ConfigMap の sycs-site は入っていない（手で作る。docs/K8S.ja.md の 3.）。
 apiVersion: v1
 kind: Namespace
@@ -208,7 +208,7 @@ data:
     ($PG_HOST:$PG_PORT)...\"\n\tsleep 5\ndone\n\nexists() {\n\t[ \"$(psql -h \"$PG_HOST\"
     -p \"$PG_PORT\" -U \"$PG_USER\" -d postgres -tAc \"SELECT 1 FROM pg_database WHERE
     datname='$1'\")\" = \"1\" ]\n}\n\nfor DB_NAME in \"$USER_STATE_DB\" \"$RUNTIME_DB\";
-    do\n\tif exists \"$DB_NAME\"; then\n\t\techo \"Database already exists: $DB_NAME\"\n\telif
+    do\n\tif exists \"$DB_NAME\"; then\n\t\techo \"DB はもうあります（作りません）: $DB_NAME\"\n\telif
     psql -h \"$PG_HOST\" -p \"$PG_PORT\" -U \"$PG_USER\" -d postgres -c \"CREATE DATABASE
     \\\"$DB_NAME\\\"\"; then\n\t\techo \"Created database: $DB_NAME\"\n\telif exists
     \"$DB_NAME\"; then\n\t\techo \"Database was created by another pod at the same
@@ -218,7 +218,7 @@ kind: ConfigMap
 metadata:
   labels:
     app.kubernetes.io/part-of: sycs-voldemort
-  name: sycs-postgres-init-675gb67k8c
+  name: sycs-postgres-init-8ch8ftbgd2
   namespace: sycs
 ---
 apiVersion: v1
@@ -617,7 +617,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-postgres-backup:sha-f1a3431afb84f0056e606fc61eda05a2d22902d0
+        image: ghcr.io/sycs-development/sycs-voldemort-postgres-backup:sha-bb57ca7a2a54f9e4d227394f4b213eb110fdb6fb
         imagePullPolicy: Always
         name: postgres-backup
         resources:
@@ -687,7 +687,7 @@ spec:
           sizeLimit: 1Gi
         name: tmp
       - configMap:
-          name: sycs-postgres-init-675gb67k8c
+          name: sycs-postgres-init-8ch8ftbgd2
         name: postgres-init
       - name: postgres-password
         secret:
@@ -731,7 +731,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-statuspage-report:sha-f1a3431afb84f0056e606fc61eda05a2d22902d0
+        image: ghcr.io/sycs-development/sycs-voldemort-statuspage-report:sha-bb57ca7a2a54f9e4d227394f4b213eb110fdb6fb
         imagePullPolicy: Always
         name: statuspage-report
         resources:
@@ -857,7 +857,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-admin-rs:sha-f1a3431afb84f0056e606fc61eda05a2d22902d0
+        image: ghcr.io/sycs-development/sycs-voldemort-admin-rs:sha-bb57ca7a2a54f9e4d227394f4b213eb110fdb6fb
         imagePullPolicy: Always
         livenessProbe:
           failureThreshold: 6
@@ -950,7 +950,7 @@ spec:
           sizeLimit: 64Mi
         name: tmp
       - configMap:
-          name: sycs-postgres-init-675gb67k8c
+          name: sycs-postgres-init-8ch8ftbgd2
         name: postgres-init
       - name: postgres-password
         secret:
@@ -1024,7 +1024,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-bot-rs:sha-f1a3431afb84f0056e606fc61eda05a2d22902d0
+        image: ghcr.io/sycs-development/sycs-voldemort-bot-rs:sha-bb57ca7a2a54f9e4d227394f4b213eb110fdb6fb
         imagePullPolicy: Always
         name: bot
         resources:
@@ -1093,7 +1093,7 @@ spec:
           sizeLimit: 2Gi
         name: tmp
       - configMap:
-          name: sycs-postgres-init-675gb67k8c
+          name: sycs-postgres-init-8ch8ftbgd2
         name: postgres-init
       - name: postgres-password
         secret:
@@ -1142,7 +1142,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-cdn-rs:sha-f1a3431afb84f0056e606fc61eda05a2d22902d0
+        image: ghcr.io/sycs-development/sycs-voldemort-cdn-rs:sha-bb57ca7a2a54f9e4d227394f4b213eb110fdb6fb
         imagePullPolicy: Always
         livenessProbe:
           failureThreshold: 6
@@ -1249,7 +1249,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-nginx:sha-f1a3431afb84f0056e606fc61eda05a2d22902d0
+        image: ghcr.io/sycs-development/sycs-voldemort-nginx:sha-bb57ca7a2a54f9e4d227394f4b213eb110fdb6fb
         imagePullPolicy: Always
         lifecycle:
           preStop:
@@ -1381,7 +1381,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-web-rs:sha-f1a3431afb84f0056e606fc61eda05a2d22902d0
+        image: ghcr.io/sycs-development/sycs-voldemort-web-rs:sha-bb57ca7a2a54f9e4d227394f4b213eb110fdb6fb
         imagePullPolicy: Always
         livenessProbe:
           failureThreshold: 6
@@ -1474,7 +1474,7 @@ spec:
           sizeLimit: 64Mi
         name: tmp
       - configMap:
-          name: sycs-postgres-init-675gb67k8c
+          name: sycs-postgres-init-8ch8ftbgd2
         name: postgres-init
       - name: postgres-password
         secret:
@@ -1609,11 +1609,10 @@ spec:
         image: ghcr.io/windtf/wireproxy:31a9a34498267d7fb8aeff05aba79d929b15eb39@sha256:24db66eec033a080d62ff2e39f8df36c215696053114d97e683873cbc18b7537
         livenessProbe:
           failureThreshold: 6
-          httpGet:
-            path: /readyz
-            port: info
           initialDelaySeconds: 10
           periodSeconds: 20
+          tcpSocket:
+            port: info
           timeoutSeconds: 3
         name: wireproxy
         ports:
@@ -1623,10 +1622,9 @@ spec:
           name: info
         readinessProbe:
           failureThreshold: 3
-          httpGet:
-            path: /readyz
-            port: info
           periodSeconds: 10
+          tcpSocket:
+            port: info
           timeoutSeconds: 3
         resources:
           limits:
