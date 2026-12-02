@@ -63,20 +63,26 @@ spec:
           # 名札だけ）ので、コミットの名札と digest で決め打ちにする。上げるときは、リリースのコミットの名札と digest を
           # 両方書き換える。
           image: ghcr.io/windtf/wireproxy:31a9a34498267d7fb8aeff05aba79d929b15eb39@sha256:24db66eec033a080d62ff2e39f8df36c215696053114d97e683873cbc18b7537
-          args: ["--config", "/etc/wireproxy/config"]
+          args: ["--config", "/etc/wireproxy/config", "--info", "0.0.0.0:9080"]
           ports:
             - name: http
               containerPort: 8080
-          # 受けているか（トンネルの先が生きているかは見ない。Groq の呼び出しの失敗とログで分かる）。
+            # 死活の口（wireproxy の --info。/readyz は CheckAlive が無ければ 200）。プロキシの口を TCP で叩くと、
+            # wireproxy が「read request failed: EOF」を 10 秒ごとに書くので、probe はこちらを読む。
+            - name: info
+              containerPort: 9080
+          # 生きているか（トンネルの先が生きているかは見ない。Groq の呼び出しの失敗とログで分かる）。
           readinessProbe:
-            tcpSocket:
-              port: http
+            httpGet:
+              path: /readyz
+              port: info
             periodSeconds: 10
             timeoutSeconds: 3
             failureThreshold: 3
           livenessProbe:
-            tcpSocket:
-              port: http
+            httpGet:
+              path: /readyz
+              port: info
             initialDelaySeconds: 10
             periodSeconds: 20
             timeoutSeconds: 3
