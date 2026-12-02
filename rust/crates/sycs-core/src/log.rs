@@ -578,7 +578,10 @@ mod tests {
     fn the_default_filter_quiets_songbird_and_sqlx_notices_only() {
         assert!(tracing_subscriber::EnvFilter::try_new(DEFAULT_FILTER).is_ok());
         let parts: Vec<&str> = DEFAULT_FILTER.split(',').collect();
-        assert_eq!(parts, ["info", "songbird=warn", "sqlx::postgres::notice=warn"]);
+        assert_eq!(
+            parts,
+            ["info", "songbird=warn", "sqlx::postgres::notice=warn"]
+        );
     }
 
     fn at(date: &str, time: &str) -> DateTime<FixedOffset> {
