@@ -459,6 +459,7 @@ fn news_for(fakes: &Fakes, key: Option<&str>, fetch_timeout: Duration) -> News {
         fetch_timeout,
         naive_zone: NaiveZone::Utc,
         fetch_spacing: Duration::ZERO,
+        stagger_minutes: 0,
         proxy: None,
     };
     News::new(config, Arc::new(groq))
