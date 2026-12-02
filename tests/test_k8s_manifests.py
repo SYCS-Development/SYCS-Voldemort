@@ -591,8 +591,10 @@ class WarpProxyTests(unittest.TestCase):
         self.assertRegex(text, r"- name: config\n\s+mountPath: /etc/wireproxy\n")
         self.assertRegex(text, r"- name: wg\n\s+mountPath: /run/warp\n")
         self.assertIn("name: sycs-warp-proxy\n", text)
-        for forbidden in ("NET_ADMIN", "/dev/net/tun"):
-            self.assertNotIn(forbidden, text)
+        # 権限もトンネルのデバイスも足さない（注釈の行は「要らない」と書いているので除いて見る）。
+        body = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+        for forbidden in ("NET_ADMIN", "/dev/net/tun", "add: ["):
+            self.assertNotIn(forbidden, body)
         self.assertIn("kubectl -n sycs create secret generic sycs-warp --from-file=wg.conf=", read(DOC))
 
     def test_the_ports_line_up(self):
