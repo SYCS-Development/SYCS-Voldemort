@@ -44,7 +44,7 @@ use sycs_core::env::Env;
 use sycs_core::settings::{Settings, SettingsCache};
 use sycs_core::ttl_cache::TtlCache;
 use sycs_core::url_safety;
-use tracing::{error, warn};
+use tracing::{error, info, warn};
 
 use crate::groq::{Groq, python_float, python_is_space};
 use crate::{email_date, html_unescape, log_channel};
@@ -84,7 +84,13 @@ pub const FETCH_TIMEOUT: Duration = Duration::from_secs(15);
 /// 厳しく数え、本番で 429 が出た（2026-12-02）ので、ブラウザの名前にした。
 pub const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 /// 1 回の巡回で、フィードとフィードのあいだに空ける時間（同じ相手〔Google News〕へ続けて取りに行かない）。
-pub const FETCH_SPACING: Duration = Duration::from_secs(2);
+pub const FETCH_SPACING: Duration = Duration::from_secs(5);
+/// フィードごとに、区切りから取りに行く時刻をずらす幅（分）。
+///
+/// 区切り（毎時 0 分など）にそろえると、全部のフィードが同じ 1 分に番になり、[`FETCH_SPACING`] おきに続けて
+/// Google News を取りに行くので 429 に当たった（2026-12-02）。フィードごとに 0〜9 分のどれかへ散らす
+/// （どの分かはギルドとフィードの ID で決まり、毎回同じ。[`stagger_seconds`]）。間隔の下限（60 分）より短いこと。
+pub const STAGGER_MINUTES: i64 = 10;
 /// Google News の場所。
 pub const RSS_BASE: &str = "https://news.google.com";
 /// Groq の用途の名前。
@@ -117,6 +123,22 @@ pub fn slot_passed(interval_minutes: i64, last_run: f64, now: f64) -> bool {
     let width = (interval_minutes as f64) * 60.0;
     let slot = |t: f64| ((t + SLOT_UTC_OFFSET_SECONDS) / width).floor();
     slot(now) > slot(last_run)
+}
+
+/// フィードの番を、区切りから何秒遅らせるか（[`STAGGER_MINUTES`]）。分の単位で、`0..spread_minutes` 分。
+///
+/// ギルドとフィードの ID の md5 で決めるので、Bot を起こし直しても同じ。`spread_minutes` が 0 以下なら 0（テスト）。
+pub fn stagger_seconds(guild_id: u64, feed_id: &str, spread_minutes: i64) -> f64 {
+    let Ok(spread) = u64::try_from(spread_minutes) else {
+        return 0.0;
+    };
+    if spread == 0 {
+        return 0.0;
+    }
+    let digest = Md5::digest(format!("{guild_id}:{feed_id}").as_bytes());
+    let mut head = [0u8; 8];
+    head.copy_from_slice(&digest[..8]);
+    ((u64::from_be_bytes(head) % spread) * 60) as f64
 }
 
 /// 次の巡回まで寝る（分の変わり目まで。区切りの 0 分を過ぎた最初の巡回で取りに行けるように）。
@@ -154,6 +176,8 @@ pub struct NewsConfig {
     pub naive_zone: NaiveZone,
     /// フィードとフィードのあいだに空ける時間（[`FETCH_SPACING`]。テストは 0）。
     pub fetch_spacing: Duration,
+    /// 区切りから番をずらす幅（分。[`STAGGER_MINUTES`]。テストは 0）。
+    pub stagger_minutes: i64,
     /// RSS を取るときだけ通すプロキシ（`NEWS_PROXY`、`http://ホスト:ポート`。無ければ直に取る）。本番は Groq と同じ
     /// warp-proxy（Cloudflare WARP）を通す。出口の IP が Google News に 429 で断られたため。
     pub proxy: Option<String>,
@@ -168,6 +192,7 @@ impl NewsConfig {
             fetch_timeout: FETCH_TIMEOUT,
             naive_zone: NaiveZone::System,
             fetch_spacing: FETCH_SPACING,
+            stagger_minutes: STAGGER_MINUTES,
             proxy: env.raw("NEWS_PROXY"),
         }
     }
@@ -735,6 +760,8 @@ fn monotonic() -> f64 {
 pub struct News {
     config: NewsConfig,
     http: reqwest::Client,
+    /// プロキシを通さない取り方（`NEWS_PROXY` があるときだけ）。WARP の出口で 429 のとき、家の回線から 1 回取り直す。
+    direct: Option<reqwest::Client>,
     groq: Arc<Groq>,
     summaries: Mutex<TtlCache<String, String>>,
 }
@@ -742,13 +769,20 @@ pub struct News {
 impl News {
     /// 作る。Groq は、ほかの用途（投稿の判定など）と同じものを渡す（用途ごとの枠を共有するため）。
     pub fn new(config: NewsConfig, groq: Arc<Groq>) -> Self {
-        let mut builder = reqwest::Client::builder()
-            .timeout(config.fetch_timeout)
-            .user_agent(USER_AGENT);
+        let base = || {
+            reqwest::Client::builder()
+                .timeout(config.fetch_timeout)
+                .user_agent(USER_AGENT)
+        };
+        let mut builder = base();
+        let mut direct = None;
         if let Some(url) = config.proxy.as_deref() {
             // 決めたプロキシを足すと、環境変数のプロキシ（HTTPS_PROXY など）は見なくなる。
             match reqwest::Proxy::all(url) {
-                Ok(proxy) => builder = builder.proxy(proxy),
+                Ok(proxy) => {
+                    builder = builder.proxy(proxy);
+                    direct = Some(base().no_proxy().build().unwrap_or_default());
+                }
                 // 読めなければ直に取る。URL は認証を含みうるので出さない。
                 Err(_) => warn!(
                     "NEWS_PROXY を読めないので、プロキシを通さずに取ります（http://ホスト:ポート の形で書く）"
@@ -759,6 +793,7 @@ impl News {
         Self {
             config,
             http,
+            direct,
             groq,
             summaries: Mutex::new(TtlCache::new(SUMMARY_CACHE_TTL_SECONDS, SUMMARY_CACHE_MAX)),
         }
@@ -783,15 +818,36 @@ impl News {
     }
 
     /// RSS を取る。回数の制限（429）だけは、空と分けて返す（巡回はその回を打ち切り、時刻を進めない）。
+    ///
+    /// プロキシ（WARP）を通して 429 だったときは、家の回線から 1 回だけ取り直す。WARP の出口の IP は大勢で
+    /// 分け合うので、Google News に一時的に絞られることがある（2026-12-02、1 件目で 429）。
     pub async fn fetch(&self, query: &str) -> Fetched {
+        let route = if self.direct.is_some() { "WARP" } else { "直接" };
+        let fetched = match self.fetch_with(&self.http, query, route).await {
+            Fetched::Throttled => match &self.direct {
+                Some(direct) => self.fetch_with(direct, query, "家の回線").await,
+                None => Fetched::Throttled,
+            },
+            fetched => fetched,
+        };
+        if fetched == Fetched::Throttled {
+            warn!(
+                "RSS が 429 で取れませんでした query={query}（この回の巡回を打ち切り、次の巡回で取り直します）"
+            );
+        }
+        fetched
+    }
+
+    /// 1 つの通り道（`route` はログに出す名前）で RSS を取る。
+    async fn fetch_with(&self, http: &reqwest::Client, query: &str, route: &str) -> Fetched {
         let url = rss_url(&self.config.rss_base, query);
-        let mut sent = self.http.get(&url).send().await;
+        let mut sent = http.get(&url).send().await;
         // 応答の前に接続が切れたら、もう 1 回だけ送り直す（Python が使う aiohttp と同じ。時間切れや、
         // リダイレクトが終わらないときは送り直さない）。つなげなかったときも 1 回だけやり直す
         // （相手には届かないので、aiohttp が同じことをしているかは外からは見分けられない）。
         let dropped = |e: &reqwest::Error| !e.is_timeout() && (e.is_connect() || e.is_request());
         if sent.as_ref().is_err_and(dropped) {
-            sent = self.http.get(&url).send().await;
+            sent = http.get(&url).send().await;
         }
         let raw = match sent {
             Ok(response) if response.status().as_u16() == 429 => {
@@ -801,8 +857,9 @@ impl News {
                     .and_then(|v| v.to_str().ok())
                     .unwrap_or("-")
                     .to_string();
-                warn!(
-                    "RSS の取得が status=429 で断られました query={query} retry-after={retry_after}（この回の巡回を打ち切り、次の巡回で取り直します）"
+                // ここでは INFO。取り直しても 429 なら、fetch が WARN を出す。
+                info!(
+                    "RSS の取得が status=429 で断られました（{route}） query={query} retry-after={retry_after}"
                 );
                 return Fetched::Throttled;
             }
@@ -836,6 +893,11 @@ impl News {
                 error!("RSS を読む処理が落ちました（この回は記事なしにします）: {e}");
                 Vec::new()
             });
+        // 1 時間に数回なので INFO（429 が何件目で出たかを、あとでログから数えられるように）。
+        info!(
+            "RSS を取りました（{route}） query={query} 記事={}",
+            articles.len()
+        );
         Fetched::Articles(articles)
     }
 
@@ -946,7 +1008,10 @@ where
             continue;
         };
         for (feed_id, value) in feeds {
-            let feed = match feed_turn(value, now) {
+            // 番はフィードごとにずらした区切りで決める（同じ 1 分に全部が取りに行かないように）。前に取った時刻は
+            // ずらさずに比べるので、ずらしを入れた直後に同じ時の中で取り直すことは無い。
+            let offset = stagger_seconds(guild_id, feed_id, news.config.stagger_minutes);
+            let feed = match feed_turn(value, now - offset) {
                 FeedTurn::Due(feed) => feed,
                 FeedTurn::NotDue | FeedTurn::Incomplete => continue,
                 FeedTurn::Unreadable(why) => {
@@ -1399,6 +1464,59 @@ mod tests {
         );
     }
 
+    /// プロキシがあるときだけ、取り直しに使う直の取り方を持つ。
+    #[test]
+    fn a_direct_client_exists_only_behind_a_proxy() {
+        let empty = Env::from_fn(|_| None);
+        let groq = || Arc::new(Groq::new(crate::groq::GroqConfig::from_env(&empty)));
+        let with = |proxy: Option<&str>| NewsConfig {
+            proxy: proxy.map(str::to_string),
+            ..NewsConfig::from_env(&empty)
+        };
+        assert!(News::new(with(Some("http://127.0.0.1:9")), groq()).direct.is_some());
+        assert!(News::new(with(None), groq()).direct.is_none());
+    }
+
+    /// ずらしは 0〜9 分の分の単位で、ID で決まる（毎回同じ）。幅が 0 ならずらさない。
+    #[test]
+    fn feeds_are_spread_over_the_first_minutes() {
+        let mut minutes = std::collections::BTreeSet::new();
+        for guild in 0..50u64 {
+            for feed in ["a", "b", "c"] {
+                let s = stagger_seconds(guild, feed, STAGGER_MINUTES);
+                assert_eq!(s, stagger_seconds(guild, feed, STAGGER_MINUTES));
+                assert!((0.0..600.0).contains(&s) && s % 60.0 == 0.0, "{s}");
+                minutes.insert(s as i64 / 60);
+            }
+        }
+        assert_eq!(minutes.len(), 10, "散っていない: {minutes:?}");
+        assert_eq!(stagger_seconds(1, "a", 0), 0.0);
+        assert_eq!(stagger_seconds(1, "a", -5), 0.0);
+        assert!(STAGGER_MINUTES < MIN_INTERVAL_MINUTES);
+    }
+
+    /// ずらした区切り: 3 分ずらしのフィードは、毎時 3 分に番が来る（0 分には来ない）。
+    #[test]
+    fn a_staggered_feed_is_due_at_its_own_minute() {
+        // 2026-12-02 20:03:05 JST（= 11:03:05 UTC）に取った。
+        let last = 1_796_209_385.0;
+        let off = 180.0;
+        let due = |now: f64| matches!(
+            feed_turn(&json!({"channel_id": 5, "query": "q", "interval": 60, "last_run": last}), now - off),
+            FeedTurn::Due(_)
+        );
+        assert!(!due(last + 3600.0 - 185.0), "21:00 に番が来た");
+        assert!(!due(last + 3600.0 - 6.0), "21:02:59 に番が来た");
+        assert!(due(last + 3600.0 - 5.0), "21:03 に番が来ない");
+        // ずらしを入れる前に 20:00:30 に取っていても、同じ時の 20:03 にもう一度は取らない。
+        let before = 1_796_209_230.0;
+        let again = feed_turn(
+            &json!({"channel_id": 5, "query": "q", "interval": 60, "last_run": before}),
+            before + 155.0 - off,
+        );
+        assert_eq!(again, FeedTurn::NotDue);
+    }
+
     /// 既定値（Python の頃と同じ値。覚える印の数 300 は、Python の頃の `settings_store.NEWS_SEEN_HASHES_KEEP` と同じ）。
     #[test]
     fn the_defaults_are_fixed() {
@@ -1407,6 +1525,10 @@ mod tests {
         assert_eq!(c.rss_base, "https://news.google.com");
         assert_eq!(c.fetch_timeout, Duration::from_secs(15));
         assert_eq!(c.naive_zone, NaiveZone::System);
+        assert_eq!(
+            (c.fetch_spacing, c.stagger_minutes),
+            (Duration::from_secs(5), 10)
+        );
         let c = NewsConfig::from_env(&Env::from_fn(|k| {
             (k == "NEWS_SUMMARY_MODEL").then(|| "other/model".to_string())
         }));
