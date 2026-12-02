@@ -16,8 +16,9 @@ use crate::log_channel::python_str;
 
 /// 1 つのサーバーに登録できるフィードの数。一覧を本文の上限（2000 文字）に収めるための決まり。
 pub const MAX_FEEDS: usize = 10;
-/// 巡回の間隔の下限（分）。
-pub const MIN_INTERVAL_MINUTES: i64 = 5;
+/// 巡回の間隔の下限（分）。巡回する側（[`crate::news::MIN_INTERVAL_MINUTES`]）・管理画面と同じ 60 分
+/// （短いと Google News の回数の制限に当たる）。
+pub const MIN_INTERVAL_MINUTES: i64 = crate::news::MIN_INTERVAL_MINUTES;
 /// 間隔を書かなかったときの値（分）。Python の `interval: int = 60`。
 pub const DEFAULT_INTERVAL_MINUTES: i64 = 60;
 /// 設定の鍵。[`crate::news`] が読む鍵と同じ。
@@ -170,21 +171,25 @@ mod tests {
     #[test]
     fn what_the_command_writes_is_what_the_reader_reads() {
         let mut settings = Settings::default();
-        add(&mut settings, 7, "feedc0de", 500, "AI技術", 30);
+        add(&mut settings, 7, "feedc0de", 500, "AI技術", 60);
         let feed = &settings.guilds["7"]["news_feeds"]["feedc0de"];
         assert_eq!(
             serde_json::to_string(feed).unwrap(),
-            r#"{"channel_id":500,"query":"AI技術","interval":30,"last_run":0.0,"seen_hashes":[]}"#
+            r#"{"channel_id":500,"query":"AI技術","interval":60,"last_run":0.0,"seen_hashes":[]}"#
         );
-        match reader::feed_turn(feed, 30.0 * 60.0) {
+        // 足した直後（last_run 0）は、最初の巡回で番になる。
+        match reader::feed_turn(feed, 3600.0 * 100.0) {
             FeedTurn::Due(due) => {
                 assert_eq!((due.channel_id, due.query.as_str()), (500, "AI技術"));
                 assert!(due.seen.is_empty());
             }
             _ => panic!("足したフィードが巡回の番にならない"),
         }
+        // 一度回ったら、次の区切り（日本時間の毎時 0 分）までは番にならない。
+        let mut ran = feed.clone();
+        ran["last_run"] = serde_json::json!(3600.0 * 100.0);
         assert!(matches!(
-            reader::feed_turn(feed, 30.0 * 60.0 - 1.0),
+            reader::feed_turn(&ran, 3600.0 * 100.0 + 60.0),
             FeedTurn::NotDue
         ));
     }
@@ -206,14 +211,14 @@ mod tests {
 
     /// 間隔の下限と件数の上限の境。
     #[test]
-    fn the_interval_and_count_limits_sit_at_5_and_10() {
+    fn the_interval_and_count_limits_sit_at_60_and_10() {
         let with = |count: usize| {
             let feeds: serde_json::Map<String, Value> =
                 (0..count).map(|i| (i.to_string(), json!({}))).collect();
             json!({ "news_feeds": feeds })
         };
-        assert_eq!(refusal_for_add(None, 5).unwrap(), None);
-        assert!(refusal_for_add(None, 4).unwrap().is_some());
+        assert_eq!(refusal_for_add(None, 60).unwrap(), None);
+        assert!(refusal_for_add(None, 59).unwrap().is_some());
         assert_eq!(refusal_for_add(Some(&with(9)), 60).unwrap(), None);
         assert!(refusal_for_add(Some(&with(10)), 60).unwrap().is_some());
     }

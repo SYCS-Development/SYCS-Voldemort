@@ -662,7 +662,7 @@
           "widget": "int",
           "nullable": false,
           "required": false,
-          "min": 5,
+          "min": 60,
           "max": 1440,
           "default": 60
          }

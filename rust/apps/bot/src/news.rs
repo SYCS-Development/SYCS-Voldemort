@@ -49,8 +49,16 @@ use tracing::{error, warn};
 use crate::groq::{Groq, python_float, python_is_space};
 use crate::{email_date, html_unescape, log_channel};
 
-/// 巡回の間隔。Python の news_feed_task と同じ 5 分。
-pub const INTERVAL: Duration = Duration::from_secs(300);
+/// 巡回の間隔（1 分。分の変わり目に合わせて回す。[`sleep_until_next_tick`]）。
+///
+/// 以前は Python の news_feed_task と同じ 5 分おきで、各フィードは「前に取った時刻から interval 分」で番が来た
+/// ので、取りに行く時刻が Bot の起動した時刻に引きずられていた（19:39 に起動すると 20:39・21:39…）。いまは
+/// 時計の区切り（[`feed_turn`]）で番を決めるので、区切りを過ぎた最初の 1 分で取りに行けるよう、1 分おきに見る。
+pub const INTERVAL: Duration = Duration::from_secs(60);
+/// 回数の制限（429）が来た回のあと、次の巡回まで待つ時間（同じ相手へすぐ取りに行かない）。
+pub const THROTTLED_BACKOFF: Duration = Duration::from_secs(300);
+/// 区切りを数える時刻帯（日本時間。夏時間は無い）。60 分なら毎時 0 分、120 分なら 0・2・4…時の 0 分、1440 分なら 0 時。
+pub const SLOT_UTC_OFFSET_SECONDS: f64 = 9.0 * 3600.0;
 /// 1 回の巡回で 1 フィードから送る記事の上限。
 pub const MAX_PER_RUN: usize = 5;
 /// 覚えておく「送った記事」の数（Python の `NEWS_SEEN_HASHES_KEEP`）。
@@ -61,14 +69,22 @@ pub const MAX_PER_RUN: usize = 5;
 pub const SEEN_KEEP: usize = 300;
 /// `interval` が無いときの分数。
 pub const DEFAULT_INTERVAL_MINUTES: i64 = 60;
+/// 間隔の下限（分）。管理画面も 60〜1440 分しか受け付けない。以前の設定で短い（0 以下も含む）フィードは、
+/// 60 分として回す（巡回は 1 分おきなので、短いままだと Google News を叩きすぎて 429 に当たる）。
+pub const MIN_INTERVAL_MINUTES: i64 = 60;
 /// 説明の上限（文字）。
 pub const DESC_MAX_CHARS: usize = 300;
 /// 要約の上限（文字）。
 pub const SUMMARY_MAX_CHARS: usize = 400;
 /// RSS を取るときの待ち時間。
 pub const FETCH_TIMEOUT: Duration = Duration::from_secs(15);
-/// RSS を取るときに名乗る名前。
-pub const USER_AGENT: &str = "Mozilla/5.0 (compatible; DiscordBot/1.0)";
+/// RSS を取るときに名乗る名前（ふつうのブラウザの名前）。
+///
+/// 以前は Python の頃と同じ `Mozilla/5.0 (compatible; DiscordBot/1.0)` だった。Google News はボットと名乗る取り方を
+/// 厳しく数え、本番で 429 が出た（2026-12-02）ので、ブラウザの名前にした。
+pub const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+/// 1 回の巡回で、フィードとフィードのあいだに空ける時間（同じ相手〔Google News〕へ続けて取りに行かない）。
+pub const FETCH_SPACING: Duration = Duration::from_secs(2);
 /// Google News の場所。
 pub const RSS_BASE: &str = "https://news.google.com";
 /// Groq の用途の名前。
@@ -86,6 +102,35 @@ pub const BLUE: u32 = 0x34_98_DB;
 pub const BOT_ICON_URL: &str = "https://cdn.discordapp.com/avatars/1350672236612288633/9d80744c9723eba8795a7eb3659552b3.webp?size=1024";
 /// 要約のシステムへの指示。
 pub const SUMMARY_SYSTEM_PROMPT: &str = "あなたはニュース要約アシスタントです。事実のみを簡潔に日本語で要約してください。推測・断定・誇張表現は避け、400文字以内で出力してください。前置きや箇条書き記号は不要です。";
+
+/// 前に取った時刻のあとに、時計の区切りを 1 つ以上またいだか（番が来たか）。
+///
+/// 区切りは日本時間で interval 分ごと（60 分なら毎時 0 分、120 分なら 0・2・4…時の 0 分、1440 分なら 0 時。日の長さで
+/// 割り切れない分数は、1970-01-01 0 時（日本時間）から数えた区切り）。19:39 に取ったら、次は 20:00 の区切りを
+/// 過ぎたとき。止まっていて区切りを飛ばしたフィードは、動き出した最初の巡回で 1 回取る（抜けた回の分を取り戻す）。
+/// interval が 0 以下は毎回（Python の `now - last_run < interval * 60` が偽になる）。巡回では [`feed_turn`] が
+/// 下限（[`MIN_INTERVAL_MINUTES`]）まで上げてから呼ぶので、0 以下では呼ばれない。
+pub fn slot_passed(interval_minutes: i64, last_run: f64, now: f64) -> bool {
+    if interval_minutes <= 0 {
+        return now - last_run >= (interval_minutes as f64) * 60.0;
+    }
+    let width = (interval_minutes as f64) * 60.0;
+    let slot = |t: f64| ((t + SLOT_UTC_OFFSET_SECONDS) / width).floor();
+    slot(now) > slot(last_run)
+}
+
+/// 次の巡回まで寝る（分の変わり目まで。区切りの 0 分を過ぎた最初の巡回で取りに行けるように）。
+pub async fn sleep_until_next_tick(throttled: bool) {
+    if throttled {
+        tokio::time::sleep(THROTTLED_BACKOFF).await;
+        return;
+    }
+    let now = unix_now();
+    let step = INTERVAL.as_secs_f64();
+    // 変わり目のちょうどに起きると、時計のずれで前の分のまま見ることがあるので、1 秒遅らせる。
+    let wait = (step - now.rem_euclid(step)) + 1.0;
+    tokio::time::sleep(Duration::from_secs_f64(wait)).await;
+}
 
 /// 時刻帯の書いていない日付を、どの時刻帯の時刻として読むか。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -107,6 +152,11 @@ pub struct NewsConfig {
     pub fetch_timeout: Duration,
     /// 時刻帯の書いていない日付の読み方。
     pub naive_zone: NaiveZone,
+    /// フィードとフィードのあいだに空ける時間（[`FETCH_SPACING`]。テストは 0）。
+    pub fetch_spacing: Duration,
+    /// RSS を取るときだけ通すプロキシ（`NEWS_PROXY`、`http://ホスト:ポート`。無ければ直に取る）。本番は Groq と同じ
+    /// warp-proxy（Cloudflare WARP）を通す。出口の IP が Google News に 429 で断られたため。
+    pub proxy: Option<String>,
 }
 
 impl NewsConfig {
@@ -117,8 +167,19 @@ impl NewsConfig {
             rss_base: RSS_BASE.into(),
             fetch_timeout: FETCH_TIMEOUT,
             naive_zone: NaiveZone::System,
+            fetch_spacing: FETCH_SPACING,
+            proxy: env.raw("NEWS_PROXY"),
         }
     }
+}
+
+/// RSS を取った結果（[`News::fetch`]）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Fetched {
+    /// 取れた記事（取れなかった・読めなかったときは空。その回は時刻を進める。Python と同じ）。
+    Articles(Vec<Article>),
+    /// 回数の制限（429）。その回の巡回を打ち切り、時刻を進めない（次の巡回で取り直す）。
+    Throttled,
 }
 
 /// RSS の記事 1 件。Python の `_parse_rss` が作る辞書と同じ中身。
@@ -581,7 +642,7 @@ pub fn feed_turn(feed: &Value, now: f64) -> FeedTurn {
     let Some(last_run) = last_run else {
         return FeedTurn::Unreadable("last_run が数ではありません");
     };
-    if now - last_run < (interval as f64) * 60.0 {
+    if !slot_passed(interval.max(MIN_INTERVAL_MINUTES), last_run, now) {
         return FeedTurn::NotDue;
     }
     let query = match feed.get("query") {
@@ -681,11 +742,20 @@ pub struct News {
 impl News {
     /// 作る。Groq は、ほかの用途（投稿の判定など）と同じものを渡す（用途ごとの枠を共有するため）。
     pub fn new(config: NewsConfig, groq: Arc<Groq>) -> Self {
-        let http = reqwest::Client::builder()
+        let mut builder = reqwest::Client::builder()
             .timeout(config.fetch_timeout)
-            .user_agent(USER_AGENT)
-            .build()
-            .unwrap_or_default();
+            .user_agent(USER_AGENT);
+        if let Some(url) = config.proxy.as_deref() {
+            // 決めたプロキシを足すと、環境変数のプロキシ（HTTPS_PROXY など）は見なくなる。
+            match reqwest::Proxy::all(url) {
+                Ok(proxy) => builder = builder.proxy(proxy),
+                // 読めなければ直に取る。URL は認証を含みうるので出さない。
+                Err(_) => warn!(
+                    "[news_service] NEWS_PROXY を読めないので、プロキシを通さずに取る（http://ホスト:ポート の形で書く）"
+                ),
+            }
+        }
+        let http = builder.build().unwrap_or_default();
         Self {
             config,
             http,
@@ -704,8 +774,16 @@ impl News {
     }
 
     /// Google News の RSS を取って読む。通信の失敗も読めない XML も空にする（1 つのフィードの失敗で、
-    /// ほかのギルド・ほかのフィードを止めない）。Python の `_fetch_articles`。
+    /// ほかのギルド・ほかのフィードを止めない）。Python の `_fetch_articles`。回数の制限（429）も空。
     pub async fn fetch_articles(&self, query: &str) -> Vec<Article> {
+        match self.fetch(query).await {
+            Fetched::Articles(articles) => articles,
+            Fetched::Throttled => Vec::new(),
+        }
+    }
+
+    /// RSS を取る。回数の制限（429）だけは、空と分けて返す（巡回はその回を打ち切り、時刻を進めない）。
+    pub async fn fetch(&self, query: &str) -> Fetched {
         let url = rss_url(&self.config.rss_base, query);
         let mut sent = self.http.get(&url).send().await;
         // 応答の前に接続が切れたら、もう 1 回だけ送り直す（Python が使う aiohttp と同じ。時間切れや、
@@ -716,32 +794,45 @@ impl News {
             sent = self.http.get(&url).send().await;
         }
         let raw = match sent {
+            Ok(response) if response.status().as_u16() == 429 => {
+                let retry_after = response
+                    .headers()
+                    .get("retry-after")
+                    .and_then(|v| v.to_str().ok())
+                    .unwrap_or("-")
+                    .to_string();
+                warn!(
+                    "[news_service] RSS fetch status=429 query={query} retry-after={retry_after}（この回の巡回を打ち切り、次の巡回で取り直します）"
+                );
+                return Fetched::Throttled;
+            }
             Ok(response) if response.status().as_u16() != 200 => {
                 warn!(
                     "[news_service] RSS fetch status={} query={query}",
                     response.status().as_u16()
                 );
-                return Vec::new();
+                return Fetched::Articles(Vec::new());
             }
             Ok(response) => match response.bytes().await {
                 Ok(raw) => raw,
                 Err(e) => {
                     error!("[news_service] RSS fetch error query={query}: {e}");
-                    return Vec::new();
+                    return Fetched::Articles(Vec::new());
                 }
             },
             Err(e) => {
                 error!("[news_service] RSS fetch error query={query}: {e}");
-                return Vec::new();
+                return Fetched::Articles(Vec::new());
             }
         };
         // 読むのは CPU の仕事なので、別のスレッドでする（記事 100 件ぶんがまとめて走る）。
-        tokio::task::spawn_blocking(move || parse_rss(&raw))
+        let articles = tokio::task::spawn_blocking(move || parse_rss(&raw))
             .await
             .unwrap_or_else(|e| {
                 error!("[news_service] RSS parse error: {e}");
                 Vec::new()
-            })
+            });
+        Fetched::Articles(articles)
     }
 
     /// Groq で 400 文字までの要約を作る。鍵が無い・失敗したときは空（要約なしで送る）。
@@ -801,11 +892,26 @@ pub trait Outlet: Sync {
     ) -> impl Future<Output = ()> + Send;
 }
 
+/// 1 回の巡回の終わり方。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Round {
+    /// 最後まで回った。
+    Done,
+    /// 回数の制限（429）で打ち切った（次の巡回まで [`THROTTLED_BACKOFF`] 待つ）。
+    Throttled,
+}
+
 /// 全ギルド・全フィードを巡回する。Python の `run_news_feeds`。
 ///
 /// `snapshot` はいまの設定（ギルドごとに取り直す。Python もギルドごとに読む）。`handles` が偽のギルドは
 /// 飛ばす（`BOT_ONLY_GUILD_ID`）。`now` は巡回の始めの時刻（UNIX 秒。全フィードに同じ値を書く）。
-pub async fn run_news_feeds<O, S, H>(news: &News, outlet: &O, snapshot: S, handles: H, now: f64)
+pub async fn run_news_feeds<O, S, H>(
+    news: &News,
+    outlet: &O,
+    snapshot: S,
+    handles: H,
+    now: f64,
+) -> Round
 where
     O: Outlet,
     S: Fn() -> Arc<Settings> + Sync,
@@ -816,6 +922,7 @@ where
         .keys()
         .filter_map(|k| k.parse().ok())
         .collect();
+    let mut fetched_any = false;
     for guild_id in guild_ids {
         if !handles(guild_id) {
             continue;
@@ -847,7 +954,17 @@ where
             if !outlet.is_text_channel(guild_id, feed.channel_id) {
                 continue;
             }
-            let articles = news.fetch_articles(&feed.query).await;
+            // 同じ相手（Google News）へ続けて取りに行かないよう、2 つ目からは間を空ける。
+            if fetched_any && !news.config.fetch_spacing.is_zero() {
+                tokio::time::sleep(news.config.fetch_spacing).await;
+            }
+            fetched_any = true;
+            let articles = match news.fetch(&feed.query).await {
+                Fetched::Articles(articles) => articles,
+                // 回数の制限: この回はここで打ち切る（残りのフィードも同じ相手なので、続けると制限が延びる）。
+                // 時刻を書かないので、このフィードと残りは次の巡回（5 分後）に番が来る。
+                Fetched::Throttled => return Round::Throttled,
+            };
             let mut seen = feed.seen;
             for article in articles_to_send(&articles, &seen) {
                 let summary = news.summarize(article).await;
@@ -863,6 +980,7 @@ where
             outlet.save_state(guild_id, feed_id, now, &seen).await;
         }
     }
+    Round::Done
 }
 
 /// 本物の Discord と設定への出口。
@@ -966,8 +1084,28 @@ mod tests {
             v
         };
         let due = |v: &Value, now: f64| matches!(feed_turn(v, now), FeedTurn::Due(_));
-        assert!(!due(&feed(json!({})), 1000.0 + 1799.9));
-        assert!(due(&feed(json!({})), 1000.0 + 1800.0));
+        // 区切り（ここでは 60 分。interval 30 は下限の 60 分に上がる）の 100 秒後に取ったら、次の区切りまでは番が来ない。
+        let b = 3600.0 * 30.0 - SLOT_UTC_OFFSET_SECONDS; // 区切りちょうどの時刻
+        let at = |last: f64| feed(json!({"last_run": last}));
+        assert!(!due(&at(b + 100.0), b + 3599.9));
+        assert!(due(&at(b + 100.0), b + 3600.0));
+        // 19:39（日本時間）に取ったら、次は 20:00（60 分）。20:39 まで待たない。
+        let hourly = |last: f64| feed(json!({"interval": 60, "last_run": last}));
+        let jst = |h: f64, m: f64| (h * 3600.0 + m * 60.0) - SLOT_UTC_OFFSET_SECONDS + 86400.0;
+        assert!(!due(&hourly(jst(19.0, 39.0)), jst(19.0, 59.0) + 59.9));
+        assert!(due(&hourly(jst(19.0, 39.0)), jst(20.0, 0.0)));
+        // 止まっていて区切りを飛ばしたら、動いた最初の巡回で取る。
+        assert!(due(&hourly(jst(17.0, 0.0)), jst(19.0, 39.0)));
+        // 60 分より短い（0 以下も）は 60 分として回す。
+        let short = |iv: Value, last: f64| feed(json!({"interval": iv, "last_run": last}));
+        assert!(!due(&short(json!(30), jst(19.0, 39.0)), jst(19.0, 59.0)));
+        assert!(due(&short(json!(30), jst(19.0, 39.0)), jst(20.0, 0.0)));
+        assert!(!due(&short(json!(0), jst(19.0, 39.0)), jst(19.0, 40.0)));
+        assert!(!due(&short(json!(-5), jst(19.0, 39.0)), jst(19.0, 40.0)));
+        // 1440 分は日本時間の 0 時。
+        let daily = |last: f64| feed(json!({"interval": 1440, "last_run": last}));
+        assert!(!due(&daily(jst(0.0, 5.0)), jst(23.0, 59.0)));
+        assert!(due(&daily(jst(23.0, 59.0)), jst(24.0, 0.0)));
         // interval の既定は 60 分、last_run の既定は 0。
         assert_eq!(
             feed_turn(&json!({"channel_id": 5, "query": "q"}), 3599.0),
@@ -976,8 +1114,8 @@ mod tests {
         assert!(due(&json!({"channel_id": 5, "query": "q"}), 3600.0));
         // 文字列の数も読む（Python の int()・float()）。
         assert!(due(
-            &feed(json!({"interval": "1", "last_run": "940", "channel_id": " 5 "})),
-            1000.0
+            &feed(json!({"interval": "90", "last_run": "940", "channel_id": " 5 "})),
+            940.0 + 5400.0
         ));
         // 番でなければ、壊れたチャンネルも読まない。
         assert_eq!(
@@ -1264,7 +1402,7 @@ mod tests {
         assert_eq!(c.summary_model, "other/model");
         assert_eq!(
             (INTERVAL, MAX_PER_RUN, SEEN_KEEP),
-            (Duration::from_secs(300), 5, 300)
+            (Duration::from_secs(60), 5, 300)
         );
         assert_eq!(
             (DESC_MAX_CHARS, SUMMARY_MAX_CHARS, BLUE),

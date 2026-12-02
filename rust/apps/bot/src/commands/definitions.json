@@ -502,7 +502,7 @@
       "type": 3
      },
      {
-      "description": "チェック間隔（分、最小5）",
+      "description": "チェック間隔（分、最小60）",
       "name": "interval",
       "required": false,
       "type": 4

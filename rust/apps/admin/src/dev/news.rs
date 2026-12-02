@@ -39,7 +39,7 @@ pub const SUMMARY_MAX_CHARS: usize = 400;
 /// RSS を取るときの待ち時間（`aiohttp.ClientTimeout(total=15)`）。
 pub const FETCH_TIMEOUT: Duration = Duration::from_secs(15);
 /// RSS を取るときに名乗る名前（`_HEADERS`）。
-pub const USER_AGENT: &str = "Mozilla/5.0 (compatible; DiscordBot/1.0)";
+pub const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 /// Google News の場所。
 pub const RSS_BASE: &str = "https://news.google.com";
 /// Groq の用途の名前（`_GROQ_BUCKET`）。
@@ -556,7 +556,7 @@ mod tests {
             "pub const DESC_MAX_CHARS: usize = 300;",
             "pub const SUMMARY_MAX_CHARS: usize = 400;",
             "pub const FETCH_TIMEOUT: Duration = Duration::from_secs(15);",
-            "pub const USER_AGENT: &str = \"Mozilla/5.0 (compatible; DiscordBot/1.0)\";",
+            "pub const USER_AGENT: &str = \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36\";",
             "pub const BUCKET: &str = \"news_summary\";",
             "pub const SUMMARY_TIMEOUT: Duration = Duration::from_secs(20);",
             "pub const DEFAULT_SUMMARY_MODEL: &str = \"openai/gpt-oss-120b\";",
