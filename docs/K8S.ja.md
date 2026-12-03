@@ -820,11 +820,20 @@ kubectl -n sycs get endpointslices -l kubernetes.io/service-name=postgres -o wid
 
 ### 12.4 移したあと
 
-- **片付け**（別の PR。確かめが済んでから）: StatefulSet の `postgres`・Service の `postgres-legacy`・PVC
-  `data-postgres-0` を消す。バックアップ（`postgres-backup`）の取り先を複製（Service の `sycs-pg-r`）に変える
+**本番は 2026-12-03 15:33〜15:35 に切り替えた**（#136。アプリが止まったのは約 1.5 分。本体 `sycs-pg-1`〔k3s-03〕・
+複製 `sycs-pg-2`〔k3s-01〕。前と新の表の数・行の数が一致）。
+
+- **片付け**（別の PR。数日〜1 週間おいてから）: StatefulSet の `postgres`・Service の `postgres-legacy`・PVC
+  `data-postgres-0` を消す。**同じ PR で `postgres-cnpg.yaml` の `bootstrap` から `import` と `externalClusters` を外す**
+  （前の Postgres が無いと、Cluster を作り直したときの import が落ちる。作り直しは 12.7 の 3.）。initdb が作った
+  空の DB `app` も消してよい
+- **バックアップ**（`postgres-backup`）は、今までどおり Service の `postgres`（本体）から取る。複製から取らないのは、
+  取ったあとに結果を `sycs_runtime` の表 `backup_run` へ書くため（複製は読むだけ）。DB は小さい（2026-12-03 に 59MB）
+  ので、本体への負荷は気にしなくてよい。バックアップのイメージ（postgres:16-alpine）の pg_dump は、本体と同じか
+  新しい minor であること（古いと 12.6 の `pg_attver` と同じことが起きうる）
 - **パスワード**: Secret の `sycs-postgres-app` を変えると、operator が `metal_user` のパスワードを変える。アプリが
   読む `sycs-postgres` と同じ値に保つこと（片方だけ変えると、つながらなくなる）
-- **版**: 前の Postgres（compose も）を上げるときは、`imageName` も同じか新しい minor に上げる
+- **版**: 前の Postgres（compose も）とバックアップのイメージを上げるときは、`imageName` も同じか新しい minor に上げる
 
 ### 12.5 あわせて（クラスターの DNS）
 
@@ -855,3 +864,50 @@ Service を切り替えると同時に写す形で、14:34 に切り替えた。
 ほかに分かったこと: Portainer は server-side apply なので、`kubectl apply`（client-side）や `kubectl patch` で
 書いた項目の持ち主が残ると、マニフェストから消しても消えない（12.1 の 4.）。また、写すのと切り替えるのを同時に
 すると、写しが落ちたときにアプリが止まる。今は 12.2（止めずに試す）と 12.3（切り替える）に分けた。
+
+### 12.7 戻す（2 台になってから）
+
+止まり方ごとに、何が起きて、人が何をするかです。
+
+1. **1 台（本体か複製）か、そのノード・ホストが止まった**: 人は何もしなくてよい。本体が止まれば複製が本体に上がる
+   （本番で試して、入れ替わりまで約 2 秒、2 台が揃うまで約 13 秒。2026-12-03）。止まったほうが戻れば、複製として
+   追いつく。止まっている間は 1 台で動く（その間にもう 1 台も止まると、DB が止まる）。
+2. **1 台のディスク（ノード）が戻らない**: 消えたほうの Pod と PVC を消すと、operator が作り直して本体から写す。
+   作り直す先は名札 `sycs-voldemort/db=true` のノードなので、残りのノードに付けてから消す:
+
+   ```
+   kubectl label node k3s-02 sycs-voldemort/db=true          # 例: k3s-01 が戻らないとき、代わりに k3s-02
+   kubectl -n sycs get pods,pvc -l cnpg.io/cluster=sycs-pg -o wide
+   kubectl -n sycs delete pvc <消えたほうの PVC> && kubectl -n sycs delete pod <消えたほうの Pod>
+   ```
+
+   名札を付けた k3s-02 にはバックアップ（`postgres-backup`）もいるので、ディスクの空きを見ること（2.4）。
+3. **2 台とも失った・中身を前の状態に戻したい**（誤って消した、など）: 毎日のダンプ（バックアップのノードの PVC
+   `postgres-backups`）から戻す。手順は [BACKUP.ja.md](BACKUP.ja.md) の 3.1 で、`docker compose` を次のように読み替える:
+   - 書く側を止める: `kubectl -n sycs scale deploy/sycs-voldemort-bot deploy/sycs-voldemort-admin
+     deploy/sycs-voldemort-web deploy/sycs-voldemort-cdn --replicas=0`
+   - 戻す: `kubectl -n sycs exec deploy/postgres-backup -- sh -c '…'`（中身は 3.1 と同じ。`-h postgres` は本体を指す）
+   - 2 台とも失って Cluster から作り直すときは、先に `kubectl -n sycs delete cluster sycs-pg` → 反映で作り直す
+     （片付けの前は前の Postgres から import される。片付けのあとは空の DB ができる）→ 3 つの DB を
+     `createdb` してから 3.1 で戻す
+4. **戻せるかの確かめ**（復元のリハーサル。BACKUP.ja.md の 4. を k8s で）: 最新のダンプを、使い捨ての DB
+   `restore_test` へ戻して行の数を比べ、消す。本番の DB には触らない（本体に `restore_test` を作って消すだけ）:
+
+   ```
+   kubectl -n sycs exec deploy/postgres-backup -- sh -c '
+     set -eu
+     export PGPASSWORD="$(cat /shared/postgres_password)"
+     for db in metal_prices sycs_runtime user_state_audit; do
+       LATEST="$(ls -t /backups/$db-*.dump | head -n 1)"
+       echo "== $db: $LATEST"
+       dropdb -h postgres -U metal_user --if-exists restore_test
+       createdb -h postgres -U metal_user restore_test
+       pg_restore -h postgres -U metal_user -d restore_test --no-owner "$LATEST"
+       for d in "$db" restore_test; do
+         psql -h postgres -U metal_user -d "$d" -Atc "select '"'"'$d'"'"', count(*) from information_schema.tables where table_schema='"'"'public'"'"'"
+       done
+     done
+     dropdb -h postgres -U metal_user --if-exists restore_test'
+   ```
+
+   ダンプは毎日 4 時（JST）に取る。ダンプを取った時刻のあとに増えた行のぶんだけ、本番が多いのは正しい。
