@@ -78,8 +78,7 @@ jobs:
             echo "::group::$dir"
             kustomize build "$dir" > "$RUNNER_TEMP/rendered.yaml"
             grep -c '^kind: ' "$RUNNER_TEMP/rendered.yaml" || true
-            # CloudNativePG の Cluster は k8s の標準の形に無い（CRD）ので飛ばす。中身は tests/test_k8s_manifests.py が見る。
-            kubeconform -strict -summary -skip Cluster -kubernetes-version "$KUBERNETES_VERSION" "$RUNNER_TEMP/rendered.yaml"
+            kubeconform -strict -summary -kubernetes-version "$KUBERNETES_VERSION" "$RUNNER_TEMP/rendered.yaml"
             echo "::endgroup::"
           done
           # overlay が無くなっていたら（道を変えたのに、ここを直し忘れた）、何も確かめずに通ってしまうので落とす。
@@ -139,7 +138,7 @@ jobs:
             "https://github.com/yannh/kubeconform/releases/download/v${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz"
           echo "${KUBECONFORM_SHA256}  kubeconform.tar.gz" | sha256sum --check -
           tar -xzf kubeconform.tar.gz -C "$RUNNER_TEMP/k8s-tools" kubeconform
-          kubeconform -strict -summary -skip Cluster -kubernetes-version "$KUBERNETES_VERSION" "$RUNNER_TEMP/$FILE"
+          kubeconform -strict -summary -kubernetes-version "$KUBERNETES_VERSION" "$RUNNER_TEMP/$FILE"
 
       - name: Show what would change
         run: |

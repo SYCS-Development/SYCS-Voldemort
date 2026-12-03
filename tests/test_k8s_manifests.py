@@ -436,50 +436,6 @@ class RolloutTests(unittest.TestCase):
         self.assertIn("storageClassName: local-path", manifest("postgres"))
         self.assertIn("storageClassName: local-path", manifest("postgres-backup"))
 
-    def test_postgres_runs_as_two_instances_with_failover(self):
-        """本番の Postgres は CloudNativePG の 2 台（別々のノード・非同期）。アプリの postgres は本体を指す。"""
-        text = read(PROD / "postgres-cnpg.yaml")
-        for want in (
-            "kind: Cluster\nmetadata:\n  name: sycs-pg\n",
-            "  instances: 2\n",
-            "  imageName: ghcr.io/cloudnative-pg/postgresql:16\n",
-            "    enablePodAntiAffinity: true\n    podAntiAffinityType: required\n",
-            '    nodeSelector:\n      sycs-voldemort/db: "true"\n',
-            "    storageClass: local-path\n",
-            "      - name: metal_user\n        ensure: present\n        login: true\n        superuser: true\n",
-            "          name: sycs-postgres-app\n",
-            "        type: monolith\n",
-            "          externalCluster: legacy\n",
-            "        host: postgres-legacy\n",
-        ):
-            with self.subTest(want=want):
-                self.assertIn(want, text)
-        # 同期の複製（2 台で待つと、複製が止まったら書き込みも止まる）にしない。
-        self.assertNotIn("minSyncReplicas", text)
-        self.assertNotIn("synchronous", text)
-        # 写す DB は、compose と ensure-databases.sh が作る 3 つ全部。
-        for db in ("metal_prices", "sycs_runtime", "user_state_audit"):
-            with self.subTest(db=db):
-                self.assertIn(f"          - {db}\n", text)
-        kust = read(PROD / "kustomization.yaml")
-        self.assertIn("  - postgres-cnpg.yaml\n", kust)
-        self.assertIn(
-            "      kind: Service\n      name: postgres\n    patch: |-\n"
-            "      - op: replace\n        path: /spec/selector\n"
-            "        value:\n          cnpg.io/cluster: sycs-pg\n          cnpg.io/instanceRole: primary\n",
-            kust,
-        )
-        # 前の Postgres への道は、前の Pod の名札を指す。
-        self.assertIn("  name: postgres-legacy\n", text)
-        self.assertIn("  selector:\n    app.kubernetes.io/name: postgres\n", text)
-        # 手順書に、入れる前の 3 つ（operator・Secret・名札）と、移し方・戻し方がある。
-        doc = read(DOC)
-        for want in ("## 12. Postgres を 2 台にする", "sycs-postgres-app", "sycs-voldemort/db=true", "postgres-legacy"):
-            with self.subTest(doc=want):
-                self.assertIn(want, doc)
-        # CI は Cluster（CRD）だけを形の確かめから外す。
-        self.assertEqual(read(ROOT / ".github/workflows/k8s.yml").count("-skip Cluster"), 2)
-
     def test_single_movable_pods_leave_a_dead_node_in_30_seconds(self):
         """1 つしかなく、どのノードでも動けるもの（Valkey・warp-proxy・Statuspage への報告）は 30 秒で移る。
 
@@ -588,8 +544,7 @@ class CiTests(unittest.TestCase):
             self.assertRegex(workflow, rf'{name}_VERSION: "\d+\.\d+\.\d+"')
             self.assertRegex(workflow, rf'{name}_SHA256: "[0-9a-f]{{64}}"')
         self.assertEqual(workflow.count("sha256sum -c -"), 2)
-        # CloudNativePG の Cluster（CRD）だけを飛ばす。ほかは -strict のまま。
-        self.assertIn('kubeconform -strict -summary -skip Cluster -kubernetes-version "$KUBERNETES_VERSION"', workflow)
+        self.assertIn('kubeconform -strict -summary -kubernetes-version "$KUBERNETES_VERSION"', workflow)
         version = re.search(r'KUBERNETES_VERSION: "(\d+\.\d+\.\d+)"', workflow)
         assert version is not None
         self.assertIn(f"INSTALL_K3S_VERSION=v{version.group(1)}+k3s1", read(DOC))
