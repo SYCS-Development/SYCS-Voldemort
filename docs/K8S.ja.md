@@ -722,6 +722,31 @@ PR を merge すると、GitOps（10.）がすぐに Cluster を apply します
 
    ディスクは足ります（2026-12-03 に測った値: DB は全部で 59MB、各ノードの空きは 24GB ほど）。
 
+4. **資源の持ち主を Portainer だけにする**（2026-12-03 に分かったこと）。sycs の資源の多くは、最初に `kubectl apply`
+   （client-side）で作ったので、`metadata.managedFields` に `kubectl-client-side-apply` が持ち主として残っている。
+   Portainer は server-side apply（持ち主 `portainer`）なので、**マニフェストから消した項目でも、ほかの持ち主が
+   いると消さない**（#132 で Valkey の `nodeSelector` が残ったのはこれ）。このままだと #133 の Service `postgres` の
+   `selector` は「前の名札 ＋ 新しい名札」の和になり、どの Pod にも当たらず、アプリが DB につながらない。
+   先に `kubectl-client-side-apply` の持ち主の記録を外す（中身は変わらない。まず 1 つで試す）:
+
+   ```
+   strip() {  # $1 = 資源（例: deploy/valkey）
+     i=$(kubectl -n sycs get "$1" --show-managed-fields -o json        | jq '[.metadata.managedFields[].manager] | index("kubectl-client-side-apply")')
+     [ "$i" = null ] || kubectl -n sycs patch "$1" --type=json        -p "[{\"op\":\"remove\",\"path\":\"/metadata/managedFields/$i\"}]"
+   }
+   strip deploy/valkey            # 1 つで試し、--show-managed-fields で portainer だけ（と状態の持ち主）になったか見る
+   for r in $(kubectl -n sycs get deploy,sts,svc,cm -o name); do strip "$r"; done
+   ```
+
+   外したあと、**持ち主のいない項目は次の反映でも消えない**ので、もうマニフェストに無いもの（#132 で外した Valkey の
+   `nodeSelector`）は一度だけ手で消す:
+
+   ```
+   kubectl -n sycs patch deploy/valkey --type=json -p '[{"op":"remove","path":"/spec/template/spec/nodeSelector"}]'
+   ```
+
+   これより後に作った資源（Portainer が初めから作ったもの）は Portainer だけが持ち主なので、手当ては要らない。
+
 ### 12.2 移す（数分止まる）
 
 1. **書く側を止める**（古い Postgres へつなぎっぱなしの接続から書かれると、その分が移らない）:
@@ -746,6 +771,16 @@ PR を merge すると、GitOps（10.）がすぐに Cluster を apply します
    ```
 
    `Cluster in healthy state`・`INSTANCES 2`・`READY 2`、Pod が k3s-01 と k3s-03 に 1 つずつ。
+   Service の `postgres` の行き先が新しい本体だけになっていること（前の名札が残っていない。12.1 の 4.）:
+
+   ```
+   kubectl -n sycs get svc postgres -o jsonpath='{.spec.selector}'; echo
+   kubectl -n sycs get endpointslices -l kubernetes.io/service-name=postgres -o wide
+   ```
+
+   `{"cnpg.io/cluster":"sycs-pg","cnpg.io/instanceRole":"primary"}` だけで、行き先が本体の Pod 1 つ。前の名札
+   `app.kubernetes.io/name` が残っていたら、`kubectl -n sycs patch svc postgres --type=json -p
+   '[{"op":"remove","path":"/spec/selector/app.kubernetes.io~1name"}]'` で外す。
 
 4. **中身を見比べる**（前と新しいほうで、表ごとの行の数が同じか）:
 
