@@ -19,6 +19,7 @@
 **Postgres は 1 つのノードに固定**し、自動では切り替えません。Postgres のノードが止まっている間は、Bot も
 止まります（担当を確かめられないので、二重につながない側に倒してある。[DESIGN.ja.md](DESIGN.ja.md) の 4.5）。
 Valkey は固定しません（ディスクに何も書かないため）。ノードが止まると、1 分ほどで別のノードで起き直します（2.3）。
+**本番は Postgres を 2 台（自動の切り替えあり）に移す手順を 12. に書いた。**
 
 ---
 
@@ -667,3 +668,160 @@ restart。2 つ並んでいるものは 1 つずつ入れ替わるので、外�
 
 `--auto-reload-all=true` なので、注釈の無い Deployment・StatefulSet は全部が対象です。新しく 1 つしかないもの
 （入れ替わると止まるもの）を足すときは、上と同じ注釈を付けること。
+
+---
+
+## 12. Postgres を 2 台にする（CloudNativePG）
+
+前の形（1. の表）は Postgres が 1 つだけで、そのノード（k3s-01）か、その下のホスト（pve-01）が止まると全部が止まり、
+戻すのは pg_dump か PBS から手で、でした。これを [CloudNativePG](https://cloudnative-pg.io/)（Postgres を k8s で
+動かす operator）の **2 台**にします（`deploy/k8s/overlays/prod/postgres-cnpg.yaml`）。
+
+| 項目 | 中身 |
+|---|---|
+| 台数・置き場 | 本体と複製の 2 つ。名札 `sycs-voldemort/db=true` のノードに 1 つずつ（本番は k3s-01 と k3s-03。バックアップの k3s-02 には置かない） |
+| 複製の送り方 | **非同期**。2 台で「複製に届くまで待つ」にすると、複製が止まったときに書き込みも止まるため。本体が急に止まると、最後の数秒の書き込みは失いうる |
+| 切り替え | 本体が止まると、複製が自動で本体に上がる（30 秒〜1 分ほど）。Service の `postgres` は本体を指し続ける（名札 `cnpg.io/instanceRole=primary` で選ぶ） |
+| アプリ | 今までどおり `POSTGRES_HOST=postgres`・`metal_user`。何も変えない。切り替わると一度接続が切れ、つなぎ直す（Bot の担当・Web の定期の仕事の担当は選び直す） |
+| 前の Postgres | StatefulSet の `postgres` は、移したあとの確かめが済むまで残す（Service の `postgres-legacy`）。片付けは別の PR |
+| compose | 変えない（1 つの postgres のまま） |
+
+### 12.1 入れる前に（本番で一度だけ。PR を merge する前に）
+
+PR を merge すると、GitOps（10.）がすぐに Cluster を apply します。**operator が無いとスタックごと apply に失敗する**
+ので、先に 1.〜3. を済ませます。
+
+1. **operator を入れる。** [リリースのページ](https://github.com/cloudnative-pg/cloudnative-pg/releases)で 1.x の
+   いちばん新しい安定版を選び、版を決めて入れる（入れた版をこの節に書き足す）。
+   **本番に入れた版: v1.30.2**（2026-12-03。`cnpg-1.30.2.yaml` の sha256 `ea4cc355…bc68c`。operator は 1 つで、
+   切り替えはこの operator が行う。operator のノードが止まっても DB は動き続け、operator は別のノードで起き直す）:
+
+   ```
+   kubectl apply --server-side -f \
+     https://github.com/cloudnative-pg/cloudnative-pg/releases/download/v<版>/cnpg-<版>.yaml
+   kubectl -n cnpg-system rollout status deploy/cnpg-controller-manager
+   kubectl get crd clusters.postgresql.cnpg.io
+   ```
+
+2. **Secret `sycs-postgres-app` を作る**（アプリがつなぐ `metal_user` のパスワード。値は今の `sycs-postgres` と同じ。
+   画面には出さない）:
+
+   ```
+   kubectl -n sycs create secret generic sycs-postgres-app --type=kubernetes.io/basic-auth \
+     --from-literal=username=metal_user \
+     --from-literal=password="$(kubectl -n sycs get secret sycs-postgres -o jsonpath='{.data.postgres_password}' | base64 -d)"
+   kubectl -n sycs annotate secret sycs-postgres-app reloader.stakater.com/ignore=true
+   ```
+
+3. **名札を付ける**（本体と複製を置く 2 台）:
+
+   ```
+   kubectl label node k3s-01 sycs-voldemort/db=true
+   kubectl label node k3s-03 sycs-voldemort/db=true
+   ```
+
+   ディスクは足ります（2026-12-03 に測った値: DB は全部で 59MB、各ノードの空きは 24GB ほど）。
+
+4. **資源の持ち主を Portainer だけにする**（2026-12-03 に分かったこと）。sycs の資源の多くは、最初に `kubectl apply`
+   （client-side）で作ったので、`metadata.managedFields` に `kubectl-client-side-apply` が持ち主として残っている。
+   Portainer は server-side apply（持ち主 `portainer`）なので、**マニフェストから消した項目でも、ほかの持ち主が
+   いると消さない**（#132 で Valkey の `nodeSelector` が残ったのはこれ）。このままだと #133 の Service `postgres` の
+   `selector` は「前の名札 ＋ 新しい名札」の和になり、どの Pod にも当たらず、アプリが DB につながらない。
+   先に `kubectl-client-side-apply` の持ち主の記録を外す（中身は変わらない。まず 1 つで試す）:
+
+   ```
+   strip() {  # $1 = 資源（例: deploy/valkey）
+     i=$(kubectl -n sycs get "$1" --show-managed-fields -o json        | jq '[.metadata.managedFields[].manager] | index("kubectl-client-side-apply")')
+     [ "$i" = null ] || kubectl -n sycs patch "$1" --type=json        -p "[{\"op\":\"remove\",\"path\":\"/metadata/managedFields/$i\"}]"
+   }
+   strip deploy/valkey            # 1 つで試し、--show-managed-fields で portainer だけ（と状態の持ち主）になったか見る
+   for r in $(kubectl -n sycs get deploy,sts,svc,cm -o name); do strip "$r"; done
+   ```
+
+   外したあと、**持ち主のいない項目は次の反映でも消えない**ので、もうマニフェストに無いもの（#132 で外した Valkey の
+   `nodeSelector`）は一度だけ手で消す:
+
+   ```
+   kubectl -n sycs patch deploy/valkey --type=json -p '[{"op":"remove","path":"/spec/template/spec/nodeSelector"}]'
+   ```
+
+   これより後に作った資源（Portainer が初めから作ったもの）は Portainer だけが持ち主なので、手当ては要らない。
+
+### 12.2 移す（数分止まる）
+
+1. **書く側を止める**（古い Postgres へつなぎっぱなしの接続から書かれると、その分が移らない）:
+
+   ```
+   kubectl -n sycs scale deploy/sycs-voldemort-bot deploy/sycs-voldemort-admin deploy/sycs-voldemort-web \
+     deploy/sycs-voldemort-cdn --replicas=0
+   ```
+
+2. **PR を merge する。** CI が deploy/prod を作り、Portainer が 5 分以内に apply する（急ぐなら Portainer で
+   スタックを再デプロイ）。このとき:
+   - Cluster `sycs-pg` が作られ、1 台目が `postgres-legacy`（前の Postgres）から 3 つの DB と `metal_user` を写す
+     （pg_dump。DB が小さいので 1 分ほど）。続けて 2 台目（複製）ができる
+   - Service の `postgres` は新しい本体を指す。本体ができるまでは行き先が無く、アプリは待つ
+   - アプリの台数はマニフェストの 2 に戻る（1. で 0 にしたものも戻る）
+
+3. **できたかを見る:**
+
+   ```
+   kubectl -n sycs get cluster sycs-pg
+   kubectl -n sycs get pods -l cnpg.io/cluster=sycs-pg -o wide
+   ```
+
+   `Cluster in healthy state`・`INSTANCES 2`・`READY 2`、Pod が k3s-01 と k3s-03 に 1 つずつ。
+   Service の `postgres` の行き先が新しい本体だけになっていること（前の名札が残っていない。12.1 の 4.）:
+
+   ```
+   kubectl -n sycs get svc postgres -o jsonpath='{.spec.selector}'; echo
+   kubectl -n sycs get endpointslices -l kubernetes.io/service-name=postgres -o wide
+   ```
+
+   `{"cnpg.io/cluster":"sycs-pg","cnpg.io/instanceRole":"primary"}` だけで、行き先が本体の Pod 1 つ。前の名札
+   `app.kubernetes.io/name` が残っていたら、`kubectl -n sycs patch svc postgres --type=json -p
+   '[{"op":"remove","path":"/spec/selector/app.kubernetes.io~1name"}]'` で外す。
+
+4. **中身を見比べる**（前と新しいほうで、表ごとの行の数が同じか）:
+
+   ```
+   for db in metal_prices sycs_runtime user_state_audit; do
+     for host in postgres-legacy postgres; do
+       kubectl -n sycs exec deploy/postgres-backup -- sh -c \
+         "PGPASSWORD=\$(cat /shared/postgres_password) psql -h $host -U metal_user -d $db -Atc \
+         \"select '$host', sum(n_live_tup) from pg_stat_user_tables\""
+     done
+   done
+   ```
+
+   （`n_live_tup` は見積もりなので、少しの違いは `ANALYZE` のあとで見直す。大きく違えば 12.3 で戻す）
+
+5. **アプリを見る:** Bot がオンライン、管理画面にログインできる、`/metrics` の `sycs_up` が全部 1（7. の表）。
+
+### 12.3 戻す（前の Postgres が残っている間だけ）
+
+merge を取り消す（`git revert` を main に入れる）と、Service の `postgres` が前の Postgres に戻ります。**移したあとに
+新しいほうへ書いた分は戻りません**（要るなら、戻す前に新しいほうから pg_dump を取る）。Cluster は残るので、
+要らなければ `kubectl -n sycs delete cluster sycs-pg`（PVC も消える）。
+
+### 12.4 移したあと
+
+- **切り替えを一度試す**（人が見ている時間に）: `kubectl -n sycs delete pod <本体の Pod>` で本体を消し、30 秒〜1 分で
+  もう 1 つが本体に上がり（`kubectl -n sycs get cluster sycs-pg` の `PRIMARY` が変わる）、アプリがつなぎ直すこと。
+  消した Pod は複製として戻る
+- **片付け**（別の PR。確かめが済んでから）: StatefulSet の `postgres`・Service の `postgres-legacy`・PVC
+  `data-postgres-0` を消す。バックアップ（`postgres-backup`）の取り先を複製（Service の `sycs-pg-r`）に変える
+- **パスワード**: Secret の `sycs-postgres-app` を変えると、operator が `metal_user` のパスワードを変える。アプリが
+  読む `sycs-postgres` と同じ値に保つこと（片方だけ変えると、つながらなくなる）
+
+### 12.5 あわせて（クラスターの DNS）
+
+k3s の CoreDNS は 1 つだけで、k3s-01 に載っています（2026-12-03 に確認）。k3s-01 が止まると、別のノードで起き直す
+まで（既定で 5 分あまり）**どのアプリも名前（`postgres` など）を引けません**。2 つにしておきます:
+
+```
+kubectl -n kube-system scale deploy/coredns --replicas=2
+kubectl -n kube-system get pods -l k8s-app=kube-dns -o wide
+```
+
+（2 つが別々のノードに載ること。k3s を起こし直したあとも 2 つのままかを一度確かめる）
