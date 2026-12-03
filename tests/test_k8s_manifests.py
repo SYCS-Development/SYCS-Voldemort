@@ -474,8 +474,15 @@ class RolloutTests(unittest.TestCase):
         self.assertIn("  selector:\n    app.kubernetes.io/name: postgres\n", text)
         # 手順書に、入れる前の 3 つ（operator・Secret・名札）と、移し方・戻し方がある。
         doc = read(DOC)
-        for want in ("## 12. Postgres を 2 台にする", "sycs-postgres-app", "sycs-voldemort/db=true", "postgres-legacy",
-                     "pg_attver", "### 12.2 試す", "### 12.3 切り替える"):
+        for want in (
+            "## 12. Postgres を 2 台にする",
+            "sycs-postgres-app",
+            "sycs-voldemort/db=true",
+            "postgres-legacy",
+            "pg_attver",
+            "### 12.2 試す",
+            "### 12.3 切り替える",
+        ):
             with self.subTest(doc=want):
                 self.assertIn(want, doc)
         # CI は Cluster（CRD）だけを形の確かめから外す。
