@@ -588,7 +588,8 @@ class CiTests(unittest.TestCase):
             self.assertRegex(workflow, rf'{name}_VERSION: "\d+\.\d+\.\d+"')
             self.assertRegex(workflow, rf'{name}_SHA256: "[0-9a-f]{{64}}"')
         self.assertEqual(workflow.count("sha256sum -c -"), 2)
-        self.assertIn('kubeconform -strict -summary -kubernetes-version "$KUBERNETES_VERSION"', workflow)
+        # CloudNativePG の Cluster（CRD）だけを飛ばす。ほかは -strict のまま。
+        self.assertIn('kubeconform -strict -summary -skip Cluster -kubernetes-version "$KUBERNETES_VERSION"', workflow)
         version = re.search(r'KUBERNETES_VERSION: "(\d+\.\d+\.\d+)"', workflow)
         assert version is not None
         self.assertIn(f"INSTALL_K3S_VERSION=v{version.group(1)}+k3s1", read(DOC))
