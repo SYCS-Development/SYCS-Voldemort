@@ -1,5 +1,5 @@
-# source: 0c1104fe0c5e907ea8b3d4e7bc1a25bd3014dfb2
-# 自動で作ったもの（.github/workflows/k8s.yml の render）。手で直さない。元は deploy/k8s/overlays/prod-tunnel-cluster（main の 0c1104fe0c5e907ea8b3d4e7bc1a25bd3014dfb2）。
+# source: c1f12fd772b5a046cc242cfca0a04ad2a9d02865
+# 自動で作ったもの（.github/workflows/k8s.yml の render）。手で直さない。元は deploy/k8s/overlays/prod-tunnel-cluster（main の c1f12fd772b5a046cc242cfca0a04ad2a9d02865）。
 # Secret（sycs-postgres・sycs-app・sycs-cloudflared）と ConfigMap の sycs-site は入っていない（手で作る。docs/K8S.ja.md の 3.）。
 apiVersion: v1
 kind: Namespace
@@ -361,22 +361,6 @@ spec:
     port: 5432
     targetPort: postgres
   selector:
-    cnpg.io/cluster: sycs-pg
-    cnpg.io/instanceRole: primary
----
-apiVersion: v1
-kind: Service
-metadata:
-  labels:
-    app.kubernetes.io/name: postgres-legacy
-  name: postgres-legacy
-  namespace: sycs
-spec:
-  ports:
-  - name: postgres
-    port: 5432
-    targetPort: postgres
-  selector:
     app.kubernetes.io/name: postgres
 ---
 apiVersion: v1
@@ -633,7 +617,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-postgres-backup:sha-0c1104fe0c5e907ea8b3d4e7bc1a25bd3014dfb2
+        image: ghcr.io/sycs-development/sycs-voldemort-postgres-backup:sha-c1f12fd772b5a046cc242cfca0a04ad2a9d02865
         imagePullPolicy: Always
         name: postgres-backup
         resources:
@@ -747,7 +731,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-statuspage-report:sha-0c1104fe0c5e907ea8b3d4e7bc1a25bd3014dfb2
+        image: ghcr.io/sycs-development/sycs-voldemort-statuspage-report:sha-c1f12fd772b5a046cc242cfca0a04ad2a9d02865
         imagePullPolicy: Always
         name: statuspage-report
         resources:
@@ -882,7 +866,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-admin-rs:sha-0c1104fe0c5e907ea8b3d4e7bc1a25bd3014dfb2
+        image: ghcr.io/sycs-development/sycs-voldemort-admin-rs:sha-c1f12fd772b5a046cc242cfca0a04ad2a9d02865
         imagePullPolicy: Always
         livenessProbe:
           failureThreshold: 6
@@ -1167,7 +1151,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-cdn-rs:sha-0c1104fe0c5e907ea8b3d4e7bc1a25bd3014dfb2
+        image: ghcr.io/sycs-development/sycs-voldemort-cdn-rs:sha-c1f12fd772b5a046cc242cfca0a04ad2a9d02865
         imagePullPolicy: Always
         livenessProbe:
           failureThreshold: 6
@@ -1274,7 +1258,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-nginx:sha-0c1104fe0c5e907ea8b3d4e7bc1a25bd3014dfb2
+        image: ghcr.io/sycs-development/sycs-voldemort-nginx:sha-c1f12fd772b5a046cc242cfca0a04ad2a9d02865
         imagePullPolicy: Always
         lifecycle:
           preStop:
@@ -1406,7 +1390,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-web-rs:sha-0c1104fe0c5e907ea8b3d4e7bc1a25bd3014dfb2
+        image: ghcr.io/sycs-development/sycs-voldemort-web-rs:sha-c1f12fd772b5a046cc242cfca0a04ad2a9d02865
         imagePullPolicy: Always
         livenessProbe:
           failureThreshold: 6
@@ -1923,63 +1907,3 @@ spec:
   selector:
     matchLabels:
       app.kubernetes.io/name: web
----
-apiVersion: postgresql.cnpg.io/v1
-kind: Cluster
-metadata:
-  name: sycs-pg
-  namespace: sycs
-spec:
-  affinity:
-    enablePodAntiAffinity: true
-    nodeSelector:
-      sycs-voldemort/db: "true"
-    podAntiAffinityType: required
-    topologyKey: kubernetes.io/hostname
-  bootstrap:
-    initdb:
-      import:
-        databases:
-        - metal_prices
-        - sycs_runtime
-        - user_state_audit
-        roles:
-        - metal_user
-        source:
-          externalCluster: legacy
-        type: monolith
-  externalClusters:
-  - connectionParameters:
-      dbname: metal_prices
-      host: postgres-legacy
-      port: "5432"
-      sslmode: disable
-      user: metal_user
-    name: legacy
-    password:
-      key: postgres_password
-      name: sycs-postgres
-  imageName: ghcr.io/cloudnative-pg/postgresql:16
-  instances: 2
-  managed:
-    roles:
-    - ensure: present
-      login: true
-      name: metal_user
-      passwordSecret:
-        name: sycs-postgres-app
-      superuser: true
-  postgresql:
-    parameters:
-      max_connections: "100"
-      timezone: Asia/Tokyo
-  primaryUpdateStrategy: unsupervised
-  resources:
-    limits:
-      memory: 2Gi
-    requests:
-      cpu: 100m
-      memory: 256Mi
-  storage:
-    size: 14Gi
-    storageClass: local-path
