@@ -456,7 +456,10 @@ class RolloutTests(unittest.TestCase):
                     after,
                 )
         # 固定する（PVC がノードのディスクにある）ものには付けない。移っても動けない。
-        moved = r"name: \([^)]*postgres[^)]*\)\n    patch: \|-\n      - op: add\n        path: /spec/template/spec/tolerations"
+        moved = (
+            r"name: \([^)]*postgres[^)]*\)\n    patch: \|-\n"
+            r"      - op: add\n        path: /spec/template/spec/tolerations"
+        )
         self.assertNotRegex(text, moved)
 
     def test_doc_builds_three_servers_and_the_cluster_tunnel(self):
