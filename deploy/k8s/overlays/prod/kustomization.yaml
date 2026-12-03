@@ -13,6 +13,7 @@ resources:
   - ../../base
   - metrics-service.yaml
   - warp-proxy.yaml
+  - postgres-cnpg.yaml
 
 # イメージの版。いまの compose と同じ main（再デプロイのたびに取り直す。imagePullPolicy: Always）。版を決め打ちに
 # するとき・戻すときは newTag を sha-<コミット> にする（compose の *_IMAGE と同じ使い方。docs/UPGRADE.ja.md）。
@@ -132,3 +133,15 @@ patches:
       - op: replace
         path: /spec/resources/requests/storage
         value: 6Gi
+  # アプリがつなぐ postgres を、2 台の Postgres（postgres-cnpg.yaml の Cluster sycs-pg）の本体に向ける。切り替わると
+  # 名札が付け替わり、ここが新しい本体を指す（headless なので名前を引くと本体の Pod の IP が返る）。
+  # 前の 1 つの Postgres へは postgres-legacy で行ける。
+  - target:
+      kind: Service
+      name: postgres
+    patch: |-
+      - op: replace
+        path: /spec/selector
+        value:
+          cnpg.io/cluster: sycs-pg
+          cnpg.io/instanceRole: primary
