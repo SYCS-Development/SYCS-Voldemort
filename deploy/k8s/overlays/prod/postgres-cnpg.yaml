@@ -1,0 +1,103 @@
+# Postgres を 2 台にする（CloudNativePG。docs/K8S.ja.md の 12.）。
+#
+# 本体と複製の 2 つ（名札 sycs-voldemort/db=true の別々のノード。本番は k3s-01 と k3s-03）。本体の変更は複製へ
+# 非同期で送り、本体が止まれば複製が本体に上がる（自動の切り替え）。2 台で「複製に届くまで待つ」にすると、
+# 複製が止まったときに書き込みも止まるので、非同期にした（切り替えの瞬間の数秒の書き込みは失いうる）。
+#
+# 今の段（試す段）では、アプリはまだ前の Postgres（StatefulSet の postgres）につなぐ。このクラスターは作られる
+# ときに一度だけ、postgres-legacy から 3 つの DB を写す（pg_dump）。中身が合うのを確かめてから、別の PR で Service の
+# postgres をこの本体に向ける（docs/K8S.ja.md の 12.3）。compose は今までどおり 1 つの postgres。
+#
+# 2026-12-03 の 1 回目の切り替えは、import で落ちた（12. の「1 回目に落ちたこと」）。直したのは 2 つ:
+#   - イメージを前と同じ 16.16 に固定（16.15 の pg_dump が、16.16 の列の内部の属性 pg_attver を書き出して落ちた）
+#   - metal_user を initdb で先に作る（import の roles では作られず、DB の持ち主の付け替えで落ちた）
+#
+# 使う前に（本番で一度だけ。docs/K8S.ja.md の 12.）:
+#   - CloudNativePG の operator を入れる（無いと Cluster を apply できず、スタックごと失敗する）
+#   - Secret の sycs-postgres-app（kubernetes.io/basic-auth。username=metal_user・password は sycs-postgres と同じ）
+#   - 名札 sycs-voldemort/db=true を 2 つのノードに
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: sycs-pg
+spec:
+  instances: 2
+  # 前の Postgres（postgres:16-alpine。2026-12-03 に 16.16）と同じか新しい minor にすること。古い minor の pg_dump は、
+  # 新しい minor の列の内部の属性（pg_attver）を書き出してしまい、import が落ちる。CloudNativePG の公式イメージの
+  # 16.16（standard・Debian bookworm）を digest で固定する。前の Postgres を上げたら、ここも同じか新しいものに。
+  imageName: ghcr.io/cloudnative-pg/postgresql:16.16-standard-bookworm@sha256:026eb7f7cd4be17d67bc2d4b4a59f5b7e23d65fd94192c42a51663b7a79b7e4f
+  primaryUpdateStrategy: unsupervised
+  postgresql:
+    parameters:
+      timezone: Asia/Tokyo
+      max_connections: "100"
+  # 名札のノードに、1 台に 1 つずつ（同じノードに 2 つ置くと、そのノードが止まったとき両方が消える）。
+  affinity:
+    enablePodAntiAffinity: true
+    podAntiAffinityType: required
+    topologyKey: kubernetes.io/hostname
+    nodeSelector:
+      sycs-voldemort/db: "true"
+  # 1 つあたりの大きさは前の Postgres と同じ目安（kustomization.yaml の PVC の内訳）。local-path はそのノードのディスク。
+  storage:
+    size: 14Gi
+    storageClass: local-path
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 2Gi
+  # アプリがつなぐ利用者。パスワードは前と同じ値（Secret の sycs-postgres-app）。前の DB でスーパーユーザーだったので
+  # 同じにする（admin の initContainer が DB を作るため）。
+  managed:
+    roles:
+      - name: metal_user
+        ensure: present
+        login: true
+        superuser: true
+        passwordSecret:
+          name: sycs-postgres-app
+  bootstrap:
+    initdb:
+      # metal_user を先に作る（パスワードは Secret の sycs-postgres-app）。import の roles では作られなかった
+      # （前の DB を作ったスーパーユーザーのため）。initdb が作る DB の app は使わない（空のまま）。
+      database: app
+      owner: metal_user
+      secret:
+        name: sycs-postgres-app
+      import:
+        type: monolith
+        databases:
+          - metal_prices
+          - sycs_runtime
+          - user_state_audit
+        source:
+          externalCluster: legacy
+  externalClusters:
+    - name: legacy
+      connectionParameters:
+        host: postgres-legacy
+        port: "5432"
+        user: metal_user
+        dbname: metal_prices
+        sslmode: disable
+      password:
+        name: sycs-postgres
+        key: postgres_password
+---
+# 前の 1 つの Postgres（StatefulSet の postgres）への道。上の Cluster が初めに写すときと、移したあとに見比べる
+# ときに使う。確かめが済んで StatefulSet を消すとき、一緒に消す（docs/K8S.ja.md の 12.）。
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-legacy
+  labels:
+    app.kubernetes.io/name: postgres-legacy
+spec:
+  selector:
+    app.kubernetes.io/name: postgres
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres

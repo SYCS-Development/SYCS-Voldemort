@@ -13,6 +13,7 @@ resources:
   - ../../base
   - metrics-service.yaml
   - warp-proxy.yaml
+  - postgres-cnpg.yaml
 
 # イメージの版。いまの compose と同じ main（再デプロイのたびに取り直す。imagePullPolicy: Always）。版を決め打ちに
 # するとき・戻すときは newTag を sha-<コミット> にする（compose の *_IMAGE と同じ使い方。docs/UPGRADE.ja.md）。
