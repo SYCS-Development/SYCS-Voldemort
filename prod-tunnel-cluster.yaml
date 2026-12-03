@@ -1,5 +1,5 @@
-# source: eb1c64d4b57d1bb12da8099ee6a84b6590746d43
-# 自動で作ったもの（.github/workflows/k8s.yml の render）。手で直さない。元は deploy/k8s/overlays/prod-tunnel-cluster（main の eb1c64d4b57d1bb12da8099ee6a84b6590746d43）。
+# source: e639eb6699eaf8068160e104eadee524ae0c2e02
+# 自動で作ったもの（.github/workflows/k8s.yml の render）。手で直さない。元は deploy/k8s/overlays/prod-tunnel-cluster（main の e639eb6699eaf8068160e104eadee524ae0c2e02）。
 # Secret（sycs-postgres・sycs-app・sycs-cloudflared）と ConfigMap の sycs-site は入っていない（手で作る。docs/K8S.ja.md の 3.）。
 apiVersion: v1
 kind: Namespace
@@ -617,7 +617,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-postgres-backup:sha-eb1c64d4b57d1bb12da8099ee6a84b6590746d43
+        image: ghcr.io/sycs-development/sycs-voldemort-postgres-backup:sha-e639eb6699eaf8068160e104eadee524ae0c2e02
         imagePullPolicy: Always
         name: postgres-backup
         resources:
@@ -731,7 +731,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-statuspage-report:sha-eb1c64d4b57d1bb12da8099ee6a84b6590746d43
+        image: ghcr.io/sycs-development/sycs-voldemort-statuspage-report:sha-e639eb6699eaf8068160e104eadee524ae0c2e02
         imagePullPolicy: Always
         name: statuspage-report
         resources:
@@ -757,6 +757,15 @@ spec:
       securityContext:
         seccompProfile:
           type: RuntimeDefault
+      tolerations:
+      - effect: NoExecute
+        key: node.kubernetes.io/not-ready
+        operator: Exists
+        tolerationSeconds: 30
+      - effect: NoExecute
+        key: node.kubernetes.io/unreachable
+        operator: Exists
+        tolerationSeconds: 30
       volumes:
       - emptyDir:
           medium: Memory
@@ -857,7 +866,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-admin-rs:sha-eb1c64d4b57d1bb12da8099ee6a84b6590746d43
+        image: ghcr.io/sycs-development/sycs-voldemort-admin-rs:sha-e639eb6699eaf8068160e104eadee524ae0c2e02
         imagePullPolicy: Always
         livenessProbe:
           failureThreshold: 6
@@ -1142,7 +1151,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-cdn-rs:sha-eb1c64d4b57d1bb12da8099ee6a84b6590746d43
+        image: ghcr.io/sycs-development/sycs-voldemort-cdn-rs:sha-e639eb6699eaf8068160e104eadee524ae0c2e02
         imagePullPolicy: Always
         livenessProbe:
           failureThreshold: 6
@@ -1249,7 +1258,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-nginx:sha-eb1c64d4b57d1bb12da8099ee6a84b6590746d43
+        image: ghcr.io/sycs-development/sycs-voldemort-nginx:sha-e639eb6699eaf8068160e104eadee524ae0c2e02
         imagePullPolicy: Always
         lifecycle:
           preStop:
@@ -1381,7 +1390,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-web-rs:sha-eb1c64d4b57d1bb12da8099ee6a84b6590746d43
+        image: ghcr.io/sycs-development/sycs-voldemort-web-rs:sha-e639eb6699eaf8068160e104eadee524ae0c2e02
         imagePullPolicy: Always
         livenessProbe:
           failureThreshold: 6
@@ -1565,11 +1574,18 @@ spec:
         - mountPath: /tmp
           name: tmp
       enableServiceLinks: false
-      nodeSelector:
-        sycs-voldemort/data: "true"
       securityContext:
         seccompProfile:
           type: RuntimeDefault
+      tolerations:
+      - effect: NoExecute
+        key: node.kubernetes.io/not-ready
+        operator: Exists
+        tolerationSeconds: 30
+      - effect: NoExecute
+        key: node.kubernetes.io/unreachable
+        operator: Exists
+        tolerationSeconds: 30
       volumes:
       - emptyDir:
           sizeLimit: 16Mi
@@ -1654,6 +1670,15 @@ spec:
         runAsUser: 65532
         seccompProfile:
           type: RuntimeDefault
+      tolerations:
+      - effect: NoExecute
+        key: node.kubernetes.io/not-ready
+        operator: Exists
+        tolerationSeconds: 30
+      - effect: NoExecute
+        key: node.kubernetes.io/unreachable
+        operator: Exists
+        tolerationSeconds: 30
       volumes:
       - configMap:
           name: sycs-warp-proxy-96257m9chf
