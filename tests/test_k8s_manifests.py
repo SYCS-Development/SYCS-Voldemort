@@ -437,7 +437,7 @@ class RolloutTests(unittest.TestCase):
         self.assertIn("storageClassName: local-path", manifest("postgres-backup"))
 
     def test_postgres_runs_as_two_instances_with_failover(self):
-        """本番の Postgres は CloudNativePG の 2 台（別々のノード・非同期）。試す段ではアプリはまだ前の Postgres。"""
+        """本番の Postgres は CloudNativePG の 2 台（別々のノード・非同期）。アプリの postgres は本体を指す。"""
         text = read(PROD / "postgres-cnpg.yaml")
         for want in (
             "kind: Cluster\nmetadata:\n  name: sycs-pg\n",
@@ -467,8 +467,13 @@ class RolloutTests(unittest.TestCase):
         self.assertNotIn("        roles:\n", text)
         kust = read(PROD / "kustomization.yaml")
         self.assertIn("  - postgres-cnpg.yaml\n", kust)
-        # 試す段では、Service の postgres はまだ前の Postgres を指す（切り替えは別の PR。docs/K8S.ja.md の 12.3）。
-        self.assertNotIn("cnpg.io/instanceRole: primary", kust)
+        # Service の postgres は本体を指す（selector を丸ごと置き換える。docs/K8S.ja.md の 12.3）。
+        self.assertIn(
+            "      kind: Service\n      name: postgres\n    patch: |-\n"
+            "      - op: replace\n        path: /spec/selector\n"
+            "        value:\n          cnpg.io/cluster: sycs-pg\n          cnpg.io/instanceRole: primary\n",
+            kust,
+        )
         # 前の Postgres への道は、前の Pod の名札を指す。
         self.assertIn("  name: postgres-legacy\n", text)
         self.assertIn("  selector:\n    app.kubernetes.io/name: postgres\n", text)

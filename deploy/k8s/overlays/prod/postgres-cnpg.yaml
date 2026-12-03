@@ -4,9 +4,10 @@
 # 非同期で送り、本体が止まれば複製が本体に上がる（自動の切り替え）。2 台で「複製に届くまで待つ」にすると、
 # 複製が止まったときに書き込みも止まるので、非同期にした（切り替えの瞬間の数秒の書き込みは失いうる）。
 #
-# 今の段（試す段）では、アプリはまだ前の Postgres（StatefulSet の postgres）につなぐ。このクラスターは作られる
-# ときに一度だけ、postgres-legacy から 3 つの DB を写す（pg_dump）。中身が合うのを確かめてから、別の PR で Service の
-# postgres をこの本体に向ける（docs/K8S.ja.md の 12.3）。compose は今までどおり 1 つの postgres。
+# アプリは今までどおり POSTGRES_HOST=postgres・metal_user でつなぐ（kustomization.yaml で Service の postgres を
+# このクラスターの本体に向ける。docs/K8S.ja.md の 12.3）。このクラスターは作られるときに一度だけ、postgres-legacy
+# （前の 1 つの Postgres）から 3 つの DB を写す（pg_dump）。切り替えのときは、止めている間に消して写し直す。
+# compose は今までどおり 1 つの postgres。
 #
 # 2026-12-03 の 1 回目の切り替えは、import で落ちた（12. の「1 回目に落ちたこと」）。直したのは 2 つ:
 #   - イメージを前と同じ 16.16 に固定（16.15 の pg_dump が、16.16 の列の内部の属性 pg_attver を書き出して落ちた）
