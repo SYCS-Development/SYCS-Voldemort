@@ -16,8 +16,9 @@
   （1 日 1 万行の仮定。本番で測って直す。2.4）。ファイルのログは 3 日だけ
 
 どれか 1 台が止まっても、Bot・管理画面・Web・配信・nginx・cloudflared は残りのノードで動き続けます。
-**Postgres と Valkey は 1 つのノードに固定**し、自動では切り替えません。Postgres のノードが止まっている間は、Bot も
+**Postgres は 1 つのノードに固定**し、自動では切り替えません。Postgres のノードが止まっている間は、Bot も
 止まります（担当を確かめられないので、二重につながない側に倒してある。[DESIGN.ja.md](DESIGN.ja.md) の 4.5）。
+Valkey は固定しません（ディスクに何も書かないため）。ノードが止まると、1 分ほどで別のノードで起き直します（2.3）。
 **本番は Postgres を 2 台（自動の切り替えあり）に移す手順を 12. に書いた。**
 
 ---
@@ -114,7 +115,7 @@ kubectl label node <バックアップのノード> sycs-voldemort/backup=true
 
 **2 つの名札は、別々のノードに 1 つずつ**付けます（同じノードに付けない）。
 
-- **データのノード**（`data=true`）: Postgres・Valkey が置かれます。Postgres の PVC は k3s の local-path（そのノードの
+- **データのノード**（`data=true`）: Postgres が置かれます。Postgres の PVC は k3s の local-path（そのノードの
   `/var/lib/rancher/k3s/storage/`）に作られ、一度作るとそのノードから動きません。本番のデータ（ログを含む。2.4）は
   このノードのディスクにあります
 - **バックアップのノード**（`backup=true`）: バックアップ（`postgres-backup`）が置かれ、PVC `postgres-backups` も
@@ -128,6 +129,11 @@ kubectl label node <バックアップのノード> sycs-voldemort/backup=true
 Bot・管理画面・Web・配信・nginx・cloudflared（2 つずつ）は、別々のノードへ散ります（preferred の anti-affinity）。
 3 台のうちどの 2 台に載るかは決めていません（名札のノードにも載る）。1 台止まると、そこにあった Pod は残りの
 ノードで起こし直されます。
+
+Valkey・warp-proxy・Statuspage への報告（1 つずつで、どのノードでも動けるもの）は名札で固定せず、ノードが止まったら
+**30 秒**で別のノードへ移します（`overlays/prod` の tolerations。既定は 300 秒）。ノードが止まったと分かるまでの
+約 40 秒と合わせて、1 分ほどで戻ります。Valkey の中身（心拍・数・Web の回数の制限）は移ると空から始まりますが、
+どれも作り直されるので手当ては要りません（`/metrics` の `sycs_up` が 1 分ほど 0 になりうる）。
 
 ### 2.4 ディスク（1 台 32GB）の内訳と、ログを何年残せるか
 
@@ -535,7 +541,7 @@ jobs:
 | 確かめること | どう確かめるか |
 |---|---|
 | k3s が 3 台 | `kubectl get nodes` に 3 台とも Ready・役は `control-plane,etcd` |
-| 全部が起きている | `kubectl -n sycs get pods -o wide` で、Bot・管理画面・Web・配信・nginx・cloudflared が 2 つずつ別のノードに、Postgres・Valkey がデータのノードに、バックアップがバックアップのノードに、Statuspage への報告が 1 つ、どれも Ready |
+| 全部が起きている | `kubectl -n sycs get pods -o wide` で、Bot・管理画面・Web・配信・nginx・cloudflared が 2 つずつ別のノードに、Postgres がデータのノードに、バックアップがバックアップのノードに、Valkey・Statuspage への報告が 1 つずつ（どのノードでもよい）、どれも Ready |
 | Bot の担当は 1 つ | `kubectl -n sycs exec postgres-0 -- psql -U metal_user -d sycs_runtime -c 'SELECT * FROM bot_leader'` の `holder` が Bot の Pod の 1 つ。その Pod のログ（`kubectl -n sycs logs <Pod>`）に `Bot の担当になりました`、もう 1 つは待っている。Discord で Bot がオンライン |
 | 担当が代わる | 担当の Pod を消す（`kubectl -n sycs delete pod <担当の Pod>`）。もう 1 つのログに `前の担当（…）は自分から下りていました` と `Bot の担当になりました` が出て、Bot が 10 秒ほどでオンラインに戻る |
 | 画面と API | 外から管理画面にログインできる（セッションが続く。ログインし直さずに開ける）。Web の画面と `/api` が答える。DJAudio に URL を貼ってリンクを開ける |
@@ -686,7 +692,9 @@ PR を merge すると、GitOps（10.）がすぐに Cluster を apply します
 ので、先に 1.〜3. を済ませます。
 
 1. **operator を入れる。** [リリースのページ](https://github.com/cloudnative-pg/cloudnative-pg/releases)で 1.x の
-   いちばん新しい安定版を選び、版を決めて入れる（入れた版をこの節に書き足す）:
+   いちばん新しい安定版を選び、版を決めて入れる（入れた版をこの節に書き足す）。
+   **本番に入れた版: v1.30.2**（2026-12-03。`cnpg-1.30.2.yaml` の sha256 `ea4cc355…bc68c`。operator は 1 つで、
+   切り替えはこの operator が行う。operator のノードが止まっても DB は動き続け、operator は別のノードで起き直す）:
 
    ```
    kubectl apply --server-side -f \
