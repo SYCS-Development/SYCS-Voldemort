@@ -478,6 +478,7 @@ class RolloutTests(unittest.TestCase):
                 self.assertIn(want, doc)
         # CI は Cluster（CRD）だけを形の確かめから外す。
         self.assertEqual(read(ROOT / ".github/workflows/k8s.yml").count("-skip Cluster"), 2)
+
     def test_single_movable_pods_leave_a_dead_node_in_30_seconds(self):
         """1 つしかなく、どのノードでも動けるもの（Valkey・warp-proxy・Statuspage への報告）は 30 秒で移る。
 
