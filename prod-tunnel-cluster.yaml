@@ -1,5 +1,5 @@
-# source: 467f195f6afd707f8e19e592f16335d0f39612e4
-# 自動で作ったもの（.github/workflows/k8s.yml の render）。手で直さない。元は deploy/k8s/overlays/prod-tunnel-cluster（main の 467f195f6afd707f8e19e592f16335d0f39612e4）。
+# source: aafd987e16922287fd92b824b7aba1d7973eddb7
+# 自動で作ったもの（.github/workflows/k8s.yml の render）。手で直さない。元は deploy/k8s/overlays/prod-tunnel-cluster（main の aafd987e16922287fd92b824b7aba1d7973eddb7）。
 # Secret（sycs-postgres・sycs-app・sycs-cloudflared）と ConfigMap の sycs-site は入っていない（手で作る。docs/K8S.ja.md の 3.）。
 apiVersion: v1
 kind: Namespace
@@ -633,7 +633,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-postgres-backup:sha-467f195f6afd707f8e19e592f16335d0f39612e4
+        image: ghcr.io/sycs-development/sycs-voldemort-postgres-backup:sha-aafd987e16922287fd92b824b7aba1d7973eddb7
         imagePullPolicy: Always
         name: postgres-backup
         resources:
@@ -747,7 +747,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-statuspage-report:sha-467f195f6afd707f8e19e592f16335d0f39612e4
+        image: ghcr.io/sycs-development/sycs-voldemort-statuspage-report:sha-aafd987e16922287fd92b824b7aba1d7973eddb7
         imagePullPolicy: Always
         name: statuspage-report
         resources:
@@ -882,7 +882,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-admin-rs:sha-467f195f6afd707f8e19e592f16335d0f39612e4
+        image: ghcr.io/sycs-development/sycs-voldemort-admin-rs:sha-aafd987e16922287fd92b824b7aba1d7973eddb7
         imagePullPolicy: Always
         livenessProbe:
           failureThreshold: 6
@@ -1167,7 +1167,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-cdn-rs:sha-467f195f6afd707f8e19e592f16335d0f39612e4
+        image: ghcr.io/sycs-development/sycs-voldemort-cdn-rs:sha-aafd987e16922287fd92b824b7aba1d7973eddb7
         imagePullPolicy: Always
         livenessProbe:
           failureThreshold: 6
@@ -1274,7 +1274,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-nginx:sha-467f195f6afd707f8e19e592f16335d0f39612e4
+        image: ghcr.io/sycs-development/sycs-voldemort-nginx:sha-aafd987e16922287fd92b824b7aba1d7973eddb7
         imagePullPolicy: Always
         lifecycle:
           preStop:
@@ -1406,7 +1406,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-web-rs:sha-467f195f6afd707f8e19e592f16335d0f39612e4
+        image: ghcr.io/sycs-development/sycs-voldemort-web-rs:sha-aafd987e16922287fd92b824b7aba1d7973eddb7
         imagePullPolicy: Always
         livenessProbe:
           failureThreshold: 6
