@@ -417,9 +417,10 @@ class RolloutTests(unittest.TestCase):
         self.assertEqual(env_file("bot")["BOT_LEADER_ELECTION"], "true")
 
     def test_data_services_are_pinned_to_one_node(self):
-        """Postgres・Valkey は名札 data のノード、バックアップは名札 backup の別のノードに置く（切り替えない）。"""
+        """Postgres は名札 data、バックアップは名札 backup の別のノードに置く（切り替えない）。Valkey は固定しない。"""
         text = read(PROD / "kustomization.yaml")
-        for names, label in (("(postgres|valkey)", "data"), ("postgres-backup", "backup")):
+        self.assertNotIn("(postgres|valkey)", text)
+        for names, label in (("postgres", "data"), ("postgres-backup", "backup")):
             pattern = (
                 rf"      group: apps\n      name: {re.escape(names)}\n    patch: \|-\n      - op: add\n"
                 rf"        path: /spec/template/spec/nodeSelector\n        value:\n"
@@ -434,6 +435,29 @@ class RolloutTests(unittest.TestCase):
         self.assertIn("kubectl label node <バックアップのノード> sycs-voldemort/backup=true\n", doc)
         self.assertIn("storageClassName: local-path", manifest("postgres"))
         self.assertIn("storageClassName: local-path", manifest("postgres-backup"))
+
+    def test_single_movable_pods_leave_a_dead_node_in_30_seconds(self):
+        """1 つしかなく、どのノードでも動けるもの（Valkey・warp-proxy・Statuspage への報告）は 30 秒で移る。
+
+        既定（300 秒）のままだと、ノードが止まってから 5 分あまり Valkey が無く、Web の回数の制限や心拍が止まる。
+        """
+        text = read(PROD / "kustomization.yaml")
+        block = (
+            "      kind: Deployment\n      name: (valkey|warp-proxy|statuspage-report)\n    patch: |-\n"
+            "      - op: add\n        path: /spec/template/spec/tolerations\n        value:\n"
+        )
+        self.assertIn(block, text)
+        after = text.split(block, 1)[1].split("  - target:", 1)[0]
+        for key in ("node.kubernetes.io/not-ready", "node.kubernetes.io/unreachable"):
+            with self.subTest(key):
+                self.assertIn(
+                    f"          - key: {key}\n            operator: Exists\n            effect: NoExecute\n"
+                    "            tolerationSeconds: 30\n",
+                    after,
+                )
+        # 固定する（PVC がノードのディスクにある）ものには付けない。移っても動けない。
+        moved = r"name: \([^)]*postgres[^)]*\)\n    patch: \|-\n      - op: add\n        path: /spec/template/spec/tolerations"
+        self.assertNotRegex(text, moved)
 
     def test_doc_builds_three_servers_and_the_cluster_tunnel(self):
         """手順書は 3 台とも server（1 台目は --cluster-init）で立て、トンネルはクラスターの中（決めた形）。"""

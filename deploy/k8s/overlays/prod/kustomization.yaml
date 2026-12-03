@@ -86,8 +86,10 @@ configMapGenerator:
       - "LOG_RETENTION_DAYS=3"
 
 patches:
-  # Postgres・Valkey は、名札 sycs-voldemort/data=true を付けた 1 つのノードに置く（自動の切り替えはしない）。
+  # Postgres は、名札 sycs-voldemort/data=true を付けた 1 つのノードに置く（自動の切り替えはしない）。
   # Postgres の PVC（local-path）は、そのノードのディスクに作られる。
+  # Valkey は固定しない（ディスクに何も書かない。中身は心拍・数・回数の制限で、消えても作り直される）。下の
+  # tolerations で、ノードが止まったら 30 秒で別のノードへ移る。
   # バックアップは、名札 sycs-voldemort/backup=true を付けた **別の** ノードに置く（データのノードのディスクを失っても
   # バックアップが残る。データのノードの 32GB を食わない）。pg_dump は Service の postgres へ網越しにつなぐ。
   # バックアップの PVC（local-path）は、バックアップのノードのディスクに作られる。
@@ -95,12 +97,31 @@ patches:
   # （docs/K8S.ja.md の 2.3）
   - target:
       group: apps
-      name: (postgres|valkey)
+      name: postgres
     patch: |-
       - op: add
         path: /spec/template/spec/nodeSelector
         value:
           sycs-voldemort/data: "true"
+  # 1 つしかなく、どのノードでも動けるもの（Valkey・warp-proxy・Statuspage への報告）は、ノードが止まったら 30 秒で
+  # 別のノードへ移す（既定は 300 秒）。ノードが止まったと分かるまでの約 40 秒と合わせて、1 分ほどで戻る。
+  # 2 つずつのもの（Bot・管理画面・Web・配信・nginx・cloudflared）は、残りの 1 つが受けるので既定のまま。
+  - target:
+      group: apps
+      kind: Deployment
+      name: (valkey|warp-proxy|statuspage-report)
+    patch: |-
+      - op: add
+        path: /spec/template/spec/tolerations
+        value:
+          - key: node.kubernetes.io/not-ready
+            operator: Exists
+            effect: NoExecute
+            tolerationSeconds: 30
+          - key: node.kubernetes.io/unreachable
+            operator: Exists
+            effect: NoExecute
+            tolerationSeconds: 30
   - target:
       group: apps
       name: postgres-backup
