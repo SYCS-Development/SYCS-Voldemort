@@ -725,8 +725,9 @@ PR を merge すると、GitOps（10.）がすぐに Cluster を apply します
 4. **資源の持ち主を Portainer だけにする**（2026-12-03 に分かったこと）。sycs の資源の多くは、最初に `kubectl apply`
    （client-side）で作ったので、`metadata.managedFields` に `kubectl-client-side-apply` が持ち主として残っている。
    Portainer は server-side apply（持ち主 `portainer`）なので、**マニフェストから消した項目でも、ほかの持ち主が
-   いると消さない**（#132 で Valkey の `nodeSelector` が残ったのはこれ）。このままだと #133 の Service `postgres` の
-   `selector` は「前の名札 ＋ 新しい名札」の和になり、どの Pod にも当たらず、アプリが DB につながらない。
+   いると消さない**（#132 で Valkey の `nodeSelector` が残ったのはこれ。名札を 1 つずつ持つ map で起きる）。
+   Service の `selector` は丸ごと 1 つの値（atomic）なので和にはならないが、ほかの持ち主がいると Portainer の反映が
+   衝突するか、丸ごと上書きになる。どちらにしても持ち主を Portainer だけにしておく。
    先に `kubectl-client-side-apply` の持ち主の記録を外す（中身は変わらない。まず 1 つで試す）。手で `kubectl patch`・
    `kubectl edit` した資源は、`kubectl-patch`・`kubectl-edit` の記録も同じように外す:
 
@@ -808,9 +809,8 @@ kubectl -n sycs get svc postgres -o jsonpath='{.spec.selector}'; echo
 kubectl -n sycs get endpointslices -l kubernetes.io/service-name=postgres -o wide
 ```
 
-`{"cnpg.io/cluster":"sycs-pg","cnpg.io/instanceRole":"primary"}` だけで、行き先が本体の Pod 1 つ。前の名札
-`app.kubernetes.io/name` が残っていたら（12.1 の 4. の持ち主の問題）、`kubectl -n sycs patch svc postgres --type=json
--p '[{"op":"remove","path":"/spec/selector/app.kubernetes.io~1name"}]'` で外す。
+`{"cnpg.io/cluster":"sycs-pg","cnpg.io/instanceRole":"primary"}` だけで、行き先が本体の Pod 1 つ。違っていたら
+（12.1 の 4. の持ち主の問題）、`kubectl -n sycs get svc postgres --show-managed-fields -o yaml` で持ち主を見る。
 
 **D で 5 分たっても `Cluster in healthy state` にならなければ、戻す:** Service の `postgres` の `selector` を手で
 `{"app.kubernetes.io/name":"postgres"}` に戻し（`kubectl -n sycs patch svc postgres --type=merge -p
