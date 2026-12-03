@@ -464,7 +464,8 @@ class RolloutTests(unittest.TestCase):
         kust = read(PROD / "kustomization.yaml")
         self.assertIn("  - postgres-cnpg.yaml\n", kust)
         self.assertIn(
-            "      kind: Service\n      name: postgres\n    patch: |-\n      - op: replace\n        path: /spec/selector\n"
+            "      kind: Service\n      name: postgres\n    patch: |-\n"
+            "      - op: replace\n        path: /spec/selector\n"
             "        value:\n          cnpg.io/cluster: sycs-pg\n          cnpg.io/instanceRole: primary\n",
             kust,
         )
