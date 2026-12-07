@@ -6,7 +6,7 @@
 # 撮って確かめながら手で。
 #
 # ブラウザは、その PC に入っているもの（--channel msedge / chrome）を使う。Playwright のブラウザは取ってこない。
-playwright==1.65.2
+playwright==1.65.3
 # 管理画面のテンプレート（webapp_admin/templates）を描く。本番で描くのは Rust の minijinja（同じ書き方を読む）。
 Jinja2==3.1.6
 MarkupSafe==3.0.4
