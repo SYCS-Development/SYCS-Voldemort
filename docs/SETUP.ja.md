@@ -79,9 +79,12 @@ docker compose up -d
 | `METALPRICE_API_KEY` | 推奨 | 金属価格 API |
 | `GROQ_API_KEY` | 任意 | AI 会話/モデレーション。metalprice の週次予測AI判定にも使用（`sycs-voldemort-web`にも設定要） |
 | `NEWS_SUMMARY_MODEL` | 任意 | ニュース要約用モデル（既定 `openai/gpt-oss-120b`） |
+| `CHAT_MODEL` | 任意 | AI の会話（応答チャンネル）に使うモデル（既定 `openai/gpt-oss-120b`）。Groq の回数の上限は組織 × モデルごと（gpt-oss 系は 1 日 100 回・1 分 10 回・1 分 8K トークン・1 日 200K トークン）なので、ほかの用途と枠を分けたいときに変える |
+| `MODERATION_MODEL` | 任意 | 投稿の判定に使うモデル（既定 `openai/gpt-oss-20b`）。考え方は `CHAT_MODEL` と同じ。Web の予測のモデルは `FORECAST_LLM_MODEL`（Web に設定する） |
 | `GROQ_MAX_CONCURRENT_REQUESTS` | 任意 | Groq呼び出しの用途別(会話/モデレーション/ニュース要約/metalprice予測)同時実行数上限（既定 `3`）。Bot・管理画面・Web が同じ読み方で使う（`rust/crates/sycs-core/src/groq.rs`） |
 | `GROQ_MIN_REQUEST_INTERVAL_SECONDS` | 任意 | Groq呼び出しの用途別最小間隔秒（既定 `0.25`） |
-| `GROQ_MAX_RETRIES` | 任意 | Groqが429(レート制限)を返した際の最大リトライ回数（既定 `2`） |
+| `GROQ_MAX_RETRIES` | 任意 | Groqが429(レート制限)を返した際の最大リトライ回数（既定 `2`）。**長い 429（1 日の上限〔本文に `per day`〕か、待ちの指示が `GROQ_MAX_RETRY_AFTER_SECONDS` を超えるもの）は再試行せず**、そのモデルを言われた待ちのあいだ（上限 1 時間）呼ばない。止めている間の呼び出しは送らずに失敗にする（プロセスごとに数える） |
+| `GROQ_MAX_RETRY_AFTER_SECONDS` | 任意 | 429 の `Retry-After` に従って待つ長さの上限（秒、既定 `30`）。これより長い待ちの指示は、待たずに諦め、そのモデルを止める（上の行） |
 | `GROQ_RETRY_BASE_DELAY_SECONDS` | 任意 | 429リトライの基準待機秒(指数バックオフ、`Retry-After`ヘッダが無い場合に使用、既定 `2.0`) |
 | `GROQ_RETRY_MAX_DELAY_SECONDS` | 任意 | 429リトライ待機秒の上限（既定 `20.0`） |
 | `GROQ_PROXY` | 任意 | Groq へ送るときだけ通すプロキシ（`http://ホスト:ポート`。既定は空＝直に送る）。本番のグローバル IP は Groq に断られる（鍵が無くても 403 `Access denied. Please check your network settings.`）ので、Cloudflare WARP のプロキシの HTTP の口を書く。`socks5://` は使えない。Discord など、ほかの外向きの通信は通さない。Bot・管理画面・Web の 3 つが読む。k3s の本番は `overlays/prod` が warp-proxy（wireproxy）に向けている（`docs/K8S.ja.md` の 3.5） |
