@@ -241,12 +241,12 @@ static DROPPED: LazyLock<Vec<Regex>> = LazyLock::new(|| {
 });
 static COMMENT: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?s)<!--.*?-->").expect("正しい正規表現"));
-static ARTICLE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?is)<article\b[^>]*>(.*)</article\s*>").expect("正しい正規表現"));
+static ARTICLE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?is)<article\b[^>]*>(.*)</article\s*>").expect("正しい正規表現")
+});
 static PARAGRAPH: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?is)<p\b[^>]*>(.*?)</p\s*>").expect("正しい正規表現"));
-static TAG: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"<[^>]*>").expect("正しい正規表現"));
+static TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<[^>]*>").expect("正しい正規表現"));
 static SPACES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s+").expect("正しい正規表現"));
 
 /// Google News の転送用の URL なら、その記事の ID（`CBMi…`）。
@@ -278,7 +278,25 @@ pub fn batchexecute_form(items: &[(&str, &DecodingParams)]) -> String {
             let inner = json!([
                 "garturlreq",
                 [
-                    ["X", "X", ["X", "X"], null, null, 1, 1, "US:en", null, 1, null, null, null, null, null, 0, 1],
+                    [
+                        "X",
+                        "X",
+                        ["X", "X"],
+                        null,
+                        null,
+                        1,
+                        1,
+                        "US:en",
+                        null,
+                        1,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        0,
+                        1
+                    ],
                     "X",
                     "X",
                     1,
@@ -355,7 +373,10 @@ pub fn description_of(html: &str) -> String {
         let mut content = None;
         for attr in ATTR.captures_iter(tag.as_str()) {
             let name = attr[1].to_ascii_lowercase();
-            let value = attr.get(2).or_else(|| attr.get(3)).map_or("", |m| m.as_str());
+            let value = attr
+                .get(2)
+                .or_else(|| attr.get(3))
+                .map_or("", |m| m.as_str());
             match name.as_str() {
                 "property" | "name" => key = Some(value.trim().to_ascii_lowercase()),
                 "content" => content = Some(value),
@@ -498,7 +519,10 @@ impl ArticleSource {
             }
             builder.build().unwrap_or_default()
         };
-        let google = build(reqwest::redirect::Policy::limited(5), crate::news::FETCH_TIMEOUT);
+        let google = build(
+            reqwest::redirect::Policy::limited(5),
+            crate::news::FETCH_TIMEOUT,
+        );
         let article = build(reqwest::redirect::Policy::none(), ARTICLE_TIMEOUT);
         Self {
             config,
@@ -519,8 +543,10 @@ impl ArticleSource {
     /// （[`Material::is_enough`]）は使い手が決める。
     pub async fn materials(&self, links: &[&str]) -> Vec<Option<Material>> {
         let now = monotonic();
-        let mut out: Vec<Option<Material>> =
-            links.iter().map(|link| self.cache().get(&link.to_string(), now)).collect();
+        let mut out: Vec<Option<Material>> = links
+            .iter()
+            .map(|link| self.cache().get(&link.to_string(), now))
+            .collect();
         let pending: Vec<usize> = (0..links.len()).filter(|&i| out[i].is_none()).collect();
         if pending.is_empty() {
             return out;
@@ -537,10 +563,13 @@ impl ArticleSource {
             }
             match self.fetch_material(&url).await {
                 Ok(material) => {
-                    self.cache().set(links[i].to_string(), material.clone(), monotonic());
+                    self.cache()
+                        .set(links[i].to_string(), material.clone(), monotonic());
                     out[i] = Some(material);
                 }
-                Err(e) => info!("記事のページを取れませんでした（概要なしで送ります） url={url}: {e}"),
+                Err(e) => {
+                    info!("記事のページを取れませんでした（概要なしで送ります） url={url}: {e}")
+                }
             }
         }
         out
@@ -567,7 +596,9 @@ impl ArticleSource {
             match self.decoding_params_for(id).await {
                 Ok(params) => asked.push((i, id, params)),
                 Err(FetchError::Throttled) => {
-                    warn!("Google News の転送用ページが 429 で断られました（この回の残りの記事は要約しません）");
+                    warn!(
+                        "Google News の転送用ページが 429 で断られました（この回の残りの記事は要約しません）"
+                    );
                     break;
                 }
                 Err(FetchError::Other(e)) => {
@@ -633,7 +664,10 @@ impl ArticleSource {
         let response = self
             .google
             .post(&url)
-            .header(CONTENT_TYPE, "application/x-www-form-urlencoded;charset=UTF-8")
+            .header(
+                CONTENT_TYPE,
+                "application/x-www-form-urlencoded;charset=UTF-8",
+            )
             .body(batchexecute_form(items))
             .send()
             .await
@@ -738,12 +772,18 @@ mod tests {
             google_news_id("https://news.google.com/articles/CBMi_x-Y"),
             Some("CBMi_x-Y")
         );
-        assert_eq!(google_news_id("https://example.com/rss/articles/CBMi"), None);
+        assert_eq!(
+            google_news_id("https://example.com/rss/articles/CBMi"),
+            None
+        );
         assert_eq!(
             google_news_id("https://news.google.com/search?q=x&hl=ja"),
             None
         );
-        assert_eq!(google_news_id("http://news.google.com/rss/articles/A"), None);
+        assert_eq!(
+            google_news_id("http://news.google.com/rss/articles/A"),
+            None
+        );
     }
 
     /// 転送用ページの終わり近くにある署名と時刻を読む（2026-12-21 の本物のページの形）。
@@ -771,7 +811,9 @@ mod tests {
         let form = batchexecute_form(&[("ID1", &p), ("ID2", &p)]);
         let encoded = form.strip_prefix("f.req=").unwrap();
         let freq: Value = serde_json::from_str(
-            &percent_encoding::percent_decode_str(encoded).decode_utf8().unwrap(),
+            &percent_encoding::percent_decode_str(encoded)
+                .decode_utf8()
+                .unwrap(),
         )
         .unwrap();
         let rpcs = freq[0].as_array().unwrap();

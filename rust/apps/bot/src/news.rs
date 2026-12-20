@@ -1284,7 +1284,10 @@ mod tests {
         let mut a = article("金価格が急落", "https://x/1");
         a.desc = "市場は様子見。".into();
         assert_eq!(
-            summary_from(&a, "  金価格が年初来高値から34%下落した。\n\n\n\n利上げが重荷。 "),
+            summary_from(
+                &a,
+                "  金価格が年初来高値から34%下落した。\n\n\n\n利上げが重荷。 "
+            ),
             "金価格が年初来高値から34%下落した。\n\n利上げが重荷。"
         );
         assert_eq!(summary_from(&a, "金価格が急落。"), "");
@@ -1425,11 +1428,7 @@ mod tests {
             proxy: proxy.map(str::to_string),
             ..NewsConfig::from_env(&empty)
         };
-        assert!(
-            News::new(with(Some("http://127.0.0.1:9")))
-                .direct
-                .is_some()
-        );
+        assert!(News::new(with(Some("http://127.0.0.1:9"))).direct.is_some());
         assert!(News::new(with(None)).direct.is_none());
     }
 

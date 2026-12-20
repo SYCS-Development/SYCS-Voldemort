@@ -213,7 +213,12 @@ async fn links_become_materials() {
     );
     // 直せない・署名が無い・UTF-8 でない・HTML でない・転送が続く は None。
     for i in [2, 3, 5, 6, 7] {
-        assert!(got[i].is_none(), "{} の材料を作った: {:?}", links[i], got[i]);
+        assert!(
+            got[i].is_none(),
+            "{} の材料を作った: {:?}",
+            links[i],
+            got[i]
+        );
     }
     // 中身の薄いページも取れる（足りるかは使い手が決める）。
     let thin = got[4].as_ref().expect("薄いページを取れなかった");

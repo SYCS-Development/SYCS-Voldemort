@@ -82,7 +82,9 @@ fn google_answer(origin: &str, method: &str, path: &str, form: &str) -> Vec<u8> 
             let inner: Value = serde_json::from_str(rpc[1].as_str().unwrap_or("")).unwrap();
             let id = inner[2].as_str().unwrap_or("");
             let target = format!(r#"["garturlres","{origin}/article/{id}",1]"#);
-            entries.push(json!(["wrb.fr", "Fbv4je", target, null, null, null, "generic"]));
+            entries.push(json!([
+                "wrb.fr", "Fbv4je", target, null, null, null, "generic"
+            ]));
         }
         let text = format!(")]}}'\n\n{}\n", Value::Array(entries));
         return http(200, "application/json", &[], text.as_bytes());
@@ -203,7 +205,10 @@ async fn start_fake() -> (String, Shared) {
                     rss_answer(&target).await
                 } else {
                     let form = String::from_utf8_lossy(&buf[header_end..]).to_string();
-                    seen.lock().unwrap().google.push(format!("{method} {target}"));
+                    seen.lock()
+                        .unwrap()
+                        .google
+                        .push(format!("{method} {target}"));
                     Some(google_answer(&origin, &method, &target, &form))
                 };
                 if let Some(bytes) = answer {
@@ -217,9 +222,14 @@ async fn start_fake() -> (String, Shared) {
 
 /// 偽物（テストの中のものか、外に立てたもの）。
 enum Fakes {
-    Inside { base: String, seen: Shared },
+    Inside {
+        base: String,
+        seen: Shared,
+    },
     /// 外の偽物（Python の確かめに使ったもの。転送用ページと記事は答えないので、概要は付かない）。
-    Outside { rss: String },
+    Outside {
+        rss: String,
+    },
 }
 
 impl Fakes {
@@ -595,7 +605,11 @@ async fn summaries_are_remembered_between_rounds() {
     assert_eq!(rss.len(), 2);
     assert_eq!(outlet.sends.lock().unwrap().len(), 6, "送り直していない");
     // 1 回目: 転送用ページ 3 回・batchexecute 1 回・記事のページ 3 回。2 回目は覚えた材料を使う。
-    assert_eq!(google.len(), 7, "覚えた概要を使わずに取り直した: {google:?}");
+    assert_eq!(
+        google.len(),
+        7,
+        "覚えた概要を使わずに取り直した: {google:?}"
+    );
     // 区切りを過ぎていなければ走らない（NOW は毎時 0 分の 5 分後。+3600+1799 は同じ時の 34 分 59 秒）。
     news::run_news_feeds(&news, &outlet, snapshot, |_| true, NOW + 3600.0 + 1799.0).await;
     assert_eq!(fakes.log().await.0.len(), 2, "interval の前に取りに行った");
@@ -688,7 +702,9 @@ async fn untrusted_sources_are_not_sent() {
     let writes = outlet.writes.lock().unwrap().clone();
     assert_eq!(
         writes[0]["row"]["seen_hashes"],
-        json!([news::url_hash("https://news.google.com/rss/articles/CBMiAAA111?oc=5")])
+        json!([news::url_hash(
+            "https://news.google.com/rss/articles/CBMiAAA111?oc=5"
+        )])
     );
     // 元の記事の URL（127.0.0.1）は一覧に無いので、記事のページは取りに行かない（概要なしで送る）。
     assert_eq!(summary_of(&sends[0]), None);
