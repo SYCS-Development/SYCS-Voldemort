@@ -31,8 +31,10 @@ use crate::python_repr::python_str;
 
 /// Groq の枠の名前（投稿の判定・ニュースの要約とは別に数える）。
 pub const BUCKET: &str = "chat";
-/// 使うモデル。
+/// 使うモデルの既定（`CHAT_MODEL` で変えられる）。
 pub const MODEL: &str = "openai/gpt-oss-120b";
+/// 使うモデルを決める環境変数。Groq の回数の上限は組織 × モデルごとなので、ほかの用途と枠を分けたいときに変える。
+pub const MODEL_ENV: &str = "CHAT_MODEL";
 /// 1 回の送信の上限。
 pub const TIMEOUT: Duration = Duration::from_secs(30);
 /// 返事の揺らぎ。
@@ -104,14 +106,14 @@ pub fn system_content(now: DateTime<FixedOffset>) -> String {
 }
 
 /// Groq への依頼の本文。最初の文のあとに、履歴を古い順に並べる。
-pub fn request_body(history: &[Turn], now: DateTime<FixedOffset>) -> Value {
+pub fn request_body(model: &str, history: &[Turn], now: DateTime<FixedOffset>) -> Value {
     let mut messages = vec![json!({"role": "system", "content": system_content(now)})];
     messages.extend(
         history
             .iter()
             .map(|turn| json!({"role": turn.role.as_str(), "content": turn.content})),
     );
-    json!({"messages": messages, "model": MODEL, "temperature": TEMPERATURE})
+    json!({"messages": messages, "model": model, "temperature": TEMPERATURE})
 }
 
 /// Python での型の名前（誤りの文に出る）。
@@ -195,6 +197,8 @@ pub fn error_text(error: &GroqError) -> String {
         GroqError::Connection(_) => "Connection error.".into(),
         // JSON でない応答を、SDK は文字列のまま返す。その `.choices` を引こうとして出る文。
         GroqError::Decode(_) => "'str' object has no attribute 'choices'".into(),
+        // 送っていない（前の長い 429 でモデルを止めている）。ログにだけ出る。
+        GroqError::Cooldown { .. } => error.to_string(),
     }
 }
 
@@ -238,16 +242,25 @@ struct State {
 /// 会話の覚え（サーバーと人の組ごと）。1 つを使い回す。
 pub struct Chats {
     groq: Arc<Groq>,
+    model: String,
     state: Mutex<State>,
 }
 
 impl Chats {
-    /// Groq の呼び出し口を受け取って作る（投稿の判定・ニュースの要約と同じ 1 つを共有する）。
+    /// Groq の呼び出し口を受け取って作る（投稿の判定・ニュースの要約と同じ 1 つを共有する）。モデルは既定の [`MODEL`]。
     pub fn new(groq: Arc<Groq>) -> Self {
         Self {
             groq,
+            model: MODEL.to_string(),
             state: Mutex::default(),
         }
+    }
+
+    /// 使うモデルを決める（`CHAT_MODEL`）。
+    #[must_use]
+    pub fn with_model(mut self, model: impl Into<String>) -> Self {
+        self.model = model.into();
+        self
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {
@@ -296,7 +309,7 @@ impl Chats {
                 role: Role::User,
                 content: text.to_string(),
             });
-            request_body(&talk.history, now)
+            request_body(&self.model, &talk.history, now)
         };
         // 鍵が無い・鍵が通らない（401・403）は人が直すまで続くので ERROR。回数制限・5xx・時間切れなどは
         // 次の発言で取り直せるので WARNING（ログのレベルの決まり）。
@@ -553,8 +566,12 @@ mod tests {
                 content: "答え".into(),
             },
         ];
-        let body = request_body(&history, now());
+        let body = request_body(MODEL, &history, now());
         assert_eq!(body["model"], "openai/gpt-oss-120b");
+        assert_eq!(
+            request_body("other/model", &history, now())["model"],
+            "other/model"
+        );
         assert_eq!(body["temperature"], 0.45);
         assert_eq!(body["messages"].as_array().unwrap().len(), 3);
         assert_eq!(body["messages"][0]["role"], "system");

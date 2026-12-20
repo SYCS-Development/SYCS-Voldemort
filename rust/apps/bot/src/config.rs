@@ -102,6 +102,10 @@ pub struct BotConfig {
     pub news: NewsConfig,
     /// 投稿の判定を覚えておく秒数（`MODERATION_CACHE_TTL_SECONDS`、既定 300・下限 10）。
     pub moderation_cache_ttl: f64,
+    /// 投稿の判定に使うモデル（`MODERATION_MODEL`、既定 `openai/gpt-oss-20b`）。
+    pub moderation_model: String,
+    /// AI の会話に使うモデル（`CHAT_MODEL`、既定 `openai/gpt-oss-120b`）。
+    pub chat_model: String,
     /// メッセージと VC の検査の秒・回数・日数（タイムアウトの長さ・スパムと VC の荒らしの数え方・新しい
     /// アカウントの日数。`SECURITY_TIMEOUT_DANGER_SECONDS` など。Python と同じ名前・既定・下限）。
     pub security: SecurityConfig,
@@ -181,6 +185,8 @@ impl BotConfig {
             news: NewsConfig::from_env(env),
             moderation_cache_ttl: env.int("MODERATION_CACHE_TTL_SECONDS", 300, Some(10), None)
                 as f64,
+            moderation_model: env.string(crate::moderation::MODEL_ENV, crate::moderation::MODEL),
+            chat_model: env.string(crate::chat::MODEL_ENV, crate::chat::MODEL),
             security: SecurityConfig::from_env(env),
             metal: MetalConfig::from_env(env),
             metals_site_url: crate::commands::metal::normalize_site_url(
@@ -300,6 +306,20 @@ mod tests {
         assert_eq!(moved.admin_site_url, "https://admin.example/login");
         assert_eq!(c.vt_scan_concurrency, 4);
         assert_eq!(c.moderation_cache_ttl, 300.0);
+        assert_eq!(
+            (c.moderation_model.as_str(), c.chat_model.as_str()),
+            ("openai/gpt-oss-20b", "openai/gpt-oss-120b")
+        );
+        let models = BotConfig::from_env(&env(&[
+            ("DISCORD_BOT_TOKEN", "t"),
+            ("MODERATION_MODEL", "m/a"),
+            ("CHAT_MODEL", " m/b "),
+        ]))
+        .unwrap();
+        assert_eq!(
+            (models.moderation_model.as_str(), models.chat_model.as_str()),
+            ("m/a", "m/b")
+        );
         assert_eq!(c.security, crate::security::SecurityConfig::default());
         assert_eq!(c.vt.api_key, None);
         assert_eq!(c.groq.api_key, None);

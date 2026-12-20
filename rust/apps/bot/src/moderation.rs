@@ -26,8 +26,10 @@ use crate::virustotal::{MALICIOUS_THRESHOLD, VtResult};
 
 /// Groq の用途の名前（同時に送る数・間隔をこの用途で数える）。
 pub const BUCKET: &str = "moderation";
-/// 判定に使うモデル。
+/// 判定に使うモデルの既定（`MODERATION_MODEL` で変えられる）。
 pub const MODEL: &str = "openai/gpt-oss-20b";
+/// 判定に使うモデルを決める環境変数。Groq の回数の上限は組織 × モデルごとなので、ほかの用途と枠を分けたいときに変える。
+pub const MODEL_ENV: &str = "MODERATION_MODEL";
 /// 1 回の送信の上限（Python の `get_groq_client(timeout=20.0)`）。
 pub const TIMEOUT: Duration = Duration::from_secs(20);
 /// 覚えておく判定の数。
@@ -148,10 +150,15 @@ pub fn prompt(context_block: &str, text: &str) -> String {
     )
 }
 
-/// Groq へ送る本文。
+/// Groq へ送る本文（既定のモデル）。
 pub fn request_body(context_block: &str, text: &str) -> Value {
+    request_body_for(MODEL, context_block, text)
+}
+
+/// Groq へ送る本文（モデルを決めて）。
+pub fn request_body_for(model: &str, context_block: &str, text: &str) -> Value {
     json!({
-        "model": MODEL,
+        "model": model,
         "messages": [
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": prompt(context_block, text)},
@@ -198,22 +205,31 @@ fn monotonic() -> f64 {
 /// 判定する口。1 つを使い回す（判定を覚えておくため）。
 pub struct Moderation {
     groq: Arc<Groq>,
+    model: String,
     cache: Mutex<TtlCache<String, Verdict>>,
 }
 
 impl Moderation {
-    /// 作る。`cache_ttl_seconds` は判定を覚えておく長さ。
+    /// 作る（モデルは既定の [`MODEL`]）。`cache_ttl_seconds` は判定を覚えておく長さ。
     pub fn new(groq: Arc<Groq>, cache_ttl_seconds: f64) -> Self {
         Self {
             groq,
+            model: MODEL.to_string(),
             cache: Mutex::new(TtlCache::new(cache_ttl_seconds, CACHE_MAX)),
         }
     }
 
-    /// 環境変数（`MODERATION_CACHE_TTL_SECONDS`、既定 300・下限 10）から作る。
+    /// 判定に使うモデルを決める（`MODERATION_MODEL`）。
+    #[must_use]
+    pub fn with_model(mut self, model: impl Into<String>) -> Self {
+        self.model = model.into();
+        self
+    }
+
+    /// 環境変数（`MODERATION_CACHE_TTL_SECONDS`、既定 300・下限 10。`MODERATION_MODEL`、既定 [`MODEL`]）から作る。
     pub fn from_env(groq: Arc<Groq>, env: &Env) -> Self {
         let ttl = env.int("MODERATION_CACHE_TTL_SECONDS", 300, Some(10), None);
-        Self::new(groq, ttl as f64)
+        Self::new(groq, ttl as f64).with_model(env.string(MODEL_ENV, MODEL))
     }
 
     /// 判定する。Python の `gpt_assess`。
@@ -233,7 +249,7 @@ impl Moderation {
         if let Some(cached) = self.lock().get(&key, monotonic()) {
             return cached;
         }
-        let body = request_body(&context, input.text);
+        let body = request_body_for(&self.model, &context, input.text);
         let reply = match self.groq.chat_completion(BUCKET, TIMEOUT, &body).await {
             Ok(response) => reply_of(&response).map(str::to_string),
             Err(e) => {
@@ -369,6 +385,34 @@ mod tests {
         assert_eq!(body["model"], "openai/gpt-oss-20b");
         assert_eq!(body["messages"][0]["role"], "system");
         assert_eq!(body["messages"][1]["content"], prompt("", "hi"));
+        // モデルだけを変えた本文（MODERATION_MODEL）。
+        let other = request_body_for("other/model", "", "hi");
+        assert_eq!(other["model"], "other/model");
+        assert_eq!(other["messages"], body["messages"]);
+    }
+
+    /// MODERATION_MODEL を読み、空なら既定のモデルにすること。
+    #[test]
+    fn the_model_comes_from_the_environment() {
+        let groq = || {
+            Arc::new(Groq::new(GroqConfig {
+                api_key: None,
+                base_url: String::new(),
+                max_concurrent: 1,
+                min_interval: 0.0,
+                max_retries: 0,
+                retry_base_delay: 0.5,
+                retry_max_delay: 0.5,
+                max_retry_after: 30.0,
+                proxy: None,
+            }))
+        };
+        let env = |value: &'static str| {
+            Env::from_fn(move |k| (k == MODEL_ENV).then(|| value.to_string()))
+        };
+        assert_eq!(Moderation::from_env(groq(), &env(" m/x ")).model, "m/x");
+        assert_eq!(Moderation::from_env(groq(), &env("  ")).model, MODEL);
+        assert_eq!(Moderation::new(groq(), 300.0).model, MODEL);
     }
 
     /// 答えの読み方（大文字にそろえて、含まれるかで見る）。
