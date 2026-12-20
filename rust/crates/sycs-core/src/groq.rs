@@ -881,7 +881,10 @@ mod tests {
     #[test]
     fn long_rate_limits_are_daily_or_longer_than_the_cap() {
         // 1 日の上限。見出しが無くても本文の待ち（14 分 24 秒）。
-        assert_eq!(long_rate_limit(&status_429(None, RPD_BODY), 30.0), Some(864.0));
+        assert_eq!(
+            long_rate_limit(&status_429(None, RPD_BODY), 30.0),
+            Some(864.0)
+        );
         // 見出しのほうが長ければ見出し。
         assert_eq!(
             long_rate_limit(&status_429(Some("900"), RPD_BODY), 30.0),
@@ -889,14 +892,20 @@ mod tests {
         );
         // 1 日の上限なら、待ちが短くても再試行しない。
         let short_daily = "Limit 100 on tokens per day (TPD). Please try again in 5s.";
-        assert_eq!(long_rate_limit(&status_429(None, short_daily), 30.0), Some(5.0));
+        assert_eq!(
+            long_rate_limit(&status_429(None, short_daily), 30.0),
+            Some(5.0)
+        );
         // 1 日の上限で待ちを読めなければ、決まった長さ。
         assert_eq!(
             long_rate_limit(&status_429(None, "requests per day (RPD)"), 30.0),
             Some(DAILY_LIMIT_FALLBACK_SECONDS)
         );
         // 1 分の上限でも、待ちが上限を超えれば長い。
-        assert_eq!(long_rate_limit(&status_429(Some("120"), "x"), 30.0), Some(120.0));
+        assert_eq!(
+            long_rate_limit(&status_429(Some("120"), "x"), 30.0),
+            Some(120.0)
+        );
         // 上限以内の 1 分の上限・待ちの指示が無い・0 は、ふつうに再試行する。
         let minute = "Rate limit reached for model `m`. Please try again in 7.5s.";
         assert_eq!(long_rate_limit(&status_429(Some("0"), minute), 30.0), None);
@@ -939,7 +948,10 @@ mod tests {
                 remaining_seconds,
             }) => {
                 assert_eq!(model, "m");
-                assert!((860..=864).contains(&remaining_seconds), "{remaining_seconds}");
+                assert!(
+                    (860..=864).contains(&remaining_seconds),
+                    "{remaining_seconds}"
+                );
             }
             other => panic!("止めたモデルに送った: {other:?}"),
         }
@@ -953,18 +965,14 @@ mod tests {
         // 終わった覚えは消す。
         groq.open_cooldown("past", 0.0);
         assert!(groq.cooldown_remaining("past").is_none());
+        assert!(!groq.cooldowns.lock().unwrap().contains_key("past"));
         assert!(
-            !groq
-                .cooldowns
-                .lock()
-                .unwrap()
-                .contains_key("past")
+            !GroqError::Cooldown {
+                model: "m".into(),
+                remaining_seconds: 1
+            }
+            .is_retryable()
         );
-        assert!(!GroqError::Cooldown {
-            model: "m".into(),
-            remaining_seconds: 1
-        }
-        .is_retryable());
     }
 
     /// 既定値が Python と同じであること。上限の下限は始まりの値。

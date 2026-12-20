@@ -57,9 +57,10 @@ fn answer(base: &str, method: &str, path: &str, form: &str) -> Vec<u8> {
     }
     if method == "POST" && path == "/_/DotsSplashUi/data/batchexecute" {
         // 送られた順に、ID から記事の場所を決めて答える。
-        let decoded = percent_encoding::percent_decode_str(form.strip_prefix("f.req=").unwrap_or(""))
-            .decode_utf8_lossy()
-            .into_owned();
+        let decoded =
+            percent_encoding::percent_decode_str(form.strip_prefix("f.req=").unwrap_or(""))
+                .decode_utf8_lossy()
+                .into_owned();
         let freq: Value = serde_json::from_str(&decoded).unwrap_or(Value::Null);
         let mut entries: Vec<Value> = Vec::new();
         for rpc in freq[0].as_array().into_iter().flatten() {
@@ -71,7 +72,9 @@ fn answer(base: &str, method: &str, path: &str, form: &str) -> Vec<u8> {
                 "GONE" => json!(null),
                 other => json!(format!(r#"["garturlres","{base}/article/{other}",1]"#)),
             };
-            entries.push(json!(["wrb.fr", "Fbv4je", target, null, null, null, "generic"]));
+            entries.push(json!([
+                "wrb.fr", "Fbv4je", target, null, null, null, "generic"
+            ]));
         }
         entries.push(json!(["di", 16]));
         let text = format!(")]}}'\n\n{}\n", Value::Array(entries));
@@ -94,12 +97,9 @@ fn answer(base: &str, method: &str, path: &str, form: &str) -> Vec<u8> {
             b"",
         ),
         ("GET", "/article/THIN") => html("<html><body><p>短い</p></body></html>"),
-        ("GET", "/article/SJIS") => http(
-            200,
-            "text/html; charset=Shift_JIS",
-            &[],
-            ARTICLE.as_bytes(),
-        ),
+        ("GET", "/article/SJIS") => {
+            http(200, "text/html; charset=Shift_JIS", &[], ARTICLE.as_bytes())
+        }
         ("GET", "/article/PDF") => http(200, "application/pdf", &[], b"%PDF"),
         _ => http(404, "text/plain", &[], b"no"),
     }
@@ -156,7 +156,9 @@ async fn start_fake() -> (String, Shared) {
                         s.forms.push(form.clone());
                     }
                 }
-                let _ = sock.write_all(&answer(&origin, &method, &path, &form)).await;
+                let _ = sock
+                    .write_all(&answer(&origin, &method, &path, &form))
+                    .await;
             });
         }
     });
@@ -217,11 +219,17 @@ async fn links_become_materials() {
     assert!(got[9].is_none());
     let requests = seen.lock().unwrap().requests.clone();
     // batchexecute は 1 回だけ（署名の読めた 7 件をまとめて）。
-    let asks = requests.iter().filter(|r| r.contains("batchexecute")).count();
+    let asks = requests
+        .iter()
+        .filter(|r| r.contains("batchexecute"))
+        .count();
     assert_eq!(asks, 1, "{requests:?}");
     assert_eq!(seen.lock().unwrap().forms.len(), 1);
     // 転送は上限（3 回）を超えたら止める: LOOP は 1 + 3 回。
-    let loops = requests.iter().filter(|r| r.ends_with("/article/LOOP")).count();
+    let loops = requests
+        .iter()
+        .filter(|r| r.ends_with("/article/LOOP"))
+        .count();
     assert_eq!(loops, 4, "{requests:?}");
 }
 
@@ -269,5 +277,8 @@ async fn private_addresses_are_refused_in_production() {
     });
     let result = s.fetch_material(&format!("{base}/article/OK")).await;
     assert!(result.is_err(), "{result:?}");
-    assert!(seen.lock().unwrap().requests.is_empty(), "内向きの記事を取りに行った");
+    assert!(
+        seen.lock().unwrap().requests.is_empty(),
+        "内向きの記事を取りに行った"
+    );
 }
