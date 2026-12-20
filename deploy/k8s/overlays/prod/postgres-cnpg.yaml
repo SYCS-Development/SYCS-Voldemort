@@ -5,9 +5,12 @@
 # 複製が止まったときに書き込みも止まるので、非同期にした（切り替えの瞬間の数秒の書き込みは失いうる）。
 #
 # アプリは今までどおり POSTGRES_HOST=postgres・metal_user でつなぐ（kustomization.yaml で Service の postgres を
-# このクラスターの本体に向ける。docs/K8S.ja.md の 12.3）。このクラスターは作られるときに一度だけ、postgres-legacy
-# （前の 1 つの Postgres）から 3 つの DB を写す（pg_dump）。切り替えのときは、止めている間に消して写し直す。
-# compose は今までどおり 1 つの postgres。
+# このクラスターの本体に向ける。docs/K8S.ja.md の 12.3）。compose は今までどおり 1 つの postgres。
+#
+# 前の 1 つの Postgres（StatefulSet の postgres）からは、2026-12-03 に作ったときに一度だけ 3 つの DB を写した
+# （bootstrap の import。postgres-legacy から pg_dump）。2026-12-21 に前の Postgres を片付けたので、import と
+# externalClusters と postgres-legacy は外した（作ったあとの Cluster では bootstrap は使われないので、外しても今の
+# Cluster は変わらない）。**Cluster を作り直すと、空の DB ができる**。中身は毎日のダンプから戻す（12.7 の 3.）。
 #
 # 2026-12-03 の 1 回目の切り替えは、import で落ちた（12. の「1 回目に落ちたこと」）。直したのは 2 つ:
 #   - イメージを前と同じ 16.16 に固定（16.15 の pg_dump が、16.16 の列の内部の属性 pg_attver を書き出して落ちた）
@@ -61,44 +64,10 @@ spec:
           name: sycs-postgres-app
   bootstrap:
     initdb:
-      # metal_user を先に作る（パスワードは Secret の sycs-postgres-app）。import の roles では作られなかった
-      # （前の DB を作ったスーパーユーザーのため）。initdb が作る DB の app は使わない（空のまま）。
+      # metal_user を先に作る（パスワードは Secret の sycs-postgres-app）。initdb が作る DB の app は使わない。
+      # 作り直したときは、アプリの 3 つの DB を createdb してから毎日のダンプを戻す（docs/K8S.ja.md の 12.7 の 3.。
+      # initContainer の ensure-databases.sh が作るのは user_state_audit と sycs_runtime だけで、metal_prices は作らない）。
       database: app
       owner: metal_user
       secret:
         name: sycs-postgres-app
-      import:
-        type: monolith
-        databases:
-          - metal_prices
-          - sycs_runtime
-          - user_state_audit
-        source:
-          externalCluster: legacy
-  externalClusters:
-    - name: legacy
-      connectionParameters:
-        host: postgres-legacy
-        port: "5432"
-        user: metal_user
-        dbname: metal_prices
-        sslmode: disable
-      password:
-        name: sycs-postgres
-        key: postgres_password
----
-# 前の 1 つの Postgres（StatefulSet の postgres）への道。上の Cluster が初めに写すときと、移したあとに見比べる
-# ときに使う。確かめが済んで StatefulSet を消すとき、一緒に消す（docs/K8S.ja.md の 12.）。
-apiVersion: v1
-kind: Service
-metadata:
-  name: postgres-legacy
-  labels:
-    app.kubernetes.io/name: postgres-legacy
-spec:
-  selector:
-    app.kubernetes.io/name: postgres
-  ports:
-    - name: postgres
-      port: 5432
-      targetPort: postgres

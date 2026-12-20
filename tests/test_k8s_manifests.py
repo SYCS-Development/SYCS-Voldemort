@@ -417,24 +417,46 @@ class RolloutTests(unittest.TestCase):
         self.assertEqual(env_file("bot")["BOT_LEADER_ELECTION"], "true")
 
     def test_data_services_are_pinned_to_one_node(self):
-        """Postgres は名札 data、バックアップは名札 backup の別のノードに置く（切り替えない）。Valkey は固定しない。"""
+        """バックアップは名札 backup のノードに置く（切り替えない）。Valkey は固定しない。
+
+        本番の Postgres は CloudNativePG の 2 台（名札 db）で、base の 1 つの Postgres（StatefulSet）は本番では作らない
+        （2026-12-21 に片付けた。名札 data はもう使わない）。
+        """
         text = read(PROD / "kustomization.yaml")
         self.assertNotIn("(postgres|valkey)", text)
-        for names, label in (("postgres", "data"), ("postgres-backup", "backup")):
-            pattern = (
-                rf"      group: apps\n      name: {re.escape(names)}\n    patch: \|-\n      - op: add\n"
-                rf"        path: /spec/template/spec/nodeSelector\n        value:\n"
-                rf'          sycs-voldemort/{label}: "true"\n'
-            )
-            with self.subTest(label):
-                self.assertRegex(text, pattern)
-        self.assertEqual(text.count("sycs-voldemort/data: "), 1)
+        pattern = (
+            r"      group: apps\n      name: postgres-backup\n    patch: \|-\n      - op: add\n"
+            r"        path: /spec/template/spec/nodeSelector\n        value:\n"
+            r'          sycs-voldemort/backup: "true"\n'
+        )
+        self.assertRegex(text, pattern)
+        self.assertEqual(text.count("sycs-voldemort/data: "), 0)
         self.assertEqual(text.count("sycs-voldemort/backup: "), 1)
         doc = read(DOC)
-        self.assertIn("kubectl label node <データのノード> sycs-voldemort/data=true\n", doc)
         self.assertIn("kubectl label node <バックアップのノード> sycs-voldemort/backup=true\n", doc)
-        self.assertIn("storageClassName: local-path", manifest("postgres"))
         self.assertIn("storageClassName: local-path", manifest("postgres-backup"))
+
+    def test_the_single_postgres_is_left_out_of_production(self):
+        """base の 1 つの Postgres（StatefulSet。compose と揃えるために base に残す）は、本番の overlay で外す。"""
+        text = read(PROD / "kustomization.yaml")
+        self.assertIn(
+            "  - target:\n      group: apps\n      kind: StatefulSet\n      name: postgres\n    patch: |-\n"
+            "      $patch: delete\n      apiVersion: apps/v1\n      kind: StatefulSet\n      metadata:\n"
+            "        name: postgres\n",
+            text,
+        )
+        # 外したものへの patch（置き場の名札・PVC の大きさ）は残さない。
+        self.assertNotIn("/spec/volumeClaimTemplates/0/spec/resources/requests/storage", text)
+        self.assertIn("kind: StatefulSet\nmetadata:\n  name: postgres\n", read(BASE / "postgres.yaml"))
+        # 本番に残ったものを手で消す手順が、手順書にある（Portainer の反映は「消す」を伝えない）。
+        doc = read(DOC)
+        for want in (
+            "kubectl -n sycs delete statefulset postgres\n",
+            "kubectl -n sycs delete svc postgres-legacy\n",
+            "kubectl -n sycs delete pvc data-postgres-0\n",
+        ):
+            with self.subTest(want=want):
+                self.assertIn(want, doc)
 
     def test_postgres_runs_as_two_instances_with_failover(self):
         """本番の Postgres は CloudNativePG の 2 台（別々のノード・非同期）。アプリの postgres は本体を指す。"""
@@ -451,20 +473,16 @@ class RolloutTests(unittest.TestCase):
             "    storageClass: local-path\n",
             "      - name: metal_user\n        ensure: present\n        login: true\n        superuser: true\n",
             "          name: sycs-postgres-app\n",
-            "        type: monolith\n",
-            "          externalCluster: legacy\n",
-            "        host: postgres-legacy\n",
         ):
             with self.subTest(want=want):
                 self.assertIn(want, text)
         # 同期の複製（2 台で待つと、複製が止まったら書き込みも止まる）にしない。
         self.assertNotIn("minSyncReplicas", text)
         self.assertNotIn("synchronous", text)
-        # 写す DB は、compose と ensure-databases.sh が作る 3 つ全部。
-        for db in ("metal_prices", "sycs_runtime", "user_state_audit"):
-            with self.subTest(db=db):
-                self.assertIn(f"          - {db}\n", text)
-        self.assertNotIn("        roles:\n", text)
+        # 前の Postgres から写す import と、前の Postgres への道は、片付けたので無い（2026-12-21。12.4）。
+        for gone in ("      import:\n", "  externalClusters:\n", "postgres-legacy\n"):
+            with self.subTest(gone=gone):
+                self.assertNotIn(gone, text)
         kust = read(PROD / "kustomization.yaml")
         self.assertIn("  - postgres-cnpg.yaml\n", kust)
         # Service の postgres は本体を指す（selector を丸ごと置き換える。docs/K8S.ja.md の 12.3）。
@@ -474,9 +492,6 @@ class RolloutTests(unittest.TestCase):
             "        value:\n          cnpg.io/cluster: sycs-pg\n          cnpg.io/instanceRole: primary\n",
             kust,
         )
-        # 前の Postgres への道は、前の Pod の名札を指す。
-        self.assertIn("  name: postgres-legacy\n", text)
-        self.assertIn("  selector:\n    app.kubernetes.io/name: postgres\n", text)
         # 手順書に、入れる前の 3 つ（operator・Secret・名札）と、移し方・戻し方がある。
         doc = read(DOC)
         for want in (
@@ -584,7 +599,10 @@ class StorageTests(unittest.TestCase):
     def test_volume_sizes_match_the_doc(self):
         """PVC の大きさは overlays/prod で決め、手順書の 2.4 と同じ値。どれも 1 台のディスク（32GB）より小さい。"""
         doc = read(DOC)
-        sizes = {name: prod_storage(name) for name in ("postgres", "postgres-backups")}
+        # Postgres のデータは CloudNativePG の 1 台あたりの大きさ。バックアップは overlays/prod の patch。
+        cnpg = re.search(r"\n  storage:\n    size: (\d+Gi)\n", read(PROD / "postgres-cnpg.yaml"))
+        assert cnpg is not None
+        sizes = {"postgres": cnpg.group(1), "postgres-backups": prod_storage("postgres-backups")}
         for size in sizes.values():
             self.assertIn(f"**{size}**", doc)
         for size in sizes.values():
