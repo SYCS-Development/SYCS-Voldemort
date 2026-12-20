@@ -846,9 +846,10 @@ mod tests {
     /// article が無ければページ全体の段落。本文の頭は BODY_CHARS 字まで。説明と同じ段落は入れない。
     #[test]
     fn the_body_is_capped_and_skips_the_description() {
-        let long = "あ".repeat(500);
+        // 段落は別々の文にする（同じ段落は 1 回しか入れないので）。
+        let (a, i, u) = ("あ".repeat(500), "い".repeat(500), "う".repeat(500));
         let page = format!(
-            "<p>説明と同じ段落なので本文には入れません。長さは三十字を超えています。</p><p>{long}。</p><p>{long}。</p><p>{long}。</p>"
+            "<p>説明と同じ段落なので本文には入れません。長さは三十字を超えています。</p><p>{a}。</p><p>{i}。</p><p>{u}。</p>"
         );
         let body = body_of(
             &page,
