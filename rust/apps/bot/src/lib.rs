@@ -34,6 +34,8 @@ pub mod message_security;
 pub use sycs_core::metal;
 pub mod moderation;
 pub mod news;
+// ニュースの要約の材料（Google News の転送用の URL を元の記事に直し、記事のページから説明と本文の頭を取る）。
+pub mod news_source;
 // Python の文字の種類・`str.lower()` と `str()`・`repr()` の写し。Web も使うので共有の土台へ移した（W3-1）。
 // Bot の中からは、いままでと同じ `crate::python_chars`・`crate::python_repr` の名前で使う。
 pub use sycs_core::python_chars;
