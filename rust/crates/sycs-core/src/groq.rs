@@ -6,11 +6,19 @@
 //!
 //! 再試行はここだけで受け持つ（Python と同じ。Python は groq SDK の再試行を切ってある〔`max_retries=0`〕）:
 //!
-//! - 回数制限（429）は必ず再試行する
+//! - 回数制限（429）は再試行する。**ただし長い 429 は再試行しない**（下の「長い 429」）
 //! - ほかは、SDK が再試行していたもの: 接続の失敗・時間切れ、`x-should-retry` が true のもの、無ければ
 //!   408・409・5xx（`x-should-retry` が false なら再試行しない）
 //! - 待ちは `retry-after`（秒。上限 `GROQ_MAX_RETRY_AFTER_SECONDS`、既定 30 秒）、無い・読めないなら 2 秒・
 //!   4 秒…（上限 20 秒）。どちらにも 0〜0.5 秒の揺らぎを足す
+//!
+//! 長い 429（[`long_rate_limit`]）: 1 日の上限（本文に `per day`。`RPD`・`TPD`）か、Groq の言う待ち（`retry-after`
+//! と本文の `Please try again in 14m24s` の長いほう）が `GROQ_MAX_RETRY_AFTER_SECONDS` を超えるもの。再試行せずに
+//! すぐ諦め、**そのモデルを、言われた待ちのあいだ（上限 [`MAX_COOLDOWN_SECONDS`]）呼ばない**。止めている間の呼び出しは
+//! 送らずに [`GroqError::Cooldown`] になる。上限は Groq の組織 × モデルごとなので、止めるのは用途（bucket）ではなく
+//! モデル（同じモデルを使うほかの用途も止まる。別のモデルは送る）。数えるのはプロセスの中だけ（Bot・管理画面・Web は
+//! 別々に数える）。2026-12-15 から本番で gpt-oss-120b の 1 日の上限（100 回）に当たり続け、ニュースの要約が 1 件ごとに
+//! 30 秒 × 2 回待ってから諦めていた（配信が 1 件 1 分ずつ遅れた）ので入れた。
 //!
 //! 1 回の呼び出しで送るのは、最大 `GROQ_MAX_RETRIES` + 1 回（既定 3 回）。以前は SDK の再試行（2 回）と
 //! こちらの再試行が掛け算になり、回数制限が続くと 1 回で 9 回送っていた。`retry-after` にも上限が無く、
@@ -38,6 +46,13 @@ pub const DEFAULT_BASE_URL: &str = "https://api.groq.com";
 
 /// Bot と管理画面が送る送り手の名前（[`Groq::new`]）。
 pub const BOT_USER_AGENT: &str = "sycs-bot (groq)";
+
+/// 長い 429 のあと、そのモデルを呼ばない長さの上限（秒）。Groq の言う待ちが極端でも、ここで頭打ちにする。過ぎたら
+/// 1 回だけ送って確かめ、まだ上限なら、また止める。
+pub const MAX_COOLDOWN_SECONDS: f64 = 3600.0;
+
+/// 1 日の上限の 429 なのに、待ちを読めなかったときに止める長さ（秒）。
+pub const DAILY_LIMIT_FALLBACK_SECONDS: f64 = 600.0;
 
 /// 設定。環境変数の名前・既定・下限は Python と同じ。
 #[derive(Clone)]
@@ -128,6 +143,13 @@ pub enum GroqError {
     Connection(String),
     /// 応答を JSON として読めなかった。
     Decode(String),
+    /// 前の長い 429（1 日の上限など）で、このモデルをしばらく呼ばないと決めてある（送っていない）。
+    Cooldown {
+        /// 止めているモデル。
+        model: String,
+        /// 止めている残りの秒数（切り上げ）。
+        remaining_seconds: u64,
+    },
 }
 
 impl std::fmt::Display for GroqError {
@@ -139,6 +161,13 @@ impl std::fmt::Display for GroqError {
             Self::Timeout => f.write_str("Request timed out."),
             Self::Connection(e) => write!(f, "Connection error. ({e})"),
             Self::Decode(e) => write!(f, "応答を読めませんでした: {e}"),
+            Self::Cooldown {
+                model,
+                remaining_seconds,
+            } => write!(
+                f,
+                "Groq の回数の上限に当たっているので、{model} はあと {remaining_seconds} 秒呼びません（送っていません）"
+            ),
         }
     }
 }
@@ -146,8 +175,9 @@ impl std::fmt::Display for GroqError {
 impl GroqError {
     /// こちらで再試行する失敗か。Python の `_is_retryable`。
     ///
-    /// 回数制限（429）は必ず再試行する。ほかは SDK の再試行を切る前に SDK が再試行していたもの（groq SDK の
-    /// `_should_retry`）: 接続の失敗・時間切れ、`x-should-retry` が true のもの、無ければ 408・409・5xx。
+    /// 回数制限（429）は再試行する（長い 429 は、[`Groq::chat_completion`] がここを見る前に諦める）。ほかは SDK の
+    /// 再試行を切る前に SDK が再試行していたもの（groq SDK の `_should_retry`）: 接続の失敗・時間切れ、
+    /// `x-should-retry` が true のもの、無ければ 408・409・5xx。
     pub fn is_retryable(&self) -> bool {
         match self {
             Self::Status { status: 429, .. } | Self::Timeout | Self::Connection(_) => true,
@@ -156,8 +186,91 @@ impl GroqError {
                 should_retry,
                 ..
             } => sdk_should_retry(*status, should_retry.as_deref()),
-            Self::NoKey | Self::Decode(_) => false,
+            Self::NoKey | Self::Decode(_) | Self::Cooldown { .. } => false,
         }
+    }
+}
+
+/// 429 の本文の `Please try again in 14m24s` から、待ちの秒数を読む（`1h2m3.5s`・`7.66s`・`380ms` も）。無い・読めない
+/// なら `None`。
+pub fn try_again_seconds(body: &str) -> Option<f64> {
+    const MARK: &str = "try again in ";
+    let rest = &body[body.find(MARK)? + MARK.len()..];
+    let bytes = rest.as_bytes();
+    let mut i = 0;
+    let mut total = 0.0;
+    let mut read_any = false;
+    loop {
+        let start = i;
+        while i < bytes.len() && bytes[i].is_ascii_digit() {
+            i += 1;
+        }
+        if i > start && i + 1 < bytes.len() && bytes[i] == b'.' && bytes[i + 1].is_ascii_digit() {
+            i += 1;
+            while i < bytes.len() && bytes[i].is_ascii_digit() {
+                i += 1;
+            }
+        }
+        if i == start {
+            break;
+        }
+        let Ok(value) = rest[start..i].parse::<f64>() else {
+            break;
+        };
+        let tail = &rest[i..];
+        // ミリ秒は掛けずに割る（0.001 は 2 進で割り切れないので）。
+        let (multiplier, divisor, width) = if tail.starts_with("ms") {
+            (1.0, 1000.0, 2)
+        } else if tail.starts_with('h') {
+            (3600.0, 1.0, 1)
+        } else if tail.starts_with('m') {
+            (60.0, 1.0, 1)
+        } else if tail.starts_with('s') {
+            (1.0, 1.0, 1)
+        } else {
+            break;
+        };
+        i += width;
+        total += value * multiplier / divisor;
+        read_any = true;
+    }
+    read_any.then_some(total)
+}
+
+/// 1 日の上限の 429 か（本文に `per day`。Groq は `requests per day (RPD)`・`tokens per day (TPD)` と書く）。
+pub fn is_daily_limit(body: &str) -> bool {
+    body.to_ascii_lowercase().contains("per day")
+}
+
+/// 長い 429 なら、そのモデルを止める秒数（上限をかける前）。でなければ `None`（ふつうに再試行する）。
+///
+/// 長い 429 は、1 日の上限か、Groq の言う待ち（`retry-after` と本文の `try again in …` の長いほう）が
+/// `max_retry_after`（`GROQ_MAX_RETRY_AFTER_SECONDS`）を超えるもの。1 日の上限で待ちを読めなければ
+/// [`DAILY_LIMIT_FALLBACK_SECONDS`]。
+pub fn long_rate_limit(error: &GroqError, max_retry_after: f64) -> Option<f64> {
+    let GroqError::Status {
+        status: 429,
+        retry_after,
+        body,
+        ..
+    } = error
+    else {
+        return None;
+    };
+    // 0 以下・NaN は「待ちの指示なし」（NaN は比べると偽）。
+    let header = retry_after
+        .as_deref()
+        .and_then(python_float)
+        .filter(|s| *s > 0.0);
+    let wait = match (header, try_again_seconds(body)) {
+        (Some(a), Some(b)) => Some(a.max(b)),
+        (a, b) => a.or(b),
+    };
+    let daily = is_daily_limit(body);
+    match wait {
+        Some(wait) if daily || wait > max_retry_after => Some(wait),
+        None if daily => Some(DAILY_LIMIT_FALLBACK_SECONDS),
+        _ => None,
     }
 }
 
@@ -276,6 +389,8 @@ pub struct Groq {
     config: GroqConfig,
     http: reqwest::Client,
     buckets: Mutex<HashMap<String, Arc<Bucket>>>,
+    /// 長い 429 で止めているモデルと、止める終わりの時刻（[`long_rate_limit`]）。
+    cooldowns: Mutex<HashMap<String, Instant>>,
 }
 
 impl Groq {
@@ -302,6 +417,38 @@ impl Groq {
             config,
             http,
             buckets: Mutex::new(HashMap::new()),
+            cooldowns: Mutex::new(HashMap::new()),
+        }
+    }
+
+    /// そのモデルを止めているなら、残りの長さ。終わっていれば覚えを消して `None`。
+    fn cooldown_remaining(&self, model: &str) -> Option<Duration> {
+        let mut cooldowns = self.cooldowns.lock().unwrap_or_else(|p| p.into_inner());
+        let until = *cooldowns.get(model)?;
+        let now = Instant::now();
+        if until > now {
+            Some(until - now)
+        } else {
+            cooldowns.remove(model);
+            None
+        }
+    }
+
+    /// そのモデルを `seconds` 秒（上限 [`MAX_COOLDOWN_SECONDS`]）止める。もう止めていれば、長いほうにする。
+    fn open_cooldown(&self, model: &str, seconds_to_hold: f64) {
+        let until = Instant::now() + seconds(seconds_to_hold.min(MAX_COOLDOWN_SECONDS));
+        let mut cooldowns = self.cooldowns.lock().unwrap_or_else(|p| p.into_inner());
+        let entry = cooldowns.entry(model.to_string()).or_insert(until);
+        if *entry < until {
+            *entry = until;
+        }
+    }
+
+    /// 止めているモデルへの呼び出しの失敗。
+    fn cooldown_error(model: &str, remaining: Duration) -> GroqError {
+        GroqError::Cooldown {
+            model: model.to_string(),
+            remaining_seconds: remaining.as_secs_f64().ceil() as u64,
         }
     }
 
@@ -323,7 +470,9 @@ impl Groq {
     /// チャットの補完を呼ぶ。Python の `create_chat_completion`。`timeout` は 1 回の送信の上限
     /// （SDK の `timeout`。用途ごとに違う）。
     ///
-    /// 送るのは最大 `max_retries` + 1 回（再試行は [`GroqError::is_retryable`] が真の失敗だけ）。
+    /// 送るのは最大 `max_retries` + 1 回（再試行は [`GroqError::is_retryable`] が真の失敗だけ）。長い 429
+    /// （[`long_rate_limit`]）は再試行せずに諦め、そのモデル（本文の `model`）をしばらく止める。止めている間は送らずに
+    /// [`GroqError::Cooldown`]。
     pub async fn chat_completion(
         &self,
         bucket: &str,
@@ -333,16 +482,39 @@ impl Groq {
         let Some(api_key) = self.config.api_key.as_deref() else {
             return Err(GroqError::NoKey);
         };
+        let model = body.get("model").and_then(Value::as_str).unwrap_or("");
+        if let Some(remaining) = self.cooldown_remaining(model) {
+            return Err(Self::cooldown_error(model, remaining));
+        }
         let slot = self.bucket(bucket);
         // 待っている間も枠は持ったまま（Python の `async with semaphore` と同じ）。
         let _permit = slot.gate.acquire().await;
         let mut attempt = 0;
         loop {
             self.respect_min_interval(&slot).await;
+            // 枠や間隔を待つ間に、ほかの呼び出しが長い 429 を受けて止めたかもしれない。
+            if let Some(remaining) = self.cooldown_remaining(model) {
+                return Err(Self::cooldown_error(model, remaining));
+            }
             let error = match self.send_once(api_key, timeout, body).await {
-                Err(error) if attempt < self.config.max_retries && error.is_retryable() => error,
-                other => return other,
+                Ok(response) => return Ok(response),
+                Err(error) => error,
             };
+            if let Some(hold) = long_rate_limit(&error, self.config.max_retry_after) {
+                self.open_cooldown(model, hold);
+                let kind = match &error {
+                    GroqError::Status { body, .. } if is_daily_limit(body) => "1 日の上限",
+                    _ => "長い待ちの指示",
+                };
+                warn!(
+                    "Groq の回数の上限に当たった（{kind}）。再試行せず、{model} を {:.0} 秒呼ばない bucket={bucket}",
+                    hold.min(MAX_COOLDOWN_SECONDS)
+                );
+                return Err(error);
+            }
+            if attempt >= self.config.max_retries || !error.is_retryable() {
+                return Err(error);
+            }
             let retry_after = match &error {
                 GroqError::Status { retry_after, .. } => retry_after.as_deref(),
                 _ => None,
@@ -483,7 +655,9 @@ fn failure_kind(error: &GroqError) -> String {
         GroqError::Status { status, .. } => format!("状態 {status}"),
         GroqError::Timeout => "時間切れ".into(),
         GroqError::Connection(_) => "接続の失敗".into(),
-        GroqError::NoKey | GroqError::Decode(_) => "再試行しない失敗".into(),
+        GroqError::NoKey | GroqError::Decode(_) | GroqError::Cooldown { .. } => {
+            "再試行しない失敗".into()
+        }
     }
 }
 
@@ -674,6 +848,123 @@ mod tests {
         assert_eq!(rate_limit_delay(0, None, 2.0, 20.0, 30.0), 2.0);
         assert_eq!(rate_limit_delay(1, Some("soon"), 2.0, 20.0, 30.0), 4.0);
         assert_eq!(rate_limit_delay(4, None, 2.0, 20.0, 30.0), 20.0);
+    }
+
+    /// 本番で受けた 1 日の上限の 429 の本文（組織の ID は伏せた）。
+    const RPD_BODY: &str = r#"{"error":{"message":"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_x` service tier `on_demand` on requests per day (RPD): Limit 100, Used 100, Requested 1. Please try again in 14m24s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing","type":"requests","code":"rate_limit_exceeded"}}"#;
+
+    fn status_429(retry_after: Option<&str>, body: &str) -> GroqError {
+        GroqError::Status {
+            status: 429,
+            retry_after: retry_after.map(str::to_string),
+            should_retry: None,
+            body: body.into(),
+        }
+    }
+
+    /// 本文の「try again in …」を秒にすること（時・分・秒・ミリ秒。後ろの句点は読まない）。
+    #[test]
+    fn try_again_in_is_read_as_seconds() {
+        assert_eq!(try_again_seconds(RPD_BODY), Some(864.0));
+        assert_eq!(try_again_seconds("Please try again in 7.5s."), Some(7.5));
+        assert_eq!(try_again_seconds("try again in 1h2m3.5s"), Some(3723.5));
+        let near = |got: Option<f64>, want: f64| got.is_some_and(|g| (g - want).abs() < 1e-9);
+        assert!(near(try_again_seconds("try again in 380ms"), 0.38));
+        assert!(near(try_again_seconds("try again in 2m59.904s"), 179.904));
+        assert_eq!(try_again_seconds("try again in soon"), None);
+        assert_eq!(try_again_seconds("slow down"), None);
+        // 単位の無い数は読まない。
+        assert_eq!(try_again_seconds("try again in 5"), None);
+    }
+
+    /// 長い 429: 1 日の上限、または待ち（見出しと本文の長いほう）が上限を超えるもの。ほかは None（再試行する）。
+    #[test]
+    fn long_rate_limits_are_daily_or_longer_than_the_cap() {
+        // 1 日の上限。見出しが無くても本文の待ち（14 分 24 秒）。
+        assert_eq!(long_rate_limit(&status_429(None, RPD_BODY), 30.0), Some(864.0));
+        // 見出しのほうが長ければ見出し。
+        assert_eq!(
+            long_rate_limit(&status_429(Some("900"), RPD_BODY), 30.0),
+            Some(900.0)
+        );
+        // 1 日の上限なら、待ちが短くても再試行しない。
+        let short_daily = "Limit 100 on tokens per day (TPD). Please try again in 5s.";
+        assert_eq!(long_rate_limit(&status_429(None, short_daily), 30.0), Some(5.0));
+        // 1 日の上限で待ちを読めなければ、決まった長さ。
+        assert_eq!(
+            long_rate_limit(&status_429(None, "requests per day (RPD)"), 30.0),
+            Some(DAILY_LIMIT_FALLBACK_SECONDS)
+        );
+        // 1 分の上限でも、待ちが上限を超えれば長い。
+        assert_eq!(long_rate_limit(&status_429(Some("120"), "x"), 30.0), Some(120.0));
+        // 上限以内の 1 分の上限・待ちの指示が無い・0 は、ふつうに再試行する。
+        let minute = "Rate limit reached for model `m`. Please try again in 7.5s.";
+        assert_eq!(long_rate_limit(&status_429(Some("0"), minute), 30.0), None);
+        assert_eq!(long_rate_limit(&status_429(Some("30"), "x"), 30.0), None);
+        assert_eq!(long_rate_limit(&status_429(None, "slow down"), 30.0), None);
+        assert_eq!(long_rate_limit(&status_429(Some("nan"), "x"), 30.0), None);
+        // 429 でなければ長くない。
+        let server = GroqError::Status {
+            status: 503,
+            retry_after: Some("900".into()),
+            should_retry: None,
+            body: RPD_BODY.into(),
+        };
+        assert_eq!(long_rate_limit(&server, 30.0), None);
+        assert_eq!(long_rate_limit(&GroqError::Timeout, 30.0), None);
+    }
+
+    /// 止めたモデルは、送らずに Cooldown になること（別のモデルは止めない）。止める長さには上限があり、長いほうを残す。
+    #[tokio::test]
+    async fn a_cooled_down_model_is_not_sent() {
+        let groq = Groq::new(GroqConfig {
+            api_key: Some("k".into()),
+            // 送ったら届かない場所（止めていれば送らないので、ここには来ない）。
+            base_url: "http://127.0.0.1:9".into(),
+            max_concurrent: 1,
+            min_interval: 0.0,
+            max_retries: 0,
+            retry_base_delay: 0.5,
+            retry_max_delay: 0.5,
+            max_retry_after: 30.0,
+            proxy: None,
+        });
+        groq.open_cooldown("m", 864.0);
+        let result = groq
+            .chat_completion("chat", Duration::from_secs(1), &json!({"model": "m"}))
+            .await;
+        match result {
+            Err(GroqError::Cooldown {
+                model,
+                remaining_seconds,
+            }) => {
+                assert_eq!(model, "m");
+                assert!((860..=864).contains(&remaining_seconds), "{remaining_seconds}");
+            }
+            other => panic!("止めたモデルに送った: {other:?}"),
+        }
+        assert!(groq.cooldown_remaining("other").is_none());
+        // 短くは上書きしない。上限で頭打ち。
+        groq.open_cooldown("m", 1.0);
+        assert!(groq.cooldown_remaining("m").unwrap() > Duration::from_secs(800));
+        groq.open_cooldown("huge", f64::INFINITY);
+        let huge = groq.cooldown_remaining("huge").unwrap();
+        assert!(huge <= seconds(MAX_COOLDOWN_SECONDS), "{huge:?}");
+        // 終わった覚えは消す。
+        groq.open_cooldown("past", 0.0);
+        assert!(groq.cooldown_remaining("past").is_none());
+        assert!(
+            !groq
+                .cooldowns
+                .lock()
+                .unwrap()
+                .contains_key("past")
+        );
+        assert!(!GroqError::Cooldown {
+            model: "m".into(),
+            remaining_seconds: 1
+        }
+        .is_retryable());
     }
 
     /// 既定値が Python と同じであること。上限の下限は始まりの値。

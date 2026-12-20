@@ -64,6 +64,9 @@ fn error(status: u16, headers: &[(&str, &str)]) -> Vec<u8> {
     )
 }
 
+/// 1 日の上限の 429 の本文（2026-12-21 に本番で受けたもの。組織の ID は伏せた）。
+const RPD_BODY: &str = r#"{"error":{"message":"Rate limit reached for model `openai/gpt-oss-20b` in organization `org_x` service tier `on_demand` on requests per day (RPD): Limit 100, Used 100, Requested 1. Please try again in 14m24s. Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing","type":"requests","code":"rate_limit_exceeded"}}"#;
+
 /// 名前と、その印（`#…` まで）で何回目かから答えを決める。
 fn answer(name: &str, n: usize) -> Vec<u8> {
     let rl = [("retry-after-ms", "1"), ("retry-after", "0")];
@@ -94,6 +97,8 @@ fn answer(name: &str, n: usize) -> Vec<u8> {
         "rl3" => completion(json!("DANGEROUS")),
         "rlhuge" if n <= 2 => error(429, &[("retry-after", "100000")]),
         "rlhuge" => completion(json!("SUSPICIOUS")),
+        // 1 日の上限（本番で受けた形。retry-after の見出しは無く、待ちは本文にだけある）。
+        "rpd" => http(429, "application/json", &[], RPD_BODY.as_bytes()),
         _ => error(404, &[]),
     }
 }
@@ -438,19 +443,73 @@ async fn timeouts_are_retried_up_to_the_limit() {
     assert!(started.elapsed() >= Duration::from_millis(4400));
 }
 
-/// 極端な retry-after（10 万秒）でも、上限（GROQ_MAX_RETRY_AFTER_SECONDS）だけ待って再試行すること（rust-09 の
-/// (g)。上限が無いと、用途の枠を持ったまま待ち続ける）。
+/// retry-after が上限（GROQ_MAX_RETRY_AFTER_SECONDS）を超える 429 は、待たず・再試行せずに諦め、そのモデルを
+/// retry-after のあいだ呼ばないこと（ほかの投稿でも送らずに UNKNOWN）。
+///
+/// 以前は上限まで待って再試行していた（rust-09 の (g)。上限が無いと用途の枠を持ったまま待ち続けるため）。
+/// 2026-12-15 から本番で 1 日の上限に当たり続け、1 件ごとに 30 秒 × 2 回待ってから諦めていたので変えた。
 #[tokio::test]
-async fn an_extreme_retry_after_is_capped() {
+async fn a_long_retry_after_gives_up_and_holds_the_model() {
     let (base, seen) = start_fake().await;
     let mut c = config(&base, Some("test-key"));
     c.max_retry_after = 0.05;
     let m = Moderation::new(Arc::new(Groq::new(c)), 300.0);
-    let verdict = tokio::time::timeout(Duration::from_secs(20), assess(&m, "case=rlhuge"))
+    let verdict = tokio::time::timeout(Duration::from_secs(5), assess(&m, "case=rlhuge"))
         .await
-        .expect("retry-after のぶん待ち続けた");
-    assert_eq!(verdict, Verdict::Suspicious);
-    assert_eq!(total(&seen), 3);
+        .expect("retry-after のぶん待った");
+    assert_eq!(verdict, Verdict::Unknown);
+    assert_eq!(total(&seen), 1, "長い 429 を再試行した");
+    assert_eq!(assess(&m, "case=safe#after").await, Verdict::Unknown);
+    assert_eq!(total(&seen), 1, "止めているモデルに送った");
+}
+
+/// 1 日の上限の 429（retry-after の見出しが無くても、本文の「try again in 14m24s」を読む）は再試行せず、そのモデル
+/// だけを止めること。上限は組織 × モデルごとなので、用途（bucket）が違っても同じモデルは止め、別のモデルは送る。
+#[tokio::test]
+async fn a_daily_limit_holds_only_that_model() {
+    let (base, seen) = start_fake().await;
+    let groq = Groq::new(config(&base, Some("test-key")));
+    let timeout = Duration::from_secs(5);
+    let first = groq
+        .chat_completion(
+            moderation::BUCKET,
+            timeout,
+            &moderation::request_body("", "case=rpd"),
+        )
+        .await;
+    assert!(
+        matches!(first, Err(GroqError::Status { status: 429, .. })),
+        "{first:?}"
+    );
+    assert_eq!(total(&seen), 1, "1 日の上限を再試行した");
+    let same_model = groq
+        .chat_completion(
+            "chat",
+            timeout,
+            &moderation::request_body("", "case=safe#same"),
+        )
+        .await;
+    match same_model {
+        Err(GroqError::Cooldown {
+            model,
+            remaining_seconds,
+        }) => {
+            assert_eq!(model, moderation::MODEL);
+            assert!(
+                (800..=864).contains(&remaining_seconds),
+                "{remaining_seconds}"
+            );
+        }
+        other => panic!("止めたモデルに送った: {other:?}"),
+    }
+    assert_eq!(total(&seen), 1);
+    let mut other = moderation::request_body("", "case=safe#other");
+    other["model"] = json!("openai/gpt-oss-120b");
+    let result = groq
+        .chat_completion(moderation::BUCKET, timeout, &other)
+        .await;
+    assert!(result.is_ok(), "別のモデルまで止めた: {result:?}");
+    assert_eq!(total(&seen), 2);
 }
 
 /// 鍵が無ければ送らずに失敗にすること。
