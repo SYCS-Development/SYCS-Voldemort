@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use sycs_bot::news_source::{ArticleSource, SourceConfig};
+use sycs_bot::news_source::{ArticleSource, SourceConfig, TrustedDomains};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
@@ -172,6 +172,7 @@ fn source(base: &str) -> ArticleSource {
         spacing: Duration::ZERO,
         // 偽物は 127.0.0.1 にいる（本番は内向きのアドレスを取らない）。
         allow_private: true,
+        trusted: TrustedDomains::all(),
     })
 }
 
@@ -210,10 +211,13 @@ async fn links_become_materials() {
         got[1].as_ref().map(|m| m.url.as_str()),
         Some(format!("{base}/article/OK").as_str())
     );
-    // 直せない・署名が無い・材料が足りない・UTF-8 でない・HTML でない・転送が続く・http(s) でない は None。
-    for (i, link) in links.iter().enumerate().skip(2).take(6) {
-        assert!(got[i].is_none(), "{link} の材料を作った: {:?}", got[i]);
+    // 直せない・署名が無い・UTF-8 でない・HTML でない・転送が続く は None。
+    for i in [2, 3, 5, 6, 7] {
+        assert!(got[i].is_none(), "{} の材料を作った: {:?}", links[i], got[i]);
     }
+    // 中身の薄いページも取れる（足りるかは使い手が決める）。
+    let thin = got[4].as_ref().expect("薄いページを取れなかった");
+    assert!(thin.description.is_empty() && !thin.is_enough());
     // Google News の転送用でない http(s) のリンクは、そのまま記事として取る。
     assert!(got[8].is_some());
     assert!(got[9].is_none());
@@ -267,13 +271,34 @@ async fn a_throttled_google_stops_the_round() {
     );
 }
 
+/// 元の記事が信用できる媒体の一覧に無ければ、ページを取りに行かないこと（URL は直す）。
+#[tokio::test(flavor = "multi_thread")]
+async fn untrusted_articles_are_not_fetched() {
+    let (base, seen) = start_fake().await;
+    let s = ArticleSource::new(SourceConfig {
+        google_base: base.clone(),
+        proxy: None,
+        spacing: Duration::ZERO,
+        // 内向きでも取る設定にして、信用の一覧だけで止まることを見る。
+        allow_private: true,
+        trusted: TrustedDomains::only(&["example.com"]),
+    });
+    let link = gn("OK");
+    assert!(s.materials(&[link.as_str()]).await[0].is_none());
+    let requests = seen.lock().unwrap().requests.clone();
+    assert!(
+        !requests.iter().any(|r| r.contains("/article/")),
+        "信用できない記事を取りに行った: {requests:?}"
+    );
+}
+
 /// 本番の設定では、内向きのアドレスの記事は取らないこと（安全確認）。
 #[tokio::test(flavor = "multi_thread")]
 async fn private_addresses_are_refused_in_production() {
     let (base, seen) = start_fake().await;
     let s = ArticleSource::new(SourceConfig {
         google_base: base.clone(),
-        ..SourceConfig::production(None)
+        ..SourceConfig::production(None, TrustedDomains::all())
     });
     let result = s.fetch_material(&format!("{base}/article/OK")).await;
     assert!(result.is_err(), "{result:?}");

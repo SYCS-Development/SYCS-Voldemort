@@ -26,6 +26,14 @@
 //!   （`<article>` の中の `<p>` を、短い行〔メニューなど〕を除いてつなぎ、[`BODY_CHARS`] 字まで）
 //!
 //! `NEWS_PROXY`（WARP）があれば、Google へも記事へもそれを通す（家の回線の IP を記事のサイトに出さない）。
+//!
+//! # 信用できる媒体（[`TrustedDomains`]）
+//!
+//! 巡回は、配信元（RSS の `<source url>`）が一覧にある記事だけを送る（[`crate::news`]）。ここでも、直した元の記事の
+//! URL が一覧に無ければ、ページを取りに行かない。一覧は [`DEFAULT_TRUSTED_DOMAINS`] に環境変数で足し引きする。
+//!
+//! 巡回は、取った材料のうち説明（`og:description` など）を「記事の概要」としてそのまま載せる（Groq は使わない。
+//! 2026-12-21 に本人が決めた）。本文の頭は、いまは使っていない（AI で要約し直すときの材料）。
 
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
@@ -61,6 +69,122 @@ const CACHE_TTL_SECONDS: f64 = 6.0 * 3600.0;
 const CACHE_MAX: usize = 1000;
 /// 記事のページを取るときに名乗る名前（ニュースの RSS と同じ、ふつうのブラウザの名前）。
 const USER_AGENT: &str = crate::news::USER_AGENT;
+
+/// 信用できる媒体の既定の一覧（ドメイン。このドメインか、その下のサブドメインを許す）。
+///
+/// 全国紙・ブロック紙・通信社・在京のテレビ局・海外の通信社と報道機関の日本語版・経済誌と IT の専門媒体・公的機関
+/// （`go.jp`・日本銀行・日本取引所）。まとめサイト・個人のブログ・記事の転載が混じる場所（Yahoo! ニュースは個人の
+/// 寄稿も載るので入れていない）は入れない。足し引きは `NEWS_TRUSTED_DOMAINS_ADD`・`NEWS_TRUSTED_DOMAINS_REMOVE`。
+pub const DEFAULT_TRUSTED_DOMAINS: &[&str] = &[
+    // 公共放送・全国紙・ブロック紙
+    "nhk.or.jp",
+    "asahi.com",
+    "mainichi.jp",
+    "yomiuri.co.jp",
+    "nikkei.com",
+    "sankei.com",
+    "tokyo-np.co.jp",
+    "chunichi.co.jp",
+    "hokkaido-np.co.jp",
+    "nishinippon.co.jp",
+    "kahoku.news",
+    "kobe-np.co.jp",
+    // 通信社
+    "jiji.com",
+    "kyodonews.jp",
+    // 在京のテレビ局の報道
+    "tv-asahi.co.jp",
+    "tbs.co.jp",
+    "ntv.co.jp",
+    "fnn.jp",
+    "tv-tokyo.co.jp",
+    // 海外の通信社・報道機関（日本語版を含む）
+    "reuters.com",
+    "bloomberg.co.jp",
+    "bloomberg.com",
+    "afpbb.com",
+    "cnn.co.jp",
+    "bbc.com",
+    // 経済誌・IT の専門媒体
+    "toyokeizai.net",
+    "diamond.jp",
+    "itmedia.co.jp",
+    "impress.co.jp",
+    "nikkeibp.co.jp",
+    // 公的機関
+    "go.jp",
+    "boj.or.jp",
+    "jpx.co.jp",
+];
+
+/// 信用できる媒体の一覧。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TrustedDomains {
+    /// 許すドメイン（小文字）。`*` があれば全部を許す（テストと、絞らないと決めたとき）。
+    domains: Vec<String>,
+}
+
+impl TrustedDomains {
+    /// 全部を許す（絞らない）。
+    pub fn all() -> Self {
+        Self {
+            domains: vec!["*".into()],
+        }
+    }
+
+    /// 決めたドメインだけを許す。
+    pub fn only(domains: &[&str]) -> Self {
+        Self {
+            domains: domains.iter().map(|d| normalize_domain(d)).collect(),
+        }
+    }
+
+    /// 既定の一覧（[`DEFAULT_TRUSTED_DOMAINS`]）に、`NEWS_TRUSTED_DOMAINS_ADD` を足し、`NEWS_TRUSTED_DOMAINS_REMOVE` を
+    /// 引く（どちらもカンマか空白で区切る。`ADD` に `*` を書くと絞らない）。
+    pub fn from_env(env: &sycs_core::env::Env) -> Self {
+        let list = |key: &str| -> Vec<String> {
+            env.raw(key)
+                .unwrap_or_default()
+                .split([',', ' ', '\t', '\n'])
+                .map(normalize_domain)
+                .filter(|d| !d.is_empty())
+                .collect()
+        };
+        let removed = list("NEWS_TRUSTED_DOMAINS_REMOVE");
+        let mut domains: Vec<String> = DEFAULT_TRUSTED_DOMAINS
+            .iter()
+            .map(|d| (*d).to_string())
+            .chain(list("NEWS_TRUSTED_DOMAINS_ADD"))
+            .filter(|d| !removed.contains(d))
+            .collect();
+        domains.sort();
+        domains.dedup();
+        Self { domains }
+    }
+
+    /// その URL のホストが一覧のドメインか、その下のサブドメインか。読めない URL は偽。
+    pub fn allows_url(&self, url: &str) -> bool {
+        if self.domains.iter().any(|d| d == "*") {
+            return true;
+        }
+        let Ok(Some(host)) = url_safety::hostname_of(url) else {
+            return false;
+        };
+        let host = host.trim_end_matches('.').to_ascii_lowercase();
+        self.domains
+            .iter()
+            .any(|d| host == *d || host.ends_with(&format!(".{d}")))
+    }
+}
+
+/// ドメインの書き方をそろえる（前後の空白・先頭の `.`・末尾の `.` を落とし、小文字にする）。
+fn normalize_domain(domain: &str) -> String {
+    domain
+        .trim()
+        .trim_start_matches('.')
+        .trim_end_matches('.')
+        .to_ascii_lowercase()
+}
 
 /// 記事から取った材料。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -117,12 +241,12 @@ static DROPPED: LazyLock<Vec<Regex>> = LazyLock::new(|| {
 });
 static COMMENT: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?s)<!--.*?-->").expect("正しい正規表現"));
-static ARTICLE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?is)<article\b[^>]*>(.*)</article\s*>").expect("正しい正規表現")
-});
+static ARTICLE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?is)<article\b[^>]*>(.*)</article\s*>").expect("正しい正規表現"));
 static PARAGRAPH: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?is)<p\b[^>]*>(.*?)</p\s*>").expect("正しい正規表現"));
-static TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<[^>]*>").expect("正しい正規表現"));
+static TAG: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"<[^>]*>").expect("正しい正規表現"));
 static SPACES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s+").expect("正しい正規表現"));
 
 /// Google News の転送用の URL なら、その記事の ID（`CBMi…`）。
@@ -154,25 +278,7 @@ pub fn batchexecute_form(items: &[(&str, &DecodingParams)]) -> String {
             let inner = json!([
                 "garturlreq",
                 [
-                    [
-                        "X",
-                        "X",
-                        ["X", "X"],
-                        null,
-                        null,
-                        1,
-                        1,
-                        "US:en",
-                        null,
-                        1,
-                        null,
-                        null,
-                        null,
-                        null,
-                        null,
-                        0,
-                        1
-                    ],
+                    ["X", "X", ["X", "X"], null, null, 1, 1, "US:en", null, 1, null, null, null, null, null, 0, 1],
                     "X",
                     "X",
                     1,
@@ -249,10 +355,7 @@ pub fn description_of(html: &str) -> String {
         let mut content = None;
         for attr in ATTR.captures_iter(tag.as_str()) {
             let name = attr[1].to_ascii_lowercase();
-            let value = attr
-                .get(2)
-                .or_else(|| attr.get(3))
-                .map_or("", |m| m.as_str());
+            let value = attr.get(2).or_else(|| attr.get(3)).map_or("", |m| m.as_str());
             match name.as_str() {
                 "property" | "name" => key = Some(value.trim().to_ascii_lowercase()),
                 "content" => content = Some(value),
@@ -340,16 +443,19 @@ pub struct SourceConfig {
     pub spacing: Duration,
     /// 内向きのアドレスの記事も取るか（テストの偽物だけ。本番は偽）。
     pub allow_private: bool,
+    /// 信用できる媒体。元の記事の URL がここに無ければ、ページを取りに行かない。
+    pub trusted: TrustedDomains,
 }
 
 impl SourceConfig {
     /// 本番の設定（プロキシは `NEWS_PROXY`）。
-    pub fn production(proxy: Option<String>) -> Self {
+    pub fn production(proxy: Option<String>, trusted: TrustedDomains) -> Self {
         Self {
             google_base: crate::news::RSS_BASE.into(),
             proxy,
             spacing: Duration::from_secs(1),
             allow_private: false,
+            trusted,
         }
     }
 }
@@ -392,10 +498,7 @@ impl ArticleSource {
             }
             builder.build().unwrap_or_default()
         };
-        let google = build(
-            reqwest::redirect::Policy::limited(5),
-            crate::news::FETCH_TIMEOUT,
-        );
+        let google = build(reqwest::redirect::Policy::limited(5), crate::news::FETCH_TIMEOUT);
         let article = build(reqwest::redirect::Policy::none(), ARTICLE_TIMEOUT);
         Self {
             config,
@@ -409,15 +512,15 @@ impl ArticleSource {
         self.materials.lock().unwrap_or_else(|p| p.into_inner())
     }
 
-    /// 記事のリンクごとに材料を取る（並びは `links` と同じ。取れない・足りないものは `None`）。
+    /// 記事のリンクごとに材料を取る（並びは `links` と同じ。取れないものは `None`）。元の記事の URL が信用できる
+    /// 媒体（[`SourceConfig::trusted`]）でなければ取りに行かない。
     ///
-    /// 取れた材料はリンクごとに 6 時間覚える（同じ記事を別のフィードや送り直しで取り直さない）。
+    /// 取れた材料はリンクごとに 6 時間覚える（同じ記事を別のフィードや送り直しで取り直さない）。足りるかどうか
+    /// （[`Material::is_enough`]）は使い手が決める。
     pub async fn materials(&self, links: &[&str]) -> Vec<Option<Material>> {
         let now = monotonic();
-        let mut out: Vec<Option<Material>> = links
-            .iter()
-            .map(|link| self.cache().get(&link.to_string(), now))
-            .collect();
+        let mut out: Vec<Option<Material>> =
+            links.iter().map(|link| self.cache().get(&link.to_string(), now)).collect();
         let pending: Vec<usize> = (0..links.len()).filter(|&i| out[i].is_none()).collect();
         if pending.is_empty() {
             return out;
@@ -428,14 +531,16 @@ impl ArticleSource {
             let Some(url) = url else {
                 continue;
             };
+            if !self.config.trusted.allows_url(&url) {
+                debug!("元の記事が信用できる媒体の一覧に無いので、取りに行きません url={url}");
+                continue;
+            }
             match self.fetch_material(&url).await {
-                Ok(material) if material.is_enough() => {
-                    self.cache()
-                        .set(links[i].to_string(), material.clone(), monotonic());
+                Ok(material) => {
+                    self.cache().set(links[i].to_string(), material.clone(), monotonic());
                     out[i] = Some(material);
                 }
-                Ok(_) => debug!("記事の材料が足りません（要約しません） url={url}"),
-                Err(e) => info!("記事のページを取れませんでした（要約しません） url={url}: {e}"),
+                Err(e) => info!("記事のページを取れませんでした（概要なしで送ります） url={url}: {e}"),
             }
         }
         out
@@ -462,9 +567,7 @@ impl ArticleSource {
             match self.decoding_params_for(id).await {
                 Ok(params) => asked.push((i, id, params)),
                 Err(FetchError::Throttled) => {
-                    warn!(
-                        "Google News の転送用ページが 429 で断られました（この回の残りの記事は要約しません）"
-                    );
+                    warn!("Google News の転送用ページが 429 で断られました（この回の残りの記事は要約しません）");
                     break;
                 }
                 Err(FetchError::Other(e)) => {
@@ -530,10 +633,7 @@ impl ArticleSource {
         let response = self
             .google
             .post(&url)
-            .header(
-                CONTENT_TYPE,
-                "application/x-www-form-urlencoded;charset=UTF-8",
-            )
+            .header(CONTENT_TYPE, "application/x-www-form-urlencoded;charset=UTF-8")
             .body(batchexecute_form(items))
             .send()
             .await
@@ -638,18 +738,12 @@ mod tests {
             google_news_id("https://news.google.com/articles/CBMi_x-Y"),
             Some("CBMi_x-Y")
         );
-        assert_eq!(
-            google_news_id("https://example.com/rss/articles/CBMi"),
-            None
-        );
+        assert_eq!(google_news_id("https://example.com/rss/articles/CBMi"), None);
         assert_eq!(
             google_news_id("https://news.google.com/search?q=x&hl=ja"),
             None
         );
-        assert_eq!(
-            google_news_id("http://news.google.com/rss/articles/A"),
-            None
-        );
+        assert_eq!(google_news_id("http://news.google.com/rss/articles/A"), None);
     }
 
     /// 転送用ページの終わり近くにある署名と時刻を読む（2026-12-21 の本物のページの形）。
@@ -677,9 +771,7 @@ mod tests {
         let form = batchexecute_form(&[("ID1", &p), ("ID2", &p)]);
         let encoded = form.strip_prefix("f.req=").unwrap();
         let freq: Value = serde_json::from_str(
-            &percent_encoding::percent_decode_str(encoded)
-                .decode_utf8()
-                .unwrap(),
+            &percent_encoding::percent_decode_str(encoded).decode_utf8().unwrap(),
         )
         .unwrap();
         let rpcs = freq[0].as_array().unwrap();
@@ -767,6 +859,49 @@ mod tests {
         // 材料が足りなければ is_enough は偽。
         let thin = extract_material("https://example.com/b", "<p>短い本文</p>");
         assert!(!thin.is_enough());
+    }
+
+    /// 一覧のドメインと、その下のサブドメインだけを許す（似た名前・読めない URL は許さない）。
+    #[test]
+    fn trusted_domains_match_the_domain_and_its_subdomains() {
+        let t = TrustedDomains::only(&["nikkei.com", ".GO.JP."]);
+        assert!(t.allows_url("https://www.nikkei.com"));
+        assert!(t.allows_url("https://nikkei.com/article/x"));
+        assert!(t.allows_url("https://WWW.Nikkei.COM./x"));
+        assert!(t.allows_url("https://www.mof.go.jp/"));
+        assert!(!t.allows_url("https://nikkei.com.example.net/"));
+        assert!(!t.allows_url("https://fakenikkei.com/"));
+        assert!(!t.allows_url("https://news.yahoo.co.jp/articles/x"));
+        assert!(!t.allows_url(""));
+        assert!(!t.allows_url("https://[broken"));
+        assert!(TrustedDomains::all().allows_url("https://anything.example/"));
+    }
+
+    /// 既定の一覧に、環境変数で足し引きする（`*` を足すと絞らない）。
+    #[test]
+    fn trusted_domains_come_from_the_defaults_and_the_environment() {
+        let env = |add: &'static str, remove: &'static str| {
+            sycs_core::env::Env::from_fn(move |k| match k {
+                "NEWS_TRUSTED_DOMAINS_ADD" => Some(add.to_string()),
+                "NEWS_TRUSTED_DOMAINS_REMOVE" => Some(remove.to_string()),
+                _ => None,
+            })
+        };
+        let plain = TrustedDomains::from_env(&env("", ""));
+        assert!(plain.allows_url("https://www3.nhk.or.jp/news/"));
+        assert!(plain.allows_url("https://jp.reuters.com/"));
+        assert!(!plain.allows_url("https://news.yahoo.co.jp/"));
+        let changed = TrustedDomains::from_env(&env("news.yahoo.co.jp, Example.org", "nhk.or.jp"));
+        assert!(changed.allows_url("https://news.yahoo.co.jp/pickup/1"));
+        assert!(changed.allows_url("https://www.example.org/"));
+        assert!(!changed.allows_url("https://www3.nhk.or.jp/news/"));
+        assert!(changed.allows_url("https://www.nikkei.com/"));
+        assert!(TrustedDomains::from_env(&env("*", "")).allows_url("https://blog.example/"));
+        // 既定の一覧は、どれも正しい形（小文字・前後に . が無い）。
+        for d in DEFAULT_TRUSTED_DOMAINS {
+            assert_eq!(normalize_domain(d), *d);
+            assert!(d.contains('.'), "{d}");
+        }
     }
 
     /// UTF-8（か書いていない）ページだけ読む。

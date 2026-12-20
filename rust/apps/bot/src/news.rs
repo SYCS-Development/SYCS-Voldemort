@@ -4,7 +4,8 @@
 //! `seen_hashes`）。5 分ごと（と、管理画面からの依頼 `news_feeds`）に全ギルド・全フィードを巡回し、
 //! `interval` が経ったフィードだけ Google News の RSS を取りに行く。まだ送っていない記事（リンクの md5 で
 //! 覚える）を新しい方から 5 件まで選び、**古い順に** Embed で送る（RSS は新しい順なので、そのまま送ると
-//! チャンネルの中で時系列が逆になる）。Groq の鍵があれば要約（400 文字まで）を付ける。巡回のあと、
+//! チャンネルの中で時系列が逆になる）。記事の媒体が自分で書いた説明（`og:description` など）を「記事の概要」として
+//! 付ける（[`crate::news_source`]。Groq は使わない）。巡回のあと、
 //! 取得に失敗していても `last_run` を書き、`seen_hashes` は直近 300 件だけ残す（[`SEEN_KEEP`]）。
 //!
 //! 送れなかった記事は「送った」に入れないので、次の巡回でまた送ろうとする（Python と同じ）。
@@ -15,7 +16,7 @@
 //! - RSS の読み方（`xml.etree`）: `channel` の直下の `item`、名前空間つきは読まない、子要素より前の文字だけ、
 //!   題の最後の ` - ` から後ろを配信元にする、説明は実体参照とタグを落として 300 文字、題と同じ始まりなら消す
 //! - 日付の読み方（`email.utils`）と書き方、要約の整え方、favicon の URL、Embed の形
-//! - Groq に送る問い（`temperature` 0.2・システムへの指示・「タイトル: …」の並び）と、要約を 6 時間覚えること
+//! - 概要の整え方（Python の要約の整え方と同じ。Python の頃は Groq の要約だった。下の「違うところ」）
 //!
 //! # Python と違うところ（どれも安全な側）
 //!
@@ -24,10 +25,13 @@
 //! - RSS の文字コード: UTF-8・US-ASCII・ISO-8859-1・UTF-16 だけ読む（Python はほかの 1 バイトの文字コードも
 //!   読み、Shift_JIS などでは例外で巡回ごと止まる）。DTD のある XML は読まない（Python は内部の実体を展開する）
 //! - 書き戻すとき、ギルドの設定が消えていたら何もしない（Python は空のギルドを作り直す）
+//! - 要約: Python の頃は、RSS の見出し・配信元・説明だけを Groq に渡して要約させていた（記事の中身は渡っておらず、
+//!   見出しから推し量った文になっていた）。2026-12-21 から、Google News の転送用の URL を元の記事に直し、媒体が
+//!   書いた説明をそのまま載せる（本人が決めた。Groq の 1 日の上限も使わない）。取れなければ概要なしで送る
 
 use std::future::Future;
-use std::sync::{Arc, LazyLock, Mutex};
-use std::time::{Duration, Instant};
+use std::sync::{Arc, LazyLock};
+use std::time::Duration;
 
 use chrono::{
     Duration as ChronoDuration, Local, LocalResult, NaiveDateTime, Offset, TimeZone, Utc,
@@ -42,11 +46,11 @@ use serenity::all::{
 };
 use sycs_core::env::Env;
 use sycs_core::settings::{Settings, SettingsCache};
-use sycs_core::ttl_cache::TtlCache;
 use sycs_core::url_safety;
 use tracing::{error, info, warn};
 
-use crate::groq::{Groq, python_float, python_is_space};
+use crate::groq::{python_float, python_is_space};
+use crate::news_source::{ArticleSource, SourceConfig, TrustedDomains};
 use crate::{email_date, html_unescape, log_channel};
 
 /// 巡回の間隔（1 分。分の変わり目に合わせて回す。[`sleep_until_next_tick`]）。
@@ -74,7 +78,7 @@ pub const DEFAULT_INTERVAL_MINUTES: i64 = 60;
 pub const MIN_INTERVAL_MINUTES: i64 = 60;
 /// 説明の上限（文字）。
 pub const DESC_MAX_CHARS: usize = 300;
-/// 要約の上限（文字）。
+/// 記事の概要の上限（文字）。
 pub const SUMMARY_MAX_CHARS: usize = 400;
 /// RSS を取るときの待ち時間。
 pub const FETCH_TIMEOUT: Duration = Duration::from_secs(15);
@@ -95,21 +99,12 @@ pub const STAGGER_MINUTES: i64 = 10;
 const _: () = assert!(STAGGER_MINUTES < MIN_INTERVAL_MINUTES);
 /// Google News の場所。
 pub const RSS_BASE: &str = "https://news.google.com";
-/// Groq の用途の名前。
-pub const BUCKET: &str = "news_summary";
-/// 要約の 1 回の送信の上限。
-pub const SUMMARY_TIMEOUT: Duration = Duration::from_secs(20);
-/// 要約に使うモデルの既定（`NEWS_SUMMARY_MODEL`）。
-pub const DEFAULT_SUMMARY_MODEL: &str = "openai/gpt-oss-120b";
-/// 要約を覚えておく長さ（6 時間）と件数。
-const SUMMARY_CACHE_TTL_SECONDS: f64 = 6.0 * 3600.0;
-const SUMMARY_CACHE_MAX: usize = 1000;
+/// 記事の概要の項目の名前（媒体が自分で書いた説明。以前は Groq の要約で「要約 (Groq)」）。
+pub const SUMMARY_FIELD_NAME: &str = "記事の概要";
 /// Embed の色（discord.py の `Color.blue()`）。
 pub const BLUE: u32 = 0x34_98_DB;
 /// フッターに付ける Bot のアイコン。Python の `config.BOT_ICON_URL`。
 pub const BOT_ICON_URL: &str = "https://cdn.discordapp.com/avatars/1350672236612288633/9d80744c9723eba8795a7eb3659552b3.webp?size=1024";
-/// 要約のシステムへの指示。
-pub const SUMMARY_SYSTEM_PROMPT: &str = "あなたはニュース要約アシスタントです。事実のみを簡潔に日本語で要約してください。推測・断定・誇張表現は避け、400文字以内で出力してください。前置きや箇条書き記号は不要です。";
 
 /// 前に取った時刻のあとに、時計の区切りを 1 つ以上またいだか（番が来たか）。
 ///
@@ -168,8 +163,6 @@ pub enum NaiveZone {
 /// 設定。
 #[derive(Clone, Debug)]
 pub struct NewsConfig {
-    /// 要約に使うモデル（`NEWS_SUMMARY_MODEL`）。
-    pub summary_model: String,
     /// RSS を取りに行く場所（本番は Google News。テストで偽物に向ける）。
     pub rss_base: String,
     /// RSS を取るときの待ち時間。
@@ -183,19 +176,25 @@ pub struct NewsConfig {
     /// RSS を取るときだけ通すプロキシ（`NEWS_PROXY`、`http://ホスト:ポート`。無ければ直に取る）。本番は Groq と同じ
     /// warp-proxy（Cloudflare WARP）を通す。出口の IP が Google News に 429 で断られたため。
     pub proxy: Option<String>,
+    /// 内向きのアドレスの記事のページも取るか（テストの偽物だけ。本番は偽）。
+    pub allow_private_articles: bool,
+    /// 信用できる媒体（`NEWS_TRUSTED_DOMAINS_ADD`・`NEWS_TRUSTED_DOMAINS_REMOVE`。既定は
+    /// [`crate::news_source::DEFAULT_TRUSTED_DOMAINS`]）。配信元（RSS の `<source url>`）がここに無い記事は送らない。
+    pub trusted_domains: TrustedDomains,
 }
 
 impl NewsConfig {
-    /// 環境変数から読む（空の `NEWS_SUMMARY_MODEL` は既定のモデルにする。Python は空のまま送って失敗する）。
+    /// 環境変数から読む。
     pub fn from_env(env: &Env) -> Self {
         Self {
-            summary_model: env.string("NEWS_SUMMARY_MODEL", DEFAULT_SUMMARY_MODEL),
             rss_base: RSS_BASE.into(),
             fetch_timeout: FETCH_TIMEOUT,
             naive_zone: NaiveZone::System,
             fetch_spacing: FETCH_SPACING,
             stagger_minutes: STAGGER_MINUTES,
             proxy: env.raw("NEWS_PROXY"),
+            allow_private_articles: false,
+            trusted_domains: TrustedDomains::from_env(env),
         }
     }
 }
@@ -534,45 +533,6 @@ pub fn parse_rss(raw: &[u8]) -> Vec<Article> {
     articles
 }
 
-/// Groq に渡す記事の文。渡すものが無ければ `None`。Python の `_summarize_article` の前半。
-///
-/// 中身が空の行（「配信元:」だけ）は落とす。行が `:` で終わるかで見ているので、題が `:` で終わる記事は
-/// 題の行も落ちる（Python と同じ）。
-pub fn source_text(article: &Article) -> Option<String> {
-    let lines = [
-        format!("タイトル: {}", article.title),
-        format!("配信元: {}", article.source),
-        format!("本文抜粋: {}", article.desc),
-        format!("URL: {}", article.link),
-    ];
-    let kept: Vec<&str> = lines
-        .iter()
-        .map(|l| strip(l))
-        .filter(|l| !l.is_empty() && !l.ends_with(':'))
-        .collect();
-    (!kept.is_empty()).then(|| kept.join("\n"))
-}
-
-/// 要約の鍵（リンク・題・説明のどれが違っても別の要約）。
-pub fn summary_key(article: &Article) -> String {
-    url_hash(&format!(
-        "{}|{}|{}",
-        article.link, article.title, article.desc
-    ))
-}
-
-/// Groq へ送る本文。
-pub fn summary_request(model: &str, text: &str) -> Value {
-    json!({
-        "model": model,
-        "temperature": 0.2,
-        "messages": [
-            {"role": "system", "content": SUMMARY_SYSTEM_PROMPT},
-            {"role": "user", "content": text},
-        ],
-    })
-}
-
 /// 記事を送る Embed。Python の `run_news_feeds` の中の組み立て。
 ///
 /// 記事の写真は取れない（Google News のリンクは配信元へ直接は飛ばない）ので、配信元の favicon を出す。
@@ -594,7 +554,7 @@ pub fn article_embed(
         embed = embed.description(&article.desc);
     }
     if !summary.is_empty() {
-        embed = embed.field("要約 (Groq)", summary, false);
+        embed = embed.field(SUMMARY_FIELD_NAME, summary, false);
     }
     let favicon = favicon_url(&article.source_url)?;
     if !article.source.is_empty() {
@@ -752,25 +712,19 @@ pub fn apply_feed_state(
     }
 }
 
-/// プロセスの中の時刻（秒）。Python の `time.monotonic()`。
-fn monotonic() -> f64 {
-    static START: LazyLock<Instant> = LazyLock::new(Instant::now);
-    START.elapsed().as_secs_f64()
-}
-
 /// ニュースを取って要約する口。1 つを使い回す（要約を覚えておくため）。
 pub struct News {
     config: NewsConfig,
     http: reqwest::Client,
     /// プロキシを通さない取り方（`NEWS_PROXY` があるときだけ）。WARP の出口で 429 のとき、家の回線から 1 回取り直す。
     direct: Option<reqwest::Client>,
-    groq: Arc<Groq>,
-    summaries: Mutex<TtlCache<String, String>>,
+    /// 記事の概要（媒体が書いた説明）を取る口。
+    source: ArticleSource,
 }
 
 impl News {
-    /// 作る。Groq は、ほかの用途（投稿の判定など）と同じものを渡す（用途ごとの枠を共有するため）。
-    pub fn new(config: NewsConfig, groq: Arc<Groq>) -> Self {
+    /// 作る。
+    pub fn new(config: NewsConfig) -> Self {
         let base = || {
             reqwest::Client::builder()
                 .timeout(config.fetch_timeout)
@@ -792,12 +746,19 @@ impl News {
             }
         }
         let http = builder.build().unwrap_or_default();
+        let source = ArticleSource::new(SourceConfig {
+            google_base: config.rss_base.clone(),
+            proxy: config.proxy.clone(),
+            // Google へ続けて取りに行くときは 1 秒空ける（テストはフィードの間と同じく 0）。
+            spacing: config.fetch_spacing.min(Duration::from_secs(1)),
+            allow_private: config.allow_private_articles,
+            trusted: config.trusted_domains.clone(),
+        });
         Self {
             config,
             http,
             direct,
-            groq,
-            summaries: Mutex::new(TtlCache::new(SUMMARY_CACHE_TTL_SECONDS, SUMMARY_CACHE_MAX)),
+            source,
         }
     }
 
@@ -806,8 +767,9 @@ impl News {
         self.config.naive_zone
     }
 
-    fn cache(&self) -> std::sync::MutexGuard<'_, TtlCache<String, String>> {
-        self.summaries.lock().unwrap_or_else(|p| p.into_inner())
+    /// 記事を送ってよいか（配信元のサイトが信用できる媒体の一覧にあるか）。
+    pub fn trusts(&self, article: &Article) -> bool {
+        self.config.trusted_domains.allows_url(&article.source_url)
     }
 
     /// Google News の RSS を取って読む。通信の失敗も読めない XML も空にする（1 つのフィードの失敗で、
@@ -907,43 +869,22 @@ impl News {
         Fetched::Articles(articles)
     }
 
-    /// Groq で 400 文字までの要約を作る。鍵が無い・失敗したときは空（要約なしで送る）。
-    /// Python の `_summarize_article`。
-    pub async fn summarize(&self, article: &Article) -> String {
-        let Some(text) = source_text(article) else {
-            return String::new();
-        };
-        let key = summary_key(article);
-        if let Some(cached) = self.cache().get(&key, monotonic()) {
-            return cached;
-        }
-        if !self.groq.has_key() {
-            return String::new();
-        }
-        let body = summary_request(&self.config.summary_model, &text);
-        let response = match self
-            .groq
-            .chat_completion(BUCKET, SUMMARY_TIMEOUT, &body)
+    /// 記事ごとの概要（媒体が自分で書いた説明を整えたもの。取れなければ空）。並びは `articles` と同じ。
+    ///
+    /// Google News の転送用の URL を元の記事に直し、記事のページの `og:description` などを読む
+    /// （[`ArticleSource::materials`]。何件かまとめて Google に尋ね、取れた材料は 6 時間覚える）。
+    pub async fn summaries(&self, articles: &[&Article]) -> Vec<String> {
+        let links: Vec<&str> = articles.iter().map(|a| a.link.as_str()).collect();
+        self.source
+            .materials(&links)
             .await
-        {
-            Ok(response) => response,
-            Err(e) => {
-                warn!(
-                    "記事を要約できませんでした（要約なしで送ります） url={}: {e}",
-                    article.link
-                );
-                return String::new();
-            }
-        };
-        // 答えの文が無い（null）ときは空。文字列でないものも空にする（Python は警告を出して空にする）。
-        let content = response["choices"][0]["message"]["content"]
-            .as_str()
-            .unwrap_or("");
-        let summary = normalize_summary(content, SUMMARY_MAX_CHARS);
-        if !summary.is_empty() {
-            self.cache().set(key, summary.clone(), monotonic());
-        }
-        summary
+            .into_iter()
+            .map(|material| {
+                material.map_or_else(String::new, |m| {
+                    normalize_summary(&m.description, SUMMARY_MAX_CHARS)
+                })
+            })
+            .collect()
     }
 }
 
@@ -1044,8 +985,15 @@ where
                 Fetched::Throttled => return Round::Throttled,
             };
             let mut seen = feed.seen;
-            for article in articles_to_send(&articles, &seen) {
-                let summary = news.summarize(article).await;
+            // 信用できる媒体の記事だけを送る（ほかは「送った」にも入れない。一覧を足せば、次の番から送る）。
+            let trusted: Vec<Article> = articles
+                .iter()
+                .filter(|a| news.trusts(a))
+                .cloned()
+                .collect();
+            let to_send = articles_to_send(&trusted, &seen);
+            let summaries = news.summaries(&to_send).await;
+            for (article, summary) in to_send.into_iter().zip(summaries) {
                 let sent = match article_embed(article, &summary, news.naive_zone()) {
                     Ok(embed) => outlet.send(feed.channel_id, embed).await,
                     Err(e) => Err(e),
@@ -1312,45 +1260,6 @@ mod tests {
         assert_eq!(s, before, "無いフィード・無いギルドを作った");
     }
 
-    /// 要約の鍵は、リンク・題・説明のどれが違っても変わること。
-    #[test]
-    fn the_summary_key_covers_link_title_and_description() {
-        let base = article("t", "l");
-        let key = summary_key(&base);
-        assert_eq!(key, url_hash("l|t|"));
-        let mut other = base.clone();
-        other.desc = "d".into();
-        assert_ne!(summary_key(&other), key);
-        let mut other = base.clone();
-        other.title = "u".into();
-        assert_ne!(summary_key(&other), key);
-        // 配信元は鍵に入れない（Python と同じ）。
-        let mut other = base.clone();
-        other.source = "s".into();
-        assert_eq!(summary_key(&other), key);
-    }
-
-    /// 問いの形（モデル・temperature・システムへの指示。指示の文は Python の頃と同じ）。
-    #[test]
-    fn the_summary_request_has_the_fixed_shape() {
-        for part in [
-            "あなたはニュース要約アシスタントです。",
-            "事実のみを簡潔に日本語で要約してください。",
-            "推測・断定・誇張表現は避け、400文字以内で出力してください。",
-            "前置きや箇条書き記号は不要です。",
-        ] {
-            assert!(SUMMARY_SYSTEM_PROMPT.contains(part), "{part}");
-        }
-        let body = summary_request("m", "本文");
-        assert_eq!(body["model"], "m");
-        assert_eq!(body["temperature"], 0.2);
-        assert_eq!(body["messages"][0]["content"], SUMMARY_SYSTEM_PROMPT);
-        assert_eq!(
-            body["messages"][1],
-            json!({"role": "user", "content": "本文"})
-        );
-    }
-
     /// 時刻帯の書いていない日付は、渡した時刻帯の時刻として読むこと。
     #[test]
     fn naive_dates_use_the_given_zone() {
@@ -1474,17 +1383,16 @@ mod tests {
     #[test]
     fn a_direct_client_exists_only_behind_a_proxy() {
         let empty = Env::from_fn(|_| None);
-        let groq = || Arc::new(Groq::new(crate::groq::GroqConfig::from_env(&empty)));
         let with = |proxy: Option<&str>| NewsConfig {
             proxy: proxy.map(str::to_string),
             ..NewsConfig::from_env(&empty)
         };
         assert!(
-            News::new(with(Some("http://127.0.0.1:9")), groq())
+            News::new(with(Some("http://127.0.0.1:9")))
                 .direct
                 .is_some()
         );
-        assert!(News::new(with(None), groq()).direct.is_none());
+        assert!(News::new(with(None)).direct.is_none());
     }
 
     /// ずらしは 0〜9 分の分の単位で、ID で決まる（毎回同じ）。幅が 0 ならずらさない。
@@ -1535,18 +1443,18 @@ mod tests {
     #[test]
     fn the_defaults_are_fixed() {
         let c = NewsConfig::from_env(&Env::from_fn(|_| None));
-        assert_eq!(c.summary_model, "openai/gpt-oss-120b");
         assert_eq!(c.rss_base, "https://news.google.com");
+        assert!(!c.allow_private_articles, "本番は内向きの記事を取らない");
+        assert_eq!(
+            c.trusted_domains,
+            TrustedDomains::from_env(&Env::from_fn(|_| None))
+        );
         assert_eq!(c.fetch_timeout, Duration::from_secs(15));
         assert_eq!(c.naive_zone, NaiveZone::System);
         assert_eq!(
             (c.fetch_spacing, c.stagger_minutes),
             (Duration::from_secs(5), 10)
         );
-        let c = NewsConfig::from_env(&Env::from_fn(|k| {
-            (k == "NEWS_SUMMARY_MODEL").then(|| "other/model".to_string())
-        }));
-        assert_eq!(c.summary_model, "other/model");
         assert_eq!(
             (INTERVAL, MAX_PER_RUN, SEEN_KEEP),
             (Duration::from_secs(60), 5, 300)

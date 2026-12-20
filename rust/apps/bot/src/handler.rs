@@ -125,7 +125,8 @@ impl AppState {
                 .with_model(config.moderation_model.clone()),
         );
         let chats = Chats::new(Arc::clone(&groq)).with_model(config.chat_model.clone());
-        let news = News::new(config.news.clone(), groq);
+        // ニュースは Groq を使わない（記事の媒体が書いた説明を概要として載せる。2026-12-21 から）。
+        let news = News::new(config.news.clone());
         let judges = Judges::new(vt, moderation, config.vt_scan_concurrency);
         let spam = SpamDetector::new(config.security.spam);
         let raid = RaidDetector::new(config.security.raid);

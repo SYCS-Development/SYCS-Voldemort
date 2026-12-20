@@ -2,11 +2,15 @@
 //!
 //! 基準（`fixtures/news/flow_expected.jsonl`）は、本物の Python の `run_news_feeds` を、偽物の配信元と偽物の
 //! Groq に当てた結果（`generate.py flow`）。Discord への送信と設定の書き戻しは、記録するだけの偽物に
-//! 差し替えてある。比べるのは、送った Embed・書き戻した設定・配信元に届いた行き先・Groq に届いた問い。
+//! 差し替えてある。比べるのは、送った Embed・書き戻した設定・配信元に届いた行き先。
 //!
-//! 偽物の配信元と Groq は、このテストの中に立てる（決め方は Python の確かめに使った偽物と同じ）。
-//! `NEWS_FAKE_RSS`・`NEWS_FAKE_GROQ` を設定すると、テストの中の偽物の代わりに外の偽物（Python の確かめに
-//! 使ったものそのもの）に当てる。
+//! **要約は比べない。** Python の頃の要約は、見出しだけを Groq に渡した文だった。2026-12-21 から、記事の媒体が
+//! 書いた説明を「記事の概要」として載せる（Groq は使わない）。基準の「要約 (Groq)」と、こちらの「記事の概要」は、
+//! どちらも外してから比べる。概要の中身は、下の別のテストで確かめる。
+//!
+//! 偽物の配信元（Google News の RSS・転送用ページ・batchexecute）と記事のサイトは、このテストの中に立てる。
+//! `NEWS_FAKE_RSS` を設定すると、RSS はテストの中の偽物の代わりに外の偽物（Python の確かめに使ったものそのもの）に
+//! 当てる。
 //!
 //! 壊れた設定は、Python では例外で巡回ごと止まる。こちらはそのフィードだけ飛ばすので、結果は「壊れた
 //! フィードが無いとき」の Python の結果と同じになる（例の `rust_like`）。
@@ -17,8 +21,8 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use serenity::all::CreateEmbed;
-use sycs_bot::groq::{Groq, GroqConfig};
 use sycs_bot::news::{self, NaiveZone, News, NewsConfig, Outlet};
+use sycs_bot::news_source::TrustedDomains;
 use sycs_core::settings::Settings;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
@@ -34,15 +38,13 @@ fn fixtures() -> &'static str {
 struct Seen {
     /// 配信元に届いた行き先と名乗り。
     rss: Vec<(String, String)>,
-    /// Groq に届いた鍵と本文。
-    groq: Vec<(String, Value)>,
+    /// 転送用ページ・batchexecute・記事のページに届いた要求（方法と道）。
+    google: Vec<String>,
 }
 
 type Shared = Arc<Mutex<Seen>>;
-/// 受けた要求のまとめ: (行き先, 名乗り, Groq の本文, Groq の鍵)。
-type Log = (Vec<String>, Vec<String>, Vec<Value>, Vec<String>);
-/// 配信元に届いたもの（行き先, 名乗り）と、Groq に届いたもの（鍵, 本文）。
-type Raw = (Vec<(String, String)>, Vec<(String, Value)>);
+/// 受けた要求のまとめ: (行き先, 名乗り, 転送用ページと記事への要求)。
+type Log = (Vec<String>, Vec<String>, Vec<String>);
 
 fn http(status: u16, ctype: &str, headers: &[(&str, String)], body: &[u8]) -> Vec<u8> {
     let mut out = format!(
@@ -58,42 +60,41 @@ fn http(status: u16, ctype: &str, headers: &[(&str, String)], body: &[u8]) -> Ve
     bytes
 }
 
-/// Groq の答え。利用者の文に入っている印で決める（Python の偽物 fake_b8.py の groq_answer と同じ）。
-fn groq_answer(user: &str) -> Vec<u8> {
-    let ok = |content: Value| {
-        let body = json!({"choices": [{"index": 0, "message": {"role": "assistant", "content": content}}]});
-        http(200, "application/json", &[], body.to_string().as_bytes())
-    };
-    let err = br#"{"error": {"message": "fake"}}"#;
-    if user.contains("G-500") {
-        let headers = [("x-should-retry", "false".to_string())];
-        return http(500, "application/json", &headers, err);
-    }
-    if user.contains("G-400") {
-        return http(400, "application/json", &[], err);
-    }
-    if user.contains("G-NULL") {
-        return ok(Value::Null);
-    }
-    if user.contains("G-EMPTY") {
-        return ok(json!(""));
-    }
-    if user.contains("G-NUM") {
-        return ok(json!(123));
-    }
-    if user.contains("G-NOCHOICE") {
-        return http(200, "application/json", &[], br#"{"choices": []}"#);
-    }
-    if user.contains("G-LONG") {
-        return ok(json!("長い要約です。".repeat(80)));
-    }
-    if user.contains("G-PREFIX") {
-        return ok(json!(
-            "  要約：  一行目です。  \t 続き。\n\n\n\n二段落目です。  "
+/// 転送用ページ・batchexecute・記事のページの答え（`news_source_fake.rs` の偽物と同じ形）。記事の説明は
+/// 「「<ID>」の媒体の説明です。」。
+fn google_answer(origin: &str, method: &str, path: &str, form: &str) -> Vec<u8> {
+    let html = |body: String| http(200, "text/html; charset=utf-8", &[], body.as_bytes());
+    if method == "GET"
+        && let Some(id) = path.strip_prefix("/rss/articles/")
+    {
+        return html(format!(
+            r#"<html><div data-n-a-id="{id}" data-n-a-ts="1797806510" data-n-a-sg="SIG-{id}"></div></html>"#
         ));
     }
-    let title = user.split('\n').next().unwrap_or("");
-    ok(json!(format!("「{title}」を短くまとめました。")))
+    if method == "POST" && path == "/_/DotsSplashUi/data/batchexecute" {
+        let decoded =
+            percent_encoding::percent_decode_str(form.strip_prefix("f.req=").unwrap_or(""))
+                .decode_utf8_lossy()
+                .into_owned();
+        let freq: Value = serde_json::from_str(&decoded).unwrap_or(Value::Null);
+        let mut entries: Vec<Value> = Vec::new();
+        for rpc in freq[0].as_array().into_iter().flatten() {
+            let inner: Value = serde_json::from_str(rpc[1].as_str().unwrap_or("")).unwrap();
+            let id = inner[2].as_str().unwrap_or("");
+            let target = format!(r#"["garturlres","{origin}/article/{id}",1]"#);
+            entries.push(json!(["wrb.fr", "Fbv4je", target, null, null, null, "generic"]));
+        }
+        let text = format!(")]}}'\n\n{}\n", Value::Array(entries));
+        return http(200, "application/json", &[], text.as_bytes());
+    }
+    if method == "GET"
+        && let Some(id) = path.strip_prefix("/article/")
+    {
+        return html(format!(
+            r#"<html><head><meta property="og:description" content="「{id}」の媒体の説明です。"></head><body></body></html>"#
+        ));
+    }
+    http(404, "text/plain", &[], b"unknown")
 }
 
 /// 行き先の `q=` を読む（`+` は空白、`%XX` は戻す。Python の parse_qs と同じ）。
@@ -154,13 +155,13 @@ async fn start_fake() -> (String, Shared) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     let seen: Shared = Arc::default();
-    let shared = Arc::clone(&seen);
+    let (shared, origin) = (Arc::clone(&seen), base.clone());
     tokio::spawn(async move {
         loop {
             let Ok((mut sock, _)) = listener.accept().await else {
                 return;
             };
-            let seen = Arc::clone(&shared);
+            let (seen, origin) = (Arc::clone(&shared), origin.clone());
             tokio::spawn(async move {
                 let mut buf = Vec::new();
                 let mut tmp = [0u8; 8192];
@@ -200,18 +201,10 @@ async fn start_fake() -> (String, Shared) {
                     let ua = header("user-agent").unwrap_or_default();
                     seen.lock().unwrap().rss.push((target.clone(), ua));
                     rss_answer(&target).await
-                } else if method == "POST" && target == "/openai/v1/chat/completions" {
-                    let body: Value =
-                        serde_json::from_slice(&buf[header_end..]).unwrap_or(Value::Null);
-                    let user = body["messages"][1]["content"]
-                        .as_str()
-                        .unwrap_or("")
-                        .to_string();
-                    let auth = header("authorization").unwrap_or_default();
-                    seen.lock().unwrap().groq.push((auth, body));
-                    Some(groq_answer(&user))
                 } else {
-                    Some(http(404, "text/plain", &[], b"unknown"))
+                    let form = String::from_utf8_lossy(&buf[header_end..]).to_string();
+                    seen.lock().unwrap().google.push(format!("{method} {target}"));
+                    Some(google_answer(&origin, &method, &target, &form))
                 };
                 if let Some(bytes) = answer {
                     let _ = sock.write_all(&bytes).await;
@@ -225,18 +218,14 @@ async fn start_fake() -> (String, Shared) {
 /// 偽物（テストの中のものか、外に立てたもの）。
 enum Fakes {
     Inside { base: String, seen: Shared },
-    Outside { rss: String, groq: String },
+    /// 外の偽物（Python の確かめに使ったもの。転送用ページと記事は答えないので、概要は付かない）。
+    Outside { rss: String },
 }
 
 impl Fakes {
     async fn start() -> Self {
-        match (
-            std::env::var("NEWS_FAKE_RSS"),
-            std::env::var("NEWS_FAKE_GROQ"),
-        ) {
-            (Ok(rss), Ok(groq)) if !rss.is_empty() && !groq.is_empty() => {
-                Self::Outside { rss, groq }
-            }
+        match std::env::var("NEWS_FAKE_RSS") {
+            Ok(rss) if !rss.is_empty() => Self::Outside { rss },
             _ => {
                 let (base, seen) = start_fake().await;
                 Self::Inside { base, seen }
@@ -251,17 +240,10 @@ impl Fakes {
         }
     }
 
-    fn groq_base(&self) -> &str {
-        match self {
-            Self::Inside { base, .. } => base,
-            Self::Outside { groq, .. } => groq,
-        }
-    }
-
     async fn reset(&self) {
         match self {
             Self::Inside { seen, .. } => *seen.lock().unwrap() = Seen::default(),
-            Self::Outside { rss, .. } => {
+            Self::Outside { rss } => {
                 let client = reqwest::Client::new();
                 client
                     .post(format!("{rss}/_reset"))
@@ -273,14 +255,14 @@ impl Fakes {
         }
     }
 
-    /// 受けた要求を、Python の基準と同じ形で返す: (行き先, 名乗り, Groq の本文, Groq の鍵)。
+    /// 受けた要求を、Python の基準と同じ形で返す: (行き先, 名乗り, 転送用ページと記事への要求)。
     async fn log(&self) -> Log {
-        let (rss, groq): Raw = match self {
+        let (rss, google): (Vec<(String, String)>, Vec<String>) = match self {
             Self::Inside { seen, .. } => {
                 let s = seen.lock().unwrap();
-                (s.rss.clone(), s.groq.clone())
+                (s.rss.clone(), s.google.clone())
             }
-            Self::Outside { rss, .. } => {
+            Self::Outside { rss } => {
                 let bytes = reqwest::get(format!("{rss}/_log"))
                     .await
                     .unwrap()
@@ -296,12 +278,7 @@ impl Fakes {
                         .iter()
                         .map(|r| (text(&r["target"]), text(&r["ua"])))
                         .collect(),
-                    log["groq"]
-                        .as_array()
-                        .unwrap()
-                        .iter()
-                        .map(|g| (text(&g["auth"]), g["body"].clone()))
-                        .collect(),
+                    Vec::new(),
                 )
             }
         };
@@ -318,8 +295,7 @@ impl Fakes {
             // `'` は Python が生で、こちらが %27 で送る（意味は同じ）。比べるときはそろえる。
             rss.iter().map(|(t, _)| t.replace("%27", "'")).collect(),
             sorted(rss.iter().map(|(_, ua)| ua.clone()).collect()),
-            groq.iter().map(|(_, body)| body.clone()).collect(),
-            sorted(groq.iter().map(|(auth, _)| auth.clone()).collect()),
+            google,
         )
     }
 }
@@ -441,51 +417,57 @@ fn recorder(case: &Value) -> Recorder {
     }
 }
 
-fn news_for(fakes: &Fakes, key: Option<&str>, fetch_timeout: Duration) -> News {
-    let groq = Groq::new(GroqConfig {
-        api_key: key.map(str::to_string),
-        base_url: fakes.groq_base().into(),
-        max_concurrent: 3,
-        min_interval: 0.0,
-        max_retries: 2,
-        retry_base_delay: 2.0,
-        retry_max_delay: 20.0,
-        max_retry_after: 30.0,
-        proxy: None,
-    });
+/// テストの巡回。媒体は絞らない（`trusted` を渡したときだけ絞る）。
+fn news_for(fakes: &Fakes, fetch_timeout: Duration, trusted: Option<TrustedDomains>) -> News {
     let config = NewsConfig {
-        summary_model: news::DEFAULT_SUMMARY_MODEL.into(),
         rss_base: fakes.rss_base().into(),
         fetch_timeout,
         naive_zone: NaiveZone::Utc,
         fetch_spacing: Duration::ZERO,
         stagger_minutes: 0,
         proxy: None,
+        // 偽物は 127.0.0.1 にいる（本番は内向きの記事を取らない）。
+        allow_private_articles: true,
+        trusted_domains: trusted.unwrap_or_else(TrustedDomains::all),
     };
-    News::new(config, Arc::new(groq))
+    News::new(config)
 }
 
 /// 1 つの例を回して、Python の基準と同じ形にまとめる。
 async fn run(fakes: &Fakes, case: &Value) -> Value {
     fakes.reset().await;
-    let key = (!case["no_key"].as_bool().unwrap_or(false)).then_some("test-key");
-    // 要約の覚えは、例ごとに空から始める（Python の基準も例ごとに作り直している）。
-    let news = news_for(fakes, key, news::FETCH_TIMEOUT);
+    // 概要の覚えは、例ごとに空から始める（Python の基準も例ごとに作り直している）。
+    let news = news_for(fakes, news::FETCH_TIMEOUT, None);
     let outlet = recorder(case);
     let snapshot = || Arc::new(outlet.state.lock().unwrap().clone());
     news::run_news_feeds(&news, &outlet, snapshot, |_| true, NOW).await;
-    let (rss, ua, groq, groq_auth) = fakes.log().await;
+    let (rss, ua, _) = fakes.log().await;
     json!({
         "sends": *outlet.sends.lock().unwrap(),
         "writes": *outlet.writes.lock().unwrap(),
         "rss": rss,
         "ua": ua,
-        "groq": groq,
-        "groq_auth": groq_auth,
     })
 }
 
-/// 全部の例で、送るもの・書き戻すもの・配信元と Groq に届くものが Python と同じであること。
+/// 送った Embed から、要約・概要の項目を外す（基準の「要約 (Groq)」と、こちらの「記事の概要」。モジュールの説明）。
+fn without_summaries(sends: &Value) -> Value {
+    let mut sends = sends.clone();
+    for send in sends.as_array_mut().into_iter().flatten() {
+        let embed = &mut send["embed"];
+        if let Some(fields) = embed.get_mut("fields").and_then(Value::as_array_mut) {
+            fields.retain(|f| f["name"] != "要約 (Groq)" && f["name"] != news::SUMMARY_FIELD_NAME);
+            if fields.is_empty()
+                && let Some(map) = embed.as_object_mut()
+            {
+                map.remove("fields");
+            }
+        }
+    }
+    sends
+}
+
+/// 全部の例で、送るもの（要約・概要を除く）・書き戻すもの・配信元に届くものが Python と同じであること。
 #[tokio::test(flavor = "multi_thread")]
 async fn the_rounds_agree_with_python() {
     let read = |name: &str| std::fs::read_to_string(format!("{}/{name}", fixtures())).unwrap();
@@ -519,8 +501,11 @@ async fn the_rounds_agree_with_python() {
             }
         };
         let got = run(&fakes, case).await;
-        for key in ["sends", "writes", "rss", "ua", "groq", "groq_auth"] {
+        for key in ["sends", "writes", "rss", "ua"] {
             let (mut rs, mut py) = (got[key].clone(), like[key].clone());
+            if key == "sends" {
+                (rs, py) = (without_summaries(&rs), without_summaries(&py));
+            }
             // 読めない文字コードの例は、壊れたフィードも取りには行く（中身が空になるだけ）。行き先と書き戻しは、
             // 最後の 1 つ（良いフィードのぶん）だけを比べる。
             if case["rust_like_tail"].as_bool().unwrap_or(false) && matches!(key, "rss" | "writes")
@@ -554,13 +539,13 @@ fn one_feed(query: &str) -> Value {
 async fn guilds_that_are_not_handled_are_left_alone() {
     let (base, seen) = start_fake().await;
     let fakes = Fakes::Inside { base, seen };
-    let news = news_for(&fakes, Some("test-key"), news::FETCH_TIMEOUT);
+    let news = news_for(&fakes, news::FETCH_TIMEOUT, None);
     let outlet = recorder(&one_feed("feed:basic"));
     let snapshot = || Arc::new(outlet.state.lock().unwrap().clone());
     news::run_news_feeds(&news, &outlet, snapshot, |guild| guild != 1, NOW).await;
-    let (rss, _, groq, _) = fakes.log().await;
+    let (rss, _, google) = fakes.log().await;
     assert!(
-        rss.is_empty() && groq.is_empty(),
+        rss.is_empty() && google.is_empty(),
         "外したギルドの RSS を取りに行った"
     );
     assert!(outlet.sends.lock().unwrap().is_empty());
@@ -575,7 +560,7 @@ async fn guilds_that_are_not_handled_are_left_alone() {
 async fn a_silent_source_times_out() {
     let (base, seen) = start_fake().await;
     let fakes = Fakes::Inside { base, seen };
-    let news = news_for(&fakes, Some("test-key"), Duration::from_millis(1500));
+    let news = news_for(&fakes, Duration::from_millis(1500), None);
     let outlet = recorder(&one_feed("hang"));
     let snapshot = || Arc::new(outlet.state.lock().unwrap().clone());
     let started = Instant::now();
@@ -584,7 +569,7 @@ async fn a_silent_source_times_out() {
         started.elapsed() >= Duration::from_millis(1400),
         "待たずに諦めた"
     );
-    let (rss, _, _, _) = fakes.log().await;
+    let (rss, _, _) = fakes.log().await;
     assert_eq!(rss.len(), 1, "時間切れのあとで送り直した");
     assert!(outlet.sends.lock().unwrap().is_empty());
     let writes = outlet.writes.lock().unwrap();
@@ -592,12 +577,12 @@ async fn a_silent_source_times_out() {
     assert_eq!(writes[0]["row"]["last_run"], NOW);
 }
 
-/// 要約は覚えておき、同じ記事を次の巡回で送り直すときは Groq に尋ねないこと。
+/// 概要（記事の材料）は覚えておき、同じ記事を次の巡回で送り直すときは取り直さないこと。
 #[tokio::test(flavor = "multi_thread")]
 async fn summaries_are_remembered_between_rounds() {
     let (base, seen) = start_fake().await;
     let fakes = Fakes::Inside { base, seen };
-    let news = news_for(&fakes, Some("test-key"), news::FETCH_TIMEOUT);
+    let news = news_for(&fakes, news::FETCH_TIMEOUT, None);
     // 送信が失敗するチャンネル: 記事は「送った」にならず、次の巡回でまた送ろうとする。
     let mut case = one_feed("feed:basic");
     case["send_fails"] = json!([10]);
@@ -606,10 +591,11 @@ async fn summaries_are_remembered_between_rounds() {
     news::run_news_feeds(&news, &outlet, snapshot, |_| true, NOW).await;
     // 2 回目は次の区切り（interval は下限の 60 分。日本時間の毎時 0 分）を過ぎてから。
     news::run_news_feeds(&news, &outlet, snapshot, |_| true, NOW + 3600.0).await;
-    let (rss, _, groq, _) = fakes.log().await;
+    let (rss, _, google) = fakes.log().await;
     assert_eq!(rss.len(), 2);
     assert_eq!(outlet.sends.lock().unwrap().len(), 6, "送り直していない");
-    assert_eq!(groq.len(), 3, "覚えた要約を使わずに尋ね直した");
+    // 1 回目: 転送用ページ 3 回・batchexecute 1 回・記事のページ 3 回。2 回目は覚えた材料を使う。
+    assert_eq!(google.len(), 7, "覚えた概要を使わずに取り直した: {google:?}");
     // 区切りを過ぎていなければ走らない（NOW は毎時 0 分の 5 分後。+3600+1799 は同じ時の 34 分 59 秒）。
     news::run_news_feeds(&news, &outlet, snapshot, |_| true, NOW + 3600.0 + 1799.0).await;
     assert_eq!(fakes.log().await.0.len(), 2, "interval の前に取りに行った");
@@ -621,7 +607,7 @@ async fn summaries_are_remembered_between_rounds() {
 async fn a_rate_limited_round_stops_and_keeps_the_time() {
     let (base, seen) = start_fake().await;
     let fakes = Fakes::Inside { base, seen };
-    let news = news_for(&fakes, Some("test-key"), news::FETCH_TIMEOUT);
+    let news = news_for(&fakes, news::FETCH_TIMEOUT, None);
     let outlet = recorder(&json!({
         "guilds": {"1": {"news_feeds": {
             "a": {"channel_id": 10, "query": "status:429", "interval": 30},
@@ -631,7 +617,7 @@ async fn a_rate_limited_round_stops_and_keeps_the_time() {
     }));
     let snapshot = || Arc::new(outlet.state.lock().unwrap().clone());
     news::run_news_feeds(&news, &outlet, snapshot, |_| true, NOW).await;
-    let (rss, _, groq, _) = fakes.log().await;
+    let (rss, _, google) = fakes.log().await;
     assert_eq!(
         rss.len(),
         1,
@@ -641,11 +627,75 @@ async fn a_rate_limited_round_stops_and_keeps_the_time() {
         rss[0].contains("status:429") || rss[0].contains("status%3A429"),
         "{rss:?}"
     );
-    assert!(groq.is_empty());
+    assert!(google.is_empty());
     assert!(outlet.sends.lock().unwrap().is_empty());
     assert!(
         outlet.writes.lock().unwrap().is_empty(),
         "429 の回に時刻を書いた（次の巡回まで番が来なくなる）"
+    );
+}
+
+/// 送った Embed の「記事の概要」の値（無ければ None）。
+fn summary_of(send: &Value) -> Option<String> {
+    send["embed"]["fields"]
+        .as_array()?
+        .iter()
+        .find(|f| f["name"] == news::SUMMARY_FIELD_NAME)
+        .and_then(|f| f["value"].as_str())
+        .map(str::to_string)
+}
+
+/// 記事の概要は、元の記事の媒体が書いた説明（og:description）。Google News の転送用の URL を直して取る。
+#[tokio::test(flavor = "multi_thread")]
+async fn the_summary_is_the_publishers_description() {
+    let (base, seen) = start_fake().await;
+    let fakes = Fakes::Inside { base, seen };
+    let news = news_for(&fakes, news::FETCH_TIMEOUT, None);
+    let outlet = recorder(&one_feed("feed:basic"));
+    let snapshot = || Arc::new(outlet.state.lock().unwrap().clone());
+    news::run_news_feeds(&news, &outlet, snapshot, |_| true, NOW).await;
+    let sends = outlet.sends.lock().unwrap().clone();
+    // 古い順に送る（basic.xml の 3 件目・2 件目・1 件目）。
+    let summaries: Vec<Option<String>> = sends.iter().map(summary_of).collect();
+    assert_eq!(
+        summaries,
+        [
+            Some("「CBMiCCC333」の媒体の説明です。".to_string()),
+            Some("「CBMiBBB222」の媒体の説明です。".to_string()),
+            Some("「CBMiAAA111」の媒体の説明です。".to_string()),
+        ]
+    );
+    // 転送用ページは記事ごと、元の URL を尋ねるのはまとめて 1 回。
+    let (_, _, google) = fakes.log().await;
+    let asks = google.iter().filter(|r| r.contains("batchexecute")).count();
+    assert_eq!(asks, 1, "{google:?}");
+}
+
+/// 信用できる媒体の一覧に無い配信元の記事は、送らず「送った」にも入れないこと（一覧を足せば、次の番から送る）。
+#[tokio::test(flavor = "multi_thread")]
+async fn untrusted_sources_are_not_sent() {
+    let (base, seen) = start_fake().await;
+    let fakes = Fakes::Inside { base, seen };
+    // basic.xml の配信元: 1 件目 space.example.jp・2 件目 www.local-times.example.com・3 件目は無し。
+    let trusted = TrustedDomains::only(&["space.example.jp"]);
+    let news = news_for(&fakes, news::FETCH_TIMEOUT, Some(trusted));
+    let outlet = recorder(&one_feed("feed:basic"));
+    let snapshot = || Arc::new(outlet.state.lock().unwrap().clone());
+    news::run_news_feeds(&news, &outlet, snapshot, |_| true, NOW).await;
+    let sends = outlet.sends.lock().unwrap().clone();
+    assert_eq!(sends.len(), 1, "{sends:?}");
+    assert_eq!(sends[0]["embed"]["title"], "新しい観測衛星の打ち上げに成功");
+    let writes = outlet.writes.lock().unwrap().clone();
+    assert_eq!(
+        writes[0]["row"]["seen_hashes"],
+        json!([news::url_hash("https://news.google.com/rss/articles/CBMiAAA111?oc=5")])
+    );
+    // 元の記事の URL（127.0.0.1）は一覧に無いので、記事のページは取りに行かない（概要なしで送る）。
+    assert_eq!(summary_of(&sends[0]), None);
+    let (_, _, google) = fakes.log().await;
+    assert!(
+        !google.iter().any(|r| r.contains("/article/")),
+        "{google:?}"
     );
 }
 
