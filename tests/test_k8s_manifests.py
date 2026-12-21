@@ -633,7 +633,7 @@ class CiTests(unittest.TestCase):
         """入口の ci.yml が呼び、Merge gate が待つ。"""
         ci = read(ROOT / ".github" / "workflows" / "ci.yml")
         self.assertIn("  k8s:\n    name: K8s\n    uses: ./.github/workflows/k8s.yml\n", ci)
-        self.assertIn("    needs: [format, python, rust, mutation, k8s]\n", ci)
+        self.assertIn("    needs: [format, python, rust, mutation, k8s, supply-chain]\n", ci)
 
     def test_the_production_render_follows_the_gate(self):
         """本番の展開（Portainer が読む deploy/prod）は、main への push で Merge gate のあとにだけ積む。"""

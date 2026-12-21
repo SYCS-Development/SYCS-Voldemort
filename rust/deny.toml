@@ -1,0 +1,86 @@
+# cargo deny の設定（.github/workflows/supply-chain.yml が CI で回す。本人の指示 2026-12-21。セキュリティ対策を
+# Enterprise 級に）。cargo-deny 0.22 の書き方。
+#
+# 見ているもの:
+#   advisories  RustSec の知らせ（脆弱性・取り下げ・手入れされていない crate）
+#   licenses    依存のライセンスが下の allow にあるか
+#   bans        同じ crate の別の版が並んでいないか（警告だけ）
+#   sources     取ってくる場所が crates.io だけか
+#
+# 落ちたときは、理由を書いてから直す（上げる・外す・下の ignore／exceptions に理由つきで足す）。黙って ignore に足さない。
+
+[graph]
+# 本番のイメージは x86_64 の Linux だけ（ほかの OS・CPU でしか入らない依存の知らせとライセンスは見ない）。
+targets = ["x86_64-unknown-linux-gnu"]
+all-features = true
+
+[advisories]
+# 手入れされていない crate（unmaintained）の知らせで落とすのは、ワークスペースが直に使っているものだけ。間接の依存は、
+# 使っている側が上げるまでこちらでは直せないので、警告にとどめる（脆弱性の知らせは、間接の依存でも落とす）。
+unmaintained = "workspace"
+# 取り下げ（yanked）られた版を使っていたら落とす。
+yanked = "deny"
+# 上流が上がるまで直せない知らせ（2026-12-21 に cargo deny を入れたときに当たったもの）。どれも:
+#   - reason に、本番で通る道かどうかと、何を待っているかを書く
+#   - expiry（期限）を付ける。期限が来ると、また落ちる（上流が上がったかを見直す。まだなら、理由を書き直して延ばす）
+#   - allow に、今その crate を直に使っている crate だけを書く（新しい依存が同じ古い版を足したら、落ちる）。数えるのは
+#     本番の作り（上の targets）に入るものだけ（libcrux の ML-KEM などは、この作りでは入らない）
+# 上げて直るものは、ここに足さずに上げる（serde_json 1.0.157・serde 系 1.0.230・pin-project-lite 0.2.19 は上げた）。
+ignore = [
+    # --- rustls 0.22 / rustls-webpki 0.102: serenity 0.12.5（最新）の Discord の gateway（tokio-tungstenite 0.21）だけが使う。
+    # つなぐ先は Discord だけ（公開の CA の証明書。CRL は使わない）。serenity が rustls 0.23 に上がるのを待つ。
+    { id = "RUSTSEC-2026-0049", expiry = "2027-03-31", allow = ["rustls@0.22.4"], reason = "CRL の扱い。こちらは CRL を使わない。serenity 待ち" },
+    { id = "RUSTSEC-2026-0098", expiry = "2027-03-31", allow = ["rustls@0.22.4"], reason = "URI の名前の制約。悪い CA が要る。serenity 待ち" },
+    { id = "RUSTSEC-2026-0099", expiry = "2027-03-31", allow = ["rustls@0.22.4"], reason = "ワイルドカードの名前の制約。悪い CA が要る。serenity 待ち" },
+    { id = "RUSTSEC-2026-0104", expiry = "2027-03-31", allow = ["rustls@0.22.4"], reason = "CRL の読み込みの panic。こちらは CRL を使わない。serenity 待ち" },
+    { id = "RUSTSEC-2026-0382", expiry = "2027-03-31", allow = ["rustls@0.22.4"], reason = "信頼を外された中間証明書。つなぐ先は Discord だけ。serenity 待ち" },
+    { id = "RUSTSEC-2026-0346", expiry = "2027-03-31", allow = ["tokio-rustls@0.25.0", "tokio-tungstenite@0.21.0", "tungstenite@0.21.0"], reason = "セッションを Debug で書き出したときだけ秘密が出る。こちらは書き出さない。serenity 待ち" },
+    { id = "RUSTSEC-2026-0349", expiry = "2027-03-31", allow = ["tokio-rustls@0.25.0", "tokio-tungstenite@0.21.0", "tungstenite@0.21.0"], reason = "量子耐性の鍵交換から落とされる。0.22 はそもそも量子耐性の鍵交換を持たない。serenity 待ち" },
+    # --- songbird 0.6.1（最新）の音声と DAVE（Discord の音声の暗号。openmls → hpke-rs → libcrux）。songbird が上がるのを待つ。
+    { id = "RUSTSEC-2026-0207", expiry = "2027-03-31", allow = ["hpke-rs@0.6.1"], reason = "SHAKE の続けての読み出し。DAVE の暗号の組（MLS の 0x0002: P-256・AES-128-GCM・SHA-256）に SHAKE は入らない。songbird 待ち" },
+    { id = "RUSTSEC-2026-0208", expiry = "2027-03-31", allow = ["hpke-rs@0.6.1"], reason = "AVX2 の SHAKE-256 の panic。上と同じく SHAKE を使わない（本番の CPU には AVX2 も無い）。songbird 待ち" },
+    { id = "RUSTSEC-2026-0212", expiry = "2027-03-31", allow = ["libcrux-traits@0.0.6"], reason = "Aarch64 だけの話。本番は x86_64。songbird 待ち" },
+    { id = "RUSTSEC-2026-0293", expiry = "2027-03-31", allow = ["songbird@0.6.1"], reason = "中身の Drop が panic したときだけ。songbird が入れるのはバイトで、Drop は panic しない。直った版（0.5.2）は songbird の幅（^0.4）の外。songbird 待ち" },
+    { id = "RUSTSEC-2026-0620", expiry = "2027-03-31", allow = ["ed25519-dalek@2.2.0", "x25519-dalek@2.0.1"], reason = "AVX-512 の経路だけ。本番の CPU（Sandy Bridge）に AVX-512 は無く、curve25519-dalek 4 はこの経路を nightly でしか作らない。直った版は 5.1" },
+    # --- elliptic-curve 0.13（p256 0.13。Web Push の VAPID の署名と、DAVE の P-256）。
+    { id = "RUSTSEC-2026-0387", expiry = "2027-03-31", allow = ["elliptic-curve@0.13.8"], reason = "定数時間のはずの計算の時間の揺れ。測るには同じ鍵で何度も署名させて細かい時間を外から測る必要がある。直った crypto-bigint 0.7 は elliptic-curve 0.14 から。p256 と openmls が上がるのを待つ" },
+    # --- 手入れされていない（直の依存）。
+    { id = "RUSTSEC-2026-0543", expiry = "2027-03-31", reason = "chrono の手入れが止まった。脆弱性ではない。代わり（jiff など）へ移すのは別の作業" },
+]
+
+[licenses]
+# 許すライセンス（SPDX の名前）。2026-12-21 に Cargo.lock の 525 の crate を crates.io で調べた結果から、
+# 実際に使っているものだけを並べた。どれも、本番のバイナリに入れて配っても、ソースの公開を求めないもの
+# （MPL-2.0 は、その crate のファイルを書き換えたときだけ、そのファイルの公開を求める。書き換えていない）。
+# GPL・AGPL・LGPL・SSPL などの強いコピーレフトは、足す前に本人に確かめること。
+allow = [
+    "Apache-2.0",
+    "MIT",
+    # 以下は、MIT か Apache-2.0 のどちらかを選べない crate があるもの（2026-12-21 の Cargo.lock で）。
+    "BSD-3-Clause", # curve25519-dalek・ed25519-dalek・x25519-dalek・subtle・encoding_rs・redis・matchit ほか
+    "BSL-1.0", # xxhash-rust
+    "CDLA-Permissive-2.0", # webpki-roots（中身は Mozilla のルート証明書の一覧）
+    "ISC", # ring・rustls-webpki・untrusted・serenity・songbird・twilight-gateway ほか
+    "MPL-2.0", # symphonia（songbird の音声の読み込み）・hpke-rs（songbird が使う、Discord の音声の暗号の部品）
+    "Unicode-3.0", # icu_*・unicode-ident・zerovec ほか（Unicode の表）
+    "Zlib", # foldhash・nanorand・zlib-rs
+]
+confidence-threshold = 0.8
+exceptions = []
+
+[licenses.private]
+# ワークスペースの crate（publish = false）はライセンスを見ない（配らない）。
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+# ワークスペースの中の path 依存（sycs-core など）は版を書かない（= ワイルドカード扱い）ので許す。
+allow-wildcard-paths = true
+highlight = "all"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

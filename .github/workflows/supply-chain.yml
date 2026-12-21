@@ -1,0 +1,64 @@
+name: Supply chain
+
+# Rust の依存の検査（cargo deny）。CI（ci.yml）から呼ばれる。main への push と、すべての pull request で回る。
+# 本人の指示（2026-12-21。セキュリティ対策を Enterprise 級に）。設定は rust/deny.toml。
+#
+#   advisories  RustSec の知らせ（脆弱性・取り下げ〔yanked〕・手入れされていない crate）。知らせの一覧は、毎回
+#               GitHub の rustsec/advisory-db から取ってくる（古い一覧で通さない）
+#   licenses    依存のライセンスが、許した一覧（rust/deny.toml）にあるか
+#   bans        同じ crate の別の版が並んでいないか（警告だけ。落とさない）
+#   sources     取ってくる場所が crates.io だけか（知らない置き場・git から取らない）
+#
+# Dependabot（.github/dependabot.yml）は上げどきを知らせる。こちらは、入っているものが今の知らせに当たっていないかを、
+# 毎回の CI で確かめる（Dependabot の知らせは、リポジトリの設定が切れていると来ない。CI は設定に頼らない）。
+#
+# 道具は版を決めた単体のバイナリを取ってきて、sha256 を比べてから使う（k8s.yml の kustomize と同じ考え方）。上げる
+# ときは、版と sha256 を一緒に書き換える（sha256 はリリースの cargo-deny-<版>-x86_64-unknown-linux-musl.tar.gz.sha256）。
+on:
+  workflow_call:
+
+env:
+  CARGO_DENY_VERSION: "0.22.3"
+  CARGO_DENY_SHA256: "f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c"
+
+jobs:
+  cargo-deny:
+    name: cargo deny
+    runs-on: ubuntu-latest
+    # Rust の版（cargo metadata）は rust/rust-toolchain.toml と揃える（rust.yml の lint と同じイメージ）。
+    container: rust:1.100.0-slim-bookworm
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Install Rust (the version in rust/rust-toolchain.toml)
+        run: |
+          rustup toolchain install
+          cargo --version
+
+      - name: Download cargo-deny (pinned, sha256-checked)
+        # git は、cargo-deny が RustSec の知らせの一覧を取ってくるのに使う（0.22 から、自前の git ではなく git の
+        # コマンドを呼ぶ。無いと "failed to spawn git" で落ちる。2026-12-21 に踏んだ）。
+        run: |
+          set -eu
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends curl ca-certificates git
+          bin="$RUNNER_TEMP/cargo-deny"
+          mkdir -p "$bin"
+          cd "$RUNNER_TEMP"
+          name="cargo-deny-${CARGO_DENY_VERSION}-x86_64-unknown-linux-musl"
+          curl -fsSL -o cargo-deny.tar.gz \
+            "https://github.com/EmbarkStudios/cargo-deny/releases/download/${CARGO_DENY_VERSION}/${name}.tar.gz"
+          echo "${CARGO_DENY_SHA256}  cargo-deny.tar.gz" | sha256sum -c -
+          tar -xzf cargo-deny.tar.gz
+          mv "${name}/cargo-deny" "$bin/"
+          echo "$bin" >> "$GITHUB_PATH"
+
+      - name: Check advisories, licenses, bans and sources
+        # --locked は Cargo.lock を書き換えさせない（lint と同じ）。
+        run: |
+          cargo-deny --version
+          cargo-deny --locked check

@@ -1,0 +1,18 @@
+# CodeQL（.github/workflows/codeql.yml）の設定。
+#
+# 調べるのは、このリポジトリで書いたコードだけ。外から持ってきて置いてあるもの（最小化した JS のライブラリ・
+# Tailwind の部品）は、こちらで直せないので外す。ビルドの成果物と、テストの基準（Python の頃の答え）も外す。
+name: SYCS CodeQL
+
+# 既定の問い（security-extended）: セキュリティに関わるものを、既定より広く。品質だけの指摘（security-and-quality）は
+# clippy・ruff が受け持つので入れない。
+queries:
+  - uses: security-extended
+
+paths-ignore:
+  - "**/vendor/**"
+  - "**/target/**"
+  - "**/node_modules/**"
+  - "**/tests/fixtures/**"
+  - "webapp/static/vendor/**"
+  - "tools/tailwind/vendor/**"
