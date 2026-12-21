@@ -4,6 +4,9 @@
 //! 基準は `fixtures/getters/expected.json`（`generate.py` が、例の設定の JSON ごとに Python の読む関数を全部呼んだ
 //! 答え。値か、例外の型の名前と文。入力欄の関数は `to_json_value` に通した値も）。同じ設定を Rust の関数に渡して
 //! 比べる。関数の名前は `schema.json` と同じ付け方なので、Rust の表（`getters::GETTERS`）でそのまま引ける。
+//!
+//! **`tts._voice` の答えは、2026-12-21 に Style-Bert-VITS2 に移したので手で直した**（Python の答えではない）。
+//! 設定に声が無い（読めない）ときは、Mac の声 `Kyoko` ではなく null（Bot の既定の声。宣言の `empty_label`）。
 
 use std::sync::Arc;
 

@@ -92,7 +92,8 @@
 
 1. **宣言**（`rust/apps/admin/tests/fixtures/schema/schema.json`）の、そのパネルに 2 か所足す。
    - `wire.sections[n].fields`: 画面に渡す形（`key`・`label`・`widget`・`nullable`・`required`・`help`、種類に
-     よって `choice_source`・`choices`・`default`・`min`・`max`）。検証の規則もここから引く（`apps/validation.rs`）
+     よって `choice_source`・`choices`・`default`・`min`・`max`。選択の空〔未設定〕に見せる名前は `empty_label`
+     〔読み上げの声の「既定の声」〕）。検証の規則もここから引く（`apps/validation.rs`）
    - `fields`: `section`（何番目のセクションか）・`key`・`get`（読む関数の名前）・`set`（書く関数の名前）
 2. **読む関数**を `rust/apps/admin/src/apps/getters.rs` に書き、`GETTERS` に名前で足す（表は名前の順）。
    未設定は `null` に寄せる（返す前に `apps/schema.rs` の `to_json_value` が種類ごとに正規化する）。

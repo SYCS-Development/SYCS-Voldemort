@@ -12,6 +12,11 @@
 //! `/models/info` に、声の選択肢（`tts_voices`）を「モデル名」「モデル名/スタイル」の並びに直した（本文と
 //! `content-length` も）。例 `voices_as_a_list`（Mac の API の並びの形）は、Neutral の無いモデルの例
 //! `voices_without_neutral` に替えた。
+//!
+//! **声の欄の既定も、2026-12-21 に Style-Bert-VITS2 に移したので手で直した**（Python の答えではない）。宣言の声の欄
+//! （`default_voice`）から `default`（Mac の声 `Kyoko`）を外して、同じ位置に `empty_label`（「既定の声」）を置き、
+//! `help` を直した。設定に声が無い（読めない）ときの `values.default_voice` は `Kyoko` から null にした（本文と
+//! `content-length` も）。偽物の TTS の答えに入れた `Kyoko` は入力なので、そのまま。
 
 mod support;
 

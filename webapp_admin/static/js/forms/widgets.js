@@ -156,7 +156,7 @@ export function createWidget(field, value, choices) {
     };
   } else if (isSelectLike && !isFreeTextFallback) {
     control = el("select", { class: SELECT, id, oninput: notify });
-    if (field.nullable) control.append(el("option", { value: "", text: "未設定" }));
+    if (field.nullable) control.append(el("option", { value: "", text: field.empty_label || "未設定" }));
     for (const option of options) {
       control.append(el("option", { value: option.value, text: option.label }));
     }
@@ -164,12 +164,23 @@ export function createWidget(field, value, choices) {
     if (value !== null && value !== undefined && !options.some((o) => o.value === String(value))) {
       control.append(el("option", { value: String(value), text: `${value}（一覧にありません）` }));
     }
+    /* 空に名前がある項目（読み上げの声の「既定の声」。宣言の empty_label）。空のまま保存できない（nullable でない）
+       ので、名前の行は、保存されている値が空のあいだだけ先頭に置く（ほかを選んでも、保存までは選び直して戻せる）。
+       保存して値が入ったら外す（選ぶと「選択してください。」で断られる行を残さない）。 */
+    const emptyOption = !field.nullable && field.empty_label
+      ? el("option", { value: "", text: field.empty_label })
+      : null;
     wrapper = fieldRow(field.label, control, field.help);
     if (options.length === 0 && expectsChoices) {
       noteEl = el("p", { class: NOTE, text: "選択肢を取得できませんでした。" });
     }
     read = () => (control.value === "" ? null : control.value);
-    write = (v) => { control.value = v === null || v === undefined ? "" : String(v); };
+    write = (v) => {
+      const empty = v === null || v === undefined || v === "";
+      if (emptyOption && empty) control.prepend(emptyOption);
+      else if (emptyOption) emptyOption.remove();
+      control.value = empty ? "" : String(v);
+    };
   } else if (field.widget === "textarea") {
     control = el("textarea", { class: TEXTAREA, id, rows: 4, oninput: notify });
     if (field.max_len) control.setAttribute("maxlength", field.max_len);
@@ -222,6 +233,9 @@ export function createWidget(field, value, choices) {
     if (ID_WIDGETS.has(field.widget)) {
       control.setAttribute("inputmode", "numeric");
       control.setAttribute("placeholder", "18桁前後の数字ID");
+    } else if (field.empty_label) {
+      // 一覧が取れず手入力になった選択でも、空が何を意味するか（「既定の声」）を見せる。
+      control.setAttribute("placeholder", field.empty_label);
     }
     wrapper = fieldRow(field.label, control, field.help);
     if (isFreeTextFallback && expectsChoices) {

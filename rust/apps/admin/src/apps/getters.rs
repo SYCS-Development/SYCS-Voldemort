@@ -40,9 +40,6 @@ pub const NOTIFY_TYPE_KEYS: [&str; 5] = [
     "bot_news",
 ];
 
-/// 読み上げの声の既定（`tts.DEFAULT_VOICE`）。
-pub const DEFAULT_VOICE: &str = "Kyoko";
-
 /// DJAudio の数の設定が読めないときの値（`config.DJAUDIO_CACHE_TTL` などの環境変数）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DjaudioDefaults {
@@ -632,15 +629,20 @@ fn tts_vc_channel(ctx: &Ctx<'_>) -> Result<Value, Crash> {
     })
 }
 
-/// `tts._voice`（`str(get("default_voice") or DEFAULT_VOICE)`）。
+/// `tts._voice`（`str(get("default_voice"))`。未設定なら None）。
+///
+/// 未設定は Bot の「既定の声」（`TTS_DEFAULT_VOICE` → `TTS_VOICES` の最初 → 番号 0 のモデル。
+/// `sycs_bot::tts::resolve_voice`）。Python のころは Mac の声 `Kyoko` を返していたが、2026-12-21 に読み上げを
+/// Style-Bert-VITS2 に移したので、Bot（`DEFAULT_VOICE = ""`）に揃えて null にした。画面は宣言の `empty_label`
+/// （「既定の声」）を出す。
 fn tts_voice(ctx: &Ctx<'_>) -> Result<Value, Crash> {
     let tts = tts_settings(ctx)?;
     let value = get(&tts, "default_voice");
-    Ok(Value::String(if python::truthy(value) {
-        python::str_of(value)
+    Ok(if python::truthy(value) {
+        Value::String(python::str_of(value))
     } else {
-        DEFAULT_VOICE.to_string()
-    }))
+        Value::Null
+    })
 }
 
 /// `_int_setting(key, fallback)` の getter（`int(get_tts_settings(guild_id).get(key, fallback))`。TypeError・ValueError

@@ -11423,7 +11423,7 @@
       "headers": [
        [
         "content-length",
-        "260"
+        "257"
        ],
        [
         "content-security-policy",
@@ -11454,14 +11454,14 @@
         "DENY"
        ]
       ],
-      "body": "{\"saved\":[],\"values\":{\"enabled\":false,\"vc_notify\":false,\"vc_channel_id\":\"800000000000000007\",\"default_voice\":\"Kyoko\",\"default_rate\":200,\"max_length\":100,\"speak_max_length\":200,\"read_name\":true},\"errors\":{\"default_voice\":\"利用できない選択肢です。\"}}",
+      "body": "{\"saved\":[],\"values\":{\"enabled\":false,\"vc_notify\":false,\"vc_channel_id\":\"800000000000000007\",\"default_voice\":null,\"default_rate\":200,\"max_length\":100,\"speak_max_length\":200,\"read_name\":true},\"errors\":{\"default_voice\":\"利用できない選択肢です。\"}}",
       "json": {
        "saved": [],
        "values": {
         "enabled": false,
         "vc_notify": false,
         "vc_channel_id": "800000000000000007",
-        "default_voice": "Kyoko",
+        "default_voice": null,
         "default_rate": 200,
         "max_length": 100,
         "speak_max_length": 200,
@@ -12042,7 +12042,7 @@
       "headers": [
        [
         "content-length",
-        "251"
+        "248"
        ],
        [
         "content-security-policy",
@@ -12073,14 +12073,14 @@
         "DENY"
        ]
       ],
-      "body": "{\"saved\":[],\"values\":{\"enabled\":false,\"vc_notify\":false,\"vc_channel_id\":\"800000000000000007\",\"default_voice\":\"Kyoko\",\"default_rate\":200,\"max_length\":100,\"speak_max_length\":200,\"read_name\":true},\"errors\":{\"default_voice\":\"選択してください。\"}}",
+      "body": "{\"saved\":[],\"values\":{\"enabled\":false,\"vc_notify\":false,\"vc_channel_id\":\"800000000000000007\",\"default_voice\":null,\"default_rate\":200,\"max_length\":100,\"speak_max_length\":200,\"read_name\":true},\"errors\":{\"default_voice\":\"選択してください。\"}}",
       "json": {
        "saved": [],
        "values": {
         "enabled": false,
         "vc_notify": false,
         "vc_channel_id": "800000000000000007",
-        "default_voice": "Kyoko",
+        "default_voice": null,
         "default_rate": 200,
         "max_length": 100,
         "speak_max_length": 200,
@@ -12312,7 +12312,7 @@
       "headers": [
        [
         "content-length",
-        "317"
+        "314"
        ],
        [
         "content-security-policy",
@@ -12343,7 +12343,7 @@
         "DENY"
        ]
       ],
-      "body": "{\"saved\":[\"enabled\"],\"values\":{\"enabled\":true,\"vc_notify\":false,\"vc_channel_id\":null,\"default_voice\":\"Kyoko\",\"default_rate\":200,\"max_length\":100,\"speak_max_length\":200,\"read_name\":true},\"errors\":{\"vc_channel_id\":\"保存できませんでした（dictionary update sequence element #0 has length 1; 2 is required）\"}}",
+      "body": "{\"saved\":[\"enabled\"],\"values\":{\"enabled\":true,\"vc_notify\":false,\"vc_channel_id\":null,\"default_voice\":null,\"default_rate\":200,\"max_length\":100,\"speak_max_length\":200,\"read_name\":true},\"errors\":{\"vc_channel_id\":\"保存できませんでした（dictionary update sequence element #0 has length 1; 2 is required）\"}}",
       "json": {
        "saved": [
         "enabled"
@@ -12352,7 +12352,7 @@
         "enabled": true,
         "vc_notify": false,
         "vc_channel_id": null,
-        "default_voice": "Kyoko",
+        "default_voice": null,
         "default_rate": 200,
         "max_length": 100,
         "speak_max_length": 200,
@@ -12539,7 +12539,7 @@
       "headers": [
        [
         "content-length",
-        "377"
+        "374"
        ],
        [
         "content-security-policy",
@@ -12570,14 +12570,14 @@
         "DENY"
        ]
       ],
-      "body": "{\"saved\":[],\"values\":{\"enabled\":false,\"vc_notify\":false,\"vc_channel_id\":\"800000000000000007\",\"default_voice\":\"Kyoko\",\"default_rate\":200,\"max_length\":100,\"speak_max_length\":200,\"read_name\":true},\"errors\":{\"default_rate\":\"100 以上で入力してください。\",\"max_length\":\"数値を入力してください。\",\"speak_max_length\":\"500 以下で入力してください。\"}}",
+      "body": "{\"saved\":[],\"values\":{\"enabled\":false,\"vc_notify\":false,\"vc_channel_id\":\"800000000000000007\",\"default_voice\":null,\"default_rate\":200,\"max_length\":100,\"speak_max_length\":200,\"read_name\":true},\"errors\":{\"default_rate\":\"100 以上で入力してください。\",\"max_length\":\"数値を入力してください。\",\"speak_max_length\":\"500 以下で入力してください。\"}}",
       "json": {
        "saved": [],
        "values": {
         "enabled": false,
         "vc_notify": false,
         "vc_channel_id": "800000000000000007",
-        "default_voice": "Kyoko",
+        "default_voice": null,
         "default_rate": 200,
         "max_length": 100,
         "speak_max_length": 200,
