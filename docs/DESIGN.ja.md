@@ -125,7 +125,7 @@ compose（いまの本番、1 台）と k8s（k3s。複数のノードへ分け�
 
 どれも `rust/` の下の 1 つの cargo のワークスペース（`rust/Cargo.toml`）。アプリ同士は依存しない
 （Bot と管理画面は Postgres の表でつながる）。例外は 1 つだけで、管理画面は Bot のソースのうち serenity を
-使わない 2 つのファイル（`rust/apps/bot/src/email_date.rs`・`html_unescape.rs`）を `#[path]` でそのまま読む
+使わない 3 つのファイル（`rust/apps/bot/src/email_date.rs`・`html_unescape.rs`・`news_source.rs`）を `#[path]` でそのまま読む
 （開発者パネルのニュースの試し送りが使う。同じものを 2 つ持たないため）。
 
 土台の crate に置くのは、**どのプロセスから呼んでも同じであるべきもの**に限っている。
@@ -1101,7 +1101,8 @@ Google ニュースの RSS をギルドごとに購読し、5分ごとに新着�
 （2026-12-21 に本人が決めて変えた）。RSS のリンクは Google の転送用（`CBMi…`）なので、転送用ページの署名で
 Google に元の URL を尋ね（巡回ごとにまとめて 1 回）、元の記事が信用できる媒体ならページを取って説明を読む
 （安全確認・転送 3 回まで・10 秒・1MB まで。`NEWS_PROXY` を通す）。取れなければ概要なしで送る。取った材料は
-6 時間覚える。ファビコンは配信元のドメインから引く。
+6 時間覚える。ファビコンは配信元のドメインから引く。管理画面の開発者パネルの「ニュースの試し送り」も同じ決まり
+（信用できる媒体の最初の記事・媒体の説明。同じ `news_source.rs` を `#[path]` で読む）。
 
 RSS は**バイト列のまま受けて、XML のパースは別のスレッドでやる**（`spawn_blocking`）。
 記事100件ぶんのパースと HTML の除去を非同期の仕事の上で回すと、その間その
@@ -1261,7 +1262,7 @@ nginx が自分で返す画面と `/static/` にも、同じ見出しと許す�
 
 | 相手 | 使う機能 | 集約先 |
 |---|---|---|
-| Groq (LLM) | 会話AI / モデレーション / 週次予測 / 開発者パネルのニュースの試し送りの要約 | `rust/crates/sycs-core/src/groq.rs` |
+| Groq (LLM) | 会話AI / モデレーション / 週次予測 | `rust/crates/sycs-core/src/groq.rs` |
 | Discord API | Bot のゲートウェイと送信（serenity）、管理画面のログイン・チャンネル・ロールの一覧 | `rust/apps/bot`、`rust/apps/admin/src/auth.rs`・`apps/choices.rs` |
 | P2PQuake | 地震情報（WebSocket）、開発者パネルの一覧 | `rust/apps/bot/src/earthquake_feed.rs`、`rust/apps/admin/src/dev/remote.rs` |
 | 気象庁 | 地震の詳細ページのリンク | `rust/apps/bot/src/earthquake_feed.rs` |
@@ -1286,8 +1287,8 @@ Groq の回数の上限は**組織 × モデルごと**（gpt-oss 系は 1 日 1
 失敗にする。用途ではなくモデルで止めるのは、上限がモデルごとだから）。2026-12-15 から本番で gpt-oss-120b の
 1 日の上限に当たり続け、ニュースの要約が 1 件ごとに 30 秒 × 2 回待ってから諦めていた（配信が遅れた）ので入れた。
 用途ごとのモデルは環境変数で分けられる（会話 `CHAT_MODEL`・投稿の判定 `MODERATION_MODEL`・相場の予測
-`FORECAST_LLM_MODEL`・開発者パネルのニュースの試し送り `NEWS_SUMMARY_MODEL`）。Bot のニュースの配信は、
-2026-12-21 から Groq を使わない（11.2）。
+`FORECAST_LLM_MODEL`）。ニュース（Bot の配信と、管理画面の開発者パネルの試し送り）は、2026-12-21 から Groq を
+使わない（11.2。`NEWS_SUMMARY_MODEL` は消した）。
 
 外部サービスは落ちる前提で書く。取れなかったら既定値・空リスト・要約なしで
 続け、機能全体は止めない。

@@ -33,7 +33,7 @@
 //!   キャッシュ・Bot への依頼。依頼は `dev_signal` 表へ）と、外へ出るもの（A9。P2P地震情報・Discord への送信と転記・
 //!   ニュースの即時送信・チャンネルと利用者の参照）
 //! - [`sql`] SQL エディタ（A10。`api/sql.py`。接続先は DSN のとおり、読み取り専用・打ち切り・止める。Postgres との手順は自前）
-//! - [`email_date`]・[`html_unescape`] Bot と同じソースのファイルを読む部品（下の説明）と、[`groq`]（共有の土台の
+//! - [`email_date`]・[`html_unescape`]・[`news_source`] Bot と同じソースのファイルを読む部品（下の説明）と、[`groq`]（共有の土台の
 //!   `sycs_core::groq` をこの名前で使う。W3-6 で移した。Bot と同じもの）
 //!
 //! メールの形の日付・HTML の実体参照は、Bot（`rust/apps/bot/src/`）のファイルを `#[path]` でそのまま読む（写さない。
@@ -55,6 +55,10 @@ pub mod html_unescape;
 pub mod jsonsafe;
 pub mod metrics;
 pub mod monitor;
+// ニュースの記事の材料（Google News の転送用の URL を元の記事に直し、媒体が書いた説明を取る。信用できる媒体の一覧）。
+// 開発者パネルの「ニュースの試し送り」が、Bot の配信と同じ記事を同じ概要で送るために、Bot のファイルをそのまま読む。
+#[path = "../../bot/src/news_source.rs"]
+pub mod news_source;
 pub mod params;
 pub mod python;
 pub mod ratelimit;

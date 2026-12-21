@@ -97,30 +97,8 @@ fn the_copied_parts_agree_with_python() {
         let got = Value::Array(articles.iter().map(article_json).collect());
         check("parse", &input, got, &want);
     }
-    for (input, want) in pairs("source_text") {
-        let text = |k: &str| input[k].as_str().unwrap().to_string();
-        let article = Article {
-            title: text("title"),
-            link: text("link"),
-            pub_date: String::new(),
-            desc: text("desc"),
-            source: text("source"),
-            source_url: String::new(),
-        };
-        check(
-            "source_text",
-            &Value::Null,
-            json!(news::source_text(&article)),
-            &want,
-        );
-    }
-    let total: usize = [
-        "strip_html",
-        "pub_date",
-        "normalize",
-        "parse",
-        "source_text",
-    ]
+    // source_text（Groq に渡していた記事の文）は、2026-12-21 に Groq の要約をやめたので比べない（基準には残っている）。
+    let total: usize = ["strip_html", "pub_date", "normalize", "parse"]
     .iter()
     .map(|kind| cases[*kind].as_array().unwrap().len())
     .sum();

@@ -34,7 +34,7 @@
 //! [`routes`] の中の Python と同じ位置）。
 //!
 //! - [`remote`] P2P地震情報・Discord への送信と転記・ニュースの即時送信・チャンネルと利用者の参照
-//! - [`news`] ニュースの RSS と Groq の要約（Bot の `news.rs` の serenity を使わない部分の写し）
+//! - [`news`] ニュースの RSS と記事の概要（Bot の `news.rs` の serenity を使わない部分の写し。概要は媒体が書いた説明）
 //!
 //! Python と違うところ（どれも画面は送らない形。各モジュールの説明にも書いた）:
 //!
@@ -232,14 +232,14 @@ impl DevPanel {
         self
     }
 
-    /// 外へ出るもの（P2P地震情報・ニュースの RSS・Groq）の行き先を入れる（A9）。
+    /// 外へ出るもの（P2P地震情報・ニュースの RSS と記事の材料）の行き先を入れる（A9）。
     pub fn with_remote(mut self, remote: Remote) -> Self {
         self.remote = remote;
         self
     }
 
     /// 環境変数から作る（本番）。依頼は `pool`（`user_state_audit`）、キャッシュは `DJAUDIO_CACHE_DIR`、ログは
-    /// `<SETTINGS_DIR>/logs`、外へ出るものは本物の行き先（Groq は `GROQ_*`。[`Remote::from_env`]）。
+    /// `<SETTINGS_DIR>/logs`、外へ出るものは本物の行き先（ニュースは `NEWS_PROXY`・`NEWS_TRUSTED_DOMAINS_*`。[`Remote::from_env`]）。
     pub fn from_env(env: &Env, pool: PgPool) -> Self {
         let cache_dir = env.path("DJAUDIO_CACHE_DIR", cache::DEFAULT_DIR);
         let log_dir = sycs_web::log_dir(env);

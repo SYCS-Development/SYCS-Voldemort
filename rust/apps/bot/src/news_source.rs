@@ -29,11 +29,16 @@
 //!
 //! # 信用できる媒体（[`TrustedDomains`]）
 //!
-//! 巡回は、配信元（RSS の `<source url>`）が一覧にある記事だけを送る（[`crate::news`]）。ここでも、直した元の記事の
+//! 巡回（Bot の `news.rs`）と、管理画面の開発者パネルの「ニュースの試し送り」は、配信元（RSS の `<source url>`）が一覧にある
+//! 記事だけを送る。ここでも、直した元の記事の
 //! URL が一覧に無ければ、ページを取りに行かない。一覧は [`DEFAULT_TRUSTED_DOMAINS`] に環境変数で足し引きする。
 //!
 //! 巡回は、取った材料のうち説明（`og:description` など）を「記事の概要」としてそのまま載せる（Groq は使わない。
-//! 2026-12-21 に本人が決めた）。本文の頭は、いまは使っていない（AI で要約し直すときの材料）。
+//! 2026-12-21 に本人が決めた。[`summary_from`]）。本文の頭は、いまは使っていない（AI で要約し直すときの材料）。
+//!
+//! **このファイルは管理画面も `#[path]` でそのまま読む**（`rust/apps/admin/src/lib.rs`。写さない）。なので、中の `crate::` は
+//! `crate::html_unescape` だけにしてある（Bot と管理画面の両方の根にある）。Google と記事のページの取り方の決まり
+//! （名乗り・Google の場所・待ち時間）も、Bot の `news.rs` を読まずにここに持つ（同じ値であることは Bot のテストが確かめる）。
 
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
@@ -67,8 +72,14 @@ const MIN_PARAGRAPH_CHARS: usize = 30;
 /// 材料を覚えておく長さ（6 時間。要約の覚えと同じ）と件数。
 const CACHE_TTL_SECONDS: f64 = 6.0 * 3600.0;
 const CACHE_MAX: usize = 1000;
-/// 記事のページを取るときに名乗る名前（ニュースの RSS と同じ、ふつうのブラウザの名前）。
-const USER_AGENT: &str = crate::news::USER_AGENT;
+/// Google と記事のページを取るときに名乗る名前（ニュースの RSS と同じ、ふつうのブラウザの名前）。
+pub const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+/// Google News の場所（RSS と同じ）。
+pub const GOOGLE_NEWS_BASE: &str = "https://news.google.com";
+/// Google へ取りに行くときの待ち時間（RSS と同じ）。
+pub const GOOGLE_TIMEOUT: Duration = Duration::from_secs(15);
+/// 記事の概要の上限（字）。説明は [`DESCRIPTION_CHARS`] 字までしか取らないので、ふつうは届かない。
+pub const SUMMARY_MAX_CHARS: usize = 400;
 
 /// 信用できる媒体の既定の一覧（ドメイン。このドメインか、その下のサブドメインを許す）。
 ///
@@ -433,6 +444,26 @@ pub fn body_of(html: &str, description: &str) -> String {
     first_chars(&parts.join("\n"), BODY_CHARS)
 }
 
+/// 媒体が書いた説明を、記事の概要にする（前後の空白を落とし、[`SUMMARY_MAX_CHARS`] 字まで）。
+///
+/// 見出し（`title`）か、Embed に載せる RSS の説明（`rss_description`）と同じことしか書いていなければ空（同じ文を 2 回
+/// 載せない）。比べるときは、前後の空白と最後の句点（`。`・`.`・`…`）を落とす。見出しを含んでいても、何か足していれば
+/// 載せる。
+pub fn summary_from(title: &str, rss_description: &str, description: &str) -> String {
+    let summary: String = description.trim().chars().take(SUMMARY_MAX_CHARS).collect();
+    let bare = |text: &str| {
+        text.trim()
+            .trim_end_matches(['。', '.', '…'])
+            .trim_end()
+            .to_string()
+    };
+    let core = bare(&summary);
+    if core.is_empty() || core == bare(title) || core == bare(rss_description) {
+        return String::new();
+    }
+    summary
+}
+
 /// 記事のページ（HTML）から材料を取る。
 pub fn extract_material(url: &str, html: &str) -> Material {
     let description = description_of(html);
@@ -472,7 +503,7 @@ impl SourceConfig {
     /// 本番の設定（プロキシは `NEWS_PROXY`）。
     pub fn production(proxy: Option<String>, trusted: TrustedDomains) -> Self {
         Self {
-            google_base: crate::news::RSS_BASE.into(),
+            google_base: GOOGLE_NEWS_BASE.into(),
             proxy,
             spacing: Duration::from_secs(1),
             allow_private: false,
@@ -521,7 +552,7 @@ impl ArticleSource {
         };
         let google = build(
             reqwest::redirect::Policy::limited(5),
-            crate::news::FETCH_TIMEOUT,
+            GOOGLE_TIMEOUT,
         );
         let article = build(reqwest::redirect::Policy::none(), ARTICLE_TIMEOUT);
         Self {
@@ -945,6 +976,31 @@ mod tests {
             assert_eq!(normalize_domain(d), *d);
             assert!(d.contains('.'), "{d}");
         }
+    }
+
+    /// 概要は媒体の説明。見出し・RSS の説明と同じことしか書いていなければ空。
+    #[test]
+    fn the_summary_skips_a_description_that_repeats_the_headline() {
+        let (title, desc) = ("金価格が急落", "市場は様子見。");
+        assert_eq!(
+            summary_from(title, desc, "  金価格が年初来高値から34%下落した。利上げが重荷。 "),
+            "金価格が年初来高値から34%下落した。利上げが重荷。"
+        );
+        assert_eq!(summary_from(title, desc, "金価格が急落。"), "");
+        assert_eq!(summary_from(title, desc, " 金価格が急落 "), "");
+        assert_eq!(summary_from(title, desc, "市場は様子見"), "");
+        assert_eq!(summary_from(title, desc, "   "), "");
+        // 見出しを含んでいても、足していることがあれば載せる。
+        assert_eq!(
+            summary_from(title, desc, "金価格が急落。ドル高が重荷。"),
+            "金価格が急落。ドル高が重荷。"
+        );
+        // 上限で切る。
+        let long = "あ".repeat(SUMMARY_MAX_CHARS + 10);
+        assert_eq!(
+            summary_from(title, desc, &long).chars().count(),
+            SUMMARY_MAX_CHARS
+        );
     }
 
     /// UTF-8（か書いていない）ページだけ読む。

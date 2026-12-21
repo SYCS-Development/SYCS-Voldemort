@@ -50,7 +50,7 @@ use sycs_core::url_safety;
 use tracing::{error, info, warn};
 
 use crate::groq::{python_float, python_is_space};
-use crate::news_source::{ArticleSource, SourceConfig, TrustedDomains};
+use crate::news_source::{self, ArticleSource, SourceConfig, TrustedDomains};
 use crate::{email_date, html_unescape, log_channel};
 
 /// 巡回の間隔（1 分。分の変わり目に合わせて回す。[`sleep_until_next_tick`]）。
@@ -533,25 +533,6 @@ pub fn parse_rss(raw: &[u8]) -> Vec<Article> {
     articles
 }
 
-/// 媒体が書いた説明を、記事の概要にする（整えて [`SUMMARY_MAX_CHARS`] 字まで。取る側で 200 字までにしてある）。
-///
-/// 見出しや Embed の説明（RSS の説明）と同じことしか書いていなければ空（同じ文を 2 回載せない）。比べるときは、
-/// 前後の空白と最後の句点（`。`・`.`）を落とす。
-pub fn summary_from(article: &Article, description: &str) -> String {
-    let summary = normalize_summary(description, SUMMARY_MAX_CHARS);
-    let bare = |text: &str| {
-        strip(text)
-            .trim_end_matches(['。', '.', '…'])
-            .trim_end_matches(python_is_space)
-            .to_string()
-    };
-    let core = bare(&summary);
-    if core.is_empty() || core == bare(&article.title) || core == bare(&article.desc) {
-        return String::new();
-    }
-    summary
-}
-
 /// 記事を送る Embed。Python の `run_news_feeds` の中の組み立て。
 ///
 /// 記事の写真は取れない（Google News のリンクは配信元へ直接は飛ばない）ので、配信元の favicon を出す。
@@ -900,7 +881,11 @@ impl News {
             .into_iter()
             .zip(articles)
             .map(|(material, article)| {
-                material.map_or_else(String::new, |m| summary_from(article, &m.description))
+                material.map_or_else(String::new, |m| {
+                    let summary =
+                        news_source::summary_from(&article.title, &article.desc, &m.description);
+                    normalize_summary(&summary, SUMMARY_MAX_CHARS)
+                })
             })
             .collect()
     }
@@ -1278,27 +1263,13 @@ mod tests {
         assert_eq!(s, before, "無いフィード・無いギルドを作った");
     }
 
-    /// 概要は媒体の説明を整えたもの。見出し・RSS の説明と同じことしか書いていなければ空。
+    /// 記事の材料を取る部品（管理画面も読むので Bot の news.rs を読まない）の決まりが、RSS と同じであること。
     #[test]
-    fn the_summary_skips_a_description_that_repeats_the_headline() {
-        let mut a = article("金価格が急落", "https://x/1");
-        a.desc = "市場は様子見。".into();
-        assert_eq!(
-            summary_from(
-                &a,
-                "  金価格が年初来高値から34%下落した。\n\n\n\n利上げが重荷。 "
-            ),
-            "金価格が年初来高値から34%下落した。\n\n利上げが重荷。"
-        );
-        assert_eq!(summary_from(&a, "金価格が急落。"), "");
-        assert_eq!(summary_from(&a, " 金価格が急落 "), "");
-        assert_eq!(summary_from(&a, "市場は様子見"), "");
-        assert_eq!(summary_from(&a, "   "), "");
-        // 見出しを含んでいても、足していることがあれば載せる。
-        assert_eq!(
-            summary_from(&a, "金価格が急落。ドル高が重荷。"),
-            "金価格が急落。ドル高が重荷。"
-        );
+    fn the_article_source_uses_the_same_rules_as_the_feed() {
+        assert_eq!(news_source::USER_AGENT, USER_AGENT);
+        assert_eq!(news_source::GOOGLE_NEWS_BASE, RSS_BASE);
+        assert_eq!(news_source::GOOGLE_TIMEOUT, FETCH_TIMEOUT);
+        assert_eq!(news_source::SUMMARY_MAX_CHARS, SUMMARY_MAX_CHARS);
     }
 
     /// 時刻帯の書いていない日付は、渡した時刻帯の時刻として読むこと。
