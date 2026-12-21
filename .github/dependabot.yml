@@ -21,7 +21,19 @@
 # 入れるのは人の手元の PC だけで、CI は入れない（スクリーンショットは CI で撮らない）。上げても CI では何も
 # 確かめられないので、使う人が、撮って確かめながら手で上げる。
 #
-# Rust の依存（Cargo.toml を = で固定、Cargo.lock）は、ここでは見張っていない（上げるときは手で）。
+# Rust の依存（rust/Cargo.toml の [workspace.dependencies] を = で固定、rust/Cargo.lock）も見張る（2026-12-21 から。
+# 本番は全部 Rust なので、いちばん守りたいのはここ）。ワークスペースの根（/rust）を 1 つ書けば、全部の crate
+# （apps/*・crates/*・tools/voice-check）と Cargo.lock を見る。分け方:
+#
+#   rust-security   脆弱性の知らせ（RustSec・GitHub Advisory）があったものの更新。まとめて 1 つの PR で、すぐ受け取る
+#                   （リポジトリの設定で Dependabot alerts と security updates を入れてあるときだけ来る）
+#   rust-patch      パッチの版（x.y.Z）だけをまとめて 1 つの PR に
+#   それ以外        マイナー・メジャーの版は 1 つずつ別の PR（0.x の crate はマイナーでも壊れる。まとめると、1 つの
+#                   壊れる更新が全部を止める）
+#
+# 上げると画素や文字の並びが変わりうるもの（image・harfrust・fontdb など。地震の画像を Python と画素まで揃えている）は、
+# CI のテストが落ちて分かる。落ちたら、その PR は理由を書いてから手で直すか閉じる。rust-toolchain.toml（Rust 本体の版）は
+# Dependabot は見ない（rust/rust-toolchain.toml の説明のとおり、3 か所を同時に手で上げる）。
 #
 # ■ まとめて1つの PR にしている理由
 #
@@ -44,6 +56,26 @@ updates:
     groups:
       python-tools:
         patterns: ["*"]
+    commit-message:
+      prefix: "chore"
+      include: scope
+
+  - package-ecosystem: cargo
+    directory: /rust
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Tokyo
+    open-pull-requests-limit: 5
+    groups:
+      rust-security:
+        applies-to: security-updates
+        patterns: ["*"]
+      rust-patch:
+        applies-to: version-updates
+        patterns: ["*"]
+        update-types: [patch]
     commit-message:
       prefix: "chore"
       include: scope

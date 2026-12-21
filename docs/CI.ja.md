@@ -207,7 +207,7 @@ gh workflow run mutate.yml --ref <ブランチ> \
 | サービスコンテナ | 本物の Postgres 16（テスト・変異） |
 | GHCR | 本番が取ってくるイメージ |
 | ルールセット・自動マージ | `Merge gate` を必須にして、通ったら自動で入れる |
-| Dependabot | pip（`tools/requirements.txt`・`docker/assets-requirements.txt`）と GitHub Actions の更新（`.github/dependabot.yml`） |
+| Dependabot | Rust（`rust/` のワークスペース。脆弱性の更新とパッチの版はまとめて 1 つ、マイナー・メジャーは 1 つずつ）・pip（`tools/requirements.txt`・`docker/assets-requirements.txt`）・GitHub Actions の更新（`.github/dependabot.yml`） |
 | シークレットスキャン・push 保護 | 有効（リポジトリの設定） |
 
 使っていないもの:
