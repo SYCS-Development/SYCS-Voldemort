@@ -1,5 +1,5 @@
-# source: 95e8a8e030ac3990ce10c5574ab156c2622bc6f7
-# 自動で作ったもの（.github/workflows/k8s.yml の render）。手で直さない。元は deploy/k8s/overlays/prod-tunnel-cluster（main の 95e8a8e030ac3990ce10c5574ab156c2622bc6f7）。
+# source: 664ce4d1fa1bece97fc59cd5dfeddd0ff6429920
+# 自動で作ったもの（.github/workflows/k8s.yml の render）。手で直さない。元は deploy/k8s/overlays/prod-tunnel-cluster（main の 664ce4d1fa1bece97fc59cd5dfeddd0ff6429920）。
 # Secret（sycs-postgres・sycs-app・sycs-cloudflared）と ConfigMap の sycs-site は入っていない（手で作る。docs/K8S.ja.md の 3.）。
 apiVersion: v1
 kind: Namespace
@@ -368,21 +368,6 @@ apiVersion: v1
 kind: Service
 metadata:
   labels:
-    app.kubernetes.io/name: postgres-legacy
-  name: postgres-legacy
-  namespace: sycs
-spec:
-  ports:
-  - name: postgres
-    port: 5432
-    targetPort: postgres
-  selector:
-    app.kubernetes.io/name: postgres
----
-apiVersion: v1
-kind: Service
-metadata:
-  labels:
     app.kubernetes.io/name: admin
   name: sycs-metrics
   namespace: sycs
@@ -633,7 +618,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-postgres-backup:sha-95e8a8e030ac3990ce10c5574ab156c2622bc6f7
+        image: ghcr.io/sycs-development/sycs-voldemort-postgres-backup:sha-664ce4d1fa1bece97fc59cd5dfeddd0ff6429920
         imagePullPolicy: Always
         name: postgres-backup
         resources:
@@ -747,7 +732,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-statuspage-report:sha-95e8a8e030ac3990ce10c5574ab156c2622bc6f7
+        image: ghcr.io/sycs-development/sycs-voldemort-statuspage-report:sha-664ce4d1fa1bece97fc59cd5dfeddd0ff6429920
         imagePullPolicy: Always
         name: statuspage-report
         resources:
@@ -882,7 +867,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-admin-rs:sha-95e8a8e030ac3990ce10c5574ab156c2622bc6f7
+        image: ghcr.io/sycs-development/sycs-voldemort-admin-rs:sha-664ce4d1fa1bece97fc59cd5dfeddd0ff6429920
         imagePullPolicy: Always
         livenessProbe:
           failureThreshold: 6
@@ -1049,7 +1034,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-bot-rs:sha-95e8a8e030ac3990ce10c5574ab156c2622bc6f7
+        image: ghcr.io/sycs-development/sycs-voldemort-bot-rs:sha-664ce4d1fa1bece97fc59cd5dfeddd0ff6429920
         imagePullPolicy: Always
         name: bot
         resources:
@@ -1167,7 +1152,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-cdn-rs:sha-95e8a8e030ac3990ce10c5574ab156c2622bc6f7
+        image: ghcr.io/sycs-development/sycs-voldemort-cdn-rs:sha-664ce4d1fa1bece97fc59cd5dfeddd0ff6429920
         imagePullPolicy: Always
         livenessProbe:
           failureThreshold: 6
@@ -1274,7 +1259,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-nginx:sha-95e8a8e030ac3990ce10c5574ab156c2622bc6f7
+        image: ghcr.io/sycs-development/sycs-voldemort-nginx:sha-664ce4d1fa1bece97fc59cd5dfeddd0ff6429920
         imagePullPolicy: Always
         lifecycle:
           preStop:
@@ -1406,7 +1391,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-web-rs:sha-95e8a8e030ac3990ce10c5574ab156c2622bc6f7
+        image: ghcr.io/sycs-development/sycs-voldemort-web-rs:sha-664ce4d1fa1bece97fc59cd5dfeddd0ff6429920
         imagePullPolicy: Always
         livenessProbe:
           failureThreshold: 6
@@ -1710,137 +1695,6 @@ spec:
           sizeLimit: 8Mi
         name: tmp
 ---
-apiVersion: apps/v1
-kind: StatefulSet
-metadata:
-  annotations:
-    reloader.stakater.com/auto: "false"
-  labels:
-    app.kubernetes.io/name: postgres
-    app.kubernetes.io/part-of: sycs-voldemort
-  name: postgres
-  namespace: sycs
-spec:
-  replicas: 1
-  revisionHistoryLimit: 2
-  selector:
-    matchLabels:
-      app.kubernetes.io/name: postgres
-  serviceName: postgres
-  template:
-    metadata:
-      labels:
-        app.kubernetes.io/name: postgres
-        app.kubernetes.io/part-of: sycs-voldemort
-    spec:
-      automountServiceAccountToken: false
-      containers:
-      - args:
-        - postgres
-        - -c
-        - max_locks_per_transaction=256
-        envFrom:
-        - configMapRef:
-            name: sycs-postgres-env-9b7gt5h6gt
-        - configMapRef:
-            name: sycs-site
-            optional: true
-        image: postgres:16-alpine
-        lifecycle:
-          preStop:
-            exec:
-              command:
-              - sh
-              - -c
-              - pg_ctl stop -D "$PGDATA" -m fast -w -t 50
-        livenessProbe:
-          exec:
-            command:
-            - sh
-            - -c
-            - pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"
-          failureThreshold: 6
-          initialDelaySeconds: 60
-          periodSeconds: 20
-          timeoutSeconds: 5
-        name: postgres
-        ports:
-        - containerPort: 5432
-          name: postgres
-        readinessProbe:
-          exec:
-            command:
-            - sh
-            - -c
-            - pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"
-          failureThreshold: 5
-          periodSeconds: 10
-          timeoutSeconds: 5
-        resources:
-          limits:
-            memory: 2Gi
-          requests:
-            cpu: 100m
-            memory: 256Mi
-        securityContext:
-          allowPrivilegeEscalation: false
-          capabilities:
-            drop:
-            - ALL
-          readOnlyRootFilesystem: true
-        volumeMounts:
-        - mountPath: /var/lib/postgresql/data
-          name: data
-        - mountPath: /var/run/postgresql
-          name: run
-        - mountPath: /tmp
-          name: tmp
-        - mountPath: /dev/shm
-          name: shm
-        - mountPath: /shared/postgres_password
-          name: postgres-password
-          readOnly: true
-          subPath: postgres_password
-      enableServiceLinks: false
-      nodeSelector:
-        sycs-voldemort/data: "true"
-      securityContext:
-        fsGroup: 70
-        runAsGroup: 70
-        runAsNonRoot: true
-        runAsUser: 70
-        seccompProfile:
-          type: RuntimeDefault
-      terminationGracePeriodSeconds: 60
-      volumes:
-      - emptyDir:
-          medium: Memory
-          sizeLimit: 1Mi
-        name: run
-      - emptyDir:
-          sizeLimit: 1Gi
-        name: tmp
-      - emptyDir:
-          medium: Memory
-          sizeLimit: 256Mi
-        name: shm
-      - name: postgres-password
-        secret:
-          defaultMode: 288
-          secretName: sycs-postgres
-  volumeClaimTemplates:
-  - metadata:
-      labels:
-        app.kubernetes.io/part-of: sycs-voldemort
-      name: data
-    spec:
-      accessModes:
-      - ReadWriteOnce
-      resources:
-        requests:
-          storage: 14Gi
-      storageClassName: local-path
----
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
@@ -1939,28 +1793,9 @@ spec:
   bootstrap:
     initdb:
       database: app
-      import:
-        databases:
-        - metal_prices
-        - sycs_runtime
-        - user_state_audit
-        source:
-          externalCluster: legacy
-        type: monolith
       owner: metal_user
       secret:
         name: sycs-postgres-app
-  externalClusters:
-  - connectionParameters:
-      dbname: metal_prices
-      host: postgres-legacy
-      port: "5432"
-      sslmode: disable
-      user: metal_user
-    name: legacy
-    password:
-      key: postgres_password
-      name: sycs-postgres
   imageName: ghcr.io/cloudnative-pg/postgresql:16.16-standard-bookworm@sha256:026eb7f7cd4be17d67bc2d4b4a59f5b7e23d65fd94192c42a51663b7a79b7e4f
   instances: 2
   managed:
