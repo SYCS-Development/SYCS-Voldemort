@@ -522,7 +522,13 @@ mod tests {
         assert_eq!(leftover_backend(&with(Some("  "))), None);
         assert_eq!(leftover_backend(&with(Some("postgres"))), None);
         assert_eq!(leftover_backend(&with(Some(" Postgres "))), None);
-        assert_eq!(leftover_backend(&with(Some("file"))), Some("file".to_string()));
-        assert_eq!(leftover_backend(&with(Some("FILE"))), Some("file".to_string()));
+        assert_eq!(
+            leftover_backend(&with(Some("file"))),
+            Some("file".to_string())
+        );
+        assert_eq!(
+            leftover_backend(&with(Some("FILE"))),
+            Some("file".to_string())
+        );
     }
 }
