@@ -92,7 +92,10 @@ async fn start_fake() -> (String, Arc<Fake>) {
                             continue;
                         }
                         let name = command.first().cloned().unwrap_or_default();
-                        fake.answered.lock().unwrap().push((index, name.to_ascii_uppercase()));
+                        fake.answered
+                            .lock()
+                            .unwrap()
+                            .push((index, name.to_ascii_uppercase()));
                         if sock.write_all(reply(&name)).await.is_err() {
                             return;
                         }
@@ -135,7 +138,11 @@ async fn a_silent_connection_is_dropped_after_one_failure() {
         fake.accepted.load(Ordering::SeqCst) >= 2,
         "時間切れになった接続を使い回した（つなぎ直していない）"
     );
-    assert_eq!(heartbeats(&fake, true), 1, "つなぎ直したあとの報告が届いていない");
+    assert_eq!(
+        heartbeats(&fake, true),
+        1,
+        "つなぎ直したあとの報告が届いていない"
+    );
 }
 
 /// 黙った接続でも、送れなかったカウンタは捨てずに、つなぎ直した次の報告で送る。
@@ -157,5 +164,8 @@ async fn counters_survive_the_reconnect() {
         .cloned()
         .collect();
     assert_eq!(increments.len(), 1, "{increments:?}");
-    assert!(increments[0].0 > 0, "黙った接続で送ったことになっている: {increments:?}");
+    assert!(
+        increments[0].0 > 0,
+        "黙った接続で送ったことになっている: {increments:?}"
+    );
 }
