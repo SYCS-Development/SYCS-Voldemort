@@ -99,9 +99,9 @@ fn the_copied_parts_agree_with_python() {
     }
     // source_text（Groq に渡していた記事の文）は、2026-12-21 に Groq の要約をやめたので比べない（基準には残っている）。
     let total: usize = ["strip_html", "pub_date", "normalize", "parse"]
-    .iter()
-    .map(|kind| cases[*kind].as_array().unwrap().len())
-    .sum();
+        .iter()
+        .map(|kind| cases[*kind].as_array().unwrap().len())
+        .sum();
     assert!(
         wrong.is_empty(),
         "{} 件が Python と違う:\n{}",

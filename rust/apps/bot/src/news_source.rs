@@ -550,10 +550,7 @@ impl ArticleSource {
             }
             builder.build().unwrap_or_default()
         };
-        let google = build(
-            reqwest::redirect::Policy::limited(5),
-            GOOGLE_TIMEOUT,
-        );
+        let google = build(reqwest::redirect::Policy::limited(5), GOOGLE_TIMEOUT);
         let article = build(reqwest::redirect::Policy::none(), ARTICLE_TIMEOUT);
         Self {
             config,
@@ -983,7 +980,11 @@ mod tests {
     fn the_summary_skips_a_description_that_repeats_the_headline() {
         let (title, desc) = ("金価格が急落", "市場は様子見。");
         assert_eq!(
-            summary_from(title, desc, "  金価格が年初来高値から34%下落した。利上げが重荷。 "),
+            summary_from(
+                title,
+                desc,
+                "  金価格が年初来高値から34%下落した。利上げが重荷。 "
+            ),
             "金価格が年初来高値から34%下落した。利上げが重荷。"
         );
         assert_eq!(summary_from(title, desc, "金価格が急落。"), "");
