@@ -552,8 +552,11 @@ pub struct ArticleSource {
     /// Google へプロキシを通さずに取りに行く（`proxy` があるときだけ）。WARP の出口で 429 のとき、家の回線から
     /// 取り直す（RSS の取り方〔`News::fetch`〕と同じ決まり）。
     google_direct: Option<reqwest::Client>,
-    /// 記事のページを取る（転送は自分で追い、行き先ごとに安全確認をする）。
+    /// 記事のページを取る（転送は自分で追い、行き先ごとに安全確認をする）。プロキシがあれば通す。
     article: reqwest::Client,
+    /// 記事のページをプロキシを通さずに取る（`proxy` があるときだけ）。WARP の出口を媒体のサイトが断ったとき
+    /// （403・429）、家の回線から取り直す（2026-12-21 の本番で、毎日新聞が WARP からの取得を 403 で断った。本人が了承）。
+    article_direct: Option<reqwest::Client>,
     materials: Mutex<TtlCache<String, Material>>,
 }
 
@@ -594,11 +597,18 @@ impl ArticleSource {
                 .unwrap_or_default()
         });
         let article = build(reqwest::redirect::Policy::none(), ARTICLE_TIMEOUT);
+        let article_direct = proxy.as_ref().map(|_| {
+            base(reqwest::redirect::Policy::none(), ARTICLE_TIMEOUT)
+                .no_proxy()
+                .build()
+                .unwrap_or_default()
+        });
         Self {
             config,
             google,
             google_direct,
             article,
+            article_direct,
             materials: Mutex::new(TtlCache::new(CACHE_TTL_SECONDS, CACHE_MAX)),
         }
     }
@@ -792,37 +802,66 @@ impl ArticleSource {
     }
 
     /// 記事のページを取り、材料にする。転送は [`MAX_REDIRECTS`] 回まで、行き先ごとに安全確認をしてから追う。
+    ///
+    /// プロキシ（WARP）を通して媒体のサイトに断られたら（403・429）、家の回線から最初の URL で 1 回だけ取り直す
+    /// （安全確認と転送の追い方は同じ）。
     pub async fn fetch_material(&self, start: &str) -> Result<Material, String> {
+        let first = self.fetch_material_via(&self.article, start).await;
+        let refused = match (&first, &self.article_direct) {
+            (Err(ArticleError::Refused(status)), Some(direct)) => Some((*status, direct)),
+            _ => None,
+        };
+        let Some((status, direct)) = refused else {
+            return first.map_err(|e| e.to_string());
+        };
+        info!(
+            "記事のページを WARP では断られました（status={status}）。家の回線で取り直します url={start}"
+        );
+        self.fetch_material_via(direct, start)
+            .await
+            .map_err(|e| format!("{e}（家の回線で取り直しても）"))
+    }
+
+    /// 1 つの通り道（`client`）で記事のページを取る。
+    async fn fetch_material_via(
+        &self,
+        client: &reqwest::Client,
+        start: &str,
+    ) -> Result<Material, ArticleError> {
         let mut url = start.to_string();
         for _ in 0..=MAX_REDIRECTS {
             if !self.config.allow_private {
                 url_safety::validate_public_http_url(&url, true)
                     .await
-                    .map_err(|e| format!("安全確認に通らない: {e}"))?;
+                    .map_err(|e| ArticleError::Other(format!("安全確認に通らない: {e}")))?;
             }
-            let response = self
-                .article
+            let response = client
                 .get(&url)
                 .header("Accept-Language", "ja,en;q=0.5")
                 .send()
                 .await
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| ArticleError::Other(e.to_string()))?;
             let status = response.status();
             if status.is_redirection() {
                 let location = response
                     .headers()
                     .get(LOCATION)
                     .and_then(|v| v.to_str().ok())
-                    .ok_or_else(|| format!("status={} に行き先が無い", status.as_u16()))?;
+                    .ok_or_else(|| {
+                        ArticleError::Other(format!("status={} に行き先が無い", status.as_u16()))
+                    })?;
                 url = response
                     .url()
                     .join(location)
-                    .map_err(|e| format!("行き先を読めない: {e}"))?
+                    .map_err(|e| ArticleError::Other(format!("行き先を読めない: {e}")))?
                     .to_string();
                 continue;
             }
+            if matches!(status.as_u16(), 403 | 429) {
+                return Err(ArticleError::Refused(status.as_u16()));
+            }
             if !status.is_success() {
-                return Err(format!("status={}", status.as_u16()));
+                return Err(ArticleError::Other(format!("status={}", status.as_u16())));
             }
             let content_type = response
                 .headers()
@@ -831,17 +870,41 @@ impl ArticleSource {
                 .unwrap_or("")
                 .to_ascii_lowercase();
             if !content_type.is_empty() && !content_type.contains("html") {
-                return Err(format!("HTML でない（{content_type}）"));
+                return Err(ArticleError::Other(format!(
+                    "HTML でない（{content_type}）"
+                )));
             }
-            let bytes = read_capped(response, ARTICLE_MAX_BYTES).await?;
+            let bytes = read_capped(response, ARTICLE_MAX_BYTES)
+                .await
+                .map_err(ArticleError::Other)?;
             let html = String::from_utf8_lossy(&bytes);
             let head: String = html.chars().take(4096).collect();
             if !is_utf8_page(&content_type, &head) {
-                return Err("UTF-8 でないページ".into());
+                return Err(ArticleError::Other("UTF-8 でないページ".into()));
             }
             return Ok(extract_material(&url, &html));
         }
-        Err(format!("転送が {MAX_REDIRECTS} 回を超えた"))
+        Err(ArticleError::Other(format!(
+            "転送が {MAX_REDIRECTS} 回を超えた"
+        )))
+    }
+}
+
+/// 記事のページを取れなかった理由。
+#[derive(Debug, PartialEq, Eq)]
+enum ArticleError {
+    /// 媒体のサイトに断られた（403・429。WARP の出口を断るサイトがある）。家の回線なら取れることがある。
+    Refused(u16),
+    /// そのほか（理由）。
+    Other(String),
+}
+
+impl std::fmt::Display for ArticleError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ArticleError::Refused(status) => write!(f, "status={status}"),
+            ArticleError::Other(why) => f.write_str(why),
+        }
     }
 }
 
