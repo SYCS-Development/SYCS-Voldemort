@@ -43,7 +43,7 @@ futures-util = { version = "=0.3.34", default-features = false }
 # 地震の画像の文字を Pillow と同じに並べる（HarfBuzz の Rust への写し。raqm＝HarfBuzz と同じ並びを出す）。
 harfrust = { version = "=0.16.2", default-features = false }
 # DJAudio の配信の印（Python の uuid4 と同じく OS の乱数）。ロックに既にある版。
-getrandom = { version = "=0.3.4" }
+getrandom = { version = "=0.4.3" }
 # ハッシュの 16 進表記（既にロックにある版）。
 hex = { version = "=0.4.3" }
 # Web Push の鍵の組み立て（RFC 8291 の HKDF-SHA256。W3-8）。ロックに既にある版（p256 の ecdh と openmls が使っている）。
