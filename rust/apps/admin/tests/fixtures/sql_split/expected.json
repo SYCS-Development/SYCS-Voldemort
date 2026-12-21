@@ -1552,11 +1552,11 @@
    "sources": [
     [
      "貴金属価格",
-     "postgresql+asyncpg://postgres:postgres@localhost:5432/metal_prices"
+     "postgresql+asyncpg://postgres@localhost:5432/metal_prices"
     ],
     [
      "ユーザー状態監査",
-     "postgresql+asyncpg://postgres:postgres@localhost:5432/user_state_audit"
+     "postgresql+asyncpg://postgres@localhost:5432/user_state_audit"
     ]
    ],
    "servers": [
@@ -1566,7 +1566,7 @@
      "host": "localhost",
      "port": 5432,
      "user": "postgres",
-     "url": "postgresql+asyncpg://postgres:postgres@localhost:5432/metal_prices",
+     "url": "postgresql+asyncpg://postgres@localhost:5432/metal_prices",
      "default_database": "metal_prices",
      "used_by": [
       "貴金属価格",
@@ -1661,11 +1661,11 @@
    "sources": [
     [
      "貴金属価格",
-     "postgresql+asyncpg://:postgres@localhost:5432/metal_prices"
+     "postgresql+asyncpg://@localhost:5432/metal_prices"
     ],
     [
      "ユーザー状態監査",
-     "postgresql+asyncpg://us:postgres@localhost:5432/user_state_audit"
+     "postgresql+asyncpg://us@localhost:5432/user_state_audit"
     ]
    ],
    "servers": [
@@ -1675,7 +1675,7 @@
      "host": "localhost",
      "port": 5432,
      "user": "",
-     "url": "postgresql+asyncpg://:postgres@localhost:5432/metal_prices",
+     "url": "postgresql+asyncpg://@localhost:5432/metal_prices",
      "default_database": "metal_prices",
      "used_by": [
       "貴金属価格"
@@ -1687,7 +1687,7 @@
      "host": "localhost",
      "port": 5432,
      "user": "us",
-     "url": "postgresql+asyncpg://us:postgres@localhost:5432/user_state_audit",
+     "url": "postgresql+asyncpg://us@localhost:5432/user_state_audit",
      "default_database": "user_state_audit",
      "used_by": [
       "ユーザー状態監査"
@@ -1740,7 +1740,7 @@
    "sources": [
     [
      "貴金属価格",
-     "postgresql+asyncpg://postgres:postgres@shared:5432/metal_prices"
+     "postgresql+asyncpg://postgres@shared:5432/metal_prices"
     ],
     [
      "ユーザー状態監査",
@@ -1754,7 +1754,7 @@
      "host": "shared",
      "port": 5432,
      "user": "postgres",
-     "url": "postgresql+asyncpg://postgres:postgres@shared:5432/metal_prices",
+     "url": "postgresql+asyncpg://postgres@shared:5432/metal_prices",
      "default_database": "metal_prices",
      "used_by": [
       "貴金属価格"

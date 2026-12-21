@@ -51,8 +51,12 @@ fn read_secret_file(path: Option<String>) -> Option<String> {
 }
 
 /// `f"postgresql+asyncpg://{user}:{password}@{host}:{port}/{db_name}"`（利用者とパスワードは `quote_plus`）。
+/// パスワードが空なら `:{password}` ごと書かない（つなぐときはパスワードなしになる。[`connect_options`]）。
 fn build_url(user: &str, password: &str, host: &str, port: &str, db_name: &str) -> String {
     let user = crate::auth::quote_plus(user);
+    if password.is_empty() {
+        return format!("postgresql+asyncpg://{user}@{host}:{port}/{db_name}");
+    }
     let password = crate::auth::quote_plus(password);
     format!("postgresql+asyncpg://{user}:{password}@{host}:{port}/{db_name}")
 }
@@ -65,7 +69,8 @@ pub fn metal_url(lookup: &impl Fn(&str) -> Option<String>) -> String {
     let user = getenv(lookup, "POSTGRES_USER", "postgres");
     let password = non_empty(lookup, "POSTGRES_PASSWORD")
         .or_else(|| read_secret_file(lookup("POSTGRES_PASSWORD_FILE")))
-        .unwrap_or_else(|| "postgres".to_string());
+        // 無ければパスワードを書かない（Python は決め打ちの `postgres` を入れていた。2026-12-21 に外した）。
+        .unwrap_or_default();
     let host = getenv(lookup, "POSTGRES_HOST", "localhost");
     let port = getenv(lookup, "POSTGRES_PORT", "5432");
     let db_name = getenv(lookup, "POSTGRES_DB", "metal_prices");
@@ -83,7 +88,8 @@ pub fn user_state_url(lookup: &impl Fn(&str) -> Option<String>) -> String {
         .or_else(|| read_secret_file(lookup("USER_STATE_POSTGRES_PASSWORD_FILE")))
         .or_else(|| non_empty(lookup, "POSTGRES_PASSWORD"))
         .or_else(|| read_secret_file(lookup("POSTGRES_PASSWORD_FILE")))
-        .unwrap_or_else(|| "postgres".to_string());
+        // 無ければパスワードを書かない（上と同じ）。
+        .unwrap_or_default();
     let shared_host = getenv(lookup, "POSTGRES_HOST", "localhost");
     let host = getenv(lookup, "USER_STATE_POSTGRES_HOST", &shared_host);
     let shared_port = getenv(lookup, "POSTGRES_PORT", "5432");

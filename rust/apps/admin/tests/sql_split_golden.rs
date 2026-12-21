@@ -1,6 +1,9 @@
 //! SQL エディタの純粋な関数が、本物の Python の `webapp_admin/api/sql.py` と同じ答えを返すこと。
 //!
 //! 基準は `fixtures/sql_split/expected.json`（generate.py が cases.json の例を本物の Python に通した答え）。
+//! **手で直したところ**: パスワードを設定していない例（`sources` の 3 つ）の DSN。Python は決め打ちのパスワード
+//! `postgres` を入れていたが、2026-12-21 に外した（CodeQL の rust/hard-coded-cryptographic-value。本人が了承）。
+//! パスワードが無ければ `:パスワード` ごと書かない（`postgresql+asyncpg://postgres@localhost:5432/…`）。
 //! 比べるもの:
 //!
 //! - 文の分け方（`split_statements`）・コメントを落とす正規表現・トランザクションの外で流す文の見分け方
