@@ -482,7 +482,10 @@ pub fn extract_material(url: &str, html: &str) -> Material {
 /// `windows-31j` は Shift_JIS、`EUC-JP`・`x-euc-jp` は EUC-JP）。知らない名前なら `None`（読まない）。UTF-16 と
 /// 書いてあっても UTF-8 として読む（HTML の決まり。`output_encoding`）。
 pub fn page_encoding(content_type: &str, head: &str) -> Option<&'static encoding_rs::Encoding> {
-    match CHARSET.captures(content_type).or_else(|| CHARSET.captures(head)) {
+    match CHARSET
+        .captures(content_type)
+        .or_else(|| CHARSET.captures(head))
+    {
         None => Some(encoding_rs::UTF_8),
         Some(found) => encoding_rs::Encoding::for_label(found[1].trim().as_bytes())
             .map(encoding_rs::Encoding::output_encoding),
@@ -1176,7 +1179,10 @@ mod tests {
         );
         // 見出しが先（ページの <meta> と食い違っても）。Windows の名前も Shift_JIS の仲間。
         assert_eq!(
-            page_encoding("text/html; charset=windows-31j", r#"<meta charset="utf-8">"#),
+            page_encoding(
+                "text/html; charset=windows-31j",
+                r#"<meta charset="utf-8">"#
+            ),
             Some(SHIFT_JIS)
         );
         // UTF-16 と書いてあっても UTF-8 として読む（HTML の決まり）。

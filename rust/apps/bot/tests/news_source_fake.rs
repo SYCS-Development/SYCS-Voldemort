@@ -449,12 +449,13 @@ async fn pages_are_read_in_their_declared_charset() {
             .await
             .unwrap_or_else(|e| panic!("{path}: 読めなかった: {e}"));
         assert_eq!(
-            material.description,
-            "媒体が書いた説明です。金価格が大きく下がりました。",
+            material.description, "媒体が書いた説明です。金価格が大きく下がりました。",
             "{path}"
         );
         assert!(
-            material.body.starts_with("国際金価格が年初来高値から34%超下落し"),
+            material
+                .body
+                .starts_with("国際金価格が年初来高値から34%超下落し"),
             "{path}: {}",
             material.body
         );
