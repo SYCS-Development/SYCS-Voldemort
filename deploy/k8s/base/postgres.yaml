@@ -1,6 +1,7 @@
-# Postgres（docker-compose.yml の postgres）。1 つだけ。自動の切り替え（HA）はしない（決めたこと。docs/K8S.ja.md）。
-# データは local-path の PVC（最初に置かれたノードのディスク。Pod はそのノードから動かない）。どのノードに置くかは
-# overlays/prod が名札（sycs-voldemort/data=true）で決める。
+# Postgres（docker-compose.yml の postgres）。1 つだけ。自動の切り替え（HA）はしない。
+# データは local-path の PVC（最初に置かれたノードのディスク。Pod はそのノードから動かない）。
+# **本番（overlays/prod）はこの StatefulSet を使わない**（Postgres は CloudNativePG の 2 台。overlays/prod で外し、
+# Service の postgres だけを残して CNPG の本体に向ける。docs/K8S.ja.md の 12.）。base は compose と揃えるために残す。
 #
 # compose との違い:
 #   - パスワードは、compose では postgres-secret-init が初回に作ってボリュームに置いた。k8s では Secret の sycs-postgres

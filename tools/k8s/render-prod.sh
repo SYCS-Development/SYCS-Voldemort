@@ -104,10 +104,11 @@ fi
 # 5. StatefulSet の volumeClaimTemplates に名札 app.kubernetes.io/part-of が付いていること。作ったあとに変えられず、
 #    付くかどうかが kustomize の版で違った（本番は k3s の kubectl〔中の kustomize 5.8.1〕で、付いた形で作られている。
 #    5.8.3 は付けないので、base/postgres.yaml に書いた）。無いと Portainer の apply が「immutable」で落ちる。
+#    本番は 2026-12-21 から StatefulSet を持たない（Postgres は CloudNativePG。overlays/prod で外す）ので、0 個でもよい。
 missing=$(yq ea '[select(.kind == "StatefulSet") | .spec.volumeClaimTemplates[]
   | select(.metadata.labels["app.kubernetes.io/part-of"] != "sycs-voldemort")] | length' "$work/rendered.yaml")
 templates=$(yq ea '[select(.kind == "StatefulSet") | .spec.volumeClaimTemplates[]] | length' "$work/rendered.yaml")
-if [ "$templates" = 0 ] || [ "$missing" != 0 ]; then
+if [ "$missing" != 0 ]; then
   echo "::error::$missing of $templates volumeClaimTemplates lack app.kubernetes.io/part-of=sycs-voldemort (immutable; production has it)."
   exit 1
 fi

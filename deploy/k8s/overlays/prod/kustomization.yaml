@@ -87,23 +87,26 @@ configMapGenerator:
       - "LOG_RETENTION_DAYS=3"
 
 patches:
-  # Postgres は、名札 sycs-voldemort/data=true を付けた 1 つのノードに置く（自動の切り替えはしない）。
-  # Postgres の PVC（local-path）は、そのノードのディスクに作られる。
-  # Valkey は固定しない（ディスクに何も書かない。中身は心拍・数・回数の制限で、消えても作り直される）。下の
-  # tolerations で、ノードが止まったら 30 秒で別のノードへ移る。
-  # バックアップは、名札 sycs-voldemort/backup=true を付けた **別の** ノードに置く（データのノードのディスクを失っても
-  # バックアップが残る。データのノードの 32GB を食わない）。pg_dump は Service の postgres へ網越しにつなぐ。
-  # バックアップの PVC（local-path）は、バックアップのノードのディスクに作られる。
-  # 付け方: kubectl label node <ノード> sycs-voldemort/data=true と、別のノードに sycs-voldemort/backup=true
-  # （docs/K8S.ja.md の 2.3）
+  # 本番の Postgres は CloudNativePG の 2 台（postgres-cnpg.yaml）。base の 1 つの Postgres（StatefulSet の postgres）は
+  # 本番では作らない（2026-12-03 に移し、2026-12-21 に片付けた。docs/K8S.ja.md の 12.4）。base は compose と揃える
+  # ために StatefulSet を持ったままなので、ここで外す。Service の postgres は残し、下で CNPG の本体に向ける。
+  # **Portainer の反映は「消す」を伝えないので、本番に残った StatefulSet・PVC は手で消す（12.4 の手順）。**
   - target:
       group: apps
+      kind: StatefulSet
       name: postgres
     patch: |-
-      - op: add
-        path: /spec/template/spec/nodeSelector
-        value:
-          sycs-voldemort/data: "true"
+      $patch: delete
+      apiVersion: apps/v1
+      kind: StatefulSet
+      metadata:
+        name: postgres
+  # Valkey は固定しない（ディスクに何も書かない。中身は心拍・数・回数の制限で、消えても作り直される）。下の
+  # tolerations で、ノードが止まったら 30 秒で別のノードへ移る。
+  # バックアップは、名札 sycs-voldemort/backup=true を付けたノードに置く（Postgres の 2 台〔名札 sycs-voldemort/db=true〕
+  # とは別のノード。Postgres のノードのディスクを失ってもバックアップが残る）。pg_dump は Service の postgres
+  # （CNPG の本体）へ網越しにつなぐ。バックアップの PVC（local-path）は、バックアップのノードのディスクに作られる。
+  # 付け方: kubectl label node <ノード> sycs-voldemort/backup=true（docs/K8S.ja.md の 2.3）
   # 1 つしかなく、どのノードでも動けるもの（Valkey・warp-proxy・Statuspage への報告）は、ノードが止まったら 30 秒で
   # 別のノードへ移す（既定は 300 秒）。ノードが止まったと分かるまでの約 40 秒と合わせて、1 分ほどで戻る。
   # 2 つずつのもの（Bot・管理画面・Web・配信・nginx・cloudflared）は、残りの 1 つが受けるので既定のまま。
@@ -131,22 +134,11 @@ patches:
         path: /spec/template/spec/nodeSelector
         value:
           sycs-voldemort/backup: "true"
-  # PVC の大きさは、データのノードとバックアップのノードの 32GB の内訳（docs/K8S.ja.md の 2.4）に合わせる
-  # （base はどちらも 20Gi）。
-  #   Postgres のデータ 14Gi  = metal_prices・user_state_audit（仮 1GB）＋配信の音声（1GiB と削除のあとの膨らみで 2GB）
-  #                             ＋WAL（1.5GB）＋app_log（4 年。約 7.3GB）＋その他（0.2GB）＝ 12.0GB に余白
+  # PVC の大きさは、ノードの 32GB の内訳（docs/K8S.ja.md の 2.4）に合わせる（base は 20Gi）。Postgres のデータ
+  # （14Gi）は postgres-cnpg.yaml の storage.size。
   #   バックアップ      6Gi   = 1 日のダンプ（仮 0.3GB。app_log と配信の音声は外す）× 15 本（BACKUP_RETENTION_DAYS 14 ＋今日）
   # local-path は大きさを守らない（上限にも予約にもならない）。この値は「名札のノードのディスクに、これだけ空けて
-  # おく」という目安で、実際に効くのはノードのディスクの空き。StatefulSet の volumeClaimTemplates は作ったあとに
-  # 変えられないので、apply する前に決める。
-  - target:
-      group: apps
-      kind: StatefulSet
-      name: postgres
-    patch: |-
-      - op: replace
-        path: /spec/volumeClaimTemplates/0/spec/resources/requests/storage
-        value: 14Gi
+  # おく」という目安で、実際に効くのはノードのディスクの空き。
   - target:
       kind: PersistentVolumeClaim
       name: postgres-backups
@@ -155,8 +147,7 @@ patches:
         path: /spec/resources/requests/storage
         value: 6Gi
   # アプリがつなぐ postgres を、2 台の Postgres（postgres-cnpg.yaml の Cluster sycs-pg）の本体に向ける。切り替わると
-  # 名札が付け替わり、ここが新しい本体を指す（headless なので名前を引くと本体の Pod の IP が返る）。
-  # 前の 1 つの Postgres へは postgres-legacy で行ける（片付けまで）。docs/K8S.ja.md の 12.3。
+  # 名札が付け替わり、ここが新しい本体を指す（headless なので名前を引くと本体の Pod の IP が返る）。docs/K8S.ja.md の 12.3。
   - target:
       kind: Service
       name: postgres

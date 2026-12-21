@@ -109,15 +109,16 @@ curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION=v1.37.2+k3s1 K3S_TOKEN=<1 台
 ### 2.3 Postgres とバックアップを置くノードを決める
 
 ```sh
-kubectl label node <データのノード> sycs-voldemort/data=true
 kubectl label node <バックアップのノード> sycs-voldemort/backup=true
 ```
 
-**2 つの名札は、別々のノードに 1 つずつ**付けます（同じノードに付けない）。
+Postgres は CloudNativePG の 2 台で、名札 `sycs-voldemort/db=true` の 2 つのノードに置きます（12.1）。バックアップの
+ノードは、その 2 つとは**別の**ノードにします。
 
-- **データのノード**（`data=true`）: Postgres が置かれます。Postgres の PVC は k3s の local-path（そのノードの
+- **Postgres のノード**（`db=true`。本番は k3s-01 と k3s-03）: Postgres の PVC は k3s の local-path（そのノードの
   `/var/lib/rancher/k3s/storage/`）に作られ、一度作るとそのノードから動きません。本番のデータ（ログを含む。2.4）は
-  このノードのディスクにあります
+  このノードのディスクにあります。以前の 1 つの Postgres は名札 `sycs-voldemort/data=true` のノードに置いていました
+  （2026-12-21 に片付けた。12.4）
 - **バックアップのノード**（`backup=true`）: バックアップ（`postgres-backup`）が置かれ、PVC `postgres-backups` も
   そのノードのディスクに作られます。`pg_dump` は Service の `postgres` へ網越しにつなぎます。データのノードの
   ディスクを失っても、バックアップは残ります（compose の 1 台では同じディスクだった）。ただし 2 台とも同じ場所の
@@ -453,6 +454,10 @@ cloudflared の動くホストが止まると外から届かず、ServiceLB を�
 
 ## 5. compose から移す
 
+> この節は、compose から k3s へ移したとき（2026-12-01）の手順です。`postgres-0` は、そのころの 1 つの Postgres
+> （StatefulSet）。今の Postgres は CloudNativePG の 2 台（12.）で、DB に入るときは `deploy/postgres-backup` から
+> `psql -h postgres`（12.7）を使います。
+
 k3s の側（2.〜4.）ができあがったら、すぐ移します。移す前の配信のリンク（DB へ移す前の `data/djaudio_cache/`）は
 もう無いので、気にしなくてよい。DB にある DJAudio のリンクは、DB と一緒に移ります。
 
@@ -541,11 +546,11 @@ jobs:
 | 確かめること | どう確かめるか |
 |---|---|
 | k3s が 3 台 | `kubectl get nodes` に 3 台とも Ready・役は `control-plane,etcd` |
-| 全部が起きている | `kubectl -n sycs get pods -o wide` で、Bot・管理画面・Web・配信・nginx・cloudflared が 2 つずつ別のノードに、Postgres がデータのノードに、バックアップがバックアップのノードに、Valkey・Statuspage への報告が 1 つずつ（どのノードでもよい）、どれも Ready |
-| Bot の担当は 1 つ | `kubectl -n sycs exec postgres-0 -- psql -U metal_user -d sycs_runtime -c 'SELECT * FROM bot_leader'` の `holder` が Bot の Pod の 1 つ。その Pod のログ（`kubectl -n sycs logs <Pod>`）に `Bot の担当になりました`、もう 1 つは待っている。Discord で Bot がオンライン |
+| 全部が起きている | `kubectl -n sycs get pods -o wide` で、Bot・管理画面・Web・配信・nginx・cloudflared が 2 つずつ別のノードに、Postgres（`sycs-pg-1`・`sycs-pg-2`）が名札 `db` の 2 つのノードに 1 つずつ、バックアップがバックアップのノードに、Valkey・Statuspage への報告が 1 つずつ（どのノードでもよい）、どれも Ready |
+| Bot の担当は 1 つ | `kubectl -n sycs exec deploy/postgres-backup -- sh -c 'PGPASSWORD="$(cat /shared/postgres_password)" psql -h postgres -U metal_user -d sycs_runtime -c "SELECT * FROM bot_leader"'` の `holder` が Bot の Pod の 1 つ。その Pod のログ（`kubectl -n sycs logs <Pod>`）に `Bot の担当になりました`、もう 1 つは待っている。Discord で Bot がオンライン |
 | 担当が代わる | 担当の Pod を消す（`kubectl -n sycs delete pod <担当の Pod>`）。もう 1 つのログに `前の担当（…）は自分から下りていました` と `Bot の担当になりました` が出て、Bot が 10 秒ほどでオンラインに戻る |
 | 画面と API | 外から管理画面にログインできる（セッションが続く。ログインし直さずに開ける）。Web の画面と `/api` が答える。DJAudio に URL を貼ってリンクを開ける |
-| ログが表に入り、期限が決めた値 | `kubectl -n sycs exec postgres-0 -- psql -U metal_user -d sycs_runtime -c 'SELECT source, count(*), max(time) FROM app_log GROUP BY 1'` に bot・admin・web・cdn（`max` がいま）。管理画面の Pod の環境に `LOG_DB_RETENTION_DAYS=1460` と `LOG_RETENTION_DAYS=3`（`kubectl -n sycs exec deploy/sycs-voldemort-admin -- env \| grep LOG_`）。翌日、`df -h /` と 2.5 の SQL で、データのノードの増えかたが 2.4 の見積もりに収まる。開発者パネルの「ログ」が読める |
+| ログが表に入り、期限が決めた値 | `kubectl -n sycs exec deploy/postgres-backup -- sh -c 'PGPASSWORD="$(cat /shared/postgres_password)" psql -h postgres -U metal_user -d sycs_runtime -c "SELECT source, count(*), max(time) FROM app_log GROUP BY 1"'` に bot・admin・web・cdn（`max` がいま）。管理画面の Pod の環境に `LOG_DB_RETENTION_DAYS=1460` と `LOG_RETENTION_DAYS=3`（`kubectl -n sycs exec deploy/sycs-voldemort-admin -- env \| grep LOG_`）。翌日、`df -h /` と 2.5 の SQL で、データのノードの増えかたが 2.4 の見積もりに収まる。開発者パネルの「ログ」が読める |
 | 監視 | 6. の `url` で `sycs_up` が `bot`・`admin`・`web`・`cdn` とも 1。外から `https://<管理画面のホスト>/metrics` が 403 |
 | ノードを 1 つ止める | Postgres の無いノードを `kubectl drain <ノード> --ignore-daemonsets --delete-emptydir-data` で空ける。PDB があるので 2 つの Pod が同時には止まらず、外から使い続けられる。空けたノードの Pod は残りの 2 台へ移る。`kubectl get nodes` は残りの server から答える。済んだら `kubectl uncordon <ノード>` |
 | バックアップ | `kubectl -n sycs logs deploy/postgres-backup` に `バックアップを完了した`（起動時の if-stale か、4 時）。`/metrics` の `sycs_backup_status` が 1 |
@@ -553,6 +558,10 @@ jobs:
 ---
 
 ## 8. 戻し方（k8s → compose）
+
+> 下の `postgres-0` は、1 つの Postgres のころの名前です。今は `kubectl -n sycs exec deploy/postgres-backup -- sh -c
+> 'PGPASSWORD="$(cat /shared/postgres_password)" pg_dump -h postgres -U metal_user -d "$db" -Fc' > "$db.dump"` のように、
+> バックアップの Pod から本体（Service の `postgres`）を読んで写します。PVC `data-postgres-0` は、片付けたのでもう無い（12.4）。
 
 compose のボリュームを残しておけば、compose に戻せます。**k8s で動いた間に書かれたもの（設定の変更・利用者の状態・
 相場・DJAudio のリンク・ログ）は、写して戻さないと失われます。** compose の `app_log` の期限は 30 日なので、戻すと
@@ -683,7 +692,7 @@ restart。2 つ並んでいるものは 1 つずつ入れ替わるので、外�
 | 複製の送り方 | **非同期**。2 台で「複製に届くまで待つ」にすると、複製が止まったときに書き込みも止まるため。本体が急に止まると、最後の数秒の書き込みは失いうる |
 | 切り替え | 本体が止まると、複製が自動で本体に上がる（30 秒〜1 分ほど）。Service の `postgres` は本体を指し続ける（名札 `cnpg.io/instanceRole=primary` で選ぶ） |
 | アプリ | 今までどおり `POSTGRES_HOST=postgres`・`metal_user`。何も変えない。切り替わると一度接続が切れ、つなぎ直す（Bot の担当・Web の定期の仕事の担当は選び直す） |
-| 前の Postgres | StatefulSet の `postgres` は、移したあとの確かめが済むまで残す（Service の `postgres-legacy`）。片付けは別の PR |
+| 前の Postgres | StatefulSet の `postgres`・Service の `postgres-legacy`・PVC `data-postgres-0` は、2026-12-21 に片付けた（12.4） |
 | compose | 変えない（1 つの postgres のまま） |
 
 ### 12.1 入れる前に（本番で一度だけ。PR を merge する前に）
@@ -823,10 +832,32 @@ kubectl -n sycs get endpointslices -l kubernetes.io/service-name=postgres -o wid
 **本番は 2026-12-03 15:33〜15:35 に切り替えた**（#136。アプリが止まったのは約 1.5 分。本体 `sycs-pg-1`〔k3s-03〕・
 複製 `sycs-pg-2`〔k3s-01〕。前と新の表の数・行の数が一致）。
 
-- **片付け**（別の PR。数日〜1 週間おいてから）: StatefulSet の `postgres`・Service の `postgres-legacy`・PVC
-  `data-postgres-0` を消す。**同じ PR で `postgres-cnpg.yaml` の `bootstrap` から `import` と `externalClusters` を外す**
-  （前の Postgres が無いと、Cluster を作り直したときの import が落ちる。作り直しは 12.7 の 3.）。initdb が作った
-  空の DB `app` も消してよい
+- **片付け**（2026-12-21 のメンテ。本人が承認）: 前の 1 つの Postgres を消す。マニフェストは、
+  `overlays/prod` で base の StatefulSet の `postgres` を外し（base は compose と揃えるために残す）、
+  `postgres-cnpg.yaml` から `bootstrap` の `import`・`externalClusters`・Service の `postgres-legacy` を外した
+  （前の Postgres が無いと、Cluster を作り直したときの import が落ちるため。作ったあとの Cluster では bootstrap は
+  使われないので、今の Cluster は変わらない。作り直しは 12.7 の 3.）。
+
+  **Portainer の反映（10.）は「消す」を伝えない**ので、merge して反映したあと、本番に残ったものを手で消す:
+
+  1. 前の Postgres に誰もつないでいないことを確かめる。アプリは Service の `postgres`（CNPG の本体）につないでいる:
+     `kubectl -n sycs get svc postgres -o jsonpath='{.spec.selector}'` が `cnpg.io/cluster: sycs-pg`・
+     `cnpg.io/instanceRole: primary`。前の Postgres の中身は 12-03 に写したあと更新されていない（念のための控えは
+     PBS のスナップショットにある）
+  2. 消す（PVC を消すと、前の Postgres のデータはノードのディスクから消えて戻せない）:
+
+     ```
+     kubectl -n sycs delete statefulset postgres
+     kubectl -n sycs delete svc postgres-legacy
+     kubectl -n sycs delete pvc data-postgres-0
+     ```
+
+  3. 名札 `sycs-voldemort/data` を外す（もう使わない）: `kubectl label node <データのノードだったノード> sycs-voldemort/data-`
+  4. 確かめる: `kubectl -n sycs get sts,svc,pvc` に `postgres`（StatefulSet）・`postgres-legacy`・`data-postgres-0` が無く、
+     Service の `postgres` は残っている。`kubectl -n sycs get cluster sycs-pg` が `Cluster in healthy state`。Bot・管理画面・
+     `/metrics` の `sycs_up` が 1
+
+  initdb が作った空の DB `app` は使っていない。消すなら本体で `DROP DATABASE app`（残しても害は無い）
 - **バックアップ**（`postgres-backup`）は、今までどおり Service の `postgres`（本体）から取る。複製から取らないのは、
   取ったあとに結果を `sycs_runtime` の表 `backup_run` へ書くため（複製は読むだけ）。DB は小さい（2026-12-03 に 59MB）
   ので、本体への負荷は気にしなくてよい。バックアップのイメージ（postgres:16-alpine）の pg_dump は、本体と同じか
