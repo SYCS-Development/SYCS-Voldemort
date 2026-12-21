@@ -2,10 +2,11 @@
 //! **本物の Discord にはつながない**（つないでよいかの判断までを確かめる）。
 //!
 //! - 2 つが取り合うと、片方だけが「つないでよい」になり、もう片方は待機（ほかの Bot が持っている）
-//! - 前の担当が「下りた」と書いて抜けていれば、待たずに次がつなぐ。書かずに居なくなっていれば、`grace` 待つ。
-//!   同じホスト名・`grace` より古い記録なら待たない
-//! - 担当は確かめ続ける（`renewed_at` を書き直す）。ロックを失って取り直せなければ、`give_up` で下りる。表の
-//!   持ち主が替わっていたら、すぐ下りる
+//! - 前の担当が「下りた」と書いて抜けていれば、待たずに次がつなぐ。書かずに居なくなっていれば、`grace` 待つ
+//!   （待つ間はロックを持たない）。同じホスト名・`grace` より古い記録なら待たない
+//! - 担当は確かめ続ける（`renewed_at` を書き直す）。ロックの接続が切れても（DB の本体の入れ替わり）、控えが
+//!   待っている間に取り直して続ける。ほかがロックを持ち続けて取り直せなければ、`give_up` で下りる。表の持ち主が
+//!   替わっていたら、すぐ下りる
 //! - 下りるときは「下りた」と書いてからロックを外す（次が待たずに取れる）
 //!
 //! `SYCS_TEST_DATABASE_URL` が要る。手元の `cargo test` では飛ばし、CI は `--include-ignored` で必ず回す。
@@ -126,13 +127,13 @@ async fn until_another_holds(key: i64, gone: &[i32]) {
     panic!("10 秒待っても、ほかの誰もロックを取らない");
 }
 
-/// 取れるまで取りに行き、取れた 1 回にかかった時間と担当を返す（上限 `limit`）。
+/// 取れるまで取りに行き、取りに行き始めてからかかった時間と担当を返す（上限 `limit`）。
 async fn win_within(election: &Election, limit: Duration) -> (Duration, Leadership) {
-    let deadline = Instant::now() + limit;
+    let begun = Instant::now();
+    let deadline = begun + limit;
     loop {
-        let started = Instant::now();
         match election.try_once().await {
-            Ok(leadership) => return (started.elapsed(), leadership),
+            Ok(leadership) => return (begun.elapsed(), leadership),
             Err(NotYet::Unreachable(e)) => panic!("DB に届かない: {e}"),
             Err(_) => {}
         }
@@ -237,14 +238,21 @@ async fn an_unreleased_holder_makes_the_next_wait_for_grace() {
     );
     let checker = pool_in(&schema).await;
     let leader_a = a.try_once().await.expect("最初の 1 つは待たずにつなぐ");
-    let gone = cut_holder(key).await;
+    cut_holder(key).await;
     drop(leader_a);
     let waiting = tokio::spawn(async move {
         let (took, leader_b) = win_within(&b, Duration::from_secs(15)).await;
         (took, leader_b.holder().to_string(), leader_b)
     });
-    // b はロックを取ってから待つ（待っている間、表は前の担当のまま）。
-    until_another_holds(key, &gone).await;
+    // b は待つ間、ロックを持ち続けない（取っては前の担当の記録を見て離す。前の担当が取り直せるように）。
+    let mut free = 0;
+    for _ in 0..10 {
+        if holders(key).await.is_empty() {
+            free += 1;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(free > 0, "待つ間もロックを持ち続けた");
     assert!(!waiting.is_finished(), "grace を待たずにつないだ");
     assert_eq!(row(&checker).await, Some(("bot-a".to_string(), false)));
     let (took, holder, _leader_b) = waiting.await.unwrap();
@@ -359,8 +367,48 @@ async fn the_holder_keeps_confirming_and_survives_a_short_cut() {
     );
 }
 
-/// ロックを失い、ほかの Bot が取っていて取り直せなければ、担当は give_up で下りる（次の担当は grace 待っている
-/// 途中なので、まだつないでいない）。
+/// ロックの接続が切れ（DB の本体の入れ替わり）、控えの Bot が待っていても、担当はロックを取り直して続ける。控えは
+/// 担当の記録（下りたと書いていない・確かめが新しい）を見てロックを離すので、担当が取り直せる。2026-12-21 に本番で、
+/// 控えがロックを持ったまま grace を待ち、担当が取り直せずに抜けて、Bot が約 40 秒 Discord から外れた。
+#[tokio::test]
+#[ignore = "本物の Postgres が要る（SYCS_TEST_DATABASE_URL）"]
+async fn the_holder_survives_a_failover_while_another_waits() {
+    let schema = new_schema("failover").await;
+    let key = NEXT_KEY.fetch_add(1, Ordering::SeqCst);
+    let checker = pool_in(&schema).await;
+    let a = Election::new(
+        pool_in(&schema).await,
+        key,
+        "bot-a".into(),
+        timing(10_000, 3_000),
+    );
+    let b = Election::new(
+        pool_in(&schema).await,
+        key,
+        "bot-b".into(),
+        timing(10_000, 3_000),
+    );
+    let mut leader_a = a.try_once().await.unwrap();
+    // 控えの b は、a が持っている間は待機（取りに来続ける）。
+    let waiting = tokio::spawn(async move { b.win().await });
+    let gone = cut_holder(key).await;
+    // a は give_up（3 秒）を過ぎても下りない（確かめが通り続ける）。
+    assert!(
+        tokio::time::timeout(Duration::from_secs(5), leader_a.watch())
+            .await
+            .is_err(),
+        "ロックの接続が切れたあと、控えが待っている間に取り直せずに下りた"
+    );
+    assert!(leader_a.holds_lock());
+    let now_holding = holders(key).await;
+    assert_eq!(now_holding.len(), 1);
+    assert!(!gone.contains(&now_holding[0]), "取り直していない");
+    assert!(!waiting.is_finished(), "担当が続いているのに、控えがつないだ");
+    assert_eq!(row(&checker).await, Some(("bot-a".to_string(), false)));
+    waiting.abort();
+}
+
+/// ロックを失い、ほかがロックを持ち続けて取り直せなければ、担当は give_up で下りる。
 #[tokio::test]
 #[ignore = "本物の Postgres が要る（SYCS_TEST_DATABASE_URL）"]
 async fn the_holder_gives_up_when_it_cannot_confirm() {
@@ -372,16 +420,16 @@ async fn the_holder_gives_up_when_it_cannot_confirm() {
         "bot-a".into(),
         timing(15_000, 2_000),
     );
-    let b = Election::new(
-        pool_in(&schema).await,
-        key,
-        "bot-b".into(),
-        timing(15_000, 2_000),
-    );
     let mut leader_a = a.try_once().await.unwrap();
     let gone = cut_holder(key).await;
-    // b がロックを取り、a の記録（下りたと書いていない）を見て grace（15 秒）待ち始める。
-    let waiting = tokio::spawn(async move { b.win().await });
+    // ほかの接続がロックを取り、持ち続ける（a は取り直せない）。
+    let other = PgPool::connect(&url()).await.unwrap();
+    let mut held = other.acquire().await.unwrap();
+    sqlx::query("SELECT pg_advisory_lock($1)")
+        .bind(key)
+        .execute(&mut *held)
+        .await
+        .unwrap();
     until_another_holds(key, &gone).await;
     let started = Instant::now();
     let lost = tokio::time::timeout(Duration::from_secs(8), leader_a.watch())
@@ -393,9 +441,8 @@ async fn the_holder_gives_up_when_it_cannot_confirm() {
         "{:?}",
         started.elapsed()
     );
-    // a が下りた時点で、b はまだつないでいない。
-    assert!(!waiting.is_finished(), "前の担当が下りる前に、次がつないだ");
-    waiting.abort();
+    drop(held);
+    other.close().await;
 }
 
 /// 表の持ち主が替わっていたら（ほかの Bot が担当になった）、確かめを待たずに下りる。持ち主でない担当は「下りた」と

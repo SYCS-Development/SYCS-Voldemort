@@ -8,10 +8,16 @@
 //!
 //! 1. 担当の advisory lock（鍵 [`BOT_GATEWAY_LOCK_KEY`]。取り方・見張りは [`sycs_core::leader`]）を取りに行く。
 //!    **取れるまではゲートウェイにつながない**（[`Timing::retry_interval`] ごとに取り直す。DB に届かない間も同じ）
-//! 2. 取れたら、前の担当の記録（表 `bot_leader`。1 行だけ）を読み、すぐつなぐか、待ってからつなぐかを決める
-//!    （[`decide`]）。前の担当が「下りた」（`released`）と書いて抜けていれば、すぐ。書かずに居なくなっていれば、
-//!    前の担当が自分から抜ける時間（[`Timing::grace`]。`BOT_LEADER_GRACE_SECONDS`、既定 45 秒）を空ける。待つ間も
-//!    ロックを見張り、失ったら 1. からやり直す
+//! 2. 取れたら、前の担当の記録（表 `bot_leader`。1 行だけ）を読み、すぐつなぐか、待つかを決める（[`decide`]）。
+//!    前の担当が「下りた」（`released`）と書いて抜けていれば、すぐ。書かずに、最後の確かめから
+//!    [`Timing::grace`]（`BOT_LEADER_GRACE_SECONDS`、既定 45 秒）経っていなければ、**前の担当はまだ生きていて、
+//!    ロックを取り直しに来るかもしれない**。そのときは**ロックをすぐ離して**（[`NotYet::PreviousMayReturn`]）、
+//!    1. からやり直す。`grace` が経てば、すぐつなぐ
+//!
+//!    以前はロックを持ったまま `grace` の残りを待っていた。DB の本体が入れ替わる（CloudNativePG の切り替え）と、
+//!    担当と控えのロックが両方切れ、5 秒おきに取りに来る控えが先に新しい本体で取って待ち始めるので、担当は取り直せず
+//!    [`Timing::give_up`] で抜け、控えが `grace` のあとでつなぐまで Bot が約 40 秒 Discord から外れた（2026-12-21）。
+//!    離すようにしたので、担当はそのまま取り直して続ける
 //! 3. つなぐ直前に、表へ自分（ホスト名。k8s なら Pod 名）を書く（`released = false`）。書いたあと、取ったときの
 //!    接続がまだ生きている（取ってからずっと持っていた）ことを確かめる。切れていたら 1. からやり直す
 //! 4. つないでいる間は [`Timing::check_interval`]（10 秒）ごとに確かめる（ロックの接続が生きているか・表の
@@ -27,9 +33,9 @@
 //! - 次の担当は、前の担当の `renewed_at` から `grace` 経つまでつながない（[`decide`] は「`grace` − 経った時間」だけ
 //!   待つ）。前の担当は `renewed_at` + `grace` − [`SHUTDOWN_MARGIN`] までに抜け始めているので、抜けるのに
 //!   [`SHUTDOWN_MARGIN`] まで使える
-//! - ロックの接続が切れても、[`Timing::give_up`] のうちに取り直せれば担当を続ける（Postgres の再起動が短ければ
-//!   Bot は止まらない）。取り直せたなら、その間に他の Bot はつないでいない（つなぐには、ロックを持ったまま
-//!   上の待ちを過ぎる必要がある）
+//! - ロックの接続が切れても、[`Timing::give_up`] のうちに取り直せれば担当を続ける（Postgres の再起動や本体の
+//!   入れ替わりが短ければ Bot は止まらない）。取り直せたなら、その間に他の Bot はつないでいない（つなぐには、
+//!   前の担当の `renewed_at` から `grace` が経っている必要があり、担当はそれより前に確かめを書き直している）
 //!
 //! 待たずにつなぐのは、記録が無い（初めて）・「下りた」と書いてある・前の担当が自分と同じホスト名（同じコンテナ・
 //! Pod の前のプロセス。もう居ない）・`renewed_at` から `grace` 以上経っている、のとき（[`Why`]）。
@@ -154,11 +160,12 @@ pub enum Why {
 pub enum Start {
     /// すぐつなぐ。
     Now(Why),
-    /// この長さ待ってからつなぐ（前の担当が自分から抜ける時間を空ける）。
+    /// まだつながない（前の担当が生きていて、ロックを取り直しに来るかもしれない）。この長さで `grace` が経つ。
+    /// [`Election::try_once`] は、ロックを離して [`NotYet::PreviousMayReturn`] を返す。
     After(Duration),
 }
 
-/// 担当のロックを取ったあと、すぐつなぐか、待ってからつなぐかを決める。`me` は自分のホスト名。
+/// 担当のロックを取ったあと、すぐつなぐか、まだつながないかを決める。`me` は自分のホスト名。
 pub fn decide(previous: Option<&Previous>, me: &str, grace: Duration) -> Start {
     let Some(previous) = previous else {
         return Start::Now(Why::FirstTime);
@@ -202,7 +209,15 @@ pub enum NotYet {
     Busy,
     /// `sycs_runtime` に届かない・表を読み書きできない。
     Unreachable(sqlx::Error),
-    /// 前の担当が抜けるのを待っている間か、表に自分を書く間に、ロックを失った。
+    /// 前の担当（持ち主）は「下りた」と書かずに、最後の確かめからまだ `grace` 経っていない（生きていて、ロックを
+    /// 取り直しに来るかもしれない）。ロックは離した。あとこの長さで `grace` が経つ。
+    PreviousMayReturn {
+        /// 前の担当の名前。
+        holder: String,
+        /// `grace` が経つまでの残り。
+        remaining: Duration,
+    },
+    /// 表に自分を書く間に、ロックを失った。
     LostWhileWaiting,
 }
 
@@ -211,6 +226,7 @@ pub enum NotYet {
 enum WaitKind {
     Busy,
     Unreachable,
+    PreviousMayReturn,
     Lost,
 }
 
@@ -219,6 +235,7 @@ impl NotYet {
         match self {
             NotYet::Busy => WaitKind::Busy,
             NotYet::Unreachable(_) => WaitKind::Unreachable,
+            NotYet::PreviousMayReturn { .. } => WaitKind::PreviousMayReturn,
             NotYet::LostWhileWaiting => WaitKind::Lost,
         }
     }
@@ -233,8 +250,13 @@ impl NotYet {
                 "受け渡しの DB（sycs_runtime）に届かないので、Discord にはつながずに待ちます（{} 秒おきにやり直します）: {e}",
                 retry.as_secs()
             ),
+            NotYet::PreviousMayReturn { holder, remaining } => warn!(
+                "前の担当（{holder}）は下りたと書いていません（DB の切り替えなどで接続が切れただけなら、取り直しに来ます）。担当のロックを離して、あと {} 秒は待ちます（{} 秒おきに見直します）",
+                remaining.as_secs(),
+                retry.as_secs()
+            ),
             NotYet::LostWhileWaiting => warn!(
-                "つなぐ前（前の担当が抜けるのを待っている間か、表に自分を書く間）に、担当のロックを失いました。取りに行くところからやり直します"
+                "つなぐ前（表に自分を書く間）に、担当のロックを失いました。取りに行くところからやり直します"
             ),
         }
     }
@@ -245,6 +267,7 @@ fn repeat_log_every(kind: WaitKind) -> Duration {
     match kind {
         WaitKind::Busy => Duration::from_secs(600),
         WaitKind::Unreachable => Duration::from_secs(60),
+        WaitKind::PreviousMayReturn => Duration::from_secs(30),
         WaitKind::Lost => Duration::ZERO,
     }
 }
@@ -279,7 +302,7 @@ impl Role for GatewayRole {
             }
             Note::TakenByOther => {
                 warn!(
-                    "Bot の担当のロックは、ほかの Bot が持っています（このプロセスは担当を降ります）"
+                    "Bot の担当のロックは、いまほかの Bot が持っています（控えが前の担当の記録を見るあいだ一瞬持つことがある。次の確かめでまた取り直しに行き、取り直せないまま諦める時間を過ぎたら下ります）"
                 )
             }
             Note::CloseFailed(e) => {
@@ -345,8 +368,9 @@ impl Election {
         }
     }
 
-    /// 1 回取りに行く。ロックを取れたら、前の担当を読んで（必要なら待って）、表に自分を書くところまで進める。
-    /// つないでよくなったら [`Leadership`]、まだなら理由（ロックは持っていない）。
+    /// 1 回取りに行く。ロックを取れたら、前の担当を読み、つないでよければ表に自分を書くところまで進める。
+    /// つないでよくなったら [`Leadership`]、まだなら理由（ロックは持っていない。前の担当が生きているかもしれない
+    /// ときも、待たずにロックを離して返る）。
     pub async fn try_once(&self) -> Result<Leadership, NotYet> {
         let mut leader = Leader::new(self.pool.clone(), self.key);
         match leader.try_acquire().await {
@@ -363,13 +387,13 @@ impl Election {
             }
         };
         let start = decide(previous.as_ref(), &self.holder, self.timing.grace);
-        log_start(start, previous.as_ref());
-        if let Start::After(wait) = start
-            && !self.hold(&mut leader, wait, &mut role).await
-        {
+        if let Start::After(remaining) = start {
+            // 前の担当が取り直しに来られるよう、持ったまま待たずに離す（モジュールの説明の 2.）。
             leader.release(&mut role).await;
-            return Err(NotYet::LostWhileWaiting);
+            let holder = previous.map(|p| p.holder).unwrap_or_default();
+            return Err(NotYet::PreviousMayReturn { holder, remaining });
         }
+        log_start(start, previous.as_ref());
         // 確かめの始まり（ここから give_up で諦める）は、表に書く前にとる（表の renewed_at より前になる）。
         let confirmed_at = Instant::now();
         if let Err(e) = sqlx::query(CLAIM_SQL)
@@ -399,25 +423,9 @@ impl Election {
             last_ok: confirmed_at,
         })
     }
-
-    /// ロックを持ったまま `wait` 待つ（その間も見張る）。最後まで持っていたか（途中で切れたら、取り直せても偽）。
-    async fn hold(&self, leader: &mut Leader, wait: Duration, role: &mut GatewayRole) -> bool {
-        let deadline = Instant::now() + wait;
-        loop {
-            let now = Instant::now();
-            if now >= deadline {
-                return leader.holds();
-            }
-            tokio::time::sleep((deadline - now).min(self.timing.check_interval)).await;
-            leader.check(role).await;
-            if role.lost || !leader.holds() {
-                return false;
-            }
-        }
-    }
 }
 
-/// 待たずにつなぐ・待ってからつなぐを、ログに残す。
+/// 待たずにつなぐ理由を、ログに残す。
 fn log_start(start: Start, previous: Option<&Previous>) {
     let holder = previous.map_or("", |p| p.holder.as_str());
     match start {
@@ -434,10 +442,8 @@ fn log_start(start: Start, previous: Option<&Previous>) {
             "前の担当（{holder}）は {} 秒前から確かめを書いていません（もう抜けている）。待たずに Discord へつなぎます",
             previous.map_or(0, |p| p.since_renewed.as_secs())
         ),
-        Start::After(wait) => warn!(
-            "前の担当（{holder}）は下りたと書かずに居なくなりました。自分から抜ける時間を空けるため、{} 秒待ってから Discord へつなぎます",
-            wait.as_secs()
-        ),
+        // 待つときはロックを離して返る（NotYet::PreviousMayReturn がログに出す）。
+        Start::After(_) => {}
     }
 }
 
