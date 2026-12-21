@@ -26,7 +26,7 @@ use super::server::{child, guild_entry};
 use super::settings::{BLURPLE, python_truthy};
 use super::{CommandError, Deps, Route};
 use crate::python_repr::python_str;
-use crate::tts::{self, DEFAULT_RATE, DEFAULT_VOICE, TTS_KEY};
+use crate::tts::{self, DEFAULT_RATE, DEFAULT_VOICE_LABEL, TTS_KEY};
 
 /// 緑（discord.py の `Color.green()`）。
 pub const GREEN: u32 = 0x2E_CC_71;
@@ -457,9 +457,10 @@ fn status_embed(
         },
         _ => "未設定".into(),
     };
+    // 設定に無ければ「既定の声」（合成のときに TTS_DEFAULT_VOICE などで決まる。tts::resolve_voice）。
     let voice = stored
         .get("default_voice")
-        .map_or_else(|| DEFAULT_VOICE.into(), python_str);
+        .map_or_else(|| DEFAULT_VOICE_LABEL.into(), python_str);
     let rate = stored
         .get("default_rate")
         .map_or_else(|| DEFAULT_RATE.to_string(), python_str);
@@ -522,7 +523,7 @@ fn voice_info_embed(stored: &Map<String, Value>, user: u64) -> Result<CreateEmbe
             .find(|v| python_truthy(Some(v)))
             .map_or(fallback, python_str)
     };
-    let voice = pick("voice", "default_voice", DEFAULT_VOICE.into());
+    let voice = pick("voice", "default_voice", DEFAULT_VOICE_LABEL.into());
     let rate = pick("rate", "default_rate", DEFAULT_RATE.to_string());
     let has_custom = custom.is_some_and(|c| !c.is_empty());
     Ok(CreateEmbed::new()

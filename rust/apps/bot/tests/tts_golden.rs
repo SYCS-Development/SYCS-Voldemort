@@ -8,6 +8,10 @@
 //! - dictionary: `_apply_dictionary`（長い語が先・置き換えた結果にはもう当てない）
 //! - speak: `enqueue_message` が合成を頼む文・声・速度（読まないときは null）
 //! - vc_event: `enqueue_vc_event` が合成を頼む文・声・速度
+//!
+//! **2026-12-21 に合成の相手を Style-Bert-VITS2 に移したので、speak・vc_event の声を手で直した。** 設定に声が無い
+//! ときの声は、Mac の `Kyoko` から空（「既定の声」。合成のときに `TTS_DEFAULT_VOICE` などで決める。
+//! `sycs_bot::tts::resolve_voice`）になった。設定に書いてある声（`Otoya`・利用者の `Kyoko`）は、そのまま渡す。
 
 use serde_json::{Value, json};
 use sycs_bot::tts;

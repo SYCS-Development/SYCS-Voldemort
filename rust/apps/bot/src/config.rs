@@ -113,8 +113,11 @@ pub struct BotConfig {
     pub metal: MetalConfig,
     /// 貴金属トラッカーの場所（`METALS_SITE_URL`。/metal のリンクのボタン。末尾の `/` は 1 つにそろえる）。
     pub metals_site_url: String,
-    /// 合成の API の場所（`TTS_BASE_URL`。既定 `http://localhost:8080`。末尾の `/` は落とす）。
+    /// 合成の API（Style-Bert-VITS2）の場所（`TTS_BASE_URL`。既定 `http://localhost:5000`。末尾の `/` は落とす）。
+    /// 本番は tts-01（ConfigMap で入れる）。
     pub tts_base_url: String,
+    /// 合成の API の使い方（`TTS_DEFAULT_VOICE`・`TTS_VOICES`・`TTS_MAX_CHARS`）。
+    pub tts: crate::tts::TtsOptions,
     /// DJAudio（配信のリンクの頭・置き場・既定の値・同時に落とす数・待つ長さ・yt-dlp と ffmpeg）。
     pub djaudio: crate::djaudio::Config,
 }
@@ -198,6 +201,7 @@ impl BotConfig {
                 .unwrap_or_else(|| crate::tts::DEFAULT_BASE_URL.to_string())
                 .trim_end_matches('/')
                 .to_string(),
+            tts: crate::tts::TtsOptions::from_env(env),
             djaudio: crate::djaudio::Config::from_env(env),
         })
     }
@@ -326,7 +330,9 @@ mod tests {
         assert_eq!(c.metal.api_key, None);
         assert_eq!(c.metal.cache_ttl_seconds, 1800.0);
         assert_eq!(c.metals_site_url, "https://metals.kawasaki-n3t.f5.si/");
-        assert_eq!(c.tts_base_url, "http://localhost:8080");
+        // 合成の API は Style-Bert-VITS2（server_fastapi.py の既定の口 5000）。2026-12-21 に Mac の API（8080）から移した。
+        assert_eq!(c.tts_base_url, "http://localhost:5000");
+        assert_eq!(c.tts, crate::tts::TtsOptions::default());
         let tts = BotConfig::from_env(&env(&[
             ("DISCORD_BOT_TOKEN", "t"),
             ("TTS_BASE_URL", "http://tts.example:9000//"),

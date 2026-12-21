@@ -128,7 +128,10 @@ docker compose up -d
 | `DJAUDIO_FFMPEG_PATH` | 任意 | ffmpeg 実行ファイルを明示指定（イメージには apt の ffmpeg が入っているので、ふつうは要らない） |
 | `DJAUDIO_MAX_FILE_BYTES` | 任意 | DJAudio の 1 ファイルの上限（バイト。既定 `209715200`＝200MiB、下限 `1`）。できた MP3 がこれを超えたら、配信に入れず「ファイルが大きすぎて配信できぬ（上限 …MB）」と返す |
 | `DJAUDIO_CACHE_MAX_TOTAL_BYTES` | 任意 | DJAudio の置き場（`sycs_runtime` の表）の合計の上限（バイト。既定 `5368709120`＝5GiB、下限 `1`）。超えたら、Bot の 60 秒ごとの掃除で、期限の近いものから、リンクを載せた Discord のメッセージごと消す。`DJAUDIO_MAX_FILE_BYTES` より小さくしないこと |
-| `TTS_BASE_URL` | TTS使用時必須 | macOS TTS API サーバーの URL（既定 `http://localhost:8080`） |
+| `TTS_BASE_URL` | TTS使用時必須 | （Bot・管理画面）読み上げの合成の API（[Style-Bert-VITS2](https://github.com/litagin02/Style-Bert-VITS2) の `server_fastapi.py`）の場所（既定 `http://localhost:5000`。本番は CT tts-01。例 `http://tts-01.prod.dc1.kawasaki-n3t.f5.si:5000`）。認証は無い（tts-01 は DC の VLAN の中に置く）。2026-12-21 に Mac 専用の「OSX TTS API」から替えた（前の `:8080` の API には対応しない）。合成は `POST /voice`、声の一覧は `GET /models/info` |
+| `TTS_DEFAULT_VOICE` | 任意 | （Bot）既定の声。「モデル名」（model_assets の下のディレクトリの名前）か「モデル名/スタイル」。声の設定が無いサーバー・利用者と、一覧に無い声（前の Mac の `Kyoko` など。設定は書き換えない）は、この声で読む。空なら `TTS_VOICES` の最初、それも空なら番号 0 のモデルの `Neutral`（無ければ最初のスタイル） |
+| `TTS_VOICES` | 任意 | （Bot・管理画面）使わせる声。カンマ区切りの「モデル名」か「モデル名/スタイル」（「モデル名」だけなら、そのモデルの `Neutral` だけ）。空なら全部。モデルは最初に使うときに GPU に読み込まれる（1.4〜3 秒）ので、全部を使わせると VRAM が足りなくなる。外の声は既定の声で読み、/tts の補完と設定パネルの選択肢にも出さない。Bot と管理画面で同じ値にする |
+| `TTS_MAX_CHARS` | 任意 | （Bot）1 回に合成へ送る文字数の上限（既定 `100`、下限 `1`・上限 `1000`）。tts-01 の `config.yml` の `server.limit` と同じにする（超えると 422 で読めない）。長い発言は、文の切れ目（。！？!? と改行、無ければ 、や空白、それも無ければ上限の文字数）で分けて順に合成し、順に鳴らす。`server.limit` は 100 のままにする（200 文字を超えると tts-01 の GPU のメモリが足りず 500 になる） |
 | `METALPRICE_CACHE_TTL_SECONDS` | 任意 | 金属価格APIの呼び出し結果をキャッシュする秒数（既定 `1800` = 30分）。無料枠APIの呼び出し過多を防ぐ |
 
 ギルドごとの設定は、Postgres（`USER_STATE_POSTGRES_DB` の `bot_settings_guild` 表）にあります。表は、Bot か管理画面が

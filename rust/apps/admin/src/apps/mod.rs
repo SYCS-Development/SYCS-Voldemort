@@ -16,7 +16,7 @@
 //! - [`schema`] 宣言（`schema.json` を焼き込む）・`to_json_value`
 //! - [`getters`] 値を読む関数（Python の関数の名前で引く）
 //! - [`choices`] 選択肢（チャンネル・ロール・声）
-//! - [`voices`] 読み上げの声の一覧（TTS の API）
+//! - [`voices`] 読み上げの声の一覧（合成の API。Style-Bert-VITS2 の `/models/info`）
 //! - [`store`] 設定の置き場（Postgres。Bot と同じ `sycs_core::settings`。書けば Bot に知らせが届く）
 //! - [`validation`] 入力の検証（A6）
 //! - [`setters`] 値を書く関数（Python の関数の名前で引く。A6）
@@ -103,7 +103,7 @@ impl Panels {
         self
     }
 
-    /// 環境変数から作る（`TTS_BASE_URL`・`DJAUDIO_*`）。設定の置き場は [`store::from_env`] で作って渡す。
+    /// 環境変数から作る（`TTS_BASE_URL`・`TTS_VOICES`・`DJAUDIO_*`）。設定の置き場は [`store::from_env`] で作って渡す。
     pub fn from_env(env: &Env, settings: Arc<SettingsStore>) -> Result<Self, reqwest::Error> {
         Ok(Self::new(
             settings,

@@ -11057,23 +11057,27 @@
       }
      ],
      "tts_responses": {
-      "GET /api/v1/voices?locale=ja": {
+      "GET /models/info": {
        "json": {
-        "voices": [
-         {
-          "name": "Kyoko"
-         },
-         {
-          "name": "Otoya"
+        "0": {
+         "model_path": "model_assets/Kyoko/kyoko.safetensors",
+         "style2id": {
+          "Neutral": 0
          }
-        ]
+        },
+        "1": {
+         "model_path": "model_assets/Otoya/otoya.safetensors",
+         "style2id": {
+          "Neutral": 0
+         }
+        }
        }
       }
      },
      "tts": [
       {
        "method": "GET",
-       "path": "/api/v1/voices?locale=ja",
+       "path": "/models/info",
        "authorization": null,
        "content_type": null,
        "body": ""
@@ -11388,23 +11392,27 @@
      "discord_responses": {},
      "discord": [],
      "tts_responses": {
-      "GET /api/v1/voices?locale=ja": {
+      "GET /models/info": {
        "json": {
-        "voices": [
-         {
-          "name": "Kyoko"
-         },
-         {
-          "name": "Otoya"
+        "0": {
+         "model_path": "model_assets/Kyoko/kyoko.safetensors",
+         "style2id": {
+          "Neutral": 0
          }
-        ]
+        },
+        "1": {
+         "model_path": "model_assets/Otoya/otoya.safetensors",
+         "style2id": {
+          "Neutral": 0
+         }
+        }
        }
       }
      },
      "tts": [
       {
        "method": "GET",
-       "path": "/api/v1/voices?locale=ja",
+       "path": "/models/info",
        "authorization": null,
        "content_type": null,
        "body": ""
@@ -11699,14 +11707,14 @@
      "discord_responses": {},
      "discord": [],
      "tts_responses": {
-      "GET /api/v1/voices?locale=ja": {
+      "GET /models/info": {
        "status": 500
       }
      },
      "tts": [
       {
        "method": "GET",
-       "path": "/api/v1/voices?locale=ja",
+       "path": "/models/info",
        "authorization": null,
        "content_type": null,
        "body": ""
@@ -12003,23 +12011,27 @@
      "discord_responses": {},
      "discord": [],
      "tts_responses": {
-      "GET /api/v1/voices?locale=ja": {
+      "GET /models/info": {
        "json": {
-        "voices": [
-         {
-          "name": "Kyoko"
-         },
-         {
-          "name": "Otoya"
+        "0": {
+         "model_path": "model_assets/Kyoko/kyoko.safetensors",
+         "style2id": {
+          "Neutral": 0
          }
-        ]
+        },
+        "1": {
+         "model_path": "model_assets/Otoya/otoya.safetensors",
+         "style2id": {
+          "Neutral": 0
+         }
+        }
        }
       }
      },
      "tts": [
       {
        "method": "GET",
-       "path": "/api/v1/voices?locale=ja",
+       "path": "/models/info",
        "authorization": null,
        "content_type": null,
        "body": ""

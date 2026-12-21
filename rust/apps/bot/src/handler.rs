@@ -85,7 +85,7 @@ pub struct AppState {
     pub quake_screens: commands::quake::Screens,
     /// 貴金属の値段の取り口（/metal。取った値段をしばらく覚える）。
     pub metal: MetalPrices,
-    /// 合成の API（声の一覧・合成）。
+    /// 合成の API（Style-Bert-VITS2。モデルの一覧・合成）。
     pub tts: crate::tts::TtsApi,
     /// songbird の管理役（Discord のクライアントにも登録する）。
     pub songbird: Arc<songbird::Songbird>,
@@ -132,7 +132,7 @@ impl AppState {
         let raid = RaidDetector::new(config.security.raid);
         let user_state = user_state::Recorder::new(pool.clone(), config.user_state.clone());
         let metal = MetalPrices::new(config.metal.clone());
-        let tts = crate::tts::TtsApi::new(&config.tts_base_url);
+        let tts = crate::tts::TtsApi::with_options(&config.tts_base_url, config.tts.clone());
         let songbird = songbird::Songbird::serenity();
         let voice_out = Arc::new(crate::voice_session::SongbirdOut::new(Arc::clone(
             &songbird,

@@ -4,8 +4,9 @@
 //! Discord の Bot は 1 つのサーバーにつき音声の接続を 1 本しか持てない。接続はここ（songbird の管理役）に
 //! まとめ、読み上げ（[`crate::tts_voice`]）はここを通して接続を取りに来る。DJAudio（B10）も同じ口を使う。
 //!
-//! 音声は合成の API が返す wav を取ってきて、songbird（symphonia の wav）で鳴らす（Python は ffmpeg に URL を
-//! 渡していた。Rust は ffmpeg を使わない）。
+//! 音声は合成の API（Style-Bert-VITS2 の `/voice`）が返した wav のバイト列を、そのまま songbird（symphonia の wav）で
+//! 鳴らす（Python は ffmpeg に URL を渡していた。Rust は ffmpeg を使わない。前の Mac の API は音声の場所を返したので
+//! 取りに行っていたが、Style-Bert-VITS2 は答えが wav そのものなので、取りに行かない）。
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -20,14 +21,10 @@ use tracing::{info, warn};
 
 use crate::tts_voice::{BoxFuture, VoiceOut};
 
-/// 音声の wav を取ってくる待ち時間。
-pub const AUDIO_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
-
 /// songbird での接続と再生。
 pub struct SongbirdOut {
     manager: Arc<Songbird>,
     cache: OnceLock<Arc<Cache>>,
-    http: reqwest::Client,
     /// サーバーごとの錠（同じサーバーへの接続を同時に 2 本張らない。Python の `_locks`）。
     locks: Mutex<HashMap<u64, Arc<tokio::sync::Mutex<()>>>>,
 }
@@ -38,7 +35,6 @@ impl SongbirdOut {
         Self {
             manager,
             cache: OnceLock::new(),
-            http: reqwest::Client::new(),
             locks: Mutex::default(),
         }
     }
@@ -95,21 +91,7 @@ impl SongbirdOut {
         }
     }
 
-    async fn play_url(&self, guild: u64, url: String) -> Result<(), String> {
-        let response = self
-            .http
-            .get(&url)
-            .timeout(AUDIO_TIMEOUT)
-            .send()
-            .await
-            .map_err(|e| format!("音声を取れません: {}", e.without_url()))?;
-        if !response.status().is_success() {
-            return Err(format!("音声を取れません: {}", response.status()));
-        }
-        let bytes = response
-            .bytes()
-            .await
-            .map_err(|e| format!("音声を取れません: {}", e.without_url()))?;
+    async fn play_audio(&self, guild: u64, audio: Vec<u8>) -> Result<(), String> {
         let Some(call) = self.manager.get(GuildId::new(guild)) else {
             return Err("VC に接続していません".into());
         };
@@ -119,7 +101,7 @@ impl SongbirdOut {
             let mut handler = call.lock().await;
             // 通常はここに来ないが、前の再生が残っていれば止める（Python も同じ）。
             handler.stop();
-            handler.play_input(Input::from(bytes.to_vec()))
+            handler.play_input(Input::from(audio))
         };
         for event in [TrackEvent::End, TrackEvent::Error] {
             track
@@ -192,8 +174,8 @@ impl VoiceOut for SongbirdOut {
         })
     }
 
-    fn play(&self, guild: u64, url: String) -> BoxFuture<'_, Result<(), String>> {
-        Box::pin(self.play_url(guild, url))
+    fn play(&self, guild: u64, audio: Vec<u8>) -> BoxFuture<'_, Result<(), String>> {
+        Box::pin(self.play_audio(guild, audio))
     }
 
     fn humans_in(&self, guild: u64, vc: u64) -> Option<usize> {

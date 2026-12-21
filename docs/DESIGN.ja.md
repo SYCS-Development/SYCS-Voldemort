@@ -853,8 +853,8 @@ Discord の bot は1ギルドにつき音声接続を**1本**しか持てない�
 - 接続の所有は `voice_session.rs`（songbird の管理役）に集約する。TTS はここ経由で取りにくる
 - 音声の E2EE（DAVE）は songbird の版が受け持つ。版は `rust/tools/voice-check`（DAVE 必須の VC で音が届くかを
   人の耳で確かめる道具）で確かめたものに固定してある。serenity・songbird を上げるときは、まずこの道具で確かめる
-- 音は、合成の API が返す wav を取ってきて、songbird（symphonia の wav）で鳴らす。ffmpeg は使わない
-  （もとの Python は ffmpeg に URL を渡していた）
+- 音は、合成の API（Style-Bert-VITS2 の `/voice`）が返した wav のバイト列を、取りに行かずにそのまま songbird
+  （symphonia の wav）で鳴らす。ffmpeg は使わない（もとの Python は ffmpeg に URL を渡していた）
 - 監視の数 `sycs_bot_voice_clients` は、songbird の接続の数
 
 ### 7.2 読み上げ（TTS）
@@ -863,8 +863,20 @@ Discord の bot は1ギルドにつき音声接続を**1本**しか持てない�
   メッセージ ──▶ 整形 ──▶ 辞書 ──▶ 合成(HTTP) ──▶ キュー ──▶ 再生
 ```
 
-- 合成は外部の TTS サービス（`TTS_BASE_URL`）に HTTP で頼む。声の一覧も
-  `/api/v1/voices` から取る
+- 合成は Style-Bert-VITS2（litagin02/Style-Bert-VITS2 の `server_fastapi.py`。`TTS_BASE_URL`。本番は CT tts-01 の
+  GPU。認証なし）に HTTP で頼む。2026-12-21 に Mac 専用の「OSX TTS API」から替えた
+  - 合成は `POST /voice`。値は全部問い合わせ（クエリ）に付ける（`text`・`model_name`・`style`・`length`・
+    `language=JP`）。答えは wav のバイト列そのもの。名前・スタイルの違いや長すぎる文は 422 で、その発言は読まない
+  - 声の名前は「モデル名」か「モデル名/スタイル」。モデルの一覧は `GET /models/info` から取り、5 分覚える
+    （合成のたびに取りに行かない。取れなければ 30 秒あけて取り直す）。/tts の補完と管理画面の選択肢は、
+    「モデル名」と Neutral 以外のスタイルごとの「モデル名/スタイル」（`sycs_core::tts_voices`。Bot と管理画面が
+    同じ一覧を出す）。`TTS_VOICES` で絞れる（モデルは最初に使うときに GPU に読み込まれ、全部だと VRAM が足りない）
+  - 空・一覧に無い声（前の Mac の `Kyoko` など）・`TTS_VOICES` の外の声は、エラーにせず既定の声で読む
+    （`TTS_DEFAULT_VOICE` → `TTS_VOICES` の最初 → 番号 0 のモデル）。設定は書き換えない
+  - 速さの設定（`rate`。Mac の 1 分あたりの語数。既定 200）は意味を変えず、`length = 200 / rate`（0.5〜2.0）に直す
+  - 1 回に送る文は `TTS_MAX_CHARS`（既定 100。tts-01 の `server.limit`）まで。長い発言は文の切れ目で分けて順に
+    合成し、できたかたまりから順に積む。合成はサーバーごとに 1 つの発言ずつ（ほかの発言のかたまりが間に入らない）。
+    途中のかたまりの合成に失敗したら、残りは積まない
 - 整形は URL・メンション・チャンネル参照・ロール・絵文字を読める語に置き換え、
   上限を超えたら「、以下省略」で切る（`tts.rs`）。Python の `re` の `\w`・`\d`・`\s` と同じ文字を
   見るため、正規表現は使わず、Python 3.13 の文字の判定の表（`sycs_core::python_chars`）で左から読む

@@ -25,6 +25,8 @@
 //! - [`python_json`] Python の `json.dumps` の書き方（starlette の `JSONResponse`・共有キャッシュと同じ文字）
 //! - [`pyfloat`] Python の小数の丸め・書き方・`float()`・`sum()`（もとは管理画面の中にあった。[`host`] が使う）
 //! - [`python_error`] Python の例外（型の名前と文。もとは管理画面の中にあった。[`host`] と [`pyfloat`] が返す）
+//! - [`tts_voices`] 読み上げの声（Style-Bert-VITS2 のモデルとスタイル）の一覧と、`TTS_VOICES` での絞り方（Bot の合成・
+//!   補完と、管理画面の声の選択肢が同じ一覧を出すため）
 
 pub mod db;
 pub mod env;
@@ -43,5 +45,6 @@ pub mod python_repr;
 pub mod settings;
 pub mod signals;
 pub mod ttl_cache;
+pub mod tts_voices;
 pub mod url_safety;
 pub mod user_state;

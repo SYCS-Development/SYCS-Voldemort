@@ -91,8 +91,11 @@
 ### 1.11 TTS 読み上げ
 
 - 指定テキストチャンネルに投稿されたメッセージを、指定 VC で自動読み上げ
-- 外部 macOS TTS API（[OSX-tts.api.server](https://github.com/sukun-inu/OSX-tts.api.server)）を利用して音声合成し、
-  返ってきた wav を VC で再生（ffmpeg は使わない）
+- [Style-Bert-VITS2](https://github.com/litagin02/Style-Bert-VITS2)（`server_fastapi.py`。CT tts-01 の GPU）で音声合成し、
+  返ってきた wav を VC で再生（ffmpeg は使わない）。2026-12-21 に Mac 専用の「OSX TTS API」から替えた
+- 声は「モデル名」か「モデル名/スタイル」（/tts default_voice・/voice set の補完に、使える声が出る）。一覧に無い声
+  （前の Mac の声など）は既定の声で読む
+- 長い発言は文の切れ目で分けて、順に合成・再生する（1 回に送るのは `TTS_MAX_CHARS` 文字まで）
 - 読み上げ前の自動テキスト前処理:
   - URL → `URL`、メンション → `メンション`、チャンネルリンク → `チャンネル`、ロール → `ロール`、カスタム絵文字 → 絵文字名
   - 最大文字数（既定 100 文字）を超えた部分は「、以下省略」に置換

@@ -66,16 +66,18 @@
     {"id": "dict-list-outside-a-guild", "path": "dict list", "who": "dm", "before": {}}
   ],
   "voices": [
-    {"id": "list", "current": "", "response": {"json": [{"name": "Kyoko"}, {"name": "Otoya"}, {"name": "Samantha"}]}},
-    {"id": "dict", "current": "", "response": {"json": {"voices": [{"name": "Kyoko"}, {"name": "Otoya"}]}}},
-    {"id": "filter-ignores-case", "current": "KYO", "response": {"json": [{"name": "Kyoko"}, {"name": "kyoko2"}, {"name": "Otoya"}]}},
-    {"id": "filter-is-a-substring", "current": "ya", "response": {"json": [{"name": "Kyoko"}, {"name": "Otoya"}, {"name": "Yasu"}]}},
-    {"id": "skips-entries-without-names", "current": "", "response": {"json": [{"name": ""}, {"lang": "ja"}, "Kyoko", 5, {"name": "Otoya"}]}},
-    {"id": "dict-without-voices", "current": "", "response": {"json": {"items": [{"name": "Kyoko"}]}}},
-    {"id": "voices-is-not-a-list", "current": "", "response": {"json": {"voices": "Kyoko"}}},
-    {"id": "not-200", "current": "", "response": {"status": 500, "json": [{"name": "Kyoko"}]}},
-    {"id": "not-json", "current": "", "response": {"type": "text/plain", "body": "[{\"name\": \"Kyoko\"}]"}},
+    {"id": "models", "current": "", "response": {"json": {"0": {"model_path": "model_assets/amitaro/amitaro.safetensors", "style2id": {"Neutral": 0, "Happy": 1}}, "1": {"model_path": "model_assets/jvnv-F1-jp/jvnv-F1-jp_e160_s14000.safetensors", "style2id": {"Neutral": 0, "Angry": 1, "Sad": 2}}}}},
+    {"id": "models-in-number-order", "current": "", "response": {"json": {"10": {"model_path": "model_assets/b/b.safetensors", "style2id": {"Neutral": 0}}, "2": {"model_path": "model_assets/a/a.safetensors", "style2id": {"Neutral": 0}}}}},
+    {"id": "styles-in-number-order", "current": "", "response": {"json": {"0": {"model_path": "model_assets/m/m.safetensors", "style2id": {"Sad": 2, "Neutral": 0, "Angry": 1}}}}},
+    {"id": "without-neutral", "current": "", "response": {"json": {"0": {"model_path": "model_assets/loud/loud.safetensors", "style2id": {"Calm": 1, "Loud": 0}}}}},
+    {"id": "filter-ignores-case", "current": "HAPPY", "response": {"json": {"0": {"model_path": "model_assets/amitaro/amitaro.safetensors", "style2id": {"Neutral": 0, "Happy": 1}}, "1": {"model_path": "model_assets/happy-voice/x.safetensors", "style2id": {"Neutral": 0}}}}},
+    {"id": "filter-is-a-substring", "current": "F1", "response": {"json": {"0": {"model_path": "model_assets/amitaro/amitaro.safetensors", "style2id": {"Neutral": 0, "Happy": 1}}, "1": {"model_path": "model_assets/jvnv-F1-jp/jvnv-F1-jp_e160_s14000.safetensors", "style2id": {"Neutral": 0, "Angry": 1, "Sad": 2}}}}},
+    {"id": "skips-broken-entries", "current": "", "response": {"json": {"x": {"model_path": "model_assets/x/x.safetensors", "style2id": {"Neutral": 0}}, "0": {"style2id": {"Neutral": 0}}, "1": {"model_path": "model_assets/no-styles/x.safetensors", "style2id": {}}, "2": "amitaro", "3": {"model_path": "x.safetensors", "style2id": {"Neutral": 0}}, "4": {"model_path": "model_assets/ok/x.safetensors", "style2id": {"Neutral": 0}}}}},
+    {"id": "old-mac-api-shape", "current": "", "response": {"json": {"voices": [{"name": "Kyoko"}, {"name": "Otoya"}]}}},
+    {"id": "list-is-not-models", "current": "", "response": {"json": [{"name": "Kyoko"}]}},
+    {"id": "not-200", "current": "", "response": {"status": 500, "json": {"0": {"model_path": "model_assets/amitaro/amitaro.safetensors", "style2id": {"Neutral": 0, "Happy": 1}}}}},
+    {"id": "not-json", "current": "", "response": {"type": "text/html", "body": "<html>502 Bad Gateway</html>"}},
     {"id": "at-most-25", "current": "v", "response": {"json": "MANY"}},
-    {"id": "japanese-names", "current": "ひ", "response": {"json": [{"name": "ひかり"}, {"name": "ヒカル"}, {"name": "ひとみ"}]}}
+    {"id": "japanese-names", "current": "ひ", "response": {"json": {"0": {"model_path": "model_assets/ひかり/x.safetensors", "style2id": {"Neutral": 0, "ひそひそ": 1}}, "1": {"model_path": "model_assets/ヒカル/x.safetensors", "style2id": {"Neutral": 0}}}}}
   ]
 }

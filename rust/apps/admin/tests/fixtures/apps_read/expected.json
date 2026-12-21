@@ -9753,34 +9753,40 @@
       }
      ],
      "tts_responses": {
-      "GET /api/v1/voices?locale=ja": {
+      "GET /models/info": {
        "json": {
-        "voices": [
-         {
-          "name": "Kyoko"
-         },
-         {
-          "name": "Otoya",
-          "locale": "ja_JP"
-         },
-         {
-          "name": ""
-         },
-         "x",
-         {
-          "id": 1
-         },
-         {
-          "name": 7
+        "0": {
+         "model_path": "model_assets/amitaro/amitaro.safetensors",
+         "style2id": {
+          "Neutral": 0,
+          "Happy": 1
          }
-        ]
+        },
+        "1": {
+         "model_path": "model_assets/jvnv-F1-jp/jvnv-F1-jp_e160_s14000.safetensors",
+         "style2id": {
+          "Sad": 2,
+          "Neutral": 0,
+          "Angry": 1
+         }
+        },
+        "2": {
+         "model_path": "model_assets/no-styles/x.safetensors",
+         "style2id": {}
+        },
+        "x": {
+         "model_path": "model_assets/not-a-number/x.safetensors",
+         "style2id": {
+          "Neutral": 0
+         }
+        }
        }
       }
      },
      "tts": [
       {
        "method": "GET",
-       "path": "/api/v1/voices?locale=ja",
+       "path": "/models/info",
        "authorization": null,
        "content_type": null,
        "body": ""
@@ -9791,7 +9797,7 @@
       "headers": [
        [
         "content-length",
-        "4481"
+        "4631"
        ],
        [
         "content-security-policy",
@@ -9822,7 +9828,7 @@
         "DENY"
        ]
       ],
-      "body": "{\"id\":\"tts\",\"title\":\"TTS 読み上げ\",\"icon\":\"bi-soundwave\",\"group\":\"メディア\",\"path\":\"/admin/settings/tts\",\"kind\":\"schema\",\"client\":null,\"layout\":\"tabs\",\"window\":{\"w\":860,\"h\":700},\"sections\":[{\"title\":\"有効化\",\"fields\":[{\"key\":\"enabled\",\"label\":\"TTS 読み上げを有効にする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false},{\"key\":\"vc_notify\",\"label\":\"VC の参加・退出をアナウンスする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false,\"enabled_when\":\"enabled\"}],\"collections\":[]},{\"title\":\"接続先 VC\",\"fields\":[{\"key\":\"vc_channel_id\",\"label\":\"読み上げを流すボイスチャンネル\",\"widget\":\"voice_channel\",\"nullable\":true,\"required\":false,\"help\":\"未設定の場合は自動参加しません。\",\"enabled_when\":\"enabled\",\"choice_source\":\"voice_channels\"}],\"collections\":[]},{\"title\":\"読み上げ対象チャンネル\",\"fields\":[],\"collections\":[{\"key\":\"watch_channels\",\"label\":\"読み上げ対象\",\"id_key\":\"channel_id\",\"item_label\":\"チャンネル\",\"fields\":[{\"key\":\"channel_id\",\"label\":\"チャンネル\",\"widget\":\"channel\",\"nullable\":false,\"required\":true,\"choice_source\":\"channels\"}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"ここに追加したテキストチャンネルの投稿を読み上げます。\"}]},{\"title\":\"デフォルト声設定\",\"fields\":[{\"key\":\"default_voice\",\"label\":\"声\",\"widget\":\"select\",\"nullable\":false,\"required\":false,\"help\":\"TTS API に接続できないときは声の名前を直接入力できます。\",\"default\":\"Kyoko\",\"free_text\":true,\"choice_source\":\"tts_voices\"},{\"key\":\"default_rate\",\"label\":\"読み上げ速度（語/分）\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"min\":100,\"max\":400,\"default\":200},{\"key\":\"max_length\",\"label\":\"メッセージ字数制限\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"本文の読み上げ上限。超過分は「以下省略」と読まれます。\",\"min\":10,\"max\":500,\"default\":100},{\"key\":\"speak_max_length\",\"label\":\"読み上げ最大文字数\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"「名前。本文」全体の上限です。\",\"min\":10,\"max\":500,\"default\":200},{\"key\":\"read_name\",\"label\":\"発言者名を読み上げる\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":true}],\"collections\":[]},{\"title\":\"読み上げ辞書\",\"fields\":[],\"collections\":[{\"key\":\"dictionary\",\"label\":\"辞書\",\"id_key\":\"word\",\"item_label\":\"単語\",\"fields\":[{\"key\":\"word\",\"label\":\"単語\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":50},{\"key\":\"reading\",\"label\":\"読み\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":100}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"登録した単語は読み上げ時に置き換えられます。\"}]},{\"title\":\"ユーザー個別設定\",\"fields\":[],\"collections\":[{\"key\":\"user_settings\",\"label\":\"個別に声を設定しているユーザー\",\"id_key\":\"user_id\",\"item_label\":\"ユーザー設定\",\"fields\":[{\"key\":\"user_id\",\"label\":\"ユーザーID\",\"widget\":\"snowflake\",\"nullable\":false,\"required\":false},{\"key\":\"voice\",\"label\":\"声\",\"widget\":\"text\",\"nullable\":true,\"required\":false},{\"key\":\"rate\",\"label\":\"速度\",\"widget\":\"int\",\"nullable\":true,\"required\":false}],\"can_add\":false,\"can_remove\":true,\"can_update\":false,\"help\":\"利用者が /voice コマンドで設定した内容です。ここではリセットのみ行えます。\"}]}],\"choices\":{\"channels\":[{\"value\":\"800000000000000001\",\"label\":\"# general\"},{\"value\":\"800000000000000005\",\"label\":\"# 数の ID\"},{\"value\":\"800000000000000003\",\"label\":\"# 雑談\"},{\"value\":\"800000000000000002\",\"label\":\"# <b>\\\"お知らせ\\\" & 'news'</b>\"}],\"tts_voices\":[{\"value\":\"Kyoko\",\"label\":\"Kyoko\"},{\"value\":\"Otoya\",\"label\":\"Otoya\"},{\"value\":7,\"label\":7}],\"voice_channels\":[{\"value\":\"800000000000000008\",\"label\":\"ステージ前\"},{\"value\":\"800000000000000007\",\"label\":\"ボイス\"}]},\"values\":{\"enabled\":true,\"vc_notify\":false,\"vc_channel_id\":\"800000000000000007\",\"default_voice\":\"Kyoko\",\"default_rate\":250,\"max_length\":100,\"speak_max_length\":300,\"read_name\":false},\"collections\":{\"watch_channels\":[{\"id\":\"800000000000000001\",\"channel_id\":\"800000000000000001\"},{\"id\":\"800000000000000008\",\"channel_id\":\"800000000000000008\"},{\"id\":\"12\",\"channel_id\":\"12\"}],\"dictionary\":[{\"id\":\"ＳＹＣＳ\",\"word\":\"ＳＹＣＳ\",\"reading\":\"しくす\"},{\"id\":\"x\",\"word\":\"x\",\"reading\":\"5\"}],\"user_settings\":[{\"id\":\"333\",\"user_id\":\"333\",\"voice\":\"Otoya\",\"rate\":150}]}}",
+      "body": "{\"id\":\"tts\",\"title\":\"TTS 読み上げ\",\"icon\":\"bi-soundwave\",\"group\":\"メディア\",\"path\":\"/admin/settings/tts\",\"kind\":\"schema\",\"client\":null,\"layout\":\"tabs\",\"window\":{\"w\":860,\"h\":700},\"sections\":[{\"title\":\"有効化\",\"fields\":[{\"key\":\"enabled\",\"label\":\"TTS 読み上げを有効にする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false},{\"key\":\"vc_notify\",\"label\":\"VC の参加・退出をアナウンスする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false,\"enabled_when\":\"enabled\"}],\"collections\":[]},{\"title\":\"接続先 VC\",\"fields\":[{\"key\":\"vc_channel_id\",\"label\":\"読み上げを流すボイスチャンネル\",\"widget\":\"voice_channel\",\"nullable\":true,\"required\":false,\"help\":\"未設定の場合は自動参加しません。\",\"enabled_when\":\"enabled\",\"choice_source\":\"voice_channels\"}],\"collections\":[]},{\"title\":\"読み上げ対象チャンネル\",\"fields\":[],\"collections\":[{\"key\":\"watch_channels\",\"label\":\"読み上げ対象\",\"id_key\":\"channel_id\",\"item_label\":\"チャンネル\",\"fields\":[{\"key\":\"channel_id\",\"label\":\"チャンネル\",\"widget\":\"channel\",\"nullable\":false,\"required\":true,\"choice_source\":\"channels\"}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"ここに追加したテキストチャンネルの投稿を読み上げます。\"}]},{\"title\":\"デフォルト声設定\",\"fields\":[{\"key\":\"default_voice\",\"label\":\"声\",\"widget\":\"select\",\"nullable\":false,\"required\":false,\"help\":\"TTS API に接続できないときは声の名前を直接入力できます。\",\"default\":\"Kyoko\",\"free_text\":true,\"choice_source\":\"tts_voices\"},{\"key\":\"default_rate\",\"label\":\"読み上げ速度（語/分）\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"min\":100,\"max\":400,\"default\":200},{\"key\":\"max_length\",\"label\":\"メッセージ字数制限\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"本文の読み上げ上限。超過分は「以下省略」と読まれます。\",\"min\":10,\"max\":500,\"default\":100},{\"key\":\"speak_max_length\",\"label\":\"読み上げ最大文字数\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"「名前。本文」全体の上限です。\",\"min\":10,\"max\":500,\"default\":200},{\"key\":\"read_name\",\"label\":\"発言者名を読み上げる\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":true}],\"collections\":[]},{\"title\":\"読み上げ辞書\",\"fields\":[],\"collections\":[{\"key\":\"dictionary\",\"label\":\"辞書\",\"id_key\":\"word\",\"item_label\":\"単語\",\"fields\":[{\"key\":\"word\",\"label\":\"単語\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":50},{\"key\":\"reading\",\"label\":\"読み\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":100}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"登録した単語は読み上げ時に置き換えられます。\"}]},{\"title\":\"ユーザー個別設定\",\"fields\":[],\"collections\":[{\"key\":\"user_settings\",\"label\":\"個別に声を設定しているユーザー\",\"id_key\":\"user_id\",\"item_label\":\"ユーザー設定\",\"fields\":[{\"key\":\"user_id\",\"label\":\"ユーザーID\",\"widget\":\"snowflake\",\"nullable\":false,\"required\":false},{\"key\":\"voice\",\"label\":\"声\",\"widget\":\"text\",\"nullable\":true,\"required\":false},{\"key\":\"rate\",\"label\":\"速度\",\"widget\":\"int\",\"nullable\":true,\"required\":false}],\"can_add\":false,\"can_remove\":true,\"can_update\":false,\"help\":\"利用者が /voice コマンドで設定した内容です。ここではリセットのみ行えます。\"}]}],\"choices\":{\"channels\":[{\"value\":\"800000000000000001\",\"label\":\"# general\"},{\"value\":\"800000000000000005\",\"label\":\"# 数の ID\"},{\"value\":\"800000000000000003\",\"label\":\"# 雑談\"},{\"value\":\"800000000000000002\",\"label\":\"# <b>\\\"お知らせ\\\" & 'news'</b>\"}],\"tts_voices\":[{\"value\":\"amitaro\",\"label\":\"amitaro\"},{\"value\":\"amitaro/Happy\",\"label\":\"amitaro/Happy\"},{\"value\":\"jvnv-F1-jp\",\"label\":\"jvnv-F1-jp\"},{\"value\":\"jvnv-F1-jp/Angry\",\"label\":\"jvnv-F1-jp/Angry\"},{\"value\":\"jvnv-F1-jp/Sad\",\"label\":\"jvnv-F1-jp/Sad\"}],\"voice_channels\":[{\"value\":\"800000000000000008\",\"label\":\"ステージ前\"},{\"value\":\"800000000000000007\",\"label\":\"ボイス\"}]},\"values\":{\"enabled\":true,\"vc_notify\":false,\"vc_channel_id\":\"800000000000000007\",\"default_voice\":\"Kyoko\",\"default_rate\":250,\"max_length\":100,\"speak_max_length\":300,\"read_name\":false},\"collections\":{\"watch_channels\":[{\"id\":\"800000000000000001\",\"channel_id\":\"800000000000000001\"},{\"id\":\"800000000000000008\",\"channel_id\":\"800000000000000008\"},{\"id\":\"12\",\"channel_id\":\"12\"}],\"dictionary\":[{\"id\":\"ＳＹＣＳ\",\"word\":\"ＳＹＣＳ\",\"reading\":\"しくす\"},{\"id\":\"x\",\"word\":\"x\",\"reading\":\"5\"}],\"user_settings\":[{\"id\":\"333\",\"user_id\":\"333\",\"voice\":\"Otoya\",\"rate\":150}]}}",
       "json": {
        "id": "tts",
        "title": "TTS 読み上げ",
@@ -10054,16 +10060,24 @@
         ],
         "tts_voices": [
          {
-          "value": "Kyoko",
-          "label": "Kyoko"
+          "value": "amitaro",
+          "label": "amitaro"
          },
          {
-          "value": "Otoya",
-          "label": "Otoya"
+          "value": "amitaro/Happy",
+          "label": "amitaro/Happy"
          },
          {
-          "value": 7,
-          "label": 7
+          "value": "jvnv-F1-jp",
+          "label": "jvnv-F1-jp"
+         },
+         {
+          "value": "jvnv-F1-jp/Angry",
+          "label": "jvnv-F1-jp/Angry"
+         },
+         {
+          "value": "jvnv-F1-jp/Sad",
+          "label": "jvnv-F1-jp/Sad"
          }
         ],
         "voice_channels": [
@@ -11778,34 +11792,40 @@
       }
      ],
      "tts_responses": {
-      "GET /api/v1/voices?locale=ja": {
+      "GET /models/info": {
        "json": {
-        "voices": [
-         {
-          "name": "Kyoko"
-         },
-         {
-          "name": "Otoya",
-          "locale": "ja_JP"
-         },
-         {
-          "name": ""
-         },
-         "x",
-         {
-          "id": 1
-         },
-         {
-          "name": 7
+        "0": {
+         "model_path": "model_assets/amitaro/amitaro.safetensors",
+         "style2id": {
+          "Neutral": 0,
+          "Happy": 1
          }
-        ]
+        },
+        "1": {
+         "model_path": "model_assets/jvnv-F1-jp/jvnv-F1-jp_e160_s14000.safetensors",
+         "style2id": {
+          "Sad": 2,
+          "Neutral": 0,
+          "Angry": 1
+         }
+        },
+        "2": {
+         "model_path": "model_assets/no-styles/x.safetensors",
+         "style2id": {}
+        },
+        "x": {
+         "model_path": "model_assets/not-a-number/x.safetensors",
+         "style2id": {
+          "Neutral": 0
+         }
+        }
        }
       }
      },
      "tts": [
       {
        "method": "GET",
-       "path": "/api/v1/voices?locale=ja",
+       "path": "/models/info",
        "authorization": null,
        "content_type": null,
        "body": ""
@@ -11816,7 +11836,7 @@
       "headers": [
        [
         "content-length",
-        "4823"
+        "4973"
        ],
        [
         "content-security-policy",
@@ -11847,7 +11867,7 @@
         "DENY"
        ]
       ],
-      "body": "{\"id\":\"tts\",\"title\":\"TTS 読み上げ\",\"icon\":\"bi-soundwave\",\"group\":\"メディア\",\"path\":\"/admin/settings/tts\",\"kind\":\"schema\",\"client\":null,\"layout\":\"tabs\",\"window\":{\"w\":860,\"h\":700},\"sections\":[{\"title\":\"有効化\",\"fields\":[{\"key\":\"enabled\",\"label\":\"TTS 読み上げを有効にする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false},{\"key\":\"vc_notify\",\"label\":\"VC の参加・退出をアナウンスする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false,\"enabled_when\":\"enabled\"}],\"collections\":[]},{\"title\":\"接続先 VC\",\"fields\":[{\"key\":\"vc_channel_id\",\"label\":\"読み上げを流すボイスチャンネル\",\"widget\":\"voice_channel\",\"nullable\":true,\"required\":false,\"help\":\"未設定の場合は自動参加しません。\",\"enabled_when\":\"enabled\",\"choice_source\":\"voice_channels\"}],\"collections\":[]},{\"title\":\"読み上げ対象チャンネル\",\"fields\":[],\"collections\":[{\"key\":\"watch_channels\",\"label\":\"読み上げ対象\",\"id_key\":\"channel_id\",\"item_label\":\"チャンネル\",\"fields\":[{\"key\":\"channel_id\",\"label\":\"チャンネル\",\"widget\":\"channel\",\"nullable\":false,\"required\":true,\"choice_source\":\"channels\"}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"ここに追加したテキストチャンネルの投稿を読み上げます。\"}]},{\"title\":\"デフォルト声設定\",\"fields\":[{\"key\":\"default_voice\",\"label\":\"声\",\"widget\":\"select\",\"nullable\":false,\"required\":false,\"help\":\"TTS API に接続できないときは声の名前を直接入力できます。\",\"default\":\"Kyoko\",\"free_text\":true,\"choice_source\":\"tts_voices\"},{\"key\":\"default_rate\",\"label\":\"読み上げ速度（語/分）\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"min\":100,\"max\":400,\"default\":200},{\"key\":\"max_length\",\"label\":\"メッセージ字数制限\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"本文の読み上げ上限。超過分は「以下省略」と読まれます。\",\"min\":10,\"max\":500,\"default\":100},{\"key\":\"speak_max_length\",\"label\":\"読み上げ最大文字数\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"「名前。本文」全体の上限です。\",\"min\":10,\"max\":500,\"default\":200},{\"key\":\"read_name\",\"label\":\"発言者名を読み上げる\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":true}],\"collections\":[]},{\"title\":\"読み上げ辞書\",\"fields\":[],\"collections\":[{\"key\":\"dictionary\",\"label\":\"辞書\",\"id_key\":\"word\",\"item_label\":\"単語\",\"fields\":[{\"key\":\"word\",\"label\":\"単語\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":50},{\"key\":\"reading\",\"label\":\"読み\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":100}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"登録した単語は読み上げ時に置き換えられます。\"}]},{\"title\":\"ユーザー個別設定\",\"fields\":[],\"collections\":[{\"key\":\"user_settings\",\"label\":\"個別に声を設定しているユーザー\",\"id_key\":\"user_id\",\"item_label\":\"ユーザー設定\",\"fields\":[{\"key\":\"user_id\",\"label\":\"ユーザーID\",\"widget\":\"snowflake\",\"nullable\":false,\"required\":false},{\"key\":\"voice\",\"label\":\"声\",\"widget\":\"text\",\"nullable\":true,\"required\":false},{\"key\":\"rate\",\"label\":\"速度\",\"widget\":\"int\",\"nullable\":true,\"required\":false}],\"can_add\":false,\"can_remove\":true,\"can_update\":false,\"help\":\"利用者が /voice コマンドで設定した内容です。ここではリセットのみ行えます。\"}]}],\"choices\":{\"channels\":[{\"value\":\"800000000000000001\",\"label\":\"# general\"},{\"value\":\"800000000000000005\",\"label\":\"# 数の ID\"},{\"value\":\"800000000000000003\",\"label\":\"# 雑談\"},{\"value\":\"800000000000000002\",\"label\":\"# <b>\\\"お知らせ\\\" & 'news'</b>\"}],\"tts_voices\":[{\"value\":\"Kyoko\",\"label\":\"Kyoko\"},{\"value\":\"Otoya\",\"label\":\"Otoya\"},{\"value\":7,\"label\":7}],\"voice_channels\":[{\"value\":\"800000000000000008\",\"label\":\"ステージ前\"},{\"value\":\"800000000000000007\",\"label\":\"ボイス\"}]},\"values\":{\"enabled\":false,\"vc_notify\":false,\"vc_channel_id\":null,\"default_voice\":\"Kyoko\",\"default_rate\":200,\"max_length\":100,\"speak_max_length\":200,\"read_name\":true},\"collections\":{\"watch_channels\":[],\"dictionary\":[],\"user_settings\":[]},\"errors\":{\"enabled\":\"dictionary update sequence element #0 has length 1; 2 is required\",\"vc_notify\":\"dictionary update sequence element #0 has length 1; 2 is required\",\"vc_channel_id\":\"dictionary update sequence element #0 has length 1; 2 is required\",\"default_voice\":\"dictionary update sequence element #0 has length 1; 2 is required\",\"read_name\":\"dictionary update sequence element #0 has length 1; 2 is required\",\"watch_channels\":\"dictionary update sequence element #0 has length 1; 2 is required\",\"dictionary\":\"dictionary update sequence element #0 has length 1; 2 is required\",\"user_settings\":\"dictionary update sequence element #0 has length 1; 2 is required\"}}",
+      "body": "{\"id\":\"tts\",\"title\":\"TTS 読み上げ\",\"icon\":\"bi-soundwave\",\"group\":\"メディア\",\"path\":\"/admin/settings/tts\",\"kind\":\"schema\",\"client\":null,\"layout\":\"tabs\",\"window\":{\"w\":860,\"h\":700},\"sections\":[{\"title\":\"有効化\",\"fields\":[{\"key\":\"enabled\",\"label\":\"TTS 読み上げを有効にする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false},{\"key\":\"vc_notify\",\"label\":\"VC の参加・退出をアナウンスする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false,\"enabled_when\":\"enabled\"}],\"collections\":[]},{\"title\":\"接続先 VC\",\"fields\":[{\"key\":\"vc_channel_id\",\"label\":\"読み上げを流すボイスチャンネル\",\"widget\":\"voice_channel\",\"nullable\":true,\"required\":false,\"help\":\"未設定の場合は自動参加しません。\",\"enabled_when\":\"enabled\",\"choice_source\":\"voice_channels\"}],\"collections\":[]},{\"title\":\"読み上げ対象チャンネル\",\"fields\":[],\"collections\":[{\"key\":\"watch_channels\",\"label\":\"読み上げ対象\",\"id_key\":\"channel_id\",\"item_label\":\"チャンネル\",\"fields\":[{\"key\":\"channel_id\",\"label\":\"チャンネル\",\"widget\":\"channel\",\"nullable\":false,\"required\":true,\"choice_source\":\"channels\"}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"ここに追加したテキストチャンネルの投稿を読み上げます。\"}]},{\"title\":\"デフォルト声設定\",\"fields\":[{\"key\":\"default_voice\",\"label\":\"声\",\"widget\":\"select\",\"nullable\":false,\"required\":false,\"help\":\"TTS API に接続できないときは声の名前を直接入力できます。\",\"default\":\"Kyoko\",\"free_text\":true,\"choice_source\":\"tts_voices\"},{\"key\":\"default_rate\",\"label\":\"読み上げ速度（語/分）\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"min\":100,\"max\":400,\"default\":200},{\"key\":\"max_length\",\"label\":\"メッセージ字数制限\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"本文の読み上げ上限。超過分は「以下省略」と読まれます。\",\"min\":10,\"max\":500,\"default\":100},{\"key\":\"speak_max_length\",\"label\":\"読み上げ最大文字数\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"「名前。本文」全体の上限です。\",\"min\":10,\"max\":500,\"default\":200},{\"key\":\"read_name\",\"label\":\"発言者名を読み上げる\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":true}],\"collections\":[]},{\"title\":\"読み上げ辞書\",\"fields\":[],\"collections\":[{\"key\":\"dictionary\",\"label\":\"辞書\",\"id_key\":\"word\",\"item_label\":\"単語\",\"fields\":[{\"key\":\"word\",\"label\":\"単語\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":50},{\"key\":\"reading\",\"label\":\"読み\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":100}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"登録した単語は読み上げ時に置き換えられます。\"}]},{\"title\":\"ユーザー個別設定\",\"fields\":[],\"collections\":[{\"key\":\"user_settings\",\"label\":\"個別に声を設定しているユーザー\",\"id_key\":\"user_id\",\"item_label\":\"ユーザー設定\",\"fields\":[{\"key\":\"user_id\",\"label\":\"ユーザーID\",\"widget\":\"snowflake\",\"nullable\":false,\"required\":false},{\"key\":\"voice\",\"label\":\"声\",\"widget\":\"text\",\"nullable\":true,\"required\":false},{\"key\":\"rate\",\"label\":\"速度\",\"widget\":\"int\",\"nullable\":true,\"required\":false}],\"can_add\":false,\"can_remove\":true,\"can_update\":false,\"help\":\"利用者が /voice コマンドで設定した内容です。ここではリセットのみ行えます。\"}]}],\"choices\":{\"channels\":[{\"value\":\"800000000000000001\",\"label\":\"# general\"},{\"value\":\"800000000000000005\",\"label\":\"# 数の ID\"},{\"value\":\"800000000000000003\",\"label\":\"# 雑談\"},{\"value\":\"800000000000000002\",\"label\":\"# <b>\\\"お知らせ\\\" & 'news'</b>\"}],\"tts_voices\":[{\"value\":\"amitaro\",\"label\":\"amitaro\"},{\"value\":\"amitaro/Happy\",\"label\":\"amitaro/Happy\"},{\"value\":\"jvnv-F1-jp\",\"label\":\"jvnv-F1-jp\"},{\"value\":\"jvnv-F1-jp/Angry\",\"label\":\"jvnv-F1-jp/Angry\"},{\"value\":\"jvnv-F1-jp/Sad\",\"label\":\"jvnv-F1-jp/Sad\"}],\"voice_channels\":[{\"value\":\"800000000000000008\",\"label\":\"ステージ前\"},{\"value\":\"800000000000000007\",\"label\":\"ボイス\"}]},\"values\":{\"enabled\":false,\"vc_notify\":false,\"vc_channel_id\":null,\"default_voice\":\"Kyoko\",\"default_rate\":200,\"max_length\":100,\"speak_max_length\":200,\"read_name\":true},\"collections\":{\"watch_channels\":[],\"dictionary\":[],\"user_settings\":[]},\"errors\":{\"enabled\":\"dictionary update sequence element #0 has length 1; 2 is required\",\"vc_notify\":\"dictionary update sequence element #0 has length 1; 2 is required\",\"vc_channel_id\":\"dictionary update sequence element #0 has length 1; 2 is required\",\"default_voice\":\"dictionary update sequence element #0 has length 1; 2 is required\",\"read_name\":\"dictionary update sequence element #0 has length 1; 2 is required\",\"watch_channels\":\"dictionary update sequence element #0 has length 1; 2 is required\",\"dictionary\":\"dictionary update sequence element #0 has length 1; 2 is required\",\"user_settings\":\"dictionary update sequence element #0 has length 1; 2 is required\"}}",
       "json": {
        "id": "tts",
        "title": "TTS 読み上げ",
@@ -12079,16 +12099,24 @@
         ],
         "tts_voices": [
          {
-          "value": "Kyoko",
-          "label": "Kyoko"
+          "value": "amitaro",
+          "label": "amitaro"
          },
          {
-          "value": "Otoya",
-          "label": "Otoya"
+          "value": "amitaro/Happy",
+          "label": "amitaro/Happy"
          },
          {
-          "value": 7,
-          "label": 7
+          "value": "jvnv-F1-jp",
+          "label": "jvnv-F1-jp"
+         },
+         {
+          "value": "jvnv-F1-jp/Angry",
+          "label": "jvnv-F1-jp/Angry"
+         },
+         {
+          "value": "jvnv-F1-jp/Sad",
+          "label": "jvnv-F1-jp/Sad"
          }
         ],
         "voice_channels": [
@@ -12290,34 +12318,40 @@
       }
      ],
      "tts_responses": {
-      "GET /api/v1/voices?locale=ja": {
+      "GET /models/info": {
        "json": {
-        "voices": [
-         {
-          "name": "Kyoko"
-         },
-         {
-          "name": "Otoya",
-          "locale": "ja_JP"
-         },
-         {
-          "name": ""
-         },
-         "x",
-         {
-          "id": 1
-         },
-         {
-          "name": 7
+        "0": {
+         "model_path": "model_assets/amitaro/amitaro.safetensors",
+         "style2id": {
+          "Neutral": 0,
+          "Happy": 1
          }
-        ]
+        },
+        "1": {
+         "model_path": "model_assets/jvnv-F1-jp/jvnv-F1-jp_e160_s14000.safetensors",
+         "style2id": {
+          "Sad": 2,
+          "Neutral": 0,
+          "Angry": 1
+         }
+        },
+        "2": {
+         "model_path": "model_assets/no-styles/x.safetensors",
+         "style2id": {}
+        },
+        "x": {
+         "model_path": "model_assets/not-a-number/x.safetensors",
+         "style2id": {
+          "Neutral": 0
+         }
+        }
        }
       }
      },
      "tts": [
       {
        "method": "GET",
-       "path": "/api/v1/voices?locale=ja",
+       "path": "/models/info",
        "authorization": null,
        "content_type": null,
        "body": ""
@@ -12328,7 +12362,7 @@
       "headers": [
        [
         "content-length",
-        "4156"
+        "4306"
        ],
        [
         "content-security-policy",
@@ -12359,7 +12393,7 @@
         "DENY"
        ]
       ],
-      "body": "{\"id\":\"tts\",\"title\":\"TTS 読み上げ\",\"icon\":\"bi-soundwave\",\"group\":\"メディア\",\"path\":\"/admin/settings/tts\",\"kind\":\"schema\",\"client\":null,\"layout\":\"tabs\",\"window\":{\"w\":860,\"h\":700},\"sections\":[{\"title\":\"有効化\",\"fields\":[{\"key\":\"enabled\",\"label\":\"TTS 読み上げを有効にする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false},{\"key\":\"vc_notify\",\"label\":\"VC の参加・退出をアナウンスする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false,\"enabled_when\":\"enabled\"}],\"collections\":[]},{\"title\":\"接続先 VC\",\"fields\":[{\"key\":\"vc_channel_id\",\"label\":\"読み上げを流すボイスチャンネル\",\"widget\":\"voice_channel\",\"nullable\":true,\"required\":false,\"help\":\"未設定の場合は自動参加しません。\",\"enabled_when\":\"enabled\",\"choice_source\":\"voice_channels\"}],\"collections\":[]},{\"title\":\"読み上げ対象チャンネル\",\"fields\":[],\"collections\":[{\"key\":\"watch_channels\",\"label\":\"読み上げ対象\",\"id_key\":\"channel_id\",\"item_label\":\"チャンネル\",\"fields\":[{\"key\":\"channel_id\",\"label\":\"チャンネル\",\"widget\":\"channel\",\"nullable\":false,\"required\":true,\"choice_source\":\"channels\"}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"ここに追加したテキストチャンネルの投稿を読み上げます。\"}]},{\"title\":\"デフォルト声設定\",\"fields\":[{\"key\":\"default_voice\",\"label\":\"声\",\"widget\":\"select\",\"nullable\":false,\"required\":false,\"help\":\"TTS API に接続できないときは声の名前を直接入力できます。\",\"default\":\"Kyoko\",\"free_text\":true,\"choice_source\":\"tts_voices\"},{\"key\":\"default_rate\",\"label\":\"読み上げ速度（語/分）\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"min\":100,\"max\":400,\"default\":200},{\"key\":\"max_length\",\"label\":\"メッセージ字数制限\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"本文の読み上げ上限。超過分は「以下省略」と読まれます。\",\"min\":10,\"max\":500,\"default\":100},{\"key\":\"speak_max_length\",\"label\":\"読み上げ最大文字数\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"「名前。本文」全体の上限です。\",\"min\":10,\"max\":500,\"default\":200},{\"key\":\"read_name\",\"label\":\"発言者名を読み上げる\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":true}],\"collections\":[]},{\"title\":\"読み上げ辞書\",\"fields\":[],\"collections\":[{\"key\":\"dictionary\",\"label\":\"辞書\",\"id_key\":\"word\",\"item_label\":\"単語\",\"fields\":[{\"key\":\"word\",\"label\":\"単語\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":50},{\"key\":\"reading\",\"label\":\"読み\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":100}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"登録した単語は読み上げ時に置き換えられます。\"}]},{\"title\":\"ユーザー個別設定\",\"fields\":[],\"collections\":[{\"key\":\"user_settings\",\"label\":\"個別に声を設定しているユーザー\",\"id_key\":\"user_id\",\"item_label\":\"ユーザー設定\",\"fields\":[{\"key\":\"user_id\",\"label\":\"ユーザーID\",\"widget\":\"snowflake\",\"nullable\":false,\"required\":false},{\"key\":\"voice\",\"label\":\"声\",\"widget\":\"text\",\"nullable\":true,\"required\":false},{\"key\":\"rate\",\"label\":\"速度\",\"widget\":\"int\",\"nullable\":true,\"required\":false}],\"can_add\":false,\"can_remove\":true,\"can_update\":false,\"help\":\"利用者が /voice コマンドで設定した内容です。ここではリセットのみ行えます。\"}]}],\"choices\":{\"channels\":[{\"value\":\"800000000000000001\",\"label\":\"# general\"},{\"value\":\"800000000000000005\",\"label\":\"# 数の ID\"},{\"value\":\"800000000000000003\",\"label\":\"# 雑談\"},{\"value\":\"800000000000000002\",\"label\":\"# <b>\\\"お知らせ\\\" & 'news'</b>\"}],\"tts_voices\":[{\"value\":\"Kyoko\",\"label\":\"Kyoko\"},{\"value\":\"Otoya\",\"label\":\"Otoya\"},{\"value\":7,\"label\":7}],\"voice_channels\":[{\"value\":\"800000000000000008\",\"label\":\"ステージ前\"},{\"value\":\"800000000000000007\",\"label\":\"ボイス\"}]},\"values\":{\"enabled\":false,\"vc_notify\":false,\"vc_channel_id\":null,\"default_voice\":\"Kyoko\",\"default_rate\":200,\"max_length\":100,\"speak_max_length\":200,\"read_name\":true},\"collections\":{\"watch_channels\":[],\"dictionary\":[],\"user_settings\":[]}}",
+      "body": "{\"id\":\"tts\",\"title\":\"TTS 読み上げ\",\"icon\":\"bi-soundwave\",\"group\":\"メディア\",\"path\":\"/admin/settings/tts\",\"kind\":\"schema\",\"client\":null,\"layout\":\"tabs\",\"window\":{\"w\":860,\"h\":700},\"sections\":[{\"title\":\"有効化\",\"fields\":[{\"key\":\"enabled\",\"label\":\"TTS 読み上げを有効にする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false},{\"key\":\"vc_notify\",\"label\":\"VC の参加・退出をアナウンスする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false,\"enabled_when\":\"enabled\"}],\"collections\":[]},{\"title\":\"接続先 VC\",\"fields\":[{\"key\":\"vc_channel_id\",\"label\":\"読み上げを流すボイスチャンネル\",\"widget\":\"voice_channel\",\"nullable\":true,\"required\":false,\"help\":\"未設定の場合は自動参加しません。\",\"enabled_when\":\"enabled\",\"choice_source\":\"voice_channels\"}],\"collections\":[]},{\"title\":\"読み上げ対象チャンネル\",\"fields\":[],\"collections\":[{\"key\":\"watch_channels\",\"label\":\"読み上げ対象\",\"id_key\":\"channel_id\",\"item_label\":\"チャンネル\",\"fields\":[{\"key\":\"channel_id\",\"label\":\"チャンネル\",\"widget\":\"channel\",\"nullable\":false,\"required\":true,\"choice_source\":\"channels\"}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"ここに追加したテキストチャンネルの投稿を読み上げます。\"}]},{\"title\":\"デフォルト声設定\",\"fields\":[{\"key\":\"default_voice\",\"label\":\"声\",\"widget\":\"select\",\"nullable\":false,\"required\":false,\"help\":\"TTS API に接続できないときは声の名前を直接入力できます。\",\"default\":\"Kyoko\",\"free_text\":true,\"choice_source\":\"tts_voices\"},{\"key\":\"default_rate\",\"label\":\"読み上げ速度（語/分）\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"min\":100,\"max\":400,\"default\":200},{\"key\":\"max_length\",\"label\":\"メッセージ字数制限\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"本文の読み上げ上限。超過分は「以下省略」と読まれます。\",\"min\":10,\"max\":500,\"default\":100},{\"key\":\"speak_max_length\",\"label\":\"読み上げ最大文字数\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"「名前。本文」全体の上限です。\",\"min\":10,\"max\":500,\"default\":200},{\"key\":\"read_name\",\"label\":\"発言者名を読み上げる\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":true}],\"collections\":[]},{\"title\":\"読み上げ辞書\",\"fields\":[],\"collections\":[{\"key\":\"dictionary\",\"label\":\"辞書\",\"id_key\":\"word\",\"item_label\":\"単語\",\"fields\":[{\"key\":\"word\",\"label\":\"単語\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":50},{\"key\":\"reading\",\"label\":\"読み\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":100}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"登録した単語は読み上げ時に置き換えられます。\"}]},{\"title\":\"ユーザー個別設定\",\"fields\":[],\"collections\":[{\"key\":\"user_settings\",\"label\":\"個別に声を設定しているユーザー\",\"id_key\":\"user_id\",\"item_label\":\"ユーザー設定\",\"fields\":[{\"key\":\"user_id\",\"label\":\"ユーザーID\",\"widget\":\"snowflake\",\"nullable\":false,\"required\":false},{\"key\":\"voice\",\"label\":\"声\",\"widget\":\"text\",\"nullable\":true,\"required\":false},{\"key\":\"rate\",\"label\":\"速度\",\"widget\":\"int\",\"nullable\":true,\"required\":false}],\"can_add\":false,\"can_remove\":true,\"can_update\":false,\"help\":\"利用者が /voice コマンドで設定した内容です。ここではリセットのみ行えます。\"}]}],\"choices\":{\"channels\":[{\"value\":\"800000000000000001\",\"label\":\"# general\"},{\"value\":\"800000000000000005\",\"label\":\"# 数の ID\"},{\"value\":\"800000000000000003\",\"label\":\"# 雑談\"},{\"value\":\"800000000000000002\",\"label\":\"# <b>\\\"お知らせ\\\" & 'news'</b>\"}],\"tts_voices\":[{\"value\":\"amitaro\",\"label\":\"amitaro\"},{\"value\":\"amitaro/Happy\",\"label\":\"amitaro/Happy\"},{\"value\":\"jvnv-F1-jp\",\"label\":\"jvnv-F1-jp\"},{\"value\":\"jvnv-F1-jp/Angry\",\"label\":\"jvnv-F1-jp/Angry\"},{\"value\":\"jvnv-F1-jp/Sad\",\"label\":\"jvnv-F1-jp/Sad\"}],\"voice_channels\":[{\"value\":\"800000000000000008\",\"label\":\"ステージ前\"},{\"value\":\"800000000000000007\",\"label\":\"ボイス\"}]},\"values\":{\"enabled\":false,\"vc_notify\":false,\"vc_channel_id\":null,\"default_voice\":\"Kyoko\",\"default_rate\":200,\"max_length\":100,\"speak_max_length\":200,\"read_name\":true},\"collections\":{\"watch_channels\":[],\"dictionary\":[],\"user_settings\":[]}}",
       "json": {
        "id": "tts",
        "title": "TTS 読み上げ",
@@ -12591,16 +12625,24 @@
         ],
         "tts_voices": [
          {
-          "value": "Kyoko",
-          "label": "Kyoko"
+          "value": "amitaro",
+          "label": "amitaro"
          },
          {
-          "value": "Otoya",
-          "label": "Otoya"
+          "value": "amitaro/Happy",
+          "label": "amitaro/Happy"
          },
          {
-          "value": 7,
-          "label": 7
+          "value": "jvnv-F1-jp",
+          "label": "jvnv-F1-jp"
+         },
+         {
+          "value": "jvnv-F1-jp/Angry",
+          "label": "jvnv-F1-jp/Angry"
+         },
+         {
+          "value": "jvnv-F1-jp/Sad",
+          "label": "jvnv-F1-jp/Sad"
          }
         ],
         "voice_channels": [
@@ -15009,34 +15051,40 @@
       }
      ],
      "tts_responses": {
-      "GET /api/v1/voices?locale=ja": {
+      "GET /models/info": {
        "json": {
-        "voices": [
-         {
-          "name": "Kyoko"
-         },
-         {
-          "name": "Otoya",
-          "locale": "ja_JP"
-         },
-         {
-          "name": ""
-         },
-         "x",
-         {
-          "id": 1
-         },
-         {
-          "name": 7
+        "0": {
+         "model_path": "model_assets/amitaro/amitaro.safetensors",
+         "style2id": {
+          "Neutral": 0,
+          "Happy": 1
          }
-        ]
+        },
+        "1": {
+         "model_path": "model_assets/jvnv-F1-jp/jvnv-F1-jp_e160_s14000.safetensors",
+         "style2id": {
+          "Sad": 2,
+          "Neutral": 0,
+          "Angry": 1
+         }
+        },
+        "2": {
+         "model_path": "model_assets/no-styles/x.safetensors",
+         "style2id": {}
+        },
+        "x": {
+         "model_path": "model_assets/not-a-number/x.safetensors",
+         "style2id": {
+          "Neutral": 0
+         }
+        }
        }
       }
      },
      "tts": [
       {
        "method": "GET",
-       "path": "/api/v1/voices?locale=ja",
+       "path": "/models/info",
        "authorization": null,
        "content_type": null,
        "body": ""
@@ -15047,7 +15095,7 @@
       "headers": [
        [
         "content-length",
-        "4481"
+        "4631"
        ],
        [
         "content-security-policy",
@@ -15078,7 +15126,7 @@
         "DENY"
        ]
       ],
-      "body": "{\"id\":\"tts\",\"title\":\"TTS 読み上げ\",\"icon\":\"bi-soundwave\",\"group\":\"メディア\",\"path\":\"/admin/settings/tts\",\"kind\":\"schema\",\"client\":null,\"layout\":\"tabs\",\"window\":{\"w\":860,\"h\":700},\"sections\":[{\"title\":\"有効化\",\"fields\":[{\"key\":\"enabled\",\"label\":\"TTS 読み上げを有効にする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false},{\"key\":\"vc_notify\",\"label\":\"VC の参加・退出をアナウンスする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false,\"enabled_when\":\"enabled\"}],\"collections\":[]},{\"title\":\"接続先 VC\",\"fields\":[{\"key\":\"vc_channel_id\",\"label\":\"読み上げを流すボイスチャンネル\",\"widget\":\"voice_channel\",\"nullable\":true,\"required\":false,\"help\":\"未設定の場合は自動参加しません。\",\"enabled_when\":\"enabled\",\"choice_source\":\"voice_channels\"}],\"collections\":[]},{\"title\":\"読み上げ対象チャンネル\",\"fields\":[],\"collections\":[{\"key\":\"watch_channels\",\"label\":\"読み上げ対象\",\"id_key\":\"channel_id\",\"item_label\":\"チャンネル\",\"fields\":[{\"key\":\"channel_id\",\"label\":\"チャンネル\",\"widget\":\"channel\",\"nullable\":false,\"required\":true,\"choice_source\":\"channels\"}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"ここに追加したテキストチャンネルの投稿を読み上げます。\"}]},{\"title\":\"デフォルト声設定\",\"fields\":[{\"key\":\"default_voice\",\"label\":\"声\",\"widget\":\"select\",\"nullable\":false,\"required\":false,\"help\":\"TTS API に接続できないときは声の名前を直接入力できます。\",\"default\":\"Kyoko\",\"free_text\":true,\"choice_source\":\"tts_voices\"},{\"key\":\"default_rate\",\"label\":\"読み上げ速度（語/分）\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"min\":100,\"max\":400,\"default\":200},{\"key\":\"max_length\",\"label\":\"メッセージ字数制限\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"本文の読み上げ上限。超過分は「以下省略」と読まれます。\",\"min\":10,\"max\":500,\"default\":100},{\"key\":\"speak_max_length\",\"label\":\"読み上げ最大文字数\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"「名前。本文」全体の上限です。\",\"min\":10,\"max\":500,\"default\":200},{\"key\":\"read_name\",\"label\":\"発言者名を読み上げる\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":true}],\"collections\":[]},{\"title\":\"読み上げ辞書\",\"fields\":[],\"collections\":[{\"key\":\"dictionary\",\"label\":\"辞書\",\"id_key\":\"word\",\"item_label\":\"単語\",\"fields\":[{\"key\":\"word\",\"label\":\"単語\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":50},{\"key\":\"reading\",\"label\":\"読み\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":100}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"登録した単語は読み上げ時に置き換えられます。\"}]},{\"title\":\"ユーザー個別設定\",\"fields\":[],\"collections\":[{\"key\":\"user_settings\",\"label\":\"個別に声を設定しているユーザー\",\"id_key\":\"user_id\",\"item_label\":\"ユーザー設定\",\"fields\":[{\"key\":\"user_id\",\"label\":\"ユーザーID\",\"widget\":\"snowflake\",\"nullable\":false,\"required\":false},{\"key\":\"voice\",\"label\":\"声\",\"widget\":\"text\",\"nullable\":true,\"required\":false},{\"key\":\"rate\",\"label\":\"速度\",\"widget\":\"int\",\"nullable\":true,\"required\":false}],\"can_add\":false,\"can_remove\":true,\"can_update\":false,\"help\":\"利用者が /voice コマンドで設定した内容です。ここではリセットのみ行えます。\"}]}],\"choices\":{\"channels\":[{\"value\":\"800000000000000001\",\"label\":\"# general\"},{\"value\":\"800000000000000005\",\"label\":\"# 数の ID\"},{\"value\":\"800000000000000003\",\"label\":\"# 雑談\"},{\"value\":\"800000000000000002\",\"label\":\"# <b>\\\"お知らせ\\\" & 'news'</b>\"}],\"tts_voices\":[{\"value\":\"Kyoko\",\"label\":\"Kyoko\"},{\"value\":\"Otoya\",\"label\":\"Otoya\"},{\"value\":7,\"label\":7}],\"voice_channels\":[{\"value\":\"800000000000000008\",\"label\":\"ステージ前\"},{\"value\":\"800000000000000007\",\"label\":\"ボイス\"}]},\"values\":{\"enabled\":true,\"vc_notify\":false,\"vc_channel_id\":\"800000000000000007\",\"default_voice\":\"Kyoko\",\"default_rate\":250,\"max_length\":100,\"speak_max_length\":300,\"read_name\":false},\"collections\":{\"watch_channels\":[{\"id\":\"800000000000000001\",\"channel_id\":\"800000000000000001\"},{\"id\":\"800000000000000008\",\"channel_id\":\"800000000000000008\"},{\"id\":\"12\",\"channel_id\":\"12\"}],\"dictionary\":[{\"id\":\"ＳＹＣＳ\",\"word\":\"ＳＹＣＳ\",\"reading\":\"しくす\"},{\"id\":\"x\",\"word\":\"x\",\"reading\":\"5\"}],\"user_settings\":[{\"id\":\"333\",\"user_id\":\"333\",\"voice\":\"Otoya\",\"rate\":150}]}}",
+      "body": "{\"id\":\"tts\",\"title\":\"TTS 読み上げ\",\"icon\":\"bi-soundwave\",\"group\":\"メディア\",\"path\":\"/admin/settings/tts\",\"kind\":\"schema\",\"client\":null,\"layout\":\"tabs\",\"window\":{\"w\":860,\"h\":700},\"sections\":[{\"title\":\"有効化\",\"fields\":[{\"key\":\"enabled\",\"label\":\"TTS 読み上げを有効にする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false},{\"key\":\"vc_notify\",\"label\":\"VC の参加・退出をアナウンスする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false,\"enabled_when\":\"enabled\"}],\"collections\":[]},{\"title\":\"接続先 VC\",\"fields\":[{\"key\":\"vc_channel_id\",\"label\":\"読み上げを流すボイスチャンネル\",\"widget\":\"voice_channel\",\"nullable\":true,\"required\":false,\"help\":\"未設定の場合は自動参加しません。\",\"enabled_when\":\"enabled\",\"choice_source\":\"voice_channels\"}],\"collections\":[]},{\"title\":\"読み上げ対象チャンネル\",\"fields\":[],\"collections\":[{\"key\":\"watch_channels\",\"label\":\"読み上げ対象\",\"id_key\":\"channel_id\",\"item_label\":\"チャンネル\",\"fields\":[{\"key\":\"channel_id\",\"label\":\"チャンネル\",\"widget\":\"channel\",\"nullable\":false,\"required\":true,\"choice_source\":\"channels\"}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"ここに追加したテキストチャンネルの投稿を読み上げます。\"}]},{\"title\":\"デフォルト声設定\",\"fields\":[{\"key\":\"default_voice\",\"label\":\"声\",\"widget\":\"select\",\"nullable\":false,\"required\":false,\"help\":\"TTS API に接続できないときは声の名前を直接入力できます。\",\"default\":\"Kyoko\",\"free_text\":true,\"choice_source\":\"tts_voices\"},{\"key\":\"default_rate\",\"label\":\"読み上げ速度（語/分）\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"min\":100,\"max\":400,\"default\":200},{\"key\":\"max_length\",\"label\":\"メッセージ字数制限\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"本文の読み上げ上限。超過分は「以下省略」と読まれます。\",\"min\":10,\"max\":500,\"default\":100},{\"key\":\"speak_max_length\",\"label\":\"読み上げ最大文字数\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"「名前。本文」全体の上限です。\",\"min\":10,\"max\":500,\"default\":200},{\"key\":\"read_name\",\"label\":\"発言者名を読み上げる\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":true}],\"collections\":[]},{\"title\":\"読み上げ辞書\",\"fields\":[],\"collections\":[{\"key\":\"dictionary\",\"label\":\"辞書\",\"id_key\":\"word\",\"item_label\":\"単語\",\"fields\":[{\"key\":\"word\",\"label\":\"単語\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":50},{\"key\":\"reading\",\"label\":\"読み\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":100}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"登録した単語は読み上げ時に置き換えられます。\"}]},{\"title\":\"ユーザー個別設定\",\"fields\":[],\"collections\":[{\"key\":\"user_settings\",\"label\":\"個別に声を設定しているユーザー\",\"id_key\":\"user_id\",\"item_label\":\"ユーザー設定\",\"fields\":[{\"key\":\"user_id\",\"label\":\"ユーザーID\",\"widget\":\"snowflake\",\"nullable\":false,\"required\":false},{\"key\":\"voice\",\"label\":\"声\",\"widget\":\"text\",\"nullable\":true,\"required\":false},{\"key\":\"rate\",\"label\":\"速度\",\"widget\":\"int\",\"nullable\":true,\"required\":false}],\"can_add\":false,\"can_remove\":true,\"can_update\":false,\"help\":\"利用者が /voice コマンドで設定した内容です。ここではリセットのみ行えます。\"}]}],\"choices\":{\"channels\":[{\"value\":\"800000000000000001\",\"label\":\"# general\"},{\"value\":\"800000000000000005\",\"label\":\"# 数の ID\"},{\"value\":\"800000000000000003\",\"label\":\"# 雑談\"},{\"value\":\"800000000000000002\",\"label\":\"# <b>\\\"お知らせ\\\" & 'news'</b>\"}],\"tts_voices\":[{\"value\":\"amitaro\",\"label\":\"amitaro\"},{\"value\":\"amitaro/Happy\",\"label\":\"amitaro/Happy\"},{\"value\":\"jvnv-F1-jp\",\"label\":\"jvnv-F1-jp\"},{\"value\":\"jvnv-F1-jp/Angry\",\"label\":\"jvnv-F1-jp/Angry\"},{\"value\":\"jvnv-F1-jp/Sad\",\"label\":\"jvnv-F1-jp/Sad\"}],\"voice_channels\":[{\"value\":\"800000000000000008\",\"label\":\"ステージ前\"},{\"value\":\"800000000000000007\",\"label\":\"ボイス\"}]},\"values\":{\"enabled\":true,\"vc_notify\":false,\"vc_channel_id\":\"800000000000000007\",\"default_voice\":\"Kyoko\",\"default_rate\":250,\"max_length\":100,\"speak_max_length\":300,\"read_name\":false},\"collections\":{\"watch_channels\":[{\"id\":\"800000000000000001\",\"channel_id\":\"800000000000000001\"},{\"id\":\"800000000000000008\",\"channel_id\":\"800000000000000008\"},{\"id\":\"12\",\"channel_id\":\"12\"}],\"dictionary\":[{\"id\":\"ＳＹＣＳ\",\"word\":\"ＳＹＣＳ\",\"reading\":\"しくす\"},{\"id\":\"x\",\"word\":\"x\",\"reading\":\"5\"}],\"user_settings\":[{\"id\":\"333\",\"user_id\":\"333\",\"voice\":\"Otoya\",\"rate\":150}]}}",
       "json": {
        "id": "tts",
        "title": "TTS 読み上げ",
@@ -15310,16 +15358,24 @@
         ],
         "tts_voices": [
          {
-          "value": "Kyoko",
-          "label": "Kyoko"
+          "value": "amitaro",
+          "label": "amitaro"
          },
          {
-          "value": "Otoya",
-          "label": "Otoya"
+          "value": "amitaro/Happy",
+          "label": "amitaro/Happy"
          },
          {
-          "value": 7,
-          "label": 7
+          "value": "jvnv-F1-jp",
+          "label": "jvnv-F1-jp"
+         },
+         {
+          "value": "jvnv-F1-jp/Angry",
+          "label": "jvnv-F1-jp/Angry"
+         },
+         {
+          "value": "jvnv-F1-jp/Sad",
+          "label": "jvnv-F1-jp/Sad"
          }
         ],
         "voice_channels": [
@@ -15506,34 +15562,40 @@
      },
      "discord": [],
      "tts_responses": {
-      "GET /api/v1/voices?locale=ja": {
+      "GET /models/info": {
        "json": {
-        "voices": [
-         {
-          "name": "Kyoko"
-         },
-         {
-          "name": "Otoya",
-          "locale": "ja_JP"
-         },
-         {
-          "name": ""
-         },
-         "x",
-         {
-          "id": 1
-         },
-         {
-          "name": 7
+        "0": {
+         "model_path": "model_assets/amitaro/amitaro.safetensors",
+         "style2id": {
+          "Neutral": 0,
+          "Happy": 1
          }
-        ]
+        },
+        "1": {
+         "model_path": "model_assets/jvnv-F1-jp/jvnv-F1-jp_e160_s14000.safetensors",
+         "style2id": {
+          "Sad": 2,
+          "Neutral": 0,
+          "Angry": 1
+         }
+        },
+        "2": {
+         "model_path": "model_assets/no-styles/x.safetensors",
+         "style2id": {}
+        },
+        "x": {
+         "model_path": "model_assets/not-a-number/x.safetensors",
+         "style2id": {
+          "Neutral": 0
+         }
+        }
        }
       }
      },
      "tts": [
       {
        "method": "GET",
-       "path": "/api/v1/voices?locale=ja",
+       "path": "/models/info",
        "authorization": null,
        "content_type": null,
        "body": ""
@@ -15544,7 +15606,7 @@
       "headers": [
        [
         "content-length",
-        "4481"
+        "4631"
        ],
        [
         "content-security-policy",
@@ -15575,7 +15637,7 @@
         "DENY"
        ]
       ],
-      "body": "{\"id\":\"tts\",\"title\":\"TTS 読み上げ\",\"icon\":\"bi-soundwave\",\"group\":\"メディア\",\"path\":\"/admin/settings/tts\",\"kind\":\"schema\",\"client\":null,\"layout\":\"tabs\",\"window\":{\"w\":860,\"h\":700},\"sections\":[{\"title\":\"有効化\",\"fields\":[{\"key\":\"enabled\",\"label\":\"TTS 読み上げを有効にする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false},{\"key\":\"vc_notify\",\"label\":\"VC の参加・退出をアナウンスする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false,\"enabled_when\":\"enabled\"}],\"collections\":[]},{\"title\":\"接続先 VC\",\"fields\":[{\"key\":\"vc_channel_id\",\"label\":\"読み上げを流すボイスチャンネル\",\"widget\":\"voice_channel\",\"nullable\":true,\"required\":false,\"help\":\"未設定の場合は自動参加しません。\",\"enabled_when\":\"enabled\",\"choice_source\":\"voice_channels\"}],\"collections\":[]},{\"title\":\"読み上げ対象チャンネル\",\"fields\":[],\"collections\":[{\"key\":\"watch_channels\",\"label\":\"読み上げ対象\",\"id_key\":\"channel_id\",\"item_label\":\"チャンネル\",\"fields\":[{\"key\":\"channel_id\",\"label\":\"チャンネル\",\"widget\":\"channel\",\"nullable\":false,\"required\":true,\"choice_source\":\"channels\"}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"ここに追加したテキストチャンネルの投稿を読み上げます。\"}]},{\"title\":\"デフォルト声設定\",\"fields\":[{\"key\":\"default_voice\",\"label\":\"声\",\"widget\":\"select\",\"nullable\":false,\"required\":false,\"help\":\"TTS API に接続できないときは声の名前を直接入力できます。\",\"default\":\"Kyoko\",\"free_text\":true,\"choice_source\":\"tts_voices\"},{\"key\":\"default_rate\",\"label\":\"読み上げ速度（語/分）\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"min\":100,\"max\":400,\"default\":200},{\"key\":\"max_length\",\"label\":\"メッセージ字数制限\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"本文の読み上げ上限。超過分は「以下省略」と読まれます。\",\"min\":10,\"max\":500,\"default\":100},{\"key\":\"speak_max_length\",\"label\":\"読み上げ最大文字数\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"「名前。本文」全体の上限です。\",\"min\":10,\"max\":500,\"default\":200},{\"key\":\"read_name\",\"label\":\"発言者名を読み上げる\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":true}],\"collections\":[]},{\"title\":\"読み上げ辞書\",\"fields\":[],\"collections\":[{\"key\":\"dictionary\",\"label\":\"辞書\",\"id_key\":\"word\",\"item_label\":\"単語\",\"fields\":[{\"key\":\"word\",\"label\":\"単語\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":50},{\"key\":\"reading\",\"label\":\"読み\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":100}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"登録した単語は読み上げ時に置き換えられます。\"}]},{\"title\":\"ユーザー個別設定\",\"fields\":[],\"collections\":[{\"key\":\"user_settings\",\"label\":\"個別に声を設定しているユーザー\",\"id_key\":\"user_id\",\"item_label\":\"ユーザー設定\",\"fields\":[{\"key\":\"user_id\",\"label\":\"ユーザーID\",\"widget\":\"snowflake\",\"nullable\":false,\"required\":false},{\"key\":\"voice\",\"label\":\"声\",\"widget\":\"text\",\"nullable\":true,\"required\":false},{\"key\":\"rate\",\"label\":\"速度\",\"widget\":\"int\",\"nullable\":true,\"required\":false}],\"can_add\":false,\"can_remove\":true,\"can_update\":false,\"help\":\"利用者が /voice コマンドで設定した内容です。ここではリセットのみ行えます。\"}]}],\"choices\":{\"channels\":[{\"value\":\"800000000000000001\",\"label\":\"# general\"},{\"value\":\"800000000000000005\",\"label\":\"# 数の ID\"},{\"value\":\"800000000000000003\",\"label\":\"# 雑談\"},{\"value\":\"800000000000000002\",\"label\":\"# <b>\\\"お知らせ\\\" & 'news'</b>\"}],\"tts_voices\":[{\"value\":\"Kyoko\",\"label\":\"Kyoko\"},{\"value\":\"Otoya\",\"label\":\"Otoya\"},{\"value\":7,\"label\":7}],\"voice_channels\":[{\"value\":\"800000000000000008\",\"label\":\"ステージ前\"},{\"value\":\"800000000000000007\",\"label\":\"ボイス\"}]},\"values\":{\"enabled\":true,\"vc_notify\":false,\"vc_channel_id\":\"800000000000000007\",\"default_voice\":\"Kyoko\",\"default_rate\":250,\"max_length\":100,\"speak_max_length\":300,\"read_name\":false},\"collections\":{\"watch_channels\":[{\"id\":\"800000000000000001\",\"channel_id\":\"800000000000000001\"},{\"id\":\"800000000000000008\",\"channel_id\":\"800000000000000008\"},{\"id\":\"12\",\"channel_id\":\"12\"}],\"dictionary\":[{\"id\":\"ＳＹＣＳ\",\"word\":\"ＳＹＣＳ\",\"reading\":\"しくす\"},{\"id\":\"x\",\"word\":\"x\",\"reading\":\"5\"}],\"user_settings\":[{\"id\":\"333\",\"user_id\":\"333\",\"voice\":\"Otoya\",\"rate\":150}]}}",
+      "body": "{\"id\":\"tts\",\"title\":\"TTS 読み上げ\",\"icon\":\"bi-soundwave\",\"group\":\"メディア\",\"path\":\"/admin/settings/tts\",\"kind\":\"schema\",\"client\":null,\"layout\":\"tabs\",\"window\":{\"w\":860,\"h\":700},\"sections\":[{\"title\":\"有効化\",\"fields\":[{\"key\":\"enabled\",\"label\":\"TTS 読み上げを有効にする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false},{\"key\":\"vc_notify\",\"label\":\"VC の参加・退出をアナウンスする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false,\"enabled_when\":\"enabled\"}],\"collections\":[]},{\"title\":\"接続先 VC\",\"fields\":[{\"key\":\"vc_channel_id\",\"label\":\"読み上げを流すボイスチャンネル\",\"widget\":\"voice_channel\",\"nullable\":true,\"required\":false,\"help\":\"未設定の場合は自動参加しません。\",\"enabled_when\":\"enabled\",\"choice_source\":\"voice_channels\"}],\"collections\":[]},{\"title\":\"読み上げ対象チャンネル\",\"fields\":[],\"collections\":[{\"key\":\"watch_channels\",\"label\":\"読み上げ対象\",\"id_key\":\"channel_id\",\"item_label\":\"チャンネル\",\"fields\":[{\"key\":\"channel_id\",\"label\":\"チャンネル\",\"widget\":\"channel\",\"nullable\":false,\"required\":true,\"choice_source\":\"channels\"}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"ここに追加したテキストチャンネルの投稿を読み上げます。\"}]},{\"title\":\"デフォルト声設定\",\"fields\":[{\"key\":\"default_voice\",\"label\":\"声\",\"widget\":\"select\",\"nullable\":false,\"required\":false,\"help\":\"TTS API に接続できないときは声の名前を直接入力できます。\",\"default\":\"Kyoko\",\"free_text\":true,\"choice_source\":\"tts_voices\"},{\"key\":\"default_rate\",\"label\":\"読み上げ速度（語/分）\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"min\":100,\"max\":400,\"default\":200},{\"key\":\"max_length\",\"label\":\"メッセージ字数制限\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"本文の読み上げ上限。超過分は「以下省略」と読まれます。\",\"min\":10,\"max\":500,\"default\":100},{\"key\":\"speak_max_length\",\"label\":\"読み上げ最大文字数\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"「名前。本文」全体の上限です。\",\"min\":10,\"max\":500,\"default\":200},{\"key\":\"read_name\",\"label\":\"発言者名を読み上げる\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":true}],\"collections\":[]},{\"title\":\"読み上げ辞書\",\"fields\":[],\"collections\":[{\"key\":\"dictionary\",\"label\":\"辞書\",\"id_key\":\"word\",\"item_label\":\"単語\",\"fields\":[{\"key\":\"word\",\"label\":\"単語\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":50},{\"key\":\"reading\",\"label\":\"読み\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":100}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"登録した単語は読み上げ時に置き換えられます。\"}]},{\"title\":\"ユーザー個別設定\",\"fields\":[],\"collections\":[{\"key\":\"user_settings\",\"label\":\"個別に声を設定しているユーザー\",\"id_key\":\"user_id\",\"item_label\":\"ユーザー設定\",\"fields\":[{\"key\":\"user_id\",\"label\":\"ユーザーID\",\"widget\":\"snowflake\",\"nullable\":false,\"required\":false},{\"key\":\"voice\",\"label\":\"声\",\"widget\":\"text\",\"nullable\":true,\"required\":false},{\"key\":\"rate\",\"label\":\"速度\",\"widget\":\"int\",\"nullable\":true,\"required\":false}],\"can_add\":false,\"can_remove\":true,\"can_update\":false,\"help\":\"利用者が /voice コマンドで設定した内容です。ここではリセットのみ行えます。\"}]}],\"choices\":{\"channels\":[{\"value\":\"800000000000000001\",\"label\":\"# general\"},{\"value\":\"800000000000000005\",\"label\":\"# 数の ID\"},{\"value\":\"800000000000000003\",\"label\":\"# 雑談\"},{\"value\":\"800000000000000002\",\"label\":\"# <b>\\\"お知らせ\\\" & 'news'</b>\"}],\"tts_voices\":[{\"value\":\"amitaro\",\"label\":\"amitaro\"},{\"value\":\"amitaro/Happy\",\"label\":\"amitaro/Happy\"},{\"value\":\"jvnv-F1-jp\",\"label\":\"jvnv-F1-jp\"},{\"value\":\"jvnv-F1-jp/Angry\",\"label\":\"jvnv-F1-jp/Angry\"},{\"value\":\"jvnv-F1-jp/Sad\",\"label\":\"jvnv-F1-jp/Sad\"}],\"voice_channels\":[{\"value\":\"800000000000000008\",\"label\":\"ステージ前\"},{\"value\":\"800000000000000007\",\"label\":\"ボイス\"}]},\"values\":{\"enabled\":true,\"vc_notify\":false,\"vc_channel_id\":\"800000000000000007\",\"default_voice\":\"Kyoko\",\"default_rate\":250,\"max_length\":100,\"speak_max_length\":300,\"read_name\":false},\"collections\":{\"watch_channels\":[{\"id\":\"800000000000000001\",\"channel_id\":\"800000000000000001\"},{\"id\":\"800000000000000008\",\"channel_id\":\"800000000000000008\"},{\"id\":\"12\",\"channel_id\":\"12\"}],\"dictionary\":[{\"id\":\"ＳＹＣＳ\",\"word\":\"ＳＹＣＳ\",\"reading\":\"しくす\"},{\"id\":\"x\",\"word\":\"x\",\"reading\":\"5\"}],\"user_settings\":[{\"id\":\"333\",\"user_id\":\"333\",\"voice\":\"Otoya\",\"rate\":150}]}}",
       "json": {
        "id": "tts",
        "title": "TTS 読み上げ",
@@ -15807,16 +15869,24 @@
         ],
         "tts_voices": [
          {
-          "value": "Kyoko",
-          "label": "Kyoko"
+          "value": "amitaro",
+          "label": "amitaro"
          },
          {
-          "value": "Otoya",
-          "label": "Otoya"
+          "value": "amitaro/Happy",
+          "label": "amitaro/Happy"
          },
          {
-          "value": 7,
-          "label": 7
+          "value": "jvnv-F1-jp",
+          "label": "jvnv-F1-jp"
+         },
+         {
+          "value": "jvnv-F1-jp/Angry",
+          "label": "jvnv-F1-jp/Angry"
+         },
+         {
+          "value": "jvnv-F1-jp/Sad",
+          "label": "jvnv-F1-jp/Sad"
          }
         ],
         "voice_channels": [
@@ -16077,34 +16147,40 @@
       }
      ],
      "tts_responses": {
-      "GET /api/v1/voices?locale=ja": {
+      "GET /models/info": {
        "json": {
-        "voices": [
-         {
-          "name": "Kyoko"
-         },
-         {
-          "name": "Otoya",
-          "locale": "ja_JP"
-         },
-         {
-          "name": ""
-         },
-         "x",
-         {
-          "id": 1
-         },
-         {
-          "name": 7
+        "0": {
+         "model_path": "model_assets/amitaro/amitaro.safetensors",
+         "style2id": {
+          "Neutral": 0,
+          "Happy": 1
          }
-        ]
+        },
+        "1": {
+         "model_path": "model_assets/jvnv-F1-jp/jvnv-F1-jp_e160_s14000.safetensors",
+         "style2id": {
+          "Sad": 2,
+          "Neutral": 0,
+          "Angry": 1
+         }
+        },
+        "2": {
+         "model_path": "model_assets/no-styles/x.safetensors",
+         "style2id": {}
+        },
+        "x": {
+         "model_path": "model_assets/not-a-number/x.safetensors",
+         "style2id": {
+          "Neutral": 0
+         }
+        }
        }
       }
      },
      "tts": [
       {
        "method": "GET",
-       "path": "/api/v1/voices?locale=ja",
+       "path": "/models/info",
        "authorization": null,
        "content_type": null,
        "body": ""
@@ -16115,7 +16191,7 @@
       "headers": [
        [
         "content-length",
-        "4145"
+        "4295"
        ],
        [
         "content-security-policy",
@@ -16146,7 +16222,7 @@
         "DENY"
        ]
       ],
-      "body": "{\"id\":\"tts\",\"title\":\"TTS 読み上げ\",\"icon\":\"bi-soundwave\",\"group\":\"メディア\",\"path\":\"/admin/settings/tts\",\"kind\":\"schema\",\"client\":null,\"layout\":\"tabs\",\"window\":{\"w\":860,\"h\":700},\"sections\":[{\"title\":\"有効化\",\"fields\":[{\"key\":\"enabled\",\"label\":\"TTS 読み上げを有効にする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false},{\"key\":\"vc_notify\",\"label\":\"VC の参加・退出をアナウンスする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false,\"enabled_when\":\"enabled\"}],\"collections\":[]},{\"title\":\"接続先 VC\",\"fields\":[{\"key\":\"vc_channel_id\",\"label\":\"読み上げを流すボイスチャンネル\",\"widget\":\"voice_channel\",\"nullable\":true,\"required\":false,\"help\":\"未設定の場合は自動参加しません。\",\"enabled_when\":\"enabled\",\"choice_source\":\"voice_channels\"}],\"collections\":[]},{\"title\":\"読み上げ対象チャンネル\",\"fields\":[],\"collections\":[{\"key\":\"watch_channels\",\"label\":\"読み上げ対象\",\"id_key\":\"channel_id\",\"item_label\":\"チャンネル\",\"fields\":[{\"key\":\"channel_id\",\"label\":\"チャンネル\",\"widget\":\"channel\",\"nullable\":false,\"required\":true,\"choice_source\":\"channels\"}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"ここに追加したテキストチャンネルの投稿を読み上げます。\"}]},{\"title\":\"デフォルト声設定\",\"fields\":[{\"key\":\"default_voice\",\"label\":\"声\",\"widget\":\"select\",\"nullable\":false,\"required\":false,\"help\":\"TTS API に接続できないときは声の名前を直接入力できます。\",\"default\":\"Kyoko\",\"free_text\":true,\"choice_source\":\"tts_voices\"},{\"key\":\"default_rate\",\"label\":\"読み上げ速度（語/分）\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"min\":100,\"max\":400,\"default\":200},{\"key\":\"max_length\",\"label\":\"メッセージ字数制限\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"本文の読み上げ上限。超過分は「以下省略」と読まれます。\",\"min\":10,\"max\":500,\"default\":100},{\"key\":\"speak_max_length\",\"label\":\"読み上げ最大文字数\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"「名前。本文」全体の上限です。\",\"min\":10,\"max\":500,\"default\":200},{\"key\":\"read_name\",\"label\":\"発言者名を読み上げる\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":true}],\"collections\":[]},{\"title\":\"読み上げ辞書\",\"fields\":[],\"collections\":[{\"key\":\"dictionary\",\"label\":\"辞書\",\"id_key\":\"word\",\"item_label\":\"単語\",\"fields\":[{\"key\":\"word\",\"label\":\"単語\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":50},{\"key\":\"reading\",\"label\":\"読み\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":100}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"登録した単語は読み上げ時に置き換えられます。\"}]},{\"title\":\"ユーザー個別設定\",\"fields\":[],\"collections\":[{\"key\":\"user_settings\",\"label\":\"個別に声を設定しているユーザー\",\"id_key\":\"user_id\",\"item_label\":\"ユーザー設定\",\"fields\":[{\"key\":\"user_id\",\"label\":\"ユーザーID\",\"widget\":\"snowflake\",\"nullable\":false,\"required\":false},{\"key\":\"voice\",\"label\":\"声\",\"widget\":\"text\",\"nullable\":true,\"required\":false},{\"key\":\"rate\",\"label\":\"速度\",\"widget\":\"int\",\"nullable\":true,\"required\":false}],\"can_add\":false,\"can_remove\":true,\"can_update\":false,\"help\":\"利用者が /voice コマンドで設定した内容です。ここではリセットのみ行えます。\"}]}],\"choices\":{\"channels\":[],\"tts_voices\":[{\"value\":\"Kyoko\",\"label\":\"Kyoko\"},{\"value\":\"Otoya\",\"label\":\"Otoya\"},{\"value\":7,\"label\":7}],\"voice_channels\":[]},\"values\":{\"enabled\":true,\"vc_notify\":false,\"vc_channel_id\":\"800000000000000007\",\"default_voice\":\"Kyoko\",\"default_rate\":250,\"max_length\":100,\"speak_max_length\":300,\"read_name\":false},\"collections\":{\"watch_channels\":[{\"id\":\"800000000000000001\",\"channel_id\":\"800000000000000001\"},{\"id\":\"800000000000000008\",\"channel_id\":\"800000000000000008\"},{\"id\":\"12\",\"channel_id\":\"12\"}],\"dictionary\":[{\"id\":\"ＳＹＣＳ\",\"word\":\"ＳＹＣＳ\",\"reading\":\"しくす\"},{\"id\":\"x\",\"word\":\"x\",\"reading\":\"5\"}],\"user_settings\":[{\"id\":\"333\",\"user_id\":\"333\",\"voice\":\"Otoya\",\"rate\":150}]}}",
+      "body": "{\"id\":\"tts\",\"title\":\"TTS 読み上げ\",\"icon\":\"bi-soundwave\",\"group\":\"メディア\",\"path\":\"/admin/settings/tts\",\"kind\":\"schema\",\"client\":null,\"layout\":\"tabs\",\"window\":{\"w\":860,\"h\":700},\"sections\":[{\"title\":\"有効化\",\"fields\":[{\"key\":\"enabled\",\"label\":\"TTS 読み上げを有効にする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false},{\"key\":\"vc_notify\",\"label\":\"VC の参加・退出をアナウンスする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false,\"enabled_when\":\"enabled\"}],\"collections\":[]},{\"title\":\"接続先 VC\",\"fields\":[{\"key\":\"vc_channel_id\",\"label\":\"読み上げを流すボイスチャンネル\",\"widget\":\"voice_channel\",\"nullable\":true,\"required\":false,\"help\":\"未設定の場合は自動参加しません。\",\"enabled_when\":\"enabled\",\"choice_source\":\"voice_channels\"}],\"collections\":[]},{\"title\":\"読み上げ対象チャンネル\",\"fields\":[],\"collections\":[{\"key\":\"watch_channels\",\"label\":\"読み上げ対象\",\"id_key\":\"channel_id\",\"item_label\":\"チャンネル\",\"fields\":[{\"key\":\"channel_id\",\"label\":\"チャンネル\",\"widget\":\"channel\",\"nullable\":false,\"required\":true,\"choice_source\":\"channels\"}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"ここに追加したテキストチャンネルの投稿を読み上げます。\"}]},{\"title\":\"デフォルト声設定\",\"fields\":[{\"key\":\"default_voice\",\"label\":\"声\",\"widget\":\"select\",\"nullable\":false,\"required\":false,\"help\":\"TTS API に接続できないときは声の名前を直接入力できます。\",\"default\":\"Kyoko\",\"free_text\":true,\"choice_source\":\"tts_voices\"},{\"key\":\"default_rate\",\"label\":\"読み上げ速度（語/分）\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"min\":100,\"max\":400,\"default\":200},{\"key\":\"max_length\",\"label\":\"メッセージ字数制限\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"本文の読み上げ上限。超過分は「以下省略」と読まれます。\",\"min\":10,\"max\":500,\"default\":100},{\"key\":\"speak_max_length\",\"label\":\"読み上げ最大文字数\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"「名前。本文」全体の上限です。\",\"min\":10,\"max\":500,\"default\":200},{\"key\":\"read_name\",\"label\":\"発言者名を読み上げる\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":true}],\"collections\":[]},{\"title\":\"読み上げ辞書\",\"fields\":[],\"collections\":[{\"key\":\"dictionary\",\"label\":\"辞書\",\"id_key\":\"word\",\"item_label\":\"単語\",\"fields\":[{\"key\":\"word\",\"label\":\"単語\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":50},{\"key\":\"reading\",\"label\":\"読み\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":100}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"登録した単語は読み上げ時に置き換えられます。\"}]},{\"title\":\"ユーザー個別設定\",\"fields\":[],\"collections\":[{\"key\":\"user_settings\",\"label\":\"個別に声を設定しているユーザー\",\"id_key\":\"user_id\",\"item_label\":\"ユーザー設定\",\"fields\":[{\"key\":\"user_id\",\"label\":\"ユーザーID\",\"widget\":\"snowflake\",\"nullable\":false,\"required\":false},{\"key\":\"voice\",\"label\":\"声\",\"widget\":\"text\",\"nullable\":true,\"required\":false},{\"key\":\"rate\",\"label\":\"速度\",\"widget\":\"int\",\"nullable\":true,\"required\":false}],\"can_add\":false,\"can_remove\":true,\"can_update\":false,\"help\":\"利用者が /voice コマンドで設定した内容です。ここではリセットのみ行えます。\"}]}],\"choices\":{\"channels\":[],\"tts_voices\":[{\"value\":\"amitaro\",\"label\":\"amitaro\"},{\"value\":\"amitaro/Happy\",\"label\":\"amitaro/Happy\"},{\"value\":\"jvnv-F1-jp\",\"label\":\"jvnv-F1-jp\"},{\"value\":\"jvnv-F1-jp/Angry\",\"label\":\"jvnv-F1-jp/Angry\"},{\"value\":\"jvnv-F1-jp/Sad\",\"label\":\"jvnv-F1-jp/Sad\"}],\"voice_channels\":[]},\"values\":{\"enabled\":true,\"vc_notify\":false,\"vc_channel_id\":\"800000000000000007\",\"default_voice\":\"Kyoko\",\"default_rate\":250,\"max_length\":100,\"speak_max_length\":300,\"read_name\":false},\"collections\":{\"watch_channels\":[{\"id\":\"800000000000000001\",\"channel_id\":\"800000000000000001\"},{\"id\":\"800000000000000008\",\"channel_id\":\"800000000000000008\"},{\"id\":\"12\",\"channel_id\":\"12\"}],\"dictionary\":[{\"id\":\"ＳＹＣＳ\",\"word\":\"ＳＹＣＳ\",\"reading\":\"しくす\"},{\"id\":\"x\",\"word\":\"x\",\"reading\":\"5\"}],\"user_settings\":[{\"id\":\"333\",\"user_id\":\"333\",\"voice\":\"Otoya\",\"rate\":150}]}}",
       "json": {
        "id": "tts",
        "title": "TTS 読み上げ",
@@ -16361,16 +16437,24 @@
         "channels": [],
         "tts_voices": [
          {
-          "value": "Kyoko",
-          "label": "Kyoko"
+          "value": "amitaro",
+          "label": "amitaro"
          },
          {
-          "value": "Otoya",
-          "label": "Otoya"
+          "value": "amitaro/Happy",
+          "label": "amitaro/Happy"
          },
          {
-          "value": 7,
-          "label": 7
+          "value": "jvnv-F1-jp",
+          "label": "jvnv-F1-jp"
+         },
+         {
+          "value": "jvnv-F1-jp/Angry",
+          "label": "jvnv-F1-jp/Angry"
+         },
+         {
+          "value": "jvnv-F1-jp/Sad",
+          "label": "jvnv-F1-jp/Sad"
          }
         ],
         "voice_channels": []
@@ -19730,34 +19814,40 @@
       }
      ],
      "tts_responses": {
-      "GET /api/v1/voices?locale=ja": {
+      "GET /models/info": {
        "json": {
-        "voices": [
-         {
-          "name": "Kyoko"
-         },
-         {
-          "name": "Otoya",
-          "locale": "ja_JP"
-         },
-         {
-          "name": ""
-         },
-         "x",
-         {
-          "id": 1
-         },
-         {
-          "name": 7
+        "0": {
+         "model_path": "model_assets/amitaro/amitaro.safetensors",
+         "style2id": {
+          "Neutral": 0,
+          "Happy": 1
          }
-        ]
+        },
+        "1": {
+         "model_path": "model_assets/jvnv-F1-jp/jvnv-F1-jp_e160_s14000.safetensors",
+         "style2id": {
+          "Sad": 2,
+          "Neutral": 0,
+          "Angry": 1
+         }
+        },
+        "2": {
+         "model_path": "model_assets/no-styles/x.safetensors",
+         "style2id": {}
+        },
+        "x": {
+         "model_path": "model_assets/not-a-number/x.safetensors",
+         "style2id": {
+          "Neutral": 0
+         }
+        }
        }
       }
      },
      "tts": [
       {
        "method": "GET",
-       "path": "/api/v1/voices?locale=ja",
+       "path": "/models/info",
        "authorization": null,
        "content_type": null,
        "body": ""
@@ -19768,7 +19858,7 @@
       "headers": [
        [
         "content-length",
-        "4145"
+        "4295"
        ],
        [
         "content-security-policy",
@@ -19799,7 +19889,7 @@
         "DENY"
        ]
       ],
-      "body": "{\"id\":\"tts\",\"title\":\"TTS 読み上げ\",\"icon\":\"bi-soundwave\",\"group\":\"メディア\",\"path\":\"/admin/settings/tts\",\"kind\":\"schema\",\"client\":null,\"layout\":\"tabs\",\"window\":{\"w\":860,\"h\":700},\"sections\":[{\"title\":\"有効化\",\"fields\":[{\"key\":\"enabled\",\"label\":\"TTS 読み上げを有効にする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false},{\"key\":\"vc_notify\",\"label\":\"VC の参加・退出をアナウンスする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false,\"enabled_when\":\"enabled\"}],\"collections\":[]},{\"title\":\"接続先 VC\",\"fields\":[{\"key\":\"vc_channel_id\",\"label\":\"読み上げを流すボイスチャンネル\",\"widget\":\"voice_channel\",\"nullable\":true,\"required\":false,\"help\":\"未設定の場合は自動参加しません。\",\"enabled_when\":\"enabled\",\"choice_source\":\"voice_channels\"}],\"collections\":[]},{\"title\":\"読み上げ対象チャンネル\",\"fields\":[],\"collections\":[{\"key\":\"watch_channels\",\"label\":\"読み上げ対象\",\"id_key\":\"channel_id\",\"item_label\":\"チャンネル\",\"fields\":[{\"key\":\"channel_id\",\"label\":\"チャンネル\",\"widget\":\"channel\",\"nullable\":false,\"required\":true,\"choice_source\":\"channels\"}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"ここに追加したテキストチャンネルの投稿を読み上げます。\"}]},{\"title\":\"デフォルト声設定\",\"fields\":[{\"key\":\"default_voice\",\"label\":\"声\",\"widget\":\"select\",\"nullable\":false,\"required\":false,\"help\":\"TTS API に接続できないときは声の名前を直接入力できます。\",\"default\":\"Kyoko\",\"free_text\":true,\"choice_source\":\"tts_voices\"},{\"key\":\"default_rate\",\"label\":\"読み上げ速度（語/分）\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"min\":100,\"max\":400,\"default\":200},{\"key\":\"max_length\",\"label\":\"メッセージ字数制限\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"本文の読み上げ上限。超過分は「以下省略」と読まれます。\",\"min\":10,\"max\":500,\"default\":100},{\"key\":\"speak_max_length\",\"label\":\"読み上げ最大文字数\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"「名前。本文」全体の上限です。\",\"min\":10,\"max\":500,\"default\":200},{\"key\":\"read_name\",\"label\":\"発言者名を読み上げる\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":true}],\"collections\":[]},{\"title\":\"読み上げ辞書\",\"fields\":[],\"collections\":[{\"key\":\"dictionary\",\"label\":\"辞書\",\"id_key\":\"word\",\"item_label\":\"単語\",\"fields\":[{\"key\":\"word\",\"label\":\"単語\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":50},{\"key\":\"reading\",\"label\":\"読み\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":100}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"登録した単語は読み上げ時に置き換えられます。\"}]},{\"title\":\"ユーザー個別設定\",\"fields\":[],\"collections\":[{\"key\":\"user_settings\",\"label\":\"個別に声を設定しているユーザー\",\"id_key\":\"user_id\",\"item_label\":\"ユーザー設定\",\"fields\":[{\"key\":\"user_id\",\"label\":\"ユーザーID\",\"widget\":\"snowflake\",\"nullable\":false,\"required\":false},{\"key\":\"voice\",\"label\":\"声\",\"widget\":\"text\",\"nullable\":true,\"required\":false},{\"key\":\"rate\",\"label\":\"速度\",\"widget\":\"int\",\"nullable\":true,\"required\":false}],\"can_add\":false,\"can_remove\":true,\"can_update\":false,\"help\":\"利用者が /voice コマンドで設定した内容です。ここではリセットのみ行えます。\"}]}],\"choices\":{\"channels\":[],\"tts_voices\":[{\"value\":\"Kyoko\",\"label\":\"Kyoko\"},{\"value\":\"Otoya\",\"label\":\"Otoya\"},{\"value\":7,\"label\":7}],\"voice_channels\":[]},\"values\":{\"enabled\":true,\"vc_notify\":false,\"vc_channel_id\":\"800000000000000007\",\"default_voice\":\"Kyoko\",\"default_rate\":250,\"max_length\":100,\"speak_max_length\":300,\"read_name\":false},\"collections\":{\"watch_channels\":[{\"id\":\"800000000000000001\",\"channel_id\":\"800000000000000001\"},{\"id\":\"800000000000000008\",\"channel_id\":\"800000000000000008\"},{\"id\":\"12\",\"channel_id\":\"12\"}],\"dictionary\":[{\"id\":\"ＳＹＣＳ\",\"word\":\"ＳＹＣＳ\",\"reading\":\"しくす\"},{\"id\":\"x\",\"word\":\"x\",\"reading\":\"5\"}],\"user_settings\":[{\"id\":\"333\",\"user_id\":\"333\",\"voice\":\"Otoya\",\"rate\":150}]}}",
+      "body": "{\"id\":\"tts\",\"title\":\"TTS 読み上げ\",\"icon\":\"bi-soundwave\",\"group\":\"メディア\",\"path\":\"/admin/settings/tts\",\"kind\":\"schema\",\"client\":null,\"layout\":\"tabs\",\"window\":{\"w\":860,\"h\":700},\"sections\":[{\"title\":\"有効化\",\"fields\":[{\"key\":\"enabled\",\"label\":\"TTS 読み上げを有効にする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false},{\"key\":\"vc_notify\",\"label\":\"VC の参加・退出をアナウンスする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false,\"enabled_when\":\"enabled\"}],\"collections\":[]},{\"title\":\"接続先 VC\",\"fields\":[{\"key\":\"vc_channel_id\",\"label\":\"読み上げを流すボイスチャンネル\",\"widget\":\"voice_channel\",\"nullable\":true,\"required\":false,\"help\":\"未設定の場合は自動参加しません。\",\"enabled_when\":\"enabled\",\"choice_source\":\"voice_channels\"}],\"collections\":[]},{\"title\":\"読み上げ対象チャンネル\",\"fields\":[],\"collections\":[{\"key\":\"watch_channels\",\"label\":\"読み上げ対象\",\"id_key\":\"channel_id\",\"item_label\":\"チャンネル\",\"fields\":[{\"key\":\"channel_id\",\"label\":\"チャンネル\",\"widget\":\"channel\",\"nullable\":false,\"required\":true,\"choice_source\":\"channels\"}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"ここに追加したテキストチャンネルの投稿を読み上げます。\"}]},{\"title\":\"デフォルト声設定\",\"fields\":[{\"key\":\"default_voice\",\"label\":\"声\",\"widget\":\"select\",\"nullable\":false,\"required\":false,\"help\":\"TTS API に接続できないときは声の名前を直接入力できます。\",\"default\":\"Kyoko\",\"free_text\":true,\"choice_source\":\"tts_voices\"},{\"key\":\"default_rate\",\"label\":\"読み上げ速度（語/分）\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"min\":100,\"max\":400,\"default\":200},{\"key\":\"max_length\",\"label\":\"メッセージ字数制限\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"本文の読み上げ上限。超過分は「以下省略」と読まれます。\",\"min\":10,\"max\":500,\"default\":100},{\"key\":\"speak_max_length\",\"label\":\"読み上げ最大文字数\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"「名前。本文」全体の上限です。\",\"min\":10,\"max\":500,\"default\":200},{\"key\":\"read_name\",\"label\":\"発言者名を読み上げる\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":true}],\"collections\":[]},{\"title\":\"読み上げ辞書\",\"fields\":[],\"collections\":[{\"key\":\"dictionary\",\"label\":\"辞書\",\"id_key\":\"word\",\"item_label\":\"単語\",\"fields\":[{\"key\":\"word\",\"label\":\"単語\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":50},{\"key\":\"reading\",\"label\":\"読み\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":100}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"登録した単語は読み上げ時に置き換えられます。\"}]},{\"title\":\"ユーザー個別設定\",\"fields\":[],\"collections\":[{\"key\":\"user_settings\",\"label\":\"個別に声を設定しているユーザー\",\"id_key\":\"user_id\",\"item_label\":\"ユーザー設定\",\"fields\":[{\"key\":\"user_id\",\"label\":\"ユーザーID\",\"widget\":\"snowflake\",\"nullable\":false,\"required\":false},{\"key\":\"voice\",\"label\":\"声\",\"widget\":\"text\",\"nullable\":true,\"required\":false},{\"key\":\"rate\",\"label\":\"速度\",\"widget\":\"int\",\"nullable\":true,\"required\":false}],\"can_add\":false,\"can_remove\":true,\"can_update\":false,\"help\":\"利用者が /voice コマンドで設定した内容です。ここではリセットのみ行えます。\"}]}],\"choices\":{\"channels\":[],\"tts_voices\":[{\"value\":\"amitaro\",\"label\":\"amitaro\"},{\"value\":\"amitaro/Happy\",\"label\":\"amitaro/Happy\"},{\"value\":\"jvnv-F1-jp\",\"label\":\"jvnv-F1-jp\"},{\"value\":\"jvnv-F1-jp/Angry\",\"label\":\"jvnv-F1-jp/Angry\"},{\"value\":\"jvnv-F1-jp/Sad\",\"label\":\"jvnv-F1-jp/Sad\"}],\"voice_channels\":[]},\"values\":{\"enabled\":true,\"vc_notify\":false,\"vc_channel_id\":\"800000000000000007\",\"default_voice\":\"Kyoko\",\"default_rate\":250,\"max_length\":100,\"speak_max_length\":300,\"read_name\":false},\"collections\":{\"watch_channels\":[{\"id\":\"800000000000000001\",\"channel_id\":\"800000000000000001\"},{\"id\":\"800000000000000008\",\"channel_id\":\"800000000000000008\"},{\"id\":\"12\",\"channel_id\":\"12\"}],\"dictionary\":[{\"id\":\"ＳＹＣＳ\",\"word\":\"ＳＹＣＳ\",\"reading\":\"しくす\"},{\"id\":\"x\",\"word\":\"x\",\"reading\":\"5\"}],\"user_settings\":[{\"id\":\"333\",\"user_id\":\"333\",\"voice\":\"Otoya\",\"rate\":150}]}}",
       "json": {
        "id": "tts",
        "title": "TTS 読み上げ",
@@ -20014,16 +20104,24 @@
         "channels": [],
         "tts_voices": [
          {
-          "value": "Kyoko",
-          "label": "Kyoko"
+          "value": "amitaro",
+          "label": "amitaro"
          },
          {
-          "value": "Otoya",
-          "label": "Otoya"
+          "value": "amitaro/Happy",
+          "label": "amitaro/Happy"
          },
          {
-          "value": 7,
-          "label": 7
+          "value": "jvnv-F1-jp",
+          "label": "jvnv-F1-jp"
+         },
+         {
+          "value": "jvnv-F1-jp/Angry",
+          "label": "jvnv-F1-jp/Angry"
+         },
+         {
+          "value": "jvnv-F1-jp/Sad",
+          "label": "jvnv-F1-jp/Sad"
          }
         ],
         "voice_channels": []
@@ -20209,27 +20307,33 @@
       }
      ],
      "tts_responses": {
-      "GET /api/v1/voices?locale=ja": {
+      "GET /models/info": {
        "json": {
-        "voices": [
-         {
-          "name": "Kyoko"
-         },
-         {
-          "name": "Otoya",
-          "locale": "ja_JP"
-         },
-         {
-          "name": ""
-         },
-         "x",
-         {
-          "id": 1
-         },
-         {
-          "name": 7
+        "0": {
+         "model_path": "model_assets/amitaro/amitaro.safetensors",
+         "style2id": {
+          "Neutral": 0,
+          "Happy": 1
          }
-        ]
+        },
+        "1": {
+         "model_path": "model_assets/jvnv-F1-jp/jvnv-F1-jp_e160_s14000.safetensors",
+         "style2id": {
+          "Sad": 2,
+          "Neutral": 0,
+          "Angry": 1
+         }
+        },
+        "2": {
+         "model_path": "model_assets/no-styles/x.safetensors",
+         "style2id": {}
+        },
+        "x": {
+         "model_path": "model_assets/not-a-number/x.safetensors",
+         "style2id": {
+          "Neutral": 0
+         }
+        }
        }
       }
      },
@@ -20563,34 +20667,40 @@
       }
      ],
      "tts_responses": {
-      "GET /api/v1/voices?locale=ja": {
+      "GET /models/info": {
        "json": {
-        "voices": [
-         {
-          "name": "Kyoko"
-         },
-         {
-          "name": "Otoya",
-          "locale": "ja_JP"
-         },
-         {
-          "name": ""
-         },
-         "x",
-         {
-          "id": 1
-         },
-         {
-          "name": 7
+        "0": {
+         "model_path": "model_assets/amitaro/amitaro.safetensors",
+         "style2id": {
+          "Neutral": 0,
+          "Happy": 1
          }
-        ]
+        },
+        "1": {
+         "model_path": "model_assets/jvnv-F1-jp/jvnv-F1-jp_e160_s14000.safetensors",
+         "style2id": {
+          "Sad": 2,
+          "Neutral": 0,
+          "Angry": 1
+         }
+        },
+        "2": {
+         "model_path": "model_assets/no-styles/x.safetensors",
+         "style2id": {}
+        },
+        "x": {
+         "model_path": "model_assets/not-a-number/x.safetensors",
+         "style2id": {
+          "Neutral": 0
+         }
+        }
        }
       }
      },
      "tts": [
       {
        "method": "GET",
-       "path": "/api/v1/voices?locale=ja",
+       "path": "/models/info",
        "authorization": null,
        "content_type": null,
        "body": ""
@@ -20601,7 +20711,7 @@
       "headers": [
        [
         "content-length",
-        "4145"
+        "4295"
        ],
        [
         "content-security-policy",
@@ -20632,7 +20742,7 @@
         "DENY"
        ]
       ],
-      "body": "{\"id\":\"tts\",\"title\":\"TTS 読み上げ\",\"icon\":\"bi-soundwave\",\"group\":\"メディア\",\"path\":\"/admin/settings/tts\",\"kind\":\"schema\",\"client\":null,\"layout\":\"tabs\",\"window\":{\"w\":860,\"h\":700},\"sections\":[{\"title\":\"有効化\",\"fields\":[{\"key\":\"enabled\",\"label\":\"TTS 読み上げを有効にする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false},{\"key\":\"vc_notify\",\"label\":\"VC の参加・退出をアナウンスする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false,\"enabled_when\":\"enabled\"}],\"collections\":[]},{\"title\":\"接続先 VC\",\"fields\":[{\"key\":\"vc_channel_id\",\"label\":\"読み上げを流すボイスチャンネル\",\"widget\":\"voice_channel\",\"nullable\":true,\"required\":false,\"help\":\"未設定の場合は自動参加しません。\",\"enabled_when\":\"enabled\",\"choice_source\":\"voice_channels\"}],\"collections\":[]},{\"title\":\"読み上げ対象チャンネル\",\"fields\":[],\"collections\":[{\"key\":\"watch_channels\",\"label\":\"読み上げ対象\",\"id_key\":\"channel_id\",\"item_label\":\"チャンネル\",\"fields\":[{\"key\":\"channel_id\",\"label\":\"チャンネル\",\"widget\":\"channel\",\"nullable\":false,\"required\":true,\"choice_source\":\"channels\"}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"ここに追加したテキストチャンネルの投稿を読み上げます。\"}]},{\"title\":\"デフォルト声設定\",\"fields\":[{\"key\":\"default_voice\",\"label\":\"声\",\"widget\":\"select\",\"nullable\":false,\"required\":false,\"help\":\"TTS API に接続できないときは声の名前を直接入力できます。\",\"default\":\"Kyoko\",\"free_text\":true,\"choice_source\":\"tts_voices\"},{\"key\":\"default_rate\",\"label\":\"読み上げ速度（語/分）\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"min\":100,\"max\":400,\"default\":200},{\"key\":\"max_length\",\"label\":\"メッセージ字数制限\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"本文の読み上げ上限。超過分は「以下省略」と読まれます。\",\"min\":10,\"max\":500,\"default\":100},{\"key\":\"speak_max_length\",\"label\":\"読み上げ最大文字数\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"「名前。本文」全体の上限です。\",\"min\":10,\"max\":500,\"default\":200},{\"key\":\"read_name\",\"label\":\"発言者名を読み上げる\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":true}],\"collections\":[]},{\"title\":\"読み上げ辞書\",\"fields\":[],\"collections\":[{\"key\":\"dictionary\",\"label\":\"辞書\",\"id_key\":\"word\",\"item_label\":\"単語\",\"fields\":[{\"key\":\"word\",\"label\":\"単語\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":50},{\"key\":\"reading\",\"label\":\"読み\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":100}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"登録した単語は読み上げ時に置き換えられます。\"}]},{\"title\":\"ユーザー個別設定\",\"fields\":[],\"collections\":[{\"key\":\"user_settings\",\"label\":\"個別に声を設定しているユーザー\",\"id_key\":\"user_id\",\"item_label\":\"ユーザー設定\",\"fields\":[{\"key\":\"user_id\",\"label\":\"ユーザーID\",\"widget\":\"snowflake\",\"nullable\":false,\"required\":false},{\"key\":\"voice\",\"label\":\"声\",\"widget\":\"text\",\"nullable\":true,\"required\":false},{\"key\":\"rate\",\"label\":\"速度\",\"widget\":\"int\",\"nullable\":true,\"required\":false}],\"can_add\":false,\"can_remove\":true,\"can_update\":false,\"help\":\"利用者が /voice コマンドで設定した内容です。ここではリセットのみ行えます。\"}]}],\"choices\":{\"channels\":[],\"tts_voices\":[{\"value\":\"Kyoko\",\"label\":\"Kyoko\"},{\"value\":\"Otoya\",\"label\":\"Otoya\"},{\"value\":7,\"label\":7}],\"voice_channels\":[]},\"values\":{\"enabled\":true,\"vc_notify\":false,\"vc_channel_id\":\"800000000000000007\",\"default_voice\":\"Kyoko\",\"default_rate\":250,\"max_length\":100,\"speak_max_length\":300,\"read_name\":false},\"collections\":{\"watch_channels\":[{\"id\":\"800000000000000001\",\"channel_id\":\"800000000000000001\"},{\"id\":\"800000000000000008\",\"channel_id\":\"800000000000000008\"},{\"id\":\"12\",\"channel_id\":\"12\"}],\"dictionary\":[{\"id\":\"ＳＹＣＳ\",\"word\":\"ＳＹＣＳ\",\"reading\":\"しくす\"},{\"id\":\"x\",\"word\":\"x\",\"reading\":\"5\"}],\"user_settings\":[{\"id\":\"333\",\"user_id\":\"333\",\"voice\":\"Otoya\",\"rate\":150}]}}",
+      "body": "{\"id\":\"tts\",\"title\":\"TTS 読み上げ\",\"icon\":\"bi-soundwave\",\"group\":\"メディア\",\"path\":\"/admin/settings/tts\",\"kind\":\"schema\",\"client\":null,\"layout\":\"tabs\",\"window\":{\"w\":860,\"h\":700},\"sections\":[{\"title\":\"有効化\",\"fields\":[{\"key\":\"enabled\",\"label\":\"TTS 読み上げを有効にする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false},{\"key\":\"vc_notify\",\"label\":\"VC の参加・退出をアナウンスする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false,\"enabled_when\":\"enabled\"}],\"collections\":[]},{\"title\":\"接続先 VC\",\"fields\":[{\"key\":\"vc_channel_id\",\"label\":\"読み上げを流すボイスチャンネル\",\"widget\":\"voice_channel\",\"nullable\":true,\"required\":false,\"help\":\"未設定の場合は自動参加しません。\",\"enabled_when\":\"enabled\",\"choice_source\":\"voice_channels\"}],\"collections\":[]},{\"title\":\"読み上げ対象チャンネル\",\"fields\":[],\"collections\":[{\"key\":\"watch_channels\",\"label\":\"読み上げ対象\",\"id_key\":\"channel_id\",\"item_label\":\"チャンネル\",\"fields\":[{\"key\":\"channel_id\",\"label\":\"チャンネル\",\"widget\":\"channel\",\"nullable\":false,\"required\":true,\"choice_source\":\"channels\"}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"ここに追加したテキストチャンネルの投稿を読み上げます。\"}]},{\"title\":\"デフォルト声設定\",\"fields\":[{\"key\":\"default_voice\",\"label\":\"声\",\"widget\":\"select\",\"nullable\":false,\"required\":false,\"help\":\"TTS API に接続できないときは声の名前を直接入力できます。\",\"default\":\"Kyoko\",\"free_text\":true,\"choice_source\":\"tts_voices\"},{\"key\":\"default_rate\",\"label\":\"読み上げ速度（語/分）\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"min\":100,\"max\":400,\"default\":200},{\"key\":\"max_length\",\"label\":\"メッセージ字数制限\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"本文の読み上げ上限。超過分は「以下省略」と読まれます。\",\"min\":10,\"max\":500,\"default\":100},{\"key\":\"speak_max_length\",\"label\":\"読み上げ最大文字数\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"「名前。本文」全体の上限です。\",\"min\":10,\"max\":500,\"default\":200},{\"key\":\"read_name\",\"label\":\"発言者名を読み上げる\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":true}],\"collections\":[]},{\"title\":\"読み上げ辞書\",\"fields\":[],\"collections\":[{\"key\":\"dictionary\",\"label\":\"辞書\",\"id_key\":\"word\",\"item_label\":\"単語\",\"fields\":[{\"key\":\"word\",\"label\":\"単語\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":50},{\"key\":\"reading\",\"label\":\"読み\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":100}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"登録した単語は読み上げ時に置き換えられます。\"}]},{\"title\":\"ユーザー個別設定\",\"fields\":[],\"collections\":[{\"key\":\"user_settings\",\"label\":\"個別に声を設定しているユーザー\",\"id_key\":\"user_id\",\"item_label\":\"ユーザー設定\",\"fields\":[{\"key\":\"user_id\",\"label\":\"ユーザーID\",\"widget\":\"snowflake\",\"nullable\":false,\"required\":false},{\"key\":\"voice\",\"label\":\"声\",\"widget\":\"text\",\"nullable\":true,\"required\":false},{\"key\":\"rate\",\"label\":\"速度\",\"widget\":\"int\",\"nullable\":true,\"required\":false}],\"can_add\":false,\"can_remove\":true,\"can_update\":false,\"help\":\"利用者が /voice コマンドで設定した内容です。ここではリセットのみ行えます。\"}]}],\"choices\":{\"channels\":[],\"tts_voices\":[{\"value\":\"amitaro\",\"label\":\"amitaro\"},{\"value\":\"amitaro/Happy\",\"label\":\"amitaro/Happy\"},{\"value\":\"jvnv-F1-jp\",\"label\":\"jvnv-F1-jp\"},{\"value\":\"jvnv-F1-jp/Angry\",\"label\":\"jvnv-F1-jp/Angry\"},{\"value\":\"jvnv-F1-jp/Sad\",\"label\":\"jvnv-F1-jp/Sad\"}],\"voice_channels\":[]},\"values\":{\"enabled\":true,\"vc_notify\":false,\"vc_channel_id\":\"800000000000000007\",\"default_voice\":\"Kyoko\",\"default_rate\":250,\"max_length\":100,\"speak_max_length\":300,\"read_name\":false},\"collections\":{\"watch_channels\":[{\"id\":\"800000000000000001\",\"channel_id\":\"800000000000000001\"},{\"id\":\"800000000000000008\",\"channel_id\":\"800000000000000008\"},{\"id\":\"12\",\"channel_id\":\"12\"}],\"dictionary\":[{\"id\":\"ＳＹＣＳ\",\"word\":\"ＳＹＣＳ\",\"reading\":\"しくす\"},{\"id\":\"x\",\"word\":\"x\",\"reading\":\"5\"}],\"user_settings\":[{\"id\":\"333\",\"user_id\":\"333\",\"voice\":\"Otoya\",\"rate\":150}]}}",
       "json": {
        "id": "tts",
        "title": "TTS 読み上げ",
@@ -20847,16 +20957,24 @@
         "channels": [],
         "tts_voices": [
          {
-          "value": "Kyoko",
-          "label": "Kyoko"
+          "value": "amitaro",
+          "label": "amitaro"
          },
          {
-          "value": "Otoya",
-          "label": "Otoya"
+          "value": "amitaro/Happy",
+          "label": "amitaro/Happy"
          },
          {
-          "value": 7,
-          "label": 7
+          "value": "jvnv-F1-jp",
+          "label": "jvnv-F1-jp"
+         },
+         {
+          "value": "jvnv-F1-jp/Angry",
+          "label": "jvnv-F1-jp/Angry"
+         },
+         {
+          "value": "jvnv-F1-jp/Sad",
+          "label": "jvnv-F1-jp/Sad"
          }
         ],
         "voice_channels": []
@@ -20954,34 +21072,40 @@
      },
      "discord": [],
      "tts_responses": {
-      "GET /api/v1/voices?locale=ja": {
+      "GET /models/info": {
        "json": {
-        "voices": [
-         {
-          "name": "Kyoko"
-         },
-         {
-          "name": "Otoya",
-          "locale": "ja_JP"
-         },
-         {
-          "name": ""
-         },
-         "x",
-         {
-          "id": 1
-         },
-         {
-          "name": 7
+        "0": {
+         "model_path": "model_assets/amitaro/amitaro.safetensors",
+         "style2id": {
+          "Neutral": 0,
+          "Happy": 1
          }
-        ]
+        },
+        "1": {
+         "model_path": "model_assets/jvnv-F1-jp/jvnv-F1-jp_e160_s14000.safetensors",
+         "style2id": {
+          "Sad": 2,
+          "Neutral": 0,
+          "Angry": 1
+         }
+        },
+        "2": {
+         "model_path": "model_assets/no-styles/x.safetensors",
+         "style2id": {}
+        },
+        "x": {
+         "model_path": "model_assets/not-a-number/x.safetensors",
+         "style2id": {
+          "Neutral": 0
+         }
+        }
        }
       }
      },
      "tts": [
       {
        "method": "GET",
-       "path": "/api/v1/voices?locale=ja",
+       "path": "/models/info",
        "authorization": null,
        "content_type": null,
        "body": ""
@@ -20992,7 +21116,7 @@
       "headers": [
        [
         "content-length",
-        "4145"
+        "4295"
        ],
        [
         "content-security-policy",
@@ -21023,7 +21147,7 @@
         "DENY"
        ]
       ],
-      "body": "{\"id\":\"tts\",\"title\":\"TTS 読み上げ\",\"icon\":\"bi-soundwave\",\"group\":\"メディア\",\"path\":\"/admin/settings/tts\",\"kind\":\"schema\",\"client\":null,\"layout\":\"tabs\",\"window\":{\"w\":860,\"h\":700},\"sections\":[{\"title\":\"有効化\",\"fields\":[{\"key\":\"enabled\",\"label\":\"TTS 読み上げを有効にする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false},{\"key\":\"vc_notify\",\"label\":\"VC の参加・退出をアナウンスする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false,\"enabled_when\":\"enabled\"}],\"collections\":[]},{\"title\":\"接続先 VC\",\"fields\":[{\"key\":\"vc_channel_id\",\"label\":\"読み上げを流すボイスチャンネル\",\"widget\":\"voice_channel\",\"nullable\":true,\"required\":false,\"help\":\"未設定の場合は自動参加しません。\",\"enabled_when\":\"enabled\",\"choice_source\":\"voice_channels\"}],\"collections\":[]},{\"title\":\"読み上げ対象チャンネル\",\"fields\":[],\"collections\":[{\"key\":\"watch_channels\",\"label\":\"読み上げ対象\",\"id_key\":\"channel_id\",\"item_label\":\"チャンネル\",\"fields\":[{\"key\":\"channel_id\",\"label\":\"チャンネル\",\"widget\":\"channel\",\"nullable\":false,\"required\":true,\"choice_source\":\"channels\"}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"ここに追加したテキストチャンネルの投稿を読み上げます。\"}]},{\"title\":\"デフォルト声設定\",\"fields\":[{\"key\":\"default_voice\",\"label\":\"声\",\"widget\":\"select\",\"nullable\":false,\"required\":false,\"help\":\"TTS API に接続できないときは声の名前を直接入力できます。\",\"default\":\"Kyoko\",\"free_text\":true,\"choice_source\":\"tts_voices\"},{\"key\":\"default_rate\",\"label\":\"読み上げ速度（語/分）\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"min\":100,\"max\":400,\"default\":200},{\"key\":\"max_length\",\"label\":\"メッセージ字数制限\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"本文の読み上げ上限。超過分は「以下省略」と読まれます。\",\"min\":10,\"max\":500,\"default\":100},{\"key\":\"speak_max_length\",\"label\":\"読み上げ最大文字数\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"「名前。本文」全体の上限です。\",\"min\":10,\"max\":500,\"default\":200},{\"key\":\"read_name\",\"label\":\"発言者名を読み上げる\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":true}],\"collections\":[]},{\"title\":\"読み上げ辞書\",\"fields\":[],\"collections\":[{\"key\":\"dictionary\",\"label\":\"辞書\",\"id_key\":\"word\",\"item_label\":\"単語\",\"fields\":[{\"key\":\"word\",\"label\":\"単語\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":50},{\"key\":\"reading\",\"label\":\"読み\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":100}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"登録した単語は読み上げ時に置き換えられます。\"}]},{\"title\":\"ユーザー個別設定\",\"fields\":[],\"collections\":[{\"key\":\"user_settings\",\"label\":\"個別に声を設定しているユーザー\",\"id_key\":\"user_id\",\"item_label\":\"ユーザー設定\",\"fields\":[{\"key\":\"user_id\",\"label\":\"ユーザーID\",\"widget\":\"snowflake\",\"nullable\":false,\"required\":false},{\"key\":\"voice\",\"label\":\"声\",\"widget\":\"text\",\"nullable\":true,\"required\":false},{\"key\":\"rate\",\"label\":\"速度\",\"widget\":\"int\",\"nullable\":true,\"required\":false}],\"can_add\":false,\"can_remove\":true,\"can_update\":false,\"help\":\"利用者が /voice コマンドで設定した内容です。ここではリセットのみ行えます。\"}]}],\"choices\":{\"channels\":[],\"tts_voices\":[{\"value\":\"Kyoko\",\"label\":\"Kyoko\"},{\"value\":\"Otoya\",\"label\":\"Otoya\"},{\"value\":7,\"label\":7}],\"voice_channels\":[]},\"values\":{\"enabled\":true,\"vc_notify\":false,\"vc_channel_id\":\"800000000000000007\",\"default_voice\":\"Kyoko\",\"default_rate\":250,\"max_length\":100,\"speak_max_length\":300,\"read_name\":false},\"collections\":{\"watch_channels\":[{\"id\":\"800000000000000001\",\"channel_id\":\"800000000000000001\"},{\"id\":\"800000000000000008\",\"channel_id\":\"800000000000000008\"},{\"id\":\"12\",\"channel_id\":\"12\"}],\"dictionary\":[{\"id\":\"ＳＹＣＳ\",\"word\":\"ＳＹＣＳ\",\"reading\":\"しくす\"},{\"id\":\"x\",\"word\":\"x\",\"reading\":\"5\"}],\"user_settings\":[{\"id\":\"333\",\"user_id\":\"333\",\"voice\":\"Otoya\",\"rate\":150}]}}",
+      "body": "{\"id\":\"tts\",\"title\":\"TTS 読み上げ\",\"icon\":\"bi-soundwave\",\"group\":\"メディア\",\"path\":\"/admin/settings/tts\",\"kind\":\"schema\",\"client\":null,\"layout\":\"tabs\",\"window\":{\"w\":860,\"h\":700},\"sections\":[{\"title\":\"有効化\",\"fields\":[{\"key\":\"enabled\",\"label\":\"TTS 読み上げを有効にする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false},{\"key\":\"vc_notify\",\"label\":\"VC の参加・退出をアナウンスする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false,\"enabled_when\":\"enabled\"}],\"collections\":[]},{\"title\":\"接続先 VC\",\"fields\":[{\"key\":\"vc_channel_id\",\"label\":\"読み上げを流すボイスチャンネル\",\"widget\":\"voice_channel\",\"nullable\":true,\"required\":false,\"help\":\"未設定の場合は自動参加しません。\",\"enabled_when\":\"enabled\",\"choice_source\":\"voice_channels\"}],\"collections\":[]},{\"title\":\"読み上げ対象チャンネル\",\"fields\":[],\"collections\":[{\"key\":\"watch_channels\",\"label\":\"読み上げ対象\",\"id_key\":\"channel_id\",\"item_label\":\"チャンネル\",\"fields\":[{\"key\":\"channel_id\",\"label\":\"チャンネル\",\"widget\":\"channel\",\"nullable\":false,\"required\":true,\"choice_source\":\"channels\"}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"ここに追加したテキストチャンネルの投稿を読み上げます。\"}]},{\"title\":\"デフォルト声設定\",\"fields\":[{\"key\":\"default_voice\",\"label\":\"声\",\"widget\":\"select\",\"nullable\":false,\"required\":false,\"help\":\"TTS API に接続できないときは声の名前を直接入力できます。\",\"default\":\"Kyoko\",\"free_text\":true,\"choice_source\":\"tts_voices\"},{\"key\":\"default_rate\",\"label\":\"読み上げ速度（語/分）\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"min\":100,\"max\":400,\"default\":200},{\"key\":\"max_length\",\"label\":\"メッセージ字数制限\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"本文の読み上げ上限。超過分は「以下省略」と読まれます。\",\"min\":10,\"max\":500,\"default\":100},{\"key\":\"speak_max_length\",\"label\":\"読み上げ最大文字数\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"「名前。本文」全体の上限です。\",\"min\":10,\"max\":500,\"default\":200},{\"key\":\"read_name\",\"label\":\"発言者名を読み上げる\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":true}],\"collections\":[]},{\"title\":\"読み上げ辞書\",\"fields\":[],\"collections\":[{\"key\":\"dictionary\",\"label\":\"辞書\",\"id_key\":\"word\",\"item_label\":\"単語\",\"fields\":[{\"key\":\"word\",\"label\":\"単語\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":50},{\"key\":\"reading\",\"label\":\"読み\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":100}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"登録した単語は読み上げ時に置き換えられます。\"}]},{\"title\":\"ユーザー個別設定\",\"fields\":[],\"collections\":[{\"key\":\"user_settings\",\"label\":\"個別に声を設定しているユーザー\",\"id_key\":\"user_id\",\"item_label\":\"ユーザー設定\",\"fields\":[{\"key\":\"user_id\",\"label\":\"ユーザーID\",\"widget\":\"snowflake\",\"nullable\":false,\"required\":false},{\"key\":\"voice\",\"label\":\"声\",\"widget\":\"text\",\"nullable\":true,\"required\":false},{\"key\":\"rate\",\"label\":\"速度\",\"widget\":\"int\",\"nullable\":true,\"required\":false}],\"can_add\":false,\"can_remove\":true,\"can_update\":false,\"help\":\"利用者が /voice コマンドで設定した内容です。ここではリセットのみ行えます。\"}]}],\"choices\":{\"channels\":[],\"tts_voices\":[{\"value\":\"amitaro\",\"label\":\"amitaro\"},{\"value\":\"amitaro/Happy\",\"label\":\"amitaro/Happy\"},{\"value\":\"jvnv-F1-jp\",\"label\":\"jvnv-F1-jp\"},{\"value\":\"jvnv-F1-jp/Angry\",\"label\":\"jvnv-F1-jp/Angry\"},{\"value\":\"jvnv-F1-jp/Sad\",\"label\":\"jvnv-F1-jp/Sad\"}],\"voice_channels\":[]},\"values\":{\"enabled\":true,\"vc_notify\":false,\"vc_channel_id\":\"800000000000000007\",\"default_voice\":\"Kyoko\",\"default_rate\":250,\"max_length\":100,\"speak_max_length\":300,\"read_name\":false},\"collections\":{\"watch_channels\":[{\"id\":\"800000000000000001\",\"channel_id\":\"800000000000000001\"},{\"id\":\"800000000000000008\",\"channel_id\":\"800000000000000008\"},{\"id\":\"12\",\"channel_id\":\"12\"}],\"dictionary\":[{\"id\":\"ＳＹＣＳ\",\"word\":\"ＳＹＣＳ\",\"reading\":\"しくす\"},{\"id\":\"x\",\"word\":\"x\",\"reading\":\"5\"}],\"user_settings\":[{\"id\":\"333\",\"user_id\":\"333\",\"voice\":\"Otoya\",\"rate\":150}]}}",
       "json": {
        "id": "tts",
        "title": "TTS 読み上げ",
@@ -21238,16 +21362,24 @@
         "channels": [],
         "tts_voices": [
          {
-          "value": "Kyoko",
-          "label": "Kyoko"
+          "value": "amitaro",
+          "label": "amitaro"
          },
          {
-          "value": "Otoya",
-          "label": "Otoya"
+          "value": "amitaro/Happy",
+          "label": "amitaro/Happy"
          },
          {
-          "value": 7,
-          "label": 7
+          "value": "jvnv-F1-jp",
+          "label": "jvnv-F1-jp"
+         },
+         {
+          "value": "jvnv-F1-jp/Angry",
+          "label": "jvnv-F1-jp/Angry"
+         },
+         {
+          "value": "jvnv-F1-jp/Sad",
+          "label": "jvnv-F1-jp/Sad"
          }
         ],
         "voice_channels": []
@@ -21353,34 +21485,40 @@
       }
      ],
      "tts_responses": {
-      "GET /api/v1/voices?locale=ja": {
+      "GET /models/info": {
        "json": {
-        "voices": [
-         {
-          "name": "Kyoko"
-         },
-         {
-          "name": "Otoya",
-          "locale": "ja_JP"
-         },
-         {
-          "name": ""
-         },
-         "x",
-         {
-          "id": 1
-         },
-         {
-          "name": 7
+        "0": {
+         "model_path": "model_assets/amitaro/amitaro.safetensors",
+         "style2id": {
+          "Neutral": 0,
+          "Happy": 1
          }
-        ]
+        },
+        "1": {
+         "model_path": "model_assets/jvnv-F1-jp/jvnv-F1-jp_e160_s14000.safetensors",
+         "style2id": {
+          "Sad": 2,
+          "Neutral": 0,
+          "Angry": 1
+         }
+        },
+        "2": {
+         "model_path": "model_assets/no-styles/x.safetensors",
+         "style2id": {}
+        },
+        "x": {
+         "model_path": "model_assets/not-a-number/x.safetensors",
+         "style2id": {
+          "Neutral": 0
+         }
+        }
        }
       }
      },
      "tts": [
       {
        "method": "GET",
-       "path": "/api/v1/voices?locale=ja",
+       "path": "/models/info",
        "authorization": null,
        "content_type": null,
        "body": ""
@@ -21391,7 +21529,7 @@
       "headers": [
        [
         "content-length",
-        "4145"
+        "4295"
        ],
        [
         "content-security-policy",
@@ -21422,7 +21560,7 @@
         "DENY"
        ]
       ],
-      "body": "{\"id\":\"tts\",\"title\":\"TTS 読み上げ\",\"icon\":\"bi-soundwave\",\"group\":\"メディア\",\"path\":\"/admin/settings/tts\",\"kind\":\"schema\",\"client\":null,\"layout\":\"tabs\",\"window\":{\"w\":860,\"h\":700},\"sections\":[{\"title\":\"有効化\",\"fields\":[{\"key\":\"enabled\",\"label\":\"TTS 読み上げを有効にする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false},{\"key\":\"vc_notify\",\"label\":\"VC の参加・退出をアナウンスする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false,\"enabled_when\":\"enabled\"}],\"collections\":[]},{\"title\":\"接続先 VC\",\"fields\":[{\"key\":\"vc_channel_id\",\"label\":\"読み上げを流すボイスチャンネル\",\"widget\":\"voice_channel\",\"nullable\":true,\"required\":false,\"help\":\"未設定の場合は自動参加しません。\",\"enabled_when\":\"enabled\",\"choice_source\":\"voice_channels\"}],\"collections\":[]},{\"title\":\"読み上げ対象チャンネル\",\"fields\":[],\"collections\":[{\"key\":\"watch_channels\",\"label\":\"読み上げ対象\",\"id_key\":\"channel_id\",\"item_label\":\"チャンネル\",\"fields\":[{\"key\":\"channel_id\",\"label\":\"チャンネル\",\"widget\":\"channel\",\"nullable\":false,\"required\":true,\"choice_source\":\"channels\"}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"ここに追加したテキストチャンネルの投稿を読み上げます。\"}]},{\"title\":\"デフォルト声設定\",\"fields\":[{\"key\":\"default_voice\",\"label\":\"声\",\"widget\":\"select\",\"nullable\":false,\"required\":false,\"help\":\"TTS API に接続できないときは声の名前を直接入力できます。\",\"default\":\"Kyoko\",\"free_text\":true,\"choice_source\":\"tts_voices\"},{\"key\":\"default_rate\",\"label\":\"読み上げ速度（語/分）\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"min\":100,\"max\":400,\"default\":200},{\"key\":\"max_length\",\"label\":\"メッセージ字数制限\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"本文の読み上げ上限。超過分は「以下省略」と読まれます。\",\"min\":10,\"max\":500,\"default\":100},{\"key\":\"speak_max_length\",\"label\":\"読み上げ最大文字数\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"「名前。本文」全体の上限です。\",\"min\":10,\"max\":500,\"default\":200},{\"key\":\"read_name\",\"label\":\"発言者名を読み上げる\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":true}],\"collections\":[]},{\"title\":\"読み上げ辞書\",\"fields\":[],\"collections\":[{\"key\":\"dictionary\",\"label\":\"辞書\",\"id_key\":\"word\",\"item_label\":\"単語\",\"fields\":[{\"key\":\"word\",\"label\":\"単語\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":50},{\"key\":\"reading\",\"label\":\"読み\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":100}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"登録した単語は読み上げ時に置き換えられます。\"}]},{\"title\":\"ユーザー個別設定\",\"fields\":[],\"collections\":[{\"key\":\"user_settings\",\"label\":\"個別に声を設定しているユーザー\",\"id_key\":\"user_id\",\"item_label\":\"ユーザー設定\",\"fields\":[{\"key\":\"user_id\",\"label\":\"ユーザーID\",\"widget\":\"snowflake\",\"nullable\":false,\"required\":false},{\"key\":\"voice\",\"label\":\"声\",\"widget\":\"text\",\"nullable\":true,\"required\":false},{\"key\":\"rate\",\"label\":\"速度\",\"widget\":\"int\",\"nullable\":true,\"required\":false}],\"can_add\":false,\"can_remove\":true,\"can_update\":false,\"help\":\"利用者が /voice コマンドで設定した内容です。ここではリセットのみ行えます。\"}]}],\"choices\":{\"channels\":[],\"tts_voices\":[{\"value\":\"Kyoko\",\"label\":\"Kyoko\"},{\"value\":\"Otoya\",\"label\":\"Otoya\"},{\"value\":7,\"label\":7}],\"voice_channels\":[]},\"values\":{\"enabled\":true,\"vc_notify\":false,\"vc_channel_id\":\"800000000000000007\",\"default_voice\":\"Kyoko\",\"default_rate\":250,\"max_length\":100,\"speak_max_length\":300,\"read_name\":false},\"collections\":{\"watch_channels\":[{\"id\":\"800000000000000001\",\"channel_id\":\"800000000000000001\"},{\"id\":\"800000000000000008\",\"channel_id\":\"800000000000000008\"},{\"id\":\"12\",\"channel_id\":\"12\"}],\"dictionary\":[{\"id\":\"ＳＹＣＳ\",\"word\":\"ＳＹＣＳ\",\"reading\":\"しくす\"},{\"id\":\"x\",\"word\":\"x\",\"reading\":\"5\"}],\"user_settings\":[{\"id\":\"333\",\"user_id\":\"333\",\"voice\":\"Otoya\",\"rate\":150}]}}",
+      "body": "{\"id\":\"tts\",\"title\":\"TTS 読み上げ\",\"icon\":\"bi-soundwave\",\"group\":\"メディア\",\"path\":\"/admin/settings/tts\",\"kind\":\"schema\",\"client\":null,\"layout\":\"tabs\",\"window\":{\"w\":860,\"h\":700},\"sections\":[{\"title\":\"有効化\",\"fields\":[{\"key\":\"enabled\",\"label\":\"TTS 読み上げを有効にする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false},{\"key\":\"vc_notify\",\"label\":\"VC の参加・退出をアナウンスする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false,\"enabled_when\":\"enabled\"}],\"collections\":[]},{\"title\":\"接続先 VC\",\"fields\":[{\"key\":\"vc_channel_id\",\"label\":\"読み上げを流すボイスチャンネル\",\"widget\":\"voice_channel\",\"nullable\":true,\"required\":false,\"help\":\"未設定の場合は自動参加しません。\",\"enabled_when\":\"enabled\",\"choice_source\":\"voice_channels\"}],\"collections\":[]},{\"title\":\"読み上げ対象チャンネル\",\"fields\":[],\"collections\":[{\"key\":\"watch_channels\",\"label\":\"読み上げ対象\",\"id_key\":\"channel_id\",\"item_label\":\"チャンネル\",\"fields\":[{\"key\":\"channel_id\",\"label\":\"チャンネル\",\"widget\":\"channel\",\"nullable\":false,\"required\":true,\"choice_source\":\"channels\"}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"ここに追加したテキストチャンネルの投稿を読み上げます。\"}]},{\"title\":\"デフォルト声設定\",\"fields\":[{\"key\":\"default_voice\",\"label\":\"声\",\"widget\":\"select\",\"nullable\":false,\"required\":false,\"help\":\"TTS API に接続できないときは声の名前を直接入力できます。\",\"default\":\"Kyoko\",\"free_text\":true,\"choice_source\":\"tts_voices\"},{\"key\":\"default_rate\",\"label\":\"読み上げ速度（語/分）\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"min\":100,\"max\":400,\"default\":200},{\"key\":\"max_length\",\"label\":\"メッセージ字数制限\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"本文の読み上げ上限。超過分は「以下省略」と読まれます。\",\"min\":10,\"max\":500,\"default\":100},{\"key\":\"speak_max_length\",\"label\":\"読み上げ最大文字数\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"「名前。本文」全体の上限です。\",\"min\":10,\"max\":500,\"default\":200},{\"key\":\"read_name\",\"label\":\"発言者名を読み上げる\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":true}],\"collections\":[]},{\"title\":\"読み上げ辞書\",\"fields\":[],\"collections\":[{\"key\":\"dictionary\",\"label\":\"辞書\",\"id_key\":\"word\",\"item_label\":\"単語\",\"fields\":[{\"key\":\"word\",\"label\":\"単語\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":50},{\"key\":\"reading\",\"label\":\"読み\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":100}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"登録した単語は読み上げ時に置き換えられます。\"}]},{\"title\":\"ユーザー個別設定\",\"fields\":[],\"collections\":[{\"key\":\"user_settings\",\"label\":\"個別に声を設定しているユーザー\",\"id_key\":\"user_id\",\"item_label\":\"ユーザー設定\",\"fields\":[{\"key\":\"user_id\",\"label\":\"ユーザーID\",\"widget\":\"snowflake\",\"nullable\":false,\"required\":false},{\"key\":\"voice\",\"label\":\"声\",\"widget\":\"text\",\"nullable\":true,\"required\":false},{\"key\":\"rate\",\"label\":\"速度\",\"widget\":\"int\",\"nullable\":true,\"required\":false}],\"can_add\":false,\"can_remove\":true,\"can_update\":false,\"help\":\"利用者が /voice コマンドで設定した内容です。ここではリセットのみ行えます。\"}]}],\"choices\":{\"channels\":[],\"tts_voices\":[{\"value\":\"amitaro\",\"label\":\"amitaro\"},{\"value\":\"amitaro/Happy\",\"label\":\"amitaro/Happy\"},{\"value\":\"jvnv-F1-jp\",\"label\":\"jvnv-F1-jp\"},{\"value\":\"jvnv-F1-jp/Angry\",\"label\":\"jvnv-F1-jp/Angry\"},{\"value\":\"jvnv-F1-jp/Sad\",\"label\":\"jvnv-F1-jp/Sad\"}],\"voice_channels\":[]},\"values\":{\"enabled\":true,\"vc_notify\":false,\"vc_channel_id\":\"800000000000000007\",\"default_voice\":\"Kyoko\",\"default_rate\":250,\"max_length\":100,\"speak_max_length\":300,\"read_name\":false},\"collections\":{\"watch_channels\":[{\"id\":\"800000000000000001\",\"channel_id\":\"800000000000000001\"},{\"id\":\"800000000000000008\",\"channel_id\":\"800000000000000008\"},{\"id\":\"12\",\"channel_id\":\"12\"}],\"dictionary\":[{\"id\":\"ＳＹＣＳ\",\"word\":\"ＳＹＣＳ\",\"reading\":\"しくす\"},{\"id\":\"x\",\"word\":\"x\",\"reading\":\"5\"}],\"user_settings\":[{\"id\":\"333\",\"user_id\":\"333\",\"voice\":\"Otoya\",\"rate\":150}]}}",
       "json": {
        "id": "tts",
        "title": "TTS 読み上げ",
@@ -21637,16 +21775,24 @@
         "channels": [],
         "tts_voices": [
          {
-          "value": "Kyoko",
-          "label": "Kyoko"
+          "value": "amitaro",
+          "label": "amitaro"
          },
          {
-          "value": "Otoya",
-          "label": "Otoya"
+          "value": "amitaro/Happy",
+          "label": "amitaro/Happy"
          },
          {
-          "value": 7,
-          "label": 7
+          "value": "jvnv-F1-jp",
+          "label": "jvnv-F1-jp"
+         },
+         {
+          "value": "jvnv-F1-jp/Angry",
+          "label": "jvnv-F1-jp/Angry"
+         },
+         {
+          "value": "jvnv-F1-jp/Sad",
+          "label": "jvnv-F1-jp/Sad"
          }
         ],
         "voice_channels": []
@@ -24311,34 +24457,40 @@
       }
      ],
      "tts_responses": {
-      "GET /api/v1/voices?locale=ja": {
+      "GET /models/info": {
        "json": {
-        "voices": [
-         {
-          "name": "Kyoko"
-         },
-         {
-          "name": "Otoya",
-          "locale": "ja_JP"
-         },
-         {
-          "name": ""
-         },
-         "x",
-         {
-          "id": 1
-         },
-         {
-          "name": 7
+        "0": {
+         "model_path": "model_assets/amitaro/amitaro.safetensors",
+         "style2id": {
+          "Neutral": 0,
+          "Happy": 1
          }
-        ]
+        },
+        "1": {
+         "model_path": "model_assets/jvnv-F1-jp/jvnv-F1-jp_e160_s14000.safetensors",
+         "style2id": {
+          "Sad": 2,
+          "Neutral": 0,
+          "Angry": 1
+         }
+        },
+        "2": {
+         "model_path": "model_assets/no-styles/x.safetensors",
+         "style2id": {}
+        },
+        "x": {
+         "model_path": "model_assets/not-a-number/x.safetensors",
+         "style2id": {
+          "Neutral": 0
+         }
+        }
        }
       }
      },
      "tts": [
       {
        "method": "GET",
-       "path": "/api/v1/voices?locale=ja",
+       "path": "/models/info",
        "authorization": null,
        "content_type": null,
        "body": ""
@@ -24349,7 +24501,7 @@
       "headers": [
        [
         "content-length",
-        "4145"
+        "4295"
        ],
        [
         "content-security-policy",
@@ -24380,7 +24532,7 @@
         "DENY"
        ]
       ],
-      "body": "{\"id\":\"tts\",\"title\":\"TTS 読み上げ\",\"icon\":\"bi-soundwave\",\"group\":\"メディア\",\"path\":\"/admin/settings/tts\",\"kind\":\"schema\",\"client\":null,\"layout\":\"tabs\",\"window\":{\"w\":860,\"h\":700},\"sections\":[{\"title\":\"有効化\",\"fields\":[{\"key\":\"enabled\",\"label\":\"TTS 読み上げを有効にする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false},{\"key\":\"vc_notify\",\"label\":\"VC の参加・退出をアナウンスする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false,\"enabled_when\":\"enabled\"}],\"collections\":[]},{\"title\":\"接続先 VC\",\"fields\":[{\"key\":\"vc_channel_id\",\"label\":\"読み上げを流すボイスチャンネル\",\"widget\":\"voice_channel\",\"nullable\":true,\"required\":false,\"help\":\"未設定の場合は自動参加しません。\",\"enabled_when\":\"enabled\",\"choice_source\":\"voice_channels\"}],\"collections\":[]},{\"title\":\"読み上げ対象チャンネル\",\"fields\":[],\"collections\":[{\"key\":\"watch_channels\",\"label\":\"読み上げ対象\",\"id_key\":\"channel_id\",\"item_label\":\"チャンネル\",\"fields\":[{\"key\":\"channel_id\",\"label\":\"チャンネル\",\"widget\":\"channel\",\"nullable\":false,\"required\":true,\"choice_source\":\"channels\"}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"ここに追加したテキストチャンネルの投稿を読み上げます。\"}]},{\"title\":\"デフォルト声設定\",\"fields\":[{\"key\":\"default_voice\",\"label\":\"声\",\"widget\":\"select\",\"nullable\":false,\"required\":false,\"help\":\"TTS API に接続できないときは声の名前を直接入力できます。\",\"default\":\"Kyoko\",\"free_text\":true,\"choice_source\":\"tts_voices\"},{\"key\":\"default_rate\",\"label\":\"読み上げ速度（語/分）\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"min\":100,\"max\":400,\"default\":200},{\"key\":\"max_length\",\"label\":\"メッセージ字数制限\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"本文の読み上げ上限。超過分は「以下省略」と読まれます。\",\"min\":10,\"max\":500,\"default\":100},{\"key\":\"speak_max_length\",\"label\":\"読み上げ最大文字数\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"「名前。本文」全体の上限です。\",\"min\":10,\"max\":500,\"default\":200},{\"key\":\"read_name\",\"label\":\"発言者名を読み上げる\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":true}],\"collections\":[]},{\"title\":\"読み上げ辞書\",\"fields\":[],\"collections\":[{\"key\":\"dictionary\",\"label\":\"辞書\",\"id_key\":\"word\",\"item_label\":\"単語\",\"fields\":[{\"key\":\"word\",\"label\":\"単語\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":50},{\"key\":\"reading\",\"label\":\"読み\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":100}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"登録した単語は読み上げ時に置き換えられます。\"}]},{\"title\":\"ユーザー個別設定\",\"fields\":[],\"collections\":[{\"key\":\"user_settings\",\"label\":\"個別に声を設定しているユーザー\",\"id_key\":\"user_id\",\"item_label\":\"ユーザー設定\",\"fields\":[{\"key\":\"user_id\",\"label\":\"ユーザーID\",\"widget\":\"snowflake\",\"nullable\":false,\"required\":false},{\"key\":\"voice\",\"label\":\"声\",\"widget\":\"text\",\"nullable\":true,\"required\":false},{\"key\":\"rate\",\"label\":\"速度\",\"widget\":\"int\",\"nullable\":true,\"required\":false}],\"can_add\":false,\"can_remove\":true,\"can_update\":false,\"help\":\"利用者が /voice コマンドで設定した内容です。ここではリセットのみ行えます。\"}]}],\"choices\":{\"channels\":[],\"tts_voices\":[{\"value\":\"Kyoko\",\"label\":\"Kyoko\"},{\"value\":\"Otoya\",\"label\":\"Otoya\"},{\"value\":7,\"label\":7}],\"voice_channels\":[]},\"values\":{\"enabled\":true,\"vc_notify\":false,\"vc_channel_id\":\"800000000000000007\",\"default_voice\":\"Kyoko\",\"default_rate\":250,\"max_length\":100,\"speak_max_length\":300,\"read_name\":false},\"collections\":{\"watch_channels\":[{\"id\":\"800000000000000001\",\"channel_id\":\"800000000000000001\"},{\"id\":\"800000000000000008\",\"channel_id\":\"800000000000000008\"},{\"id\":\"12\",\"channel_id\":\"12\"}],\"dictionary\":[{\"id\":\"ＳＹＣＳ\",\"word\":\"ＳＹＣＳ\",\"reading\":\"しくす\"},{\"id\":\"x\",\"word\":\"x\",\"reading\":\"5\"}],\"user_settings\":[{\"id\":\"333\",\"user_id\":\"333\",\"voice\":\"Otoya\",\"rate\":150}]}}",
+      "body": "{\"id\":\"tts\",\"title\":\"TTS 読み上げ\",\"icon\":\"bi-soundwave\",\"group\":\"メディア\",\"path\":\"/admin/settings/tts\",\"kind\":\"schema\",\"client\":null,\"layout\":\"tabs\",\"window\":{\"w\":860,\"h\":700},\"sections\":[{\"title\":\"有効化\",\"fields\":[{\"key\":\"enabled\",\"label\":\"TTS 読み上げを有効にする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false},{\"key\":\"vc_notify\",\"label\":\"VC の参加・退出をアナウンスする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false,\"enabled_when\":\"enabled\"}],\"collections\":[]},{\"title\":\"接続先 VC\",\"fields\":[{\"key\":\"vc_channel_id\",\"label\":\"読み上げを流すボイスチャンネル\",\"widget\":\"voice_channel\",\"nullable\":true,\"required\":false,\"help\":\"未設定の場合は自動参加しません。\",\"enabled_when\":\"enabled\",\"choice_source\":\"voice_channels\"}],\"collections\":[]},{\"title\":\"読み上げ対象チャンネル\",\"fields\":[],\"collections\":[{\"key\":\"watch_channels\",\"label\":\"読み上げ対象\",\"id_key\":\"channel_id\",\"item_label\":\"チャンネル\",\"fields\":[{\"key\":\"channel_id\",\"label\":\"チャンネル\",\"widget\":\"channel\",\"nullable\":false,\"required\":true,\"choice_source\":\"channels\"}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"ここに追加したテキストチャンネルの投稿を読み上げます。\"}]},{\"title\":\"デフォルト声設定\",\"fields\":[{\"key\":\"default_voice\",\"label\":\"声\",\"widget\":\"select\",\"nullable\":false,\"required\":false,\"help\":\"TTS API に接続できないときは声の名前を直接入力できます。\",\"default\":\"Kyoko\",\"free_text\":true,\"choice_source\":\"tts_voices\"},{\"key\":\"default_rate\",\"label\":\"読み上げ速度（語/分）\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"min\":100,\"max\":400,\"default\":200},{\"key\":\"max_length\",\"label\":\"メッセージ字数制限\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"本文の読み上げ上限。超過分は「以下省略」と読まれます。\",\"min\":10,\"max\":500,\"default\":100},{\"key\":\"speak_max_length\",\"label\":\"読み上げ最大文字数\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"「名前。本文」全体の上限です。\",\"min\":10,\"max\":500,\"default\":200},{\"key\":\"read_name\",\"label\":\"発言者名を読み上げる\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":true}],\"collections\":[]},{\"title\":\"読み上げ辞書\",\"fields\":[],\"collections\":[{\"key\":\"dictionary\",\"label\":\"辞書\",\"id_key\":\"word\",\"item_label\":\"単語\",\"fields\":[{\"key\":\"word\",\"label\":\"単語\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":50},{\"key\":\"reading\",\"label\":\"読み\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":100}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"登録した単語は読み上げ時に置き換えられます。\"}]},{\"title\":\"ユーザー個別設定\",\"fields\":[],\"collections\":[{\"key\":\"user_settings\",\"label\":\"個別に声を設定しているユーザー\",\"id_key\":\"user_id\",\"item_label\":\"ユーザー設定\",\"fields\":[{\"key\":\"user_id\",\"label\":\"ユーザーID\",\"widget\":\"snowflake\",\"nullable\":false,\"required\":false},{\"key\":\"voice\",\"label\":\"声\",\"widget\":\"text\",\"nullable\":true,\"required\":false},{\"key\":\"rate\",\"label\":\"速度\",\"widget\":\"int\",\"nullable\":true,\"required\":false}],\"can_add\":false,\"can_remove\":true,\"can_update\":false,\"help\":\"利用者が /voice コマンドで設定した内容です。ここではリセットのみ行えます。\"}]}],\"choices\":{\"channels\":[],\"tts_voices\":[{\"value\":\"amitaro\",\"label\":\"amitaro\"},{\"value\":\"amitaro/Happy\",\"label\":\"amitaro/Happy\"},{\"value\":\"jvnv-F1-jp\",\"label\":\"jvnv-F1-jp\"},{\"value\":\"jvnv-F1-jp/Angry\",\"label\":\"jvnv-F1-jp/Angry\"},{\"value\":\"jvnv-F1-jp/Sad\",\"label\":\"jvnv-F1-jp/Sad\"}],\"voice_channels\":[]},\"values\":{\"enabled\":true,\"vc_notify\":false,\"vc_channel_id\":\"800000000000000007\",\"default_voice\":\"Kyoko\",\"default_rate\":250,\"max_length\":100,\"speak_max_length\":300,\"read_name\":false},\"collections\":{\"watch_channels\":[{\"id\":\"800000000000000001\",\"channel_id\":\"800000000000000001\"},{\"id\":\"800000000000000008\",\"channel_id\":\"800000000000000008\"},{\"id\":\"12\",\"channel_id\":\"12\"}],\"dictionary\":[{\"id\":\"ＳＹＣＳ\",\"word\":\"ＳＹＣＳ\",\"reading\":\"しくす\"},{\"id\":\"x\",\"word\":\"x\",\"reading\":\"5\"}],\"user_settings\":[{\"id\":\"333\",\"user_id\":\"333\",\"voice\":\"Otoya\",\"rate\":150}]}}",
       "json": {
        "id": "tts",
        "title": "TTS 読み上げ",
@@ -24595,16 +24747,24 @@
         "channels": [],
         "tts_voices": [
          {
-          "value": "Kyoko",
-          "label": "Kyoko"
+          "value": "amitaro",
+          "label": "amitaro"
          },
          {
-          "value": "Otoya",
-          "label": "Otoya"
+          "value": "amitaro/Happy",
+          "label": "amitaro/Happy"
          },
          {
-          "value": 7,
-          "label": 7
+          "value": "jvnv-F1-jp",
+          "label": "jvnv-F1-jp"
+         },
+         {
+          "value": "jvnv-F1-jp/Angry",
+          "label": "jvnv-F1-jp/Angry"
+         },
+         {
+          "value": "jvnv-F1-jp/Sad",
+          "label": "jvnv-F1-jp/Sad"
          }
         ],
         "voice_channels": []
@@ -24856,34 +25016,40 @@
       }
      ],
      "tts_responses": {
-      "GET /api/v1/voices?locale=ja": {
+      "GET /models/info": {
        "json": {
-        "voices": [
-         {
-          "name": "Kyoko"
-         },
-         {
-          "name": "Otoya",
-          "locale": "ja_JP"
-         },
-         {
-          "name": ""
-         },
-         "x",
-         {
-          "id": 1
-         },
-         {
-          "name": 7
+        "0": {
+         "model_path": "model_assets/amitaro/amitaro.safetensors",
+         "style2id": {
+          "Neutral": 0,
+          "Happy": 1
          }
-        ]
+        },
+        "1": {
+         "model_path": "model_assets/jvnv-F1-jp/jvnv-F1-jp_e160_s14000.safetensors",
+         "style2id": {
+          "Sad": 2,
+          "Neutral": 0,
+          "Angry": 1
+         }
+        },
+        "2": {
+         "model_path": "model_assets/no-styles/x.safetensors",
+         "style2id": {}
+        },
+        "x": {
+         "model_path": "model_assets/not-a-number/x.safetensors",
+         "style2id": {
+          "Neutral": 0
+         }
+        }
        }
       }
      },
      "tts": [
       {
        "method": "GET",
-       "path": "/api/v1/voices?locale=ja",
+       "path": "/models/info",
        "authorization": null,
        "content_type": null,
        "body": ""
@@ -24894,7 +25060,7 @@
       "headers": [
        [
         "content-length",
-        "4170"
+        "4320"
        ],
        [
         "content-security-policy",
@@ -24925,7 +25091,7 @@
         "DENY"
        ]
       ],
-      "body": "{\"id\":\"tts\",\"title\":\"TTS 読み上げ\",\"icon\":\"bi-soundwave\",\"group\":\"メディア\",\"path\":\"/admin/settings/tts\",\"kind\":\"schema\",\"client\":null,\"layout\":\"tabs\",\"window\":{\"w\":860,\"h\":700},\"sections\":[{\"title\":\"有効化\",\"fields\":[{\"key\":\"enabled\",\"label\":\"TTS 読み上げを有効にする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false},{\"key\":\"vc_notify\",\"label\":\"VC の参加・退出をアナウンスする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false,\"enabled_when\":\"enabled\"}],\"collections\":[]},{\"title\":\"接続先 VC\",\"fields\":[{\"key\":\"vc_channel_id\",\"label\":\"読み上げを流すボイスチャンネル\",\"widget\":\"voice_channel\",\"nullable\":true,\"required\":false,\"help\":\"未設定の場合は自動参加しません。\",\"enabled_when\":\"enabled\",\"choice_source\":\"voice_channels\"}],\"collections\":[]},{\"title\":\"読み上げ対象チャンネル\",\"fields\":[],\"collections\":[{\"key\":\"watch_channels\",\"label\":\"読み上げ対象\",\"id_key\":\"channel_id\",\"item_label\":\"チャンネル\",\"fields\":[{\"key\":\"channel_id\",\"label\":\"チャンネル\",\"widget\":\"channel\",\"nullable\":false,\"required\":true,\"choice_source\":\"channels\"}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"ここに追加したテキストチャンネルの投稿を読み上げます。\"}]},{\"title\":\"デフォルト声設定\",\"fields\":[{\"key\":\"default_voice\",\"label\":\"声\",\"widget\":\"select\",\"nullable\":false,\"required\":false,\"help\":\"TTS API に接続できないときは声の名前を直接入力できます。\",\"default\":\"Kyoko\",\"free_text\":true,\"choice_source\":\"tts_voices\"},{\"key\":\"default_rate\",\"label\":\"読み上げ速度（語/分）\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"min\":100,\"max\":400,\"default\":200},{\"key\":\"max_length\",\"label\":\"メッセージ字数制限\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"本文の読み上げ上限。超過分は「以下省略」と読まれます。\",\"min\":10,\"max\":500,\"default\":100},{\"key\":\"speak_max_length\",\"label\":\"読み上げ最大文字数\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"「名前。本文」全体の上限です。\",\"min\":10,\"max\":500,\"default\":200},{\"key\":\"read_name\",\"label\":\"発言者名を読み上げる\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":true}],\"collections\":[]},{\"title\":\"読み上げ辞書\",\"fields\":[],\"collections\":[{\"key\":\"dictionary\",\"label\":\"辞書\",\"id_key\":\"word\",\"item_label\":\"単語\",\"fields\":[{\"key\":\"word\",\"label\":\"単語\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":50},{\"key\":\"reading\",\"label\":\"読み\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":100}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"登録した単語は読み上げ時に置き換えられます。\"}]},{\"title\":\"ユーザー個別設定\",\"fields\":[],\"collections\":[{\"key\":\"user_settings\",\"label\":\"個別に声を設定しているユーザー\",\"id_key\":\"user_id\",\"item_label\":\"ユーザー設定\",\"fields\":[{\"key\":\"user_id\",\"label\":\"ユーザーID\",\"widget\":\"snowflake\",\"nullable\":false,\"required\":false},{\"key\":\"voice\",\"label\":\"声\",\"widget\":\"text\",\"nullable\":true,\"required\":false},{\"key\":\"rate\",\"label\":\"速度\",\"widget\":\"int\",\"nullable\":true,\"required\":false}],\"can_add\":false,\"can_remove\":true,\"can_update\":false,\"help\":\"利用者が /voice コマンドで設定した内容です。ここではリセットのみ行えます。\"}]}],\"choices\":{\"channels\":[],\"tts_voices\":[{\"value\":\"Kyoko\",\"label\":\"Kyoko\"},{\"value\":\"Otoya\",\"label\":\"Otoya\"},{\"value\":7,\"label\":7}],\"voice_channels\":[{\"value\":\"2\",\"label\":\"v\"}]},\"values\":{\"enabled\":true,\"vc_notify\":false,\"vc_channel_id\":\"800000000000000007\",\"default_voice\":\"Kyoko\",\"default_rate\":250,\"max_length\":100,\"speak_max_length\":300,\"read_name\":false},\"collections\":{\"watch_channels\":[{\"id\":\"800000000000000001\",\"channel_id\":\"800000000000000001\"},{\"id\":\"800000000000000008\",\"channel_id\":\"800000000000000008\"},{\"id\":\"12\",\"channel_id\":\"12\"}],\"dictionary\":[{\"id\":\"ＳＹＣＳ\",\"word\":\"ＳＹＣＳ\",\"reading\":\"しくす\"},{\"id\":\"x\",\"word\":\"x\",\"reading\":\"5\"}],\"user_settings\":[{\"id\":\"333\",\"user_id\":\"333\",\"voice\":\"Otoya\",\"rate\":150}]}}",
+      "body": "{\"id\":\"tts\",\"title\":\"TTS 読み上げ\",\"icon\":\"bi-soundwave\",\"group\":\"メディア\",\"path\":\"/admin/settings/tts\",\"kind\":\"schema\",\"client\":null,\"layout\":\"tabs\",\"window\":{\"w\":860,\"h\":700},\"sections\":[{\"title\":\"有効化\",\"fields\":[{\"key\":\"enabled\",\"label\":\"TTS 読み上げを有効にする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false},{\"key\":\"vc_notify\",\"label\":\"VC の参加・退出をアナウンスする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false,\"enabled_when\":\"enabled\"}],\"collections\":[]},{\"title\":\"接続先 VC\",\"fields\":[{\"key\":\"vc_channel_id\",\"label\":\"読み上げを流すボイスチャンネル\",\"widget\":\"voice_channel\",\"nullable\":true,\"required\":false,\"help\":\"未設定の場合は自動参加しません。\",\"enabled_when\":\"enabled\",\"choice_source\":\"voice_channels\"}],\"collections\":[]},{\"title\":\"読み上げ対象チャンネル\",\"fields\":[],\"collections\":[{\"key\":\"watch_channels\",\"label\":\"読み上げ対象\",\"id_key\":\"channel_id\",\"item_label\":\"チャンネル\",\"fields\":[{\"key\":\"channel_id\",\"label\":\"チャンネル\",\"widget\":\"channel\",\"nullable\":false,\"required\":true,\"choice_source\":\"channels\"}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"ここに追加したテキストチャンネルの投稿を読み上げます。\"}]},{\"title\":\"デフォルト声設定\",\"fields\":[{\"key\":\"default_voice\",\"label\":\"声\",\"widget\":\"select\",\"nullable\":false,\"required\":false,\"help\":\"TTS API に接続できないときは声の名前を直接入力できます。\",\"default\":\"Kyoko\",\"free_text\":true,\"choice_source\":\"tts_voices\"},{\"key\":\"default_rate\",\"label\":\"読み上げ速度（語/分）\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"min\":100,\"max\":400,\"default\":200},{\"key\":\"max_length\",\"label\":\"メッセージ字数制限\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"本文の読み上げ上限。超過分は「以下省略」と読まれます。\",\"min\":10,\"max\":500,\"default\":100},{\"key\":\"speak_max_length\",\"label\":\"読み上げ最大文字数\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"「名前。本文」全体の上限です。\",\"min\":10,\"max\":500,\"default\":200},{\"key\":\"read_name\",\"label\":\"発言者名を読み上げる\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":true}],\"collections\":[]},{\"title\":\"読み上げ辞書\",\"fields\":[],\"collections\":[{\"key\":\"dictionary\",\"label\":\"辞書\",\"id_key\":\"word\",\"item_label\":\"単語\",\"fields\":[{\"key\":\"word\",\"label\":\"単語\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":50},{\"key\":\"reading\",\"label\":\"読み\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":100}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"登録した単語は読み上げ時に置き換えられます。\"}]},{\"title\":\"ユーザー個別設定\",\"fields\":[],\"collections\":[{\"key\":\"user_settings\",\"label\":\"個別に声を設定しているユーザー\",\"id_key\":\"user_id\",\"item_label\":\"ユーザー設定\",\"fields\":[{\"key\":\"user_id\",\"label\":\"ユーザーID\",\"widget\":\"snowflake\",\"nullable\":false,\"required\":false},{\"key\":\"voice\",\"label\":\"声\",\"widget\":\"text\",\"nullable\":true,\"required\":false},{\"key\":\"rate\",\"label\":\"速度\",\"widget\":\"int\",\"nullable\":true,\"required\":false}],\"can_add\":false,\"can_remove\":true,\"can_update\":false,\"help\":\"利用者が /voice コマンドで設定した内容です。ここではリセットのみ行えます。\"}]}],\"choices\":{\"channels\":[],\"tts_voices\":[{\"value\":\"amitaro\",\"label\":\"amitaro\"},{\"value\":\"amitaro/Happy\",\"label\":\"amitaro/Happy\"},{\"value\":\"jvnv-F1-jp\",\"label\":\"jvnv-F1-jp\"},{\"value\":\"jvnv-F1-jp/Angry\",\"label\":\"jvnv-F1-jp/Angry\"},{\"value\":\"jvnv-F1-jp/Sad\",\"label\":\"jvnv-F1-jp/Sad\"}],\"voice_channels\":[{\"value\":\"2\",\"label\":\"v\"}]},\"values\":{\"enabled\":true,\"vc_notify\":false,\"vc_channel_id\":\"800000000000000007\",\"default_voice\":\"Kyoko\",\"default_rate\":250,\"max_length\":100,\"speak_max_length\":300,\"read_name\":false},\"collections\":{\"watch_channels\":[{\"id\":\"800000000000000001\",\"channel_id\":\"800000000000000001\"},{\"id\":\"800000000000000008\",\"channel_id\":\"800000000000000008\"},{\"id\":\"12\",\"channel_id\":\"12\"}],\"dictionary\":[{\"id\":\"ＳＹＣＳ\",\"word\":\"ＳＹＣＳ\",\"reading\":\"しくす\"},{\"id\":\"x\",\"word\":\"x\",\"reading\":\"5\"}],\"user_settings\":[{\"id\":\"333\",\"user_id\":\"333\",\"voice\":\"Otoya\",\"rate\":150}]}}",
       "json": {
        "id": "tts",
        "title": "TTS 読み上げ",
@@ -25140,16 +25306,24 @@
         "channels": [],
         "tts_voices": [
          {
-          "value": "Kyoko",
-          "label": "Kyoko"
+          "value": "amitaro",
+          "label": "amitaro"
          },
          {
-          "value": "Otoya",
-          "label": "Otoya"
+          "value": "amitaro/Happy",
+          "label": "amitaro/Happy"
          },
          {
-          "value": 7,
-          "label": 7
+          "value": "jvnv-F1-jp",
+          "label": "jvnv-F1-jp"
+         },
+         {
+          "value": "jvnv-F1-jp/Angry",
+          "label": "jvnv-F1-jp/Angry"
+         },
+         {
+          "value": "jvnv-F1-jp/Sad",
+          "label": "jvnv-F1-jp/Sad"
          }
         ],
         "voice_channels": [
@@ -25415,34 +25589,40 @@
       }
      ],
      "tts_responses": {
-      "GET /api/v1/voices?locale=ja": {
+      "GET /models/info": {
        "json": {
-        "voices": [
-         {
-          "name": "Kyoko"
-         },
-         {
-          "name": "Otoya",
-          "locale": "ja_JP"
-         },
-         {
-          "name": ""
-         },
-         "x",
-         {
-          "id": 1
-         },
-         {
-          "name": 7
+        "0": {
+         "model_path": "model_assets/amitaro/amitaro.safetensors",
+         "style2id": {
+          "Neutral": 0,
+          "Happy": 1
          }
-        ]
+        },
+        "1": {
+         "model_path": "model_assets/jvnv-F1-jp/jvnv-F1-jp_e160_s14000.safetensors",
+         "style2id": {
+          "Sad": 2,
+          "Neutral": 0,
+          "Angry": 1
+         }
+        },
+        "2": {
+         "model_path": "model_assets/no-styles/x.safetensors",
+         "style2id": {}
+        },
+        "x": {
+         "model_path": "model_assets/not-a-number/x.safetensors",
+         "style2id": {
+          "Neutral": 0
+         }
+        }
        }
       }
      },
      "tts": [
       {
        "method": "GET",
-       "path": "/api/v1/voices?locale=ja",
+       "path": "/models/info",
        "authorization": null,
        "content_type": null,
        "body": ""
@@ -25453,7 +25633,7 @@
       "headers": [
        [
         "content-length",
-        "4170"
+        "4320"
        ],
        [
         "content-security-policy",
@@ -25484,7 +25664,7 @@
         "DENY"
        ]
       ],
-      "body": "{\"id\":\"tts\",\"title\":\"TTS 読み上げ\",\"icon\":\"bi-soundwave\",\"group\":\"メディア\",\"path\":\"/admin/settings/tts\",\"kind\":\"schema\",\"client\":null,\"layout\":\"tabs\",\"window\":{\"w\":860,\"h\":700},\"sections\":[{\"title\":\"有効化\",\"fields\":[{\"key\":\"enabled\",\"label\":\"TTS 読み上げを有効にする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false},{\"key\":\"vc_notify\",\"label\":\"VC の参加・退出をアナウンスする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false,\"enabled_when\":\"enabled\"}],\"collections\":[]},{\"title\":\"接続先 VC\",\"fields\":[{\"key\":\"vc_channel_id\",\"label\":\"読み上げを流すボイスチャンネル\",\"widget\":\"voice_channel\",\"nullable\":true,\"required\":false,\"help\":\"未設定の場合は自動参加しません。\",\"enabled_when\":\"enabled\",\"choice_source\":\"voice_channels\"}],\"collections\":[]},{\"title\":\"読み上げ対象チャンネル\",\"fields\":[],\"collections\":[{\"key\":\"watch_channels\",\"label\":\"読み上げ対象\",\"id_key\":\"channel_id\",\"item_label\":\"チャンネル\",\"fields\":[{\"key\":\"channel_id\",\"label\":\"チャンネル\",\"widget\":\"channel\",\"nullable\":false,\"required\":true,\"choice_source\":\"channels\"}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"ここに追加したテキストチャンネルの投稿を読み上げます。\"}]},{\"title\":\"デフォルト声設定\",\"fields\":[{\"key\":\"default_voice\",\"label\":\"声\",\"widget\":\"select\",\"nullable\":false,\"required\":false,\"help\":\"TTS API に接続できないときは声の名前を直接入力できます。\",\"default\":\"Kyoko\",\"free_text\":true,\"choice_source\":\"tts_voices\"},{\"key\":\"default_rate\",\"label\":\"読み上げ速度（語/分）\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"min\":100,\"max\":400,\"default\":200},{\"key\":\"max_length\",\"label\":\"メッセージ字数制限\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"本文の読み上げ上限。超過分は「以下省略」と読まれます。\",\"min\":10,\"max\":500,\"default\":100},{\"key\":\"speak_max_length\",\"label\":\"読み上げ最大文字数\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"「名前。本文」全体の上限です。\",\"min\":10,\"max\":500,\"default\":200},{\"key\":\"read_name\",\"label\":\"発言者名を読み上げる\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":true}],\"collections\":[]},{\"title\":\"読み上げ辞書\",\"fields\":[],\"collections\":[{\"key\":\"dictionary\",\"label\":\"辞書\",\"id_key\":\"word\",\"item_label\":\"単語\",\"fields\":[{\"key\":\"word\",\"label\":\"単語\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":50},{\"key\":\"reading\",\"label\":\"読み\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":100}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"登録した単語は読み上げ時に置き換えられます。\"}]},{\"title\":\"ユーザー個別設定\",\"fields\":[],\"collections\":[{\"key\":\"user_settings\",\"label\":\"個別に声を設定しているユーザー\",\"id_key\":\"user_id\",\"item_label\":\"ユーザー設定\",\"fields\":[{\"key\":\"user_id\",\"label\":\"ユーザーID\",\"widget\":\"snowflake\",\"nullable\":false,\"required\":false},{\"key\":\"voice\",\"label\":\"声\",\"widget\":\"text\",\"nullable\":true,\"required\":false},{\"key\":\"rate\",\"label\":\"速度\",\"widget\":\"int\",\"nullable\":true,\"required\":false}],\"can_add\":false,\"can_remove\":true,\"can_update\":false,\"help\":\"利用者が /voice コマンドで設定した内容です。ここではリセットのみ行えます。\"}]}],\"choices\":{\"channels\":[],\"tts_voices\":[{\"value\":\"Kyoko\",\"label\":\"Kyoko\"},{\"value\":\"Otoya\",\"label\":\"Otoya\"},{\"value\":7,\"label\":7}],\"voice_channels\":[{\"value\":\"3\",\"label\":\"v\"}]},\"values\":{\"enabled\":true,\"vc_notify\":false,\"vc_channel_id\":\"800000000000000007\",\"default_voice\":\"Kyoko\",\"default_rate\":250,\"max_length\":100,\"speak_max_length\":300,\"read_name\":false},\"collections\":{\"watch_channels\":[{\"id\":\"800000000000000001\",\"channel_id\":\"800000000000000001\"},{\"id\":\"800000000000000008\",\"channel_id\":\"800000000000000008\"},{\"id\":\"12\",\"channel_id\":\"12\"}],\"dictionary\":[{\"id\":\"ＳＹＣＳ\",\"word\":\"ＳＹＣＳ\",\"reading\":\"しくす\"},{\"id\":\"x\",\"word\":\"x\",\"reading\":\"5\"}],\"user_settings\":[{\"id\":\"333\",\"user_id\":\"333\",\"voice\":\"Otoya\",\"rate\":150}]}}",
+      "body": "{\"id\":\"tts\",\"title\":\"TTS 読み上げ\",\"icon\":\"bi-soundwave\",\"group\":\"メディア\",\"path\":\"/admin/settings/tts\",\"kind\":\"schema\",\"client\":null,\"layout\":\"tabs\",\"window\":{\"w\":860,\"h\":700},\"sections\":[{\"title\":\"有効化\",\"fields\":[{\"key\":\"enabled\",\"label\":\"TTS 読み上げを有効にする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false},{\"key\":\"vc_notify\",\"label\":\"VC の参加・退出をアナウンスする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false,\"enabled_when\":\"enabled\"}],\"collections\":[]},{\"title\":\"接続先 VC\",\"fields\":[{\"key\":\"vc_channel_id\",\"label\":\"読み上げを流すボイスチャンネル\",\"widget\":\"voice_channel\",\"nullable\":true,\"required\":false,\"help\":\"未設定の場合は自動参加しません。\",\"enabled_when\":\"enabled\",\"choice_source\":\"voice_channels\"}],\"collections\":[]},{\"title\":\"読み上げ対象チャンネル\",\"fields\":[],\"collections\":[{\"key\":\"watch_channels\",\"label\":\"読み上げ対象\",\"id_key\":\"channel_id\",\"item_label\":\"チャンネル\",\"fields\":[{\"key\":\"channel_id\",\"label\":\"チャンネル\",\"widget\":\"channel\",\"nullable\":false,\"required\":true,\"choice_source\":\"channels\"}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"ここに追加したテキストチャンネルの投稿を読み上げます。\"}]},{\"title\":\"デフォルト声設定\",\"fields\":[{\"key\":\"default_voice\",\"label\":\"声\",\"widget\":\"select\",\"nullable\":false,\"required\":false,\"help\":\"TTS API に接続できないときは声の名前を直接入力できます。\",\"default\":\"Kyoko\",\"free_text\":true,\"choice_source\":\"tts_voices\"},{\"key\":\"default_rate\",\"label\":\"読み上げ速度（語/分）\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"min\":100,\"max\":400,\"default\":200},{\"key\":\"max_length\",\"label\":\"メッセージ字数制限\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"本文の読み上げ上限。超過分は「以下省略」と読まれます。\",\"min\":10,\"max\":500,\"default\":100},{\"key\":\"speak_max_length\",\"label\":\"読み上げ最大文字数\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"「名前。本文」全体の上限です。\",\"min\":10,\"max\":500,\"default\":200},{\"key\":\"read_name\",\"label\":\"発言者名を読み上げる\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":true}],\"collections\":[]},{\"title\":\"読み上げ辞書\",\"fields\":[],\"collections\":[{\"key\":\"dictionary\",\"label\":\"辞書\",\"id_key\":\"word\",\"item_label\":\"単語\",\"fields\":[{\"key\":\"word\",\"label\":\"単語\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":50},{\"key\":\"reading\",\"label\":\"読み\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":100}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"登録した単語は読み上げ時に置き換えられます。\"}]},{\"title\":\"ユーザー個別設定\",\"fields\":[],\"collections\":[{\"key\":\"user_settings\",\"label\":\"個別に声を設定しているユーザー\",\"id_key\":\"user_id\",\"item_label\":\"ユーザー設定\",\"fields\":[{\"key\":\"user_id\",\"label\":\"ユーザーID\",\"widget\":\"snowflake\",\"nullable\":false,\"required\":false},{\"key\":\"voice\",\"label\":\"声\",\"widget\":\"text\",\"nullable\":true,\"required\":false},{\"key\":\"rate\",\"label\":\"速度\",\"widget\":\"int\",\"nullable\":true,\"required\":false}],\"can_add\":false,\"can_remove\":true,\"can_update\":false,\"help\":\"利用者が /voice コマンドで設定した内容です。ここではリセットのみ行えます。\"}]}],\"choices\":{\"channels\":[],\"tts_voices\":[{\"value\":\"amitaro\",\"label\":\"amitaro\"},{\"value\":\"amitaro/Happy\",\"label\":\"amitaro/Happy\"},{\"value\":\"jvnv-F1-jp\",\"label\":\"jvnv-F1-jp\"},{\"value\":\"jvnv-F1-jp/Angry\",\"label\":\"jvnv-F1-jp/Angry\"},{\"value\":\"jvnv-F1-jp/Sad\",\"label\":\"jvnv-F1-jp/Sad\"}],\"voice_channels\":[{\"value\":\"3\",\"label\":\"v\"}]},\"values\":{\"enabled\":true,\"vc_notify\":false,\"vc_channel_id\":\"800000000000000007\",\"default_voice\":\"Kyoko\",\"default_rate\":250,\"max_length\":100,\"speak_max_length\":300,\"read_name\":false},\"collections\":{\"watch_channels\":[{\"id\":\"800000000000000001\",\"channel_id\":\"800000000000000001\"},{\"id\":\"800000000000000008\",\"channel_id\":\"800000000000000008\"},{\"id\":\"12\",\"channel_id\":\"12\"}],\"dictionary\":[{\"id\":\"ＳＹＣＳ\",\"word\":\"ＳＹＣＳ\",\"reading\":\"しくす\"},{\"id\":\"x\",\"word\":\"x\",\"reading\":\"5\"}],\"user_settings\":[{\"id\":\"333\",\"user_id\":\"333\",\"voice\":\"Otoya\",\"rate\":150}]}}",
       "json": {
        "id": "tts",
        "title": "TTS 読み上げ",
@@ -25699,16 +25879,24 @@
         "channels": [],
         "tts_voices": [
          {
-          "value": "Kyoko",
-          "label": "Kyoko"
+          "value": "amitaro",
+          "label": "amitaro"
          },
          {
-          "value": "Otoya",
-          "label": "Otoya"
+          "value": "amitaro/Happy",
+          "label": "amitaro/Happy"
          },
          {
-          "value": 7,
-          "label": 7
+          "value": "jvnv-F1-jp",
+          "label": "jvnv-F1-jp"
+         },
+         {
+          "value": "jvnv-F1-jp/Angry",
+          "label": "jvnv-F1-jp/Angry"
+         },
+         {
+          "value": "jvnv-F1-jp/Sad",
+          "label": "jvnv-F1-jp/Sad"
          }
         ],
         "voice_channels": [
@@ -25990,34 +26178,40 @@
       }
      ],
      "tts_responses": {
-      "GET /api/v1/voices?locale=ja": {
+      "GET /models/info": {
        "json": {
-        "voices": [
-         {
-          "name": "Kyoko"
-         },
-         {
-          "name": "Otoya",
-          "locale": "ja_JP"
-         },
-         {
-          "name": ""
-         },
-         "x",
-         {
-          "id": 1
-         },
-         {
-          "name": 7
+        "0": {
+         "model_path": "model_assets/amitaro/amitaro.safetensors",
+         "style2id": {
+          "Neutral": 0,
+          "Happy": 1
          }
-        ]
+        },
+        "1": {
+         "model_path": "model_assets/jvnv-F1-jp/jvnv-F1-jp_e160_s14000.safetensors",
+         "style2id": {
+          "Sad": 2,
+          "Neutral": 0,
+          "Angry": 1
+         }
+        },
+        "2": {
+         "model_path": "model_assets/no-styles/x.safetensors",
+         "style2id": {}
+        },
+        "x": {
+         "model_path": "model_assets/not-a-number/x.safetensors",
+         "style2id": {
+          "Neutral": 0
+         }
+        }
        }
       }
      },
      "tts": [
       {
        "method": "GET",
-       "path": "/api/v1/voices?locale=ja",
+       "path": "/models/info",
        "authorization": null,
        "content_type": null,
        "body": ""
@@ -26028,7 +26222,7 @@
       "headers": [
        [
         "content-length",
-        "4254"
+        "4404"
        ],
        [
         "content-security-policy",
@@ -26059,7 +26253,7 @@
         "DENY"
        ]
       ],
-      "body": "{\"id\":\"tts\",\"title\":\"TTS 読み上げ\",\"icon\":\"bi-soundwave\",\"group\":\"メディア\",\"path\":\"/admin/settings/tts\",\"kind\":\"schema\",\"client\":null,\"layout\":\"tabs\",\"window\":{\"w\":860,\"h\":700},\"sections\":[{\"title\":\"有効化\",\"fields\":[{\"key\":\"enabled\",\"label\":\"TTS 読み上げを有効にする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false},{\"key\":\"vc_notify\",\"label\":\"VC の参加・退出をアナウンスする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false,\"enabled_when\":\"enabled\"}],\"collections\":[]},{\"title\":\"接続先 VC\",\"fields\":[{\"key\":\"vc_channel_id\",\"label\":\"読み上げを流すボイスチャンネル\",\"widget\":\"voice_channel\",\"nullable\":true,\"required\":false,\"help\":\"未設定の場合は自動参加しません。\",\"enabled_when\":\"enabled\",\"choice_source\":\"voice_channels\"}],\"collections\":[]},{\"title\":\"読み上げ対象チャンネル\",\"fields\":[],\"collections\":[{\"key\":\"watch_channels\",\"label\":\"読み上げ対象\",\"id_key\":\"channel_id\",\"item_label\":\"チャンネル\",\"fields\":[{\"key\":\"channel_id\",\"label\":\"チャンネル\",\"widget\":\"channel\",\"nullable\":false,\"required\":true,\"choice_source\":\"channels\"}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"ここに追加したテキストチャンネルの投稿を読み上げます。\"}]},{\"title\":\"デフォルト声設定\",\"fields\":[{\"key\":\"default_voice\",\"label\":\"声\",\"widget\":\"select\",\"nullable\":false,\"required\":false,\"help\":\"TTS API に接続できないときは声の名前を直接入力できます。\",\"default\":\"Kyoko\",\"free_text\":true,\"choice_source\":\"tts_voices\"},{\"key\":\"default_rate\",\"label\":\"読み上げ速度（語/分）\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"min\":100,\"max\":400,\"default\":200},{\"key\":\"max_length\",\"label\":\"メッセージ字数制限\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"本文の読み上げ上限。超過分は「以下省略」と読まれます。\",\"min\":10,\"max\":500,\"default\":100},{\"key\":\"speak_max_length\",\"label\":\"読み上げ最大文字数\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"「名前。本文」全体の上限です。\",\"min\":10,\"max\":500,\"default\":200},{\"key\":\"read_name\",\"label\":\"発言者名を読み上げる\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":true}],\"collections\":[]},{\"title\":\"読み上げ辞書\",\"fields\":[],\"collections\":[{\"key\":\"dictionary\",\"label\":\"辞書\",\"id_key\":\"word\",\"item_label\":\"単語\",\"fields\":[{\"key\":\"word\",\"label\":\"単語\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":50},{\"key\":\"reading\",\"label\":\"読み\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":100}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"登録した単語は読み上げ時に置き換えられます。\"}]},{\"title\":\"ユーザー個別設定\",\"fields\":[],\"collections\":[{\"key\":\"user_settings\",\"label\":\"個別に声を設定しているユーザー\",\"id_key\":\"user_id\",\"item_label\":\"ユーザー設定\",\"fields\":[{\"key\":\"user_id\",\"label\":\"ユーザーID\",\"widget\":\"snowflake\",\"nullable\":false,\"required\":false},{\"key\":\"voice\",\"label\":\"声\",\"widget\":\"text\",\"nullable\":true,\"required\":false},{\"key\":\"rate\",\"label\":\"速度\",\"widget\":\"int\",\"nullable\":true,\"required\":false}],\"can_add\":false,\"can_remove\":true,\"can_update\":false,\"help\":\"利用者が /voice コマンドで設定した内容です。ここではリセットのみ行えます。\"}]}],\"choices\":{\"channels\":[{\"value\":\"2\",\"label\":\"# a\"},{\"value\":\"4\",\"label\":\"# 7\"},{\"value\":\"1\",\"label\":\"# b\"}],\"tts_voices\":[{\"value\":\"Kyoko\",\"label\":\"Kyoko\"},{\"value\":\"Otoya\",\"label\":\"Otoya\"},{\"value\":7,\"label\":7}],\"voice_channels\":[{\"value\":\"5\",\"label\":null}]},\"values\":{\"enabled\":true,\"vc_notify\":false,\"vc_channel_id\":\"800000000000000007\",\"default_voice\":\"Kyoko\",\"default_rate\":250,\"max_length\":100,\"speak_max_length\":300,\"read_name\":false},\"collections\":{\"watch_channels\":[{\"id\":\"800000000000000001\",\"channel_id\":\"800000000000000001\"},{\"id\":\"800000000000000008\",\"channel_id\":\"800000000000000008\"},{\"id\":\"12\",\"channel_id\":\"12\"}],\"dictionary\":[{\"id\":\"ＳＹＣＳ\",\"word\":\"ＳＹＣＳ\",\"reading\":\"しくす\"},{\"id\":\"x\",\"word\":\"x\",\"reading\":\"5\"}],\"user_settings\":[{\"id\":\"333\",\"user_id\":\"333\",\"voice\":\"Otoya\",\"rate\":150}]}}",
+      "body": "{\"id\":\"tts\",\"title\":\"TTS 読み上げ\",\"icon\":\"bi-soundwave\",\"group\":\"メディア\",\"path\":\"/admin/settings/tts\",\"kind\":\"schema\",\"client\":null,\"layout\":\"tabs\",\"window\":{\"w\":860,\"h\":700},\"sections\":[{\"title\":\"有効化\",\"fields\":[{\"key\":\"enabled\",\"label\":\"TTS 読み上げを有効にする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false},{\"key\":\"vc_notify\",\"label\":\"VC の参加・退出をアナウンスする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false,\"enabled_when\":\"enabled\"}],\"collections\":[]},{\"title\":\"接続先 VC\",\"fields\":[{\"key\":\"vc_channel_id\",\"label\":\"読み上げを流すボイスチャンネル\",\"widget\":\"voice_channel\",\"nullable\":true,\"required\":false,\"help\":\"未設定の場合は自動参加しません。\",\"enabled_when\":\"enabled\",\"choice_source\":\"voice_channels\"}],\"collections\":[]},{\"title\":\"読み上げ対象チャンネル\",\"fields\":[],\"collections\":[{\"key\":\"watch_channels\",\"label\":\"読み上げ対象\",\"id_key\":\"channel_id\",\"item_label\":\"チャンネル\",\"fields\":[{\"key\":\"channel_id\",\"label\":\"チャンネル\",\"widget\":\"channel\",\"nullable\":false,\"required\":true,\"choice_source\":\"channels\"}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"ここに追加したテキストチャンネルの投稿を読み上げます。\"}]},{\"title\":\"デフォルト声設定\",\"fields\":[{\"key\":\"default_voice\",\"label\":\"声\",\"widget\":\"select\",\"nullable\":false,\"required\":false,\"help\":\"TTS API に接続できないときは声の名前を直接入力できます。\",\"default\":\"Kyoko\",\"free_text\":true,\"choice_source\":\"tts_voices\"},{\"key\":\"default_rate\",\"label\":\"読み上げ速度（語/分）\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"min\":100,\"max\":400,\"default\":200},{\"key\":\"max_length\",\"label\":\"メッセージ字数制限\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"本文の読み上げ上限。超過分は「以下省略」と読まれます。\",\"min\":10,\"max\":500,\"default\":100},{\"key\":\"speak_max_length\",\"label\":\"読み上げ最大文字数\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"「名前。本文」全体の上限です。\",\"min\":10,\"max\":500,\"default\":200},{\"key\":\"read_name\",\"label\":\"発言者名を読み上げる\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":true}],\"collections\":[]},{\"title\":\"読み上げ辞書\",\"fields\":[],\"collections\":[{\"key\":\"dictionary\",\"label\":\"辞書\",\"id_key\":\"word\",\"item_label\":\"単語\",\"fields\":[{\"key\":\"word\",\"label\":\"単語\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":50},{\"key\":\"reading\",\"label\":\"読み\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":100}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"登録した単語は読み上げ時に置き換えられます。\"}]},{\"title\":\"ユーザー個別設定\",\"fields\":[],\"collections\":[{\"key\":\"user_settings\",\"label\":\"個別に声を設定しているユーザー\",\"id_key\":\"user_id\",\"item_label\":\"ユーザー設定\",\"fields\":[{\"key\":\"user_id\",\"label\":\"ユーザーID\",\"widget\":\"snowflake\",\"nullable\":false,\"required\":false},{\"key\":\"voice\",\"label\":\"声\",\"widget\":\"text\",\"nullable\":true,\"required\":false},{\"key\":\"rate\",\"label\":\"速度\",\"widget\":\"int\",\"nullable\":true,\"required\":false}],\"can_add\":false,\"can_remove\":true,\"can_update\":false,\"help\":\"利用者が /voice コマンドで設定した内容です。ここではリセットのみ行えます。\"}]}],\"choices\":{\"channels\":[{\"value\":\"2\",\"label\":\"# a\"},{\"value\":\"4\",\"label\":\"# 7\"},{\"value\":\"1\",\"label\":\"# b\"}],\"tts_voices\":[{\"value\":\"amitaro\",\"label\":\"amitaro\"},{\"value\":\"amitaro/Happy\",\"label\":\"amitaro/Happy\"},{\"value\":\"jvnv-F1-jp\",\"label\":\"jvnv-F1-jp\"},{\"value\":\"jvnv-F1-jp/Angry\",\"label\":\"jvnv-F1-jp/Angry\"},{\"value\":\"jvnv-F1-jp/Sad\",\"label\":\"jvnv-F1-jp/Sad\"}],\"voice_channels\":[{\"value\":\"5\",\"label\":null}]},\"values\":{\"enabled\":true,\"vc_notify\":false,\"vc_channel_id\":\"800000000000000007\",\"default_voice\":\"Kyoko\",\"default_rate\":250,\"max_length\":100,\"speak_max_length\":300,\"read_name\":false},\"collections\":{\"watch_channels\":[{\"id\":\"800000000000000001\",\"channel_id\":\"800000000000000001\"},{\"id\":\"800000000000000008\",\"channel_id\":\"800000000000000008\"},{\"id\":\"12\",\"channel_id\":\"12\"}],\"dictionary\":[{\"id\":\"ＳＹＣＳ\",\"word\":\"ＳＹＣＳ\",\"reading\":\"しくす\"},{\"id\":\"x\",\"word\":\"x\",\"reading\":\"5\"}],\"user_settings\":[{\"id\":\"333\",\"user_id\":\"333\",\"voice\":\"Otoya\",\"rate\":150}]}}",
       "json": {
        "id": "tts",
        "title": "TTS 読み上げ",
@@ -26287,16 +26481,24 @@
         ],
         "tts_voices": [
          {
-          "value": "Kyoko",
-          "label": "Kyoko"
+          "value": "amitaro",
+          "label": "amitaro"
          },
          {
-          "value": "Otoya",
-          "label": "Otoya"
+          "value": "amitaro/Happy",
+          "label": "amitaro/Happy"
          },
          {
-          "value": 7,
-          "label": 7
+          "value": "jvnv-F1-jp",
+          "label": "jvnv-F1-jp"
+         },
+         {
+          "value": "jvnv-F1-jp/Angry",
+          "label": "jvnv-F1-jp/Angry"
+         },
+         {
+          "value": "jvnv-F1-jp/Sad",
+          "label": "jvnv-F1-jp/Sad"
          }
         ],
         "voice_channels": [
@@ -28912,7 +29114,7 @@
    "incidents": []
   },
   {
-   "name": "voices_as_a_list",
+   "name": "voices_without_neutral",
    "settings": {
     "guilds": {}
    },
@@ -29051,28 +29253,28 @@
       }
      ],
      "tts_responses": {
-      "GET /api/v1/voices?locale=ja": {
-       "json": [
-        {
-         "name": "A"
+      "GET /models/info": {
+       "json": {
+        "0": {
+         "model_path": "model_assets/A/a.safetensors",
+         "style2id": {
+          "Calm": 1,
+          "Loud": 0
+         }
         },
-        {
-         "name": 5
-        },
-        {
-         "name": null
-        },
-        {
-         "name": "B",
-         "x": 1
+        "1": {
+         "model_path": "model_assets/B/b.safetensors",
+         "style2id": {
+          "Neutral": 5
+         }
         }
-       ]
+       }
       }
      },
      "tts": [
       {
        "method": "GET",
-       "path": "/api/v1/voices?locale=ja",
+       "path": "/models/info",
        "authorization": null,
        "content_type": null,
        "body": ""
@@ -29083,7 +29285,7 @@
       "headers": [
        [
         "content-length",
-        "4140"
+        "4154"
        ],
        [
         "content-security-policy",
@@ -29114,7 +29316,7 @@
         "DENY"
        ]
       ],
-      "body": "{\"id\":\"tts\",\"title\":\"TTS 読み上げ\",\"icon\":\"bi-soundwave\",\"group\":\"メディア\",\"path\":\"/admin/settings/tts\",\"kind\":\"schema\",\"client\":null,\"layout\":\"tabs\",\"window\":{\"w\":860,\"h\":700},\"sections\":[{\"title\":\"有効化\",\"fields\":[{\"key\":\"enabled\",\"label\":\"TTS 読み上げを有効にする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false},{\"key\":\"vc_notify\",\"label\":\"VC の参加・退出をアナウンスする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false,\"enabled_when\":\"enabled\"}],\"collections\":[]},{\"title\":\"接続先 VC\",\"fields\":[{\"key\":\"vc_channel_id\",\"label\":\"読み上げを流すボイスチャンネル\",\"widget\":\"voice_channel\",\"nullable\":true,\"required\":false,\"help\":\"未設定の場合は自動参加しません。\",\"enabled_when\":\"enabled\",\"choice_source\":\"voice_channels\"}],\"collections\":[]},{\"title\":\"読み上げ対象チャンネル\",\"fields\":[],\"collections\":[{\"key\":\"watch_channels\",\"label\":\"読み上げ対象\",\"id_key\":\"channel_id\",\"item_label\":\"チャンネル\",\"fields\":[{\"key\":\"channel_id\",\"label\":\"チャンネル\",\"widget\":\"channel\",\"nullable\":false,\"required\":true,\"choice_source\":\"channels\"}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"ここに追加したテキストチャンネルの投稿を読み上げます。\"}]},{\"title\":\"デフォルト声設定\",\"fields\":[{\"key\":\"default_voice\",\"label\":\"声\",\"widget\":\"select\",\"nullable\":false,\"required\":false,\"help\":\"TTS API に接続できないときは声の名前を直接入力できます。\",\"default\":\"Kyoko\",\"free_text\":true,\"choice_source\":\"tts_voices\"},{\"key\":\"default_rate\",\"label\":\"読み上げ速度（語/分）\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"min\":100,\"max\":400,\"default\":200},{\"key\":\"max_length\",\"label\":\"メッセージ字数制限\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"本文の読み上げ上限。超過分は「以下省略」と読まれます。\",\"min\":10,\"max\":500,\"default\":100},{\"key\":\"speak_max_length\",\"label\":\"読み上げ最大文字数\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"「名前。本文」全体の上限です。\",\"min\":10,\"max\":500,\"default\":200},{\"key\":\"read_name\",\"label\":\"発言者名を読み上げる\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":true}],\"collections\":[]},{\"title\":\"読み上げ辞書\",\"fields\":[],\"collections\":[{\"key\":\"dictionary\",\"label\":\"辞書\",\"id_key\":\"word\",\"item_label\":\"単語\",\"fields\":[{\"key\":\"word\",\"label\":\"単語\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":50},{\"key\":\"reading\",\"label\":\"読み\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":100}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"登録した単語は読み上げ時に置き換えられます。\"}]},{\"title\":\"ユーザー個別設定\",\"fields\":[],\"collections\":[{\"key\":\"user_settings\",\"label\":\"個別に声を設定しているユーザー\",\"id_key\":\"user_id\",\"item_label\":\"ユーザー設定\",\"fields\":[{\"key\":\"user_id\",\"label\":\"ユーザーID\",\"widget\":\"snowflake\",\"nullable\":false,\"required\":false},{\"key\":\"voice\",\"label\":\"声\",\"widget\":\"text\",\"nullable\":true,\"required\":false},{\"key\":\"rate\",\"label\":\"速度\",\"widget\":\"int\",\"nullable\":true,\"required\":false}],\"can_add\":false,\"can_remove\":true,\"can_update\":false,\"help\":\"利用者が /voice コマンドで設定した内容です。ここではリセットのみ行えます。\"}]}],\"choices\":{\"channels\":[{\"value\":\"800000000000000001\",\"label\":\"# general\"},{\"value\":\"800000000000000005\",\"label\":\"# 数の ID\"},{\"value\":\"800000000000000003\",\"label\":\"# 雑談\"},{\"value\":\"800000000000000002\",\"label\":\"# <b>\\\"お知らせ\\\" & 'news'</b>\"}],\"tts_voices\":[{\"value\":\"A\",\"label\":\"A\"},{\"value\":5,\"label\":5},{\"value\":\"B\",\"label\":\"B\"}],\"voice_channels\":[{\"value\":\"800000000000000008\",\"label\":\"ステージ前\"},{\"value\":\"800000000000000007\",\"label\":\"ボイス\"}]},\"values\":{\"enabled\":false,\"vc_notify\":false,\"vc_channel_id\":null,\"default_voice\":\"Kyoko\",\"default_rate\":200,\"max_length\":100,\"speak_max_length\":200,\"read_name\":true},\"collections\":{\"watch_channels\":[],\"dictionary\":[],\"user_settings\":[]}}",
+      "body": "{\"id\":\"tts\",\"title\":\"TTS 読み上げ\",\"icon\":\"bi-soundwave\",\"group\":\"メディア\",\"path\":\"/admin/settings/tts\",\"kind\":\"schema\",\"client\":null,\"layout\":\"tabs\",\"window\":{\"w\":860,\"h\":700},\"sections\":[{\"title\":\"有効化\",\"fields\":[{\"key\":\"enabled\",\"label\":\"TTS 読み上げを有効にする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false},{\"key\":\"vc_notify\",\"label\":\"VC の参加・退出をアナウンスする\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":false,\"enabled_when\":\"enabled\"}],\"collections\":[]},{\"title\":\"接続先 VC\",\"fields\":[{\"key\":\"vc_channel_id\",\"label\":\"読み上げを流すボイスチャンネル\",\"widget\":\"voice_channel\",\"nullable\":true,\"required\":false,\"help\":\"未設定の場合は自動参加しません。\",\"enabled_when\":\"enabled\",\"choice_source\":\"voice_channels\"}],\"collections\":[]},{\"title\":\"読み上げ対象チャンネル\",\"fields\":[],\"collections\":[{\"key\":\"watch_channels\",\"label\":\"読み上げ対象\",\"id_key\":\"channel_id\",\"item_label\":\"チャンネル\",\"fields\":[{\"key\":\"channel_id\",\"label\":\"チャンネル\",\"widget\":\"channel\",\"nullable\":false,\"required\":true,\"choice_source\":\"channels\"}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"ここに追加したテキストチャンネルの投稿を読み上げます。\"}]},{\"title\":\"デフォルト声設定\",\"fields\":[{\"key\":\"default_voice\",\"label\":\"声\",\"widget\":\"select\",\"nullable\":false,\"required\":false,\"help\":\"TTS API に接続できないときは声の名前を直接入力できます。\",\"default\":\"Kyoko\",\"free_text\":true,\"choice_source\":\"tts_voices\"},{\"key\":\"default_rate\",\"label\":\"読み上げ速度（語/分）\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"min\":100,\"max\":400,\"default\":200},{\"key\":\"max_length\",\"label\":\"メッセージ字数制限\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"本文の読み上げ上限。超過分は「以下省略」と読まれます。\",\"min\":10,\"max\":500,\"default\":100},{\"key\":\"speak_max_length\",\"label\":\"読み上げ最大文字数\",\"widget\":\"int\",\"nullable\":false,\"required\":false,\"help\":\"「名前。本文」全体の上限です。\",\"min\":10,\"max\":500,\"default\":200},{\"key\":\"read_name\",\"label\":\"発言者名を読み上げる\",\"widget\":\"bool\",\"nullable\":false,\"required\":false,\"default\":true}],\"collections\":[]},{\"title\":\"読み上げ辞書\",\"fields\":[],\"collections\":[{\"key\":\"dictionary\",\"label\":\"辞書\",\"id_key\":\"word\",\"item_label\":\"単語\",\"fields\":[{\"key\":\"word\",\"label\":\"単語\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":50},{\"key\":\"reading\",\"label\":\"読み\",\"widget\":\"text\",\"nullable\":false,\"required\":true,\"max_len\":100}],\"can_add\":true,\"can_remove\":true,\"can_update\":false,\"help\":\"登録した単語は読み上げ時に置き換えられます。\"}]},{\"title\":\"ユーザー個別設定\",\"fields\":[],\"collections\":[{\"key\":\"user_settings\",\"label\":\"個別に声を設定しているユーザー\",\"id_key\":\"user_id\",\"item_label\":\"ユーザー設定\",\"fields\":[{\"key\":\"user_id\",\"label\":\"ユーザーID\",\"widget\":\"snowflake\",\"nullable\":false,\"required\":false},{\"key\":\"voice\",\"label\":\"声\",\"widget\":\"text\",\"nullable\":true,\"required\":false},{\"key\":\"rate\",\"label\":\"速度\",\"widget\":\"int\",\"nullable\":true,\"required\":false}],\"can_add\":false,\"can_remove\":true,\"can_update\":false,\"help\":\"利用者が /voice コマンドで設定した内容です。ここではリセットのみ行えます。\"}]}],\"choices\":{\"channels\":[{\"value\":\"800000000000000001\",\"label\":\"# general\"},{\"value\":\"800000000000000005\",\"label\":\"# 数の ID\"},{\"value\":\"800000000000000003\",\"label\":\"# 雑談\"},{\"value\":\"800000000000000002\",\"label\":\"# <b>\\\"お知らせ\\\" & 'news'</b>\"}],\"tts_voices\":[{\"value\":\"A\",\"label\":\"A\"},{\"value\":\"A/Calm\",\"label\":\"A/Calm\"},{\"value\":\"B\",\"label\":\"B\"}],\"voice_channels\":[{\"value\":\"800000000000000008\",\"label\":\"ステージ前\"},{\"value\":\"800000000000000007\",\"label\":\"ボイス\"}]},\"values\":{\"enabled\":false,\"vc_notify\":false,\"vc_channel_id\":null,\"default_voice\":\"Kyoko\",\"default_rate\":200,\"max_length\":100,\"speak_max_length\":200,\"read_name\":true},\"collections\":{\"watch_channels\":[],\"dictionary\":[],\"user_settings\":[]}}",
       "json": {
        "id": "tts",
        "title": "TTS 読み上げ",
@@ -29350,8 +29552,8 @@
           "label": "A"
          },
          {
-          "value": 5,
-          "label": 5
+          "value": "A/Calm",
+          "label": "A/Calm"
          },
          {
           "value": "B",
@@ -29547,21 +29749,22 @@
       }
      ],
      "tts_responses": {
-      "GET /api/v1/voices?locale=ja": {
+      "GET /models/info": {
        "status": 503,
        "json": {
-        "voices": [
-         {
-          "name": "A"
+        "0": {
+         "model_path": "model_assets/A/a.safetensors",
+         "style2id": {
+          "Neutral": 0
          }
-        ]
+        }
        }
       }
      },
      "tts": [
       {
        "method": "GET",
-       "path": "/api/v1/voices?locale=ja",
+       "path": "/models/info",
        "authorization": null,
        "content_type": null,
        "body": ""
@@ -30023,15 +30226,15 @@
       }
      ],
      "tts_responses": {
-      "GET /api/v1/voices?locale=ja": {
-       "body": "{\"voices\": []}",
+      "GET /models/info": {
+       "body": "<html>502 Bad Gateway</html>",
        "content_type": "text/html"
       }
      },
      "tts": [
       {
        "method": "GET",
-       "path": "/api/v1/voices?locale=ja",
+       "path": "/models/info",
        "authorization": null,
        "content_type": null,
        "body": ""
@@ -30493,14 +30696,14 @@
       }
      ],
      "tts_responses": {
-      "GET /api/v1/voices?locale=ja": {
+      "GET /models/info": {
        "json": null
       }
      },
      "tts": [
       {
        "method": "GET",
-       "path": "/api/v1/voices?locale=ja",
+       "path": "/models/info",
        "authorization": null,
        "content_type": null,
        "body": ""
@@ -30926,16 +31129,21 @@
      },
      "discord": [],
      "tts_responses": {
-      "GET /api/v1/voices?locale=ja": {
+      "GET /models/info": {
        "json": {
-        "voices": "Kyoko"
+        "0": "amitaro",
+        "voices": [
+         {
+          "name": "Kyoko"
+         }
+        ]
        }
       }
      },
      "tts": [
       {
        "method": "GET",
-       "path": "/api/v1/voices?locale=ja",
+       "path": "/models/info",
        "authorization": null,
        "content_type": null,
        "body": ""
@@ -31397,19 +31605,22 @@
       }
      ],
      "tts_responses": {
-      "GET /api/v1/voices?locale=ja": {
-       "json": [
-        {
-         "name": "Late"
+      "GET /models/info": {
+       "json": {
+        "0": {
+         "model_path": "model_assets/Late/late.safetensors",
+         "style2id": {
+          "Neutral": 0
+         }
         }
-       ],
+       },
        "delay": 1.5
       }
      },
      "tts": [
       {
        "method": "GET",
-       "path": "/api/v1/voices?locale=ja",
+       "path": "/models/info",
        "authorization": null,
        "content_type": null,
        "body": ""
