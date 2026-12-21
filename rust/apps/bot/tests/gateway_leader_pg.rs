@@ -75,6 +75,19 @@ fn timing(grace_ms: u64, give_up_ms: u64) -> Timing {
     }
 }
 
+/// 控え（担当が居るあいだ、取りに来続ける側）の間合い。取りに来る間隔を、担当の確かめ（0.2 秒）より長くする。
+///
+/// 控えは取りに来るたびに、ロックを取って前の担当の記録を読んでから離す（DB へ 3 往復）。本番の比（確かめ 10 秒・
+/// 取りに来る 5 秒・1 回は数ミリ秒）なら、担当の取り直しがこれに当たることはまずない。0.1 秒ごとにすると、本番の
+/// CPU のふり（QEMU）で 1 往復が数十ミリ秒かかる CI では、控えがほとんどの時間ロックを触っていて、担当の取り直しが
+/// 当たり続け、本番では起きない形で落ちる（2026-12-21 の main で、2 本が時々落ちた）。
+fn waiter_timing(grace_ms: u64, give_up_ms: u64) -> Timing {
+    Timing {
+        retry_interval: Duration::from_millis(700),
+        ..timing(grace_ms, give_up_ms)
+    }
+}
+
 /// 表の持ち主と、下りたか。
 async fn row(pool: &PgPool) -> Option<(String, bool)> {
     sqlx::query_as("SELECT holder, released FROM bot_leader WHERE id = 1")
@@ -86,17 +99,22 @@ async fn row(pool: &PgPool) -> Option<(String, bool)> {
 /// この鍵を持っている接続（Postgres のプロセス番号）。
 async fn holders(key: i64) -> Vec<i32> {
     let admin = PgPool::connect(&url()).await.unwrap();
+    let pids = holders_on(&admin, key).await;
+    admin.close().await;
+    pids
+}
+
+/// [`holders`] を、開いてある接続の束で見る（何度も見るときに、そのたびにつなぎ直さない。QEMU の上ではつなぐのが遅い）。
+async fn holders_on(admin: &PgPool, key: i64) -> Vec<i32> {
     // 鍵はこのテストが数で作ったもの（外から来た文字列は入らない）。32 ビットに収まる鍵は objid に入る。
-    let pids: Vec<i32> = sqlx::query_scalar(AssertSqlSafe(format!(
+    sqlx::query_scalar(AssertSqlSafe(format!(
         "SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND granted \
          AND classid = 0 AND objid = {key} AND objsubid = 1 \
          AND database = (SELECT oid FROM pg_database WHERE datname = current_database())"
     )))
-    .fetch_all(&admin)
+    .fetch_all(admin)
     .await
-    .unwrap();
-    admin.close().await;
-    pids
+    .unwrap()
 }
 
 /// この鍵を持っている接続を、Postgres 側で切る（切った接続）。担当の DB 接続が落ちたのと同じ。
@@ -234,9 +252,10 @@ async fn an_unreleased_holder_makes_the_next_wait_for_grace() {
         pool_in(&schema).await,
         key,
         "bot-b".into(),
-        timing(5_000, 4_000),
+        waiter_timing(5_000, 4_000),
     );
     let checker = pool_in(&schema).await;
+    let admin = PgPool::connect(&url()).await.unwrap();
     let leader_a = a.try_once().await.expect("最初の 1 つは待たずにつなぐ");
     cut_holder(key).await;
     drop(leader_a);
@@ -244,17 +263,20 @@ async fn an_unreleased_holder_makes_the_next_wait_for_grace() {
         let (took, leader_b) = win_within(&b, Duration::from_secs(15)).await;
         (took, leader_b.holder().to_string(), leader_b)
     });
-    // b は待つ間、ロックを持ち続けない（取っては前の担当の記録を見て離す。前の担当が取り直せるように）。
+    // b は待つ間、ロックを持ち続けない（取っては前の担当の記録を見て離す。前の担当が取り直せるように）。見るのは
+    // 1.5 秒だけ（回数で区切ると、QEMU の上では 1 回が遅く、grace〔5 秒〕を越えて見続けてしまう）。
+    let looking = Instant::now();
     let mut free = 0;
-    for _ in 0..10 {
-        if holders(key).await.is_empty() {
+    while looking.elapsed() < Duration::from_millis(1_500) {
+        if holders_on(&admin, key).await.is_empty() {
             free += 1;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
+    admin.close().await;
     assert!(free > 0, "待つ間もロックを持ち続けた");
-    assert!(!waiting.is_finished(), "grace を待たずにつないだ");
-    assert_eq!(row(&checker).await, Some(("bot-a".to_string(), false)));
+    // grace を待ったかは、b がつなぐまでにかかった時間で見る（見ている間につないでいないか、では見ない。見るのが
+    // 遅れると、grace のあとに正しくつないだのを「待たなかった」と取り違える）。
     let (took, holder, _leader_b) = waiting.await.unwrap();
     assert_eq!(holder, "bot-b");
     assert!(
@@ -386,7 +408,7 @@ async fn the_holder_survives_a_failover_while_another_waits() {
         pool_in(&schema).await,
         key,
         "bot-b".into(),
-        timing(10_000, 3_000),
+        waiter_timing(10_000, 3_000),
     );
     let mut leader_a = a.try_once().await.unwrap();
     // 控えの b は、a が持っている間は待機（取りに来続ける）。
