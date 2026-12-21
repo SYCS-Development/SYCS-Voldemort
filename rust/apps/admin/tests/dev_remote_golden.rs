@@ -7,9 +7,12 @@
 //! 同じ要求を [`AdminApp::respond`] に渡す。
 //!
 //! 比べるのは、要求ごとの状態・見出しの全部・本文（バイトまで）・偽物に届いた要求（メソッド・パス・Authorization・
-//! Content-Type・本文）と、例ごとに足した数と `incidents.jsonl` の行。Groq に届いた本文だけは、モデル・temperature・
-//! messages を、鍵の並びと区切りに頼らずに比べる（groq SDK の httpx と Rust で書き方が違う。中身は同じ）。例の数は
-//! `cases.json` と同じであること。
+//! Content-Type・本文）と、例ごとに足した数と `incidents.jsonl` の行。例の数は `cases.json` と同じであること。
+//!
+//! **news-send の要約は比べない。** Python の頃は見出しだけを Groq に渡して要約させていた。2026-12-21 から、Bot の
+//! 配信と同じく、信用できる媒体の記事に、媒体が書いた説明を「記事の概要」として付ける（Groq は使わない）。基準の
+//! Groq への要求と「要約 (Groq)」の項目、こちらの Google の転送用ページへの要求と「記事の概要」の項目は、どちらも
+//! 外してから比べる（ここでは媒体を絞らない。概要と絞り込みは `news_source` と Bot のテストで確かめる）。
 
 mod support;
 
@@ -24,13 +27,12 @@ use sycs_admin::app::{AdminApp, Config, Deps, Random, Reply};
 use sycs_admin::auth::{Discord, DiscordConfig};
 use sycs_admin::dev::DevPanel;
 use sycs_admin::dev::news::{self, News, NewsConfig};
-use sycs_admin::dev::remote::Remote;
-use sycs_admin::groq::{Groq, GroqConfig};
+use sycs_admin::dev::remote::{Remote, SUMMARY_FIELD};
 use sycs_admin::metrics::INCIDENTS_FILE;
+use sycs_admin::news_source::TrustedDomains;
 use sycs_admin::routes;
 use sycs_admin::templates::{Pages, PagesConfig};
 use sycs_admin::views::Site;
-use sycs_core::env::Env;
 use sycs_core::metrics::Reporter;
 use sycs_web::proxy::{DEFAULT_TRUSTED_PROXIES, TrustedHosts};
 
@@ -156,49 +158,62 @@ fn canonical(value: &Value) -> Value {
     }
 }
 
-/// 偽物に届いた要求を比べられる形にする（Groq の本文は、モデル・temperature・messages だけを鍵の順に頼らずに）。
+/// 記事の概要のための要求か（基準の Groq・こちらの Google の転送用ページと batchexecute）。比べない（モジュールの説明）。
+fn is_summary_request(request: &Value) -> bool {
+    let path = request["path"].as_str().unwrap_or("");
+    path == GROQ_PATH || path.starts_with("/rss/articles/") || path.contains("/_/DotsSplashUi/")
+}
+
+/// Discord へ送った Embed から、要約・概要の項目を外す（基準の「要約 (Groq)」とこちらの「記事の概要」）。外したときは、
+/// 両方を同じ書き方（鍵の順）に揃える。
+fn without_summary_fields(request: &mut Value) {
+    let Ok(mut body) = serde_json::from_str::<Value>(request["body"].as_str().unwrap_or("")) else {
+        return;
+    };
+    if !body["embeds"].is_array() {
+        return;
+    }
+    for embed in body["embeds"].as_array_mut().into_iter().flatten() {
+        let Some(fields) = embed.get_mut("fields").and_then(Value::as_array_mut) else {
+            continue;
+        };
+        fields.retain(|f| f["name"] != "要約 (Groq)" && f["name"] != SUMMARY_FIELD);
+        if fields.is_empty()
+            && let Some(map) = embed.as_object_mut()
+        {
+            map.remove("fields");
+        }
+    }
+    // 項目を外したものも外さなかったものも、同じ書き方にする。
+    request["body"] = Value::String(canonical(&body).to_string());
+}
+
+/// 偽物に届いた要求を比べられる形にする（記事の概要のための要求を落とし、Embed から要約・概要の項目を外す）。
 fn normalized(requests: &[Value]) -> Vec<Value> {
     requests
         .iter()
+        .filter(|request| !is_summary_request(request))
         .map(|request| {
             let mut request = request.clone();
-            if request["path"].as_str() == Some(GROQ_PATH) {
-                let body: Value = serde_json::from_str(request["body"].as_str().unwrap_or("null"))
-                    .unwrap_or(Value::Null);
-                let picked = json!({
-                    "model": body["model"],
-                    "temperature": body["temperature"],
-                    "messages": body["messages"],
-                });
-                request["body"] = Value::String(canonical(&picked).to_string());
-            }
+            without_summary_fields(&mut request);
             request
         })
         .collect()
 }
 
-/// 例の外へ出るものの行き先（偽物）と Groq の口（基準の `groq_env` に、例の鍵と偽物の場所を足して読む）。
-fn remote(data: &Value, case: &Value, root: &str) -> Remote {
-    let mut values: BTreeMap<String, String> = data["groq_env"]
-        .as_object()
-        .unwrap()
-        .iter()
-        .map(|(key, value)| (key.clone(), text(value)))
-        .collect();
-    values.insert("GROQ_BASE_URL".to_string(), root.to_string());
-    if let Some(key) = case["groq_key"].as_str() {
-        values.insert("GROQ_API_KEY".to_string(), key.to_string());
-    }
-    let env = Env::from_fn(move |key| values.get(key).cloned());
-    let groq = Arc::new(Groq::new(GroqConfig::from_env(&env)));
+/// 例の外へ出るものの行き先（偽物）。ニュースの媒体は絞らない（基準と同じ 1 件目を送るため）。記事の材料は取りに
+/// 行くが、偽物の Google は答えず（例に無い要求には 500）、基準の記事のリンクは名前を引けない `example.test` なので、
+/// 概要は付かない（外へは出ない）。
+fn remote(data: &Value, root: &str) -> Remote {
     let config = NewsConfig {
-        summary_model: text(&data["summary_model"]),
         rss_base: root.to_string(),
         fetch_timeout: news::FETCH_TIMEOUT,
         naive_offset: news::jst(),
+        proxy: None,
+        trusted_domains: TrustedDomains::all(),
     };
     let quake_api = format!("{root}{}", text(&data["quake_path"]));
-    Remote::new(&quake_api, News::new(config, groq))
+    Remote::new(&quake_api, News::new(config))
 }
 
 /// 1 つの例の要求を順に送り、違うところを並べる。
@@ -212,7 +227,7 @@ async fn run_case(
     let dir = tempfile::tempdir().unwrap();
     let clock = Clock::new(data["now"].as_f64().unwrap());
     let root = fake.api_base().strip_suffix(API_PREFIX).unwrap();
-    let dev = DevPanel::unconfigured().with_remote(remote(data, case, root));
+    let dev = DevPanel::unconfigured().with_remote(remote(data, root));
     let config = DiscordConfig {
         client_id: text(&data["discord"]["client_id"]),
         bot_token: text(&case["bot_token"]),

@@ -120,12 +120,13 @@ impl AppState {
         // Groq は用途ごとの枠を共有するので、プロセスに 1 つだけ作って配る（投稿の判定・ニュースの要約・
         // AI の会話）。
         let groq = Arc::new(Groq::new(config.groq.clone()));
-        let moderation = Arc::new(Moderation::new(
-            Arc::clone(&groq),
-            config.moderation_cache_ttl,
-        ));
-        let chats = Chats::new(Arc::clone(&groq));
-        let news = News::new(config.news.clone(), groq);
+        let moderation = Arc::new(
+            Moderation::new(Arc::clone(&groq), config.moderation_cache_ttl)
+                .with_model(config.moderation_model.clone()),
+        );
+        let chats = Chats::new(Arc::clone(&groq)).with_model(config.chat_model.clone());
+        // ニュースは Groq を使わない（記事の媒体が書いた説明を概要として載せる。2026-12-21 から）。
+        let news = News::new(config.news.clone());
         let judges = Judges::new(vt, moderation, config.vt_scan_concurrency);
         let spam = SpamDetector::new(config.security.spam);
         let raid = RaidDetector::new(config.security.raid);

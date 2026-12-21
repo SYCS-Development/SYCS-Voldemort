@@ -7,14 +7,14 @@
 //! | GET /admin/api/dev/earthquakes | 開発者 | 1 分 10 回 | `limit`（1〜20、既定 5）→ P2P地震情報の直近の地震（`events`）と、取れなかった理由（`error`） |
 //! | POST /admin/api/dev/send-message | 開発者・CSRF | 1 分 10 回 | `channel_id`・`content`（2000 文字まで）→ Discord に送る |
 //! | POST /admin/api/dev/forward-message | 開発者・CSRF | 1 分 10 回 | `message_url`・`target_channel_id` → 元の本文だけを転記する |
-//! | POST /admin/api/dev/news-send | 開発者・CSRF | 1 分 5 回 | `channel_id`・`query` → ニュースの RSS の 1 件目を、Groq の要約を付けて送る |
+//! | POST /admin/api/dev/news-send | 開発者・CSRF | 1 分 5 回 | `channel_id`・`query` → ニュースの RSS のうち、信用できる媒体の最初の記事を、媒体が書いた説明を概要にして送る（Bot の配信と同じ） |
 //! | GET /admin/api/dev/channels | 開発者 | 1 分 30 回 | `guild_id` → テキストとボイスのチャンネル（名前の順。設定パネルと同じ使い回し） |
 //! | GET /admin/api/dev/user | 開発者 | 1 分 20 回 | `user_id` → 利用者の情報（作られた時刻は ID から） |
 //!
 //! 順は Python と同じ: 確かめ（`check_dev` → `check_csrf`）→ 問い合わせの検証（422）→ デコレータの回数の制限 →
 //! 係の中身。答えは `SafeJSONResponse`（[`crate::jsonsafe`]）。Discord は A3・A5 と同じ口（[`crate::auth::Discord`]）、
 //! チャンネルの一覧は設定パネルの使い回し（[`crate::apps::choices::ChannelCache`]。Python も同じ
-//! `_fetch_guild_channels`）。ニュースは [`super::news`]、Groq は Bot と同じソースの [`crate::groq`]。
+//! `_fetch_guild_channels`）。ニュースは [`super::news`]（記事の材料と信用できる媒体は、Bot と同じソースの [`crate::news_source`]）。
 //!
 //! 基準は `tests/fixtures/dev_remote/`（本物の Python を偽物の Discord・P2P地震情報・ニュースの RSS・Groq に当てた答え）。
 //!
@@ -42,7 +42,6 @@ use tracing::warn;
 use crate::app::{AdminApp, Reply, Req};
 use crate::auth::{self, Discord};
 use crate::errors::{Crash, Failure, HttpError};
-use crate::groq::{Groq, GroqConfig};
 use crate::jsonsafe;
 use crate::params::{self, Bounds, Field, QueryParams};
 use crate::python;
@@ -147,14 +146,14 @@ pub const NO_TEXT: &str = "(内容なし)";
 pub const NO_QUERY: &str = "検索クエリを入力してください。";
 /// 記事が無い。
 pub const NO_ARTICLES: &str = "記事が見つかりませんでした。クエリを変えてお試しください。";
-/// 要約の項目の名前。
-pub const SUMMARY_FIELD: &str = "要約 (Groq)";
+/// 記事の概要の項目の名前（Bot の配信と同じ。媒体が自分で書いた説明。以前は Groq の要約で「要約 (Groq)」）。
+pub const SUMMARY_FIELD: &str = "記事の概要";
 /// 利用者の ID の名前（`_require_id` の label）。
 pub const USER_LABEL: &str = "ユーザーID";
 /// 利用者が見つからない。
 pub const USER_NOT_FOUND: &str = "ユーザーが見つかりませんでした。";
 
-/// 外へ出るものの行き先と口（P2P地震情報・ニュースの RSS と Groq）。[`super::DevPanel`] が持つ。Discord は [`Site`] の口。
+/// 外へ出るものの行き先と口（P2P地震情報・ニュースの RSS と記事の材料）。[`super::DevPanel`] が持つ。Discord は [`Site`] の口。
 pub struct Remote {
     quake_api: String,
     http: reqwest::Client,
@@ -198,21 +197,19 @@ impl Remote {
         }
     }
 
-    /// 環境変数から作る（本番。Groq は `GROQ_*`、要約のモデルは `NEWS_SUMMARY_MODEL`）。
+    /// 環境変数から作る（本番。ニュースのプロキシと信用できる媒体は `NEWS_PROXY`・`NEWS_TRUSTED_DOMAINS_*`）。
     pub fn from_env(env: &Env) -> Self {
-        let groq = Arc::new(Groq::new(GroqConfig::from_env(env)));
-        Self::new(P2PQUAKE_API, News::new(NewsConfig::from_env(env), groq))
+        Self::new(P2PQUAKE_API, News::new(NewsConfig::from_env(env)))
     }
 
-    /// どこにもつながないもの（閉じた口に向け、Groq の鍵も無い。`--self-check` と、開発者パネルを使わないテスト）。
+    /// どこにもつながないもの（閉じた口に向ける。`--self-check` と、開発者パネルを使わないテスト）。
     pub fn unconfigured() -> Self {
         let empty = Env::from_fn(|_| None);
-        let groq = Arc::new(Groq::new(GroqConfig::from_env(&empty)));
         let config = NewsConfig {
             rss_base: "http://127.0.0.1:9".to_string(),
             ..NewsConfig::from_env(&empty)
         };
-        Self::new("http://127.0.0.1:9/v2/history", News::new(config, groq))
+        Self::new("http://127.0.0.1:9/v2/history", News::new(config))
     }
 
     /// ニュースの口。
@@ -783,7 +780,8 @@ fn news_embed(article: &news::Article, footer: Option<String>, summary: &str) ->
     python::object(embed)
 }
 
-/// POST /admin/api/dev/news-send（`news_send`。記事を探し、要約して送る。要約に失敗しても記事は送る）。
+/// POST /admin/api/dev/news-send（`news_send`。信用できる媒体の最初の記事を、媒体が書いた説明を概要にして送る。
+/// 概要が取れなくても記事は送る。Bot の配信と同じ決まり）。
 pub(super) async fn news_send(
     app: Arc<AdminApp>,
     req: Req,
@@ -799,12 +797,13 @@ pub(super) async fn news_send(
         return Err(HttpError::with_detail(400, NO_QUERY).into());
     }
     let desk = site.dev().remote.news();
-    let Some(article) = desk.fetch_articles(&query).await.into_iter().next() else {
+    let articles = desk.fetch_articles(&query).await;
+    let Some(article) = articles.into_iter().find(|a| desk.trusts(a)) else {
         return Err(HttpError::with_detail(404, NO_ARTICLES).into());
     };
     let footer = (!article.pub_date.is_empty())
         .then(|| news::format_pub_date(&article.pub_date, desk.naive_offset()));
-    let summary = desk.summarize(&article).await;
+    let summary = desk.summary(&article).await;
     let embed = news_embed(&article, footer, &summary);
     let payload = python::object(vec![("embeds", Value::Array(vec![embed]))]);
     let path = format!("/channels/{channel}/messages");

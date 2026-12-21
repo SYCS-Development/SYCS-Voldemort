@@ -1,0 +1,314 @@
+//! ニュースの記事の材料（`news_source`）を、テストの中で立てた偽物の Google News と記事のサイトに当てて確かめる。
+//!
+//! 偽物の答え方は、2026-12-21 に本物で確かめた形と同じ（転送用ページの `data-n-a-sg`・`data-n-a-ts`、batchexecute の
+//! `garturlres` の並び）。
+
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use serde_json::{Value, json};
+use sycs_bot::news_source::{ArticleSource, SourceConfig, TrustedDomains};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpListener;
+
+#[derive(Default)]
+struct Seen {
+    /// 届いた要求（方法と道）。
+    requests: Vec<String>,
+    /// batchexecute に届いた本文。
+    forms: Vec<String>,
+}
+
+type Shared = Arc<Mutex<Seen>>;
+
+fn http(status: u16, ctype: &str, headers: &[(&str, String)], body: &[u8]) -> Vec<u8> {
+    let mut out = format!(
+        "HTTP/1.1 {status} X\r\nConnection: close\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\n",
+        body.len()
+    );
+    for (k, v) in headers {
+        out.push_str(&format!("{k}: {v}\r\n"));
+    }
+    out.push_str("\r\n");
+    let mut bytes = out.into_bytes();
+    bytes.extend_from_slice(body);
+    bytes
+}
+
+const ARTICLE: &str = r#"<html><head><meta charset="utf-8"><meta property="og:description" content="媒体が書いた説明です。金価格が大きく下がりました。"></head>
+<body><article><p>国際金価格が年初来高値から34%超下落し、トロイオンス当たり3,680ドル台に沈んだ。利上げが重荷になった。</p></article></body></html>"#;
+
+fn answer(base: &str, method: &str, path: &str, form: &str) -> Vec<u8> {
+    let html = |body: &str| http(200, "text/html; charset=utf-8", &[], body.as_bytes());
+    if method == "GET"
+        && let Some(id) = path.strip_prefix("/rss/articles/")
+    {
+        if id == "THROTTLE" {
+            return http(429, "text/plain", &[], b"slow down");
+        }
+        if id == "NOSIG" {
+            return html("<html>no signature</html>");
+        }
+        // 署名はページの終わり近く（本物と同じく、前に大きな詰め物）。
+        let pad = "x".repeat(50_000);
+        return html(&format!(
+            r#"<html>{pad}<c-wiz><div jscontroller="aLI87" data-n-a-id="{id}" data-n-a-ts="1797806510" data-n-a-sg="SIG-{id}"></div></c-wiz></html>"#
+        ));
+    }
+    if method == "POST" && path == "/_/DotsSplashUi/data/batchexecute" {
+        // 送られた順に、ID から記事の場所を決めて答える。
+        let decoded =
+            percent_encoding::percent_decode_str(form.strip_prefix("f.req=").unwrap_or(""))
+                .decode_utf8_lossy()
+                .into_owned();
+        let freq: Value = serde_json::from_str(&decoded).unwrap_or(Value::Null);
+        let mut entries: Vec<Value> = Vec::new();
+        for rpc in freq[0].as_array().into_iter().flatten() {
+            let inner: Value = serde_json::from_str(rpc[1].as_str().unwrap_or("")).unwrap();
+            let id = inner[2].as_str().unwrap_or("");
+            assert_eq!(inner[4], format!("SIG-{id}"), "署名を取り違えた");
+            assert_eq!(inner[3], 1_797_806_510);
+            let target = match id {
+                "GONE" => json!(null),
+                other => json!(format!(r#"["garturlres","{base}/article/{other}",1]"#)),
+            };
+            entries.push(json!([
+                "wrb.fr", "Fbv4je", target, null, null, null, "generic"
+            ]));
+        }
+        entries.push(json!(["di", 16]));
+        let text = format!(")]}}'\n\n{}\n", Value::Array(entries));
+        return http(200, "application/json", &[], text.as_bytes());
+    }
+    match (method, path) {
+        ("GET", "/article/OK") => html(ARTICLE),
+        // 転送を 1 回追う。
+        ("GET", "/article/MOVED") => http(
+            302,
+            "text/plain",
+            &[("Location", "/article/OK".to_string())],
+            b"",
+        ),
+        // 転送が続く（上限を超える）。
+        ("GET", "/article/LOOP") => http(
+            302,
+            "text/plain",
+            &[("Location", "/article/LOOP".to_string())],
+            b"",
+        ),
+        ("GET", "/article/THIN") => html("<html><body><p>短い</p></body></html>"),
+        ("GET", "/article/SJIS") => {
+            http(200, "text/html; charset=Shift_JIS", &[], ARTICLE.as_bytes())
+        }
+        ("GET", "/article/PDF") => http(200, "application/pdf", &[], b"%PDF"),
+        _ => http(404, "text/plain", &[], b"no"),
+    }
+}
+
+async fn start_fake() -> (String, Shared) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let seen: Shared = Arc::default();
+    let (shared, origin) = (Arc::clone(&seen), base.clone());
+    tokio::spawn(async move {
+        loop {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                return;
+            };
+            let (seen, origin) = (Arc::clone(&shared), origin.clone());
+            tokio::spawn(async move {
+                let mut buf = Vec::new();
+                let mut tmp = [0u8; 8192];
+                let header_end = loop {
+                    let n = sock.read(&mut tmp).await.unwrap_or(0);
+                    if n == 0 {
+                        return;
+                    }
+                    buf.extend_from_slice(&tmp[..n]);
+                    if let Some(i) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                        break i + 4;
+                    }
+                };
+                let head = String::from_utf8_lossy(&buf[..header_end]).to_string();
+                let length: usize = head
+                    .lines()
+                    .find_map(|l| {
+                        let (k, v) = l.split_once(':')?;
+                        k.eq_ignore_ascii_case("content-length")
+                            .then(|| v.trim().parse().ok())?
+                    })
+                    .unwrap_or(0);
+                while buf.len() < header_end + length {
+                    let n = sock.read(&mut tmp).await.unwrap_or(0);
+                    if n == 0 {
+                        break;
+                    }
+                    buf.extend_from_slice(&tmp[..n]);
+                }
+                let mut first = head.lines().next().unwrap_or("").split(' ');
+                let method = first.next().unwrap_or("").to_string();
+                let path = first.next().unwrap_or("").to_string();
+                let form = String::from_utf8_lossy(&buf[header_end..]).to_string();
+                {
+                    let mut s = seen.lock().unwrap();
+                    s.requests.push(format!("{method} {path}"));
+                    if path.contains("batchexecute") {
+                        s.forms.push(form.clone());
+                    }
+                }
+                let _ = sock
+                    .write_all(&answer(&origin, &method, &path, &form))
+                    .await;
+            });
+        }
+    });
+    (base, seen)
+}
+
+fn source(base: &str) -> ArticleSource {
+    ArticleSource::new(SourceConfig {
+        google_base: base.into(),
+        proxy: None,
+        spacing: Duration::ZERO,
+        // 偽物は 127.0.0.1 にいる（本番は内向きのアドレスを取らない）。
+        allow_private: true,
+        trusted: TrustedDomains::all(),
+    })
+}
+
+fn gn(id: &str) -> String {
+    format!("https://news.google.com/rss/articles/{id}?oc=5")
+}
+
+/// 転送用の URL を元の記事に直し（まとめて 1 回で尋ねる）、記事のページから説明と本文を取ること。取れない記事は None。
+#[tokio::test(flavor = "multi_thread")]
+async fn links_become_materials() {
+    let (base, seen) = start_fake().await;
+    let s = source(&base);
+    let links = [
+        gn("OK"),
+        gn("MOVED"),
+        gn("GONE"),
+        gn("NOSIG"),
+        gn("THIN"),
+        gn("SJIS"),
+        gn("PDF"),
+        gn("LOOP"),
+        format!("{base}/article/OK"),
+        "ftp://example.com/x".to_string(),
+    ];
+    let refs: Vec<&str> = links.iter().map(String::as_str).collect();
+    let got = s.materials(&refs).await;
+    let ok = got[0].as_ref().expect("記事の材料を取れなかった");
+    assert_eq!(ok.url, format!("{base}/article/OK"));
+    assert_eq!(
+        ok.description,
+        "媒体が書いた説明です。金価格が大きく下がりました。"
+    );
+    assert!(ok.body.starts_with("国際金価格が年初来高値から34%超下落し"));
+    // 転送を追った先の URL になる。
+    assert_eq!(
+        got[1].as_ref().map(|m| m.url.as_str()),
+        Some(format!("{base}/article/OK").as_str())
+    );
+    // 直せない・署名が無い・UTF-8 でない・HTML でない・転送が続く は None。
+    for i in [2, 3, 5, 6, 7] {
+        assert!(
+            got[i].is_none(),
+            "{} の材料を作った: {:?}",
+            links[i],
+            got[i]
+        );
+    }
+    // 中身の薄いページも取れる（足りるかは使い手が決める）。
+    let thin = got[4].as_ref().expect("薄いページを取れなかった");
+    assert!(thin.description.is_empty() && !thin.is_enough());
+    // Google News の転送用でない http(s) のリンクは、そのまま記事として取る。
+    assert!(got[8].is_some());
+    assert!(got[9].is_none());
+    let requests = seen.lock().unwrap().requests.clone();
+    // batchexecute は 1 回だけ（署名の読めた 7 件をまとめて）。
+    let asks = requests
+        .iter()
+        .filter(|r| r.contains("batchexecute"))
+        .count();
+    assert_eq!(asks, 1, "{requests:?}");
+    assert_eq!(seen.lock().unwrap().forms.len(), 1);
+    // 転送は上限（3 回）を超えたら止める: LOOP は 1 + 3 回。
+    let loops = requests
+        .iter()
+        .filter(|r| r.ends_with("/article/LOOP"))
+        .count();
+    assert_eq!(loops, 4, "{requests:?}");
+}
+
+/// 取れた材料はリンクごとに覚え、2 回目は取りに行かないこと。
+#[tokio::test(flavor = "multi_thread")]
+async fn materials_are_remembered() {
+    let (base, seen) = start_fake().await;
+    let s = source(&base);
+    let link = gn("OK");
+    assert!(s.materials(&[link.as_str()]).await[0].is_some());
+    let before = seen.lock().unwrap().requests.len();
+    assert!(s.materials(&[link.as_str()]).await[0].is_some());
+    assert_eq!(
+        seen.lock().unwrap().requests.len(),
+        before,
+        "覚えた材料を取り直した"
+    );
+}
+
+/// 転送用ページが 429 なら、その回の残りの記事は Google に尋ねない（続けると制限が延びる）。
+#[tokio::test(flavor = "multi_thread")]
+async fn a_throttled_google_stops_the_round() {
+    let (base, seen) = start_fake().await;
+    let s = source(&base);
+    let links = [gn("OK"), gn("THROTTLE"), gn("MOVED")];
+    let refs: Vec<&str> = links.iter().map(String::as_str).collect();
+    let got = s.resolve(&refs).await;
+    assert_eq!(got[0], Some(format!("{base}/article/OK")));
+    assert_eq!(got[1], None);
+    assert_eq!(got[2], None, "429 のあとも尋ねた");
+    let requests = seen.lock().unwrap().requests.clone();
+    assert!(
+        !requests.iter().any(|r| r.ends_with("/rss/articles/MOVED")),
+        "{requests:?}"
+    );
+}
+
+/// 元の記事が信用できる媒体の一覧に無ければ、ページを取りに行かないこと（URL は直す）。
+#[tokio::test(flavor = "multi_thread")]
+async fn untrusted_articles_are_not_fetched() {
+    let (base, seen) = start_fake().await;
+    let s = ArticleSource::new(SourceConfig {
+        google_base: base.clone(),
+        proxy: None,
+        spacing: Duration::ZERO,
+        // 内向きでも取る設定にして、信用の一覧だけで止まることを見る。
+        allow_private: true,
+        trusted: TrustedDomains::only(&["example.com"]),
+    });
+    let link = gn("OK");
+    assert!(s.materials(&[link.as_str()]).await[0].is_none());
+    let requests = seen.lock().unwrap().requests.clone();
+    assert!(
+        !requests.iter().any(|r| r.contains("/article/")),
+        "信用できない記事を取りに行った: {requests:?}"
+    );
+}
+
+/// 本番の設定では、内向きのアドレスの記事は取らないこと（安全確認）。
+#[tokio::test(flavor = "multi_thread")]
+async fn private_addresses_are_refused_in_production() {
+    let (base, seen) = start_fake().await;
+    let s = ArticleSource::new(SourceConfig {
+        google_base: base.clone(),
+        ..SourceConfig::production(None, TrustedDomains::all())
+    });
+    let result = s.fetch_material(&format!("{base}/article/OK")).await;
+    assert!(result.is_err(), "{result:?}");
+    assert!(
+        seen.lock().unwrap().requests.is_empty(),
+        "内向きの記事を取りに行った"
+    );
+}
