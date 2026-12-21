@@ -15,6 +15,7 @@ import json
 import os
 import tempfile
 import threading
+import tomllib
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -486,6 +487,18 @@ class SupplyChainTests(unittest.TestCase):
         self.assertIn('unknown-registry = "deny"', deny)
         self.assertIn('unknown-git = "deny"', deny)
         self.assertIn('allow-registry = ["https://github.com/rust-lang/crates.io-index"]', deny)
+
+    def test_every_ignored_advisory_has_a_reason_and_an_expiry(self):
+        """無視する知らせには、理由と期限を付ける（期限が来たら、また落ちて見直す）。"""
+        deny = tomllib.loads((ROOT / "rust" / "deny.toml").read_text(encoding="utf-8"))
+        ignored = deny["advisories"]["ignore"]
+        self.assertTrue(ignored)
+        for entry in ignored:
+            with self.subTest(entry.get("id")):
+                self.assertIsInstance(entry, dict)
+                self.assertRegex(entry["id"], r"^RUSTSEC-\d{4}-\d{4}$")
+                self.assertTrue(entry["reason"].strip())
+                self.assertRegex(entry["expiry"], r"^\d{4}-\d{2}-\d{2}$")
 
     def test_no_strong_copyleft_license_is_allowed(self):
         """GPL・AGPL・LGPL・SSPL は許さない（足すなら本人に確かめてから、このテストも直す）。"""

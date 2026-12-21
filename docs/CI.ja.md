@@ -186,7 +186,10 @@ gh run view <run の ID> --log-failed # 落ちたステップのログ
 - `Supply chain / cargo deny` が落ちたら、ログの `error[...]` の行に crate と理由が出ます。脆弱性（`vulnerability`）と
   取り下げ（`yanked`）は、その crate を上げます（`cargo update -p <crate>` で直る版があれば、それで。Dependabot の PR が
   来ていればそれを入れる）。ライセンス（`rejected`）は、`rust/deny.toml` の `allow` に足してよいかを本人に確かめてから足します。
-  どれも、理由を書かずに `ignore`・`exceptions` に足して黙らせません
+  どれも、理由を書かずに `ignore`・`exceptions` に足して黙らせません。上流が上がるまで直せないものだけ、`ignore` に
+  理由（本番で通る道か・何を待っているか）・期限（`expiry`）・今それを直に使っている crate（`allow`）を付けて書きます
+  （2026-12-21 に入れたときは、serenity・songbird・p256 待ちの 13 件と、手入れが止まった chrono。期限は 2027-03-31）。
+  `advisory-ignore-expired` で落ちたら期限が来た印です。上流が上がっていれば上げて消し、まだなら理由を見直して延ばします
 - 変異テストで `baseline FAILED` と出たら、変異ではなく元のテストが落ちています（そのときだけテストの出力が出ます）
 
 ## 5. 手で回す
