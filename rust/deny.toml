@@ -23,7 +23,8 @@ yanked = "deny"
 # 上流が上がるまで直せない知らせ（2026-12-21 に cargo deny を入れたときに当たったもの）。どれも:
 #   - reason に、本番で通る道かどうかと、何を待っているかを書く
 #   - expiry（期限）を付ける。期限が来ると、また落ちる（上流が上がったかを見直す。まだなら、理由を書き直して延ばす）
-#   - allow に、今その crate を直に使っている crate だけを書く（新しい依存が同じ古い版を足したら、落ちる）
+#   - allow に、今その crate を直に使っている crate だけを書く（新しい依存が同じ古い版を足したら、落ちる）。数えるのは
+#     本番の作り（上の targets）に入るものだけ（libcrux の ML-KEM などは、この作りでは入らない）
 # 上げて直るものは、ここに足さずに上げる（serde_json 1.0.157・serde 系 1.0.230・pin-project-lite 0.2.19 は上げた）。
 ignore = [
     # --- rustls 0.22 / rustls-webpki 0.102: serenity 0.12.5（最新）の Discord の gateway（tokio-tungstenite 0.21）だけが使う。
@@ -36,9 +37,9 @@ ignore = [
     { id = "RUSTSEC-2026-0346", expiry = "2027-03-31", allow = ["tokio-rustls@0.25.0", "tokio-tungstenite@0.21.0", "tungstenite@0.21.0"], reason = "セッションを Debug で書き出したときだけ秘密が出る。こちらは書き出さない。serenity 待ち" },
     { id = "RUSTSEC-2026-0349", expiry = "2027-03-31", allow = ["tokio-rustls@0.25.0", "tokio-tungstenite@0.21.0", "tungstenite@0.21.0"], reason = "量子耐性の鍵交換から落とされる。0.22 はそもそも量子耐性の鍵交換を持たない。serenity 待ち" },
     # --- songbird 0.6.1（最新）の音声と DAVE（Discord の音声の暗号。openmls → hpke-rs → libcrux）。songbird が上がるのを待つ。
-    { id = "RUSTSEC-2026-0207", expiry = "2027-03-31", allow = ["hpke-rs@0.6.1", "libcrux-kem@0.0.7", "libcrux-ml-kem@0.0.8"], reason = "SHAKE の続けての読み出し。DAVE の暗号の組（MLS の 0x0002: P-256・AES-128-GCM・SHA-256）に SHAKE は入らない。songbird 待ち" },
-    { id = "RUSTSEC-2026-0208", expiry = "2027-03-31", allow = ["hpke-rs@0.6.1", "libcrux-kem@0.0.7", "libcrux-ml-kem@0.0.8"], reason = "AVX2 の SHAKE-256 の panic。上と同じく SHAKE を使わない（本番の CPU には AVX2 も無い）。songbird 待ち" },
-    { id = "RUSTSEC-2026-0212", expiry = "2027-03-31", allow = ["libcrux-aead@0.0.7", "libcrux-aesgcm@0.0.7", "libcrux-chacha20poly1305@0.0.7", "libcrux-curve25519@0.0.6", "libcrux-hkdf@0.0.6", "libcrux-ml-kem@0.0.8", "libcrux-p256@0.0.6", "libcrux-traits@0.0.6"], reason = "Aarch64 だけの話。本番は x86_64。songbird 待ち" },
+    { id = "RUSTSEC-2026-0207", expiry = "2027-03-31", allow = ["hpke-rs@0.6.1"], reason = "SHAKE の続けての読み出し。DAVE の暗号の組（MLS の 0x0002: P-256・AES-128-GCM・SHA-256）に SHAKE は入らない。songbird 待ち" },
+    { id = "RUSTSEC-2026-0208", expiry = "2027-03-31", allow = ["hpke-rs@0.6.1"], reason = "AVX2 の SHAKE-256 の panic。上と同じく SHAKE を使わない（本番の CPU には AVX2 も無い）。songbird 待ち" },
+    { id = "RUSTSEC-2026-0212", expiry = "2027-03-31", allow = ["libcrux-traits@0.0.6"], reason = "Aarch64 だけの話。本番は x86_64。songbird 待ち" },
     { id = "RUSTSEC-2026-0293", expiry = "2027-03-31", allow = ["songbird@0.6.1"], reason = "中身の Drop が panic したときだけ。songbird が入れるのはバイトで、Drop は panic しない。直った版（0.5.2）は songbird の幅（^0.4）の外。songbird 待ち" },
     { id = "RUSTSEC-2026-0620", expiry = "2027-03-31", allow = ["ed25519-dalek@2.2.0", "x25519-dalek@2.0.1"], reason = "AVX-512 の経路だけ。本番の CPU（Sandy Bridge）に AVX-512 は無く、curve25519-dalek 4 はこの経路を nightly でしか作らない。直った版は 5.1" },
     # --- elliptic-curve 0.13（p256 0.13。Web Push の VAPID の署名と、DAVE の P-256）。
