@@ -500,6 +500,11 @@ class SupplyChainTests(unittest.TestCase):
                 self.assertTrue(entry["reason"].strip())
                 self.assertRegex(entry["expiry"], r"^\d{4}-\d{2}-\d{2}$")
 
+    def test_the_mutation_workflow_only_reads(self):
+        """変異テストの workflow のトークンは読むだけ（CodeQL の actions/missing-workflow-permissions）。"""
+        workflow = (ROOT / ".github" / "workflows" / "mutate.yml").read_text(encoding="utf-8")
+        self.assertIn("\npermissions:\n  contents: read\n\njobs:\n", workflow)
+
     def test_no_strong_copyleft_license_is_allowed(self):
         """GPL・AGPL・LGPL・SSPL は許さない（足すなら本人に確かめてから、このテストも直す）。"""
         deny = (ROOT / "rust" / "deny.toml").read_text(encoding="utf-8")
@@ -516,7 +521,7 @@ class SupplyChainTests(unittest.TestCase):
         self.assertIn("        language: [rust, python, javascript-typescript, actions]\n", workflow)
         self.assertIn("      security-events: write\n", workflow)
         config = (ROOT / ".github" / "codeql" / "codeql-config.yml").read_text(encoding="utf-8")
-        for ignored in ("webapp/static/vendor/**", "tools/tailwind/vendor/**"):
+        for ignored in ("webapp/static/vendor/**", "tools/tailwind/vendor/**", "tests/**", "rust/**/tests/**"):
             with self.subTest(ignored):
                 self.assertIn(f'  - "{ignored}"\n', config)
 
