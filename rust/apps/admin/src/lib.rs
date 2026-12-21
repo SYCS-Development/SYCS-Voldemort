@@ -1,7 +1,7 @@
 //! 管理画面（rust-06）。Python の `webapp_admin/`（`admin_main.py` → uvicorn → `webapp_admin.app:app`）を置き換える。
 //!
 //! nginx の後ろに立ち（`/static/` と `/dlaudio/` は nginx と `apps/cdn` が受ける）、Python の管理画面と同じ答えを返す。
-//! この塊（A1）は骨組みで、Python の層を外から順に同じに写している（計画 `PLAN.ja.md` の 1.2）:
+//! この塊（A1）は骨組みで、Python の層を外から順に同じに写している（Wiki の計画 W2 の 1.2）:
 //!
 //! 1. セッション（starlette の `SessionMiddleware`。いちばん外。Cookie `admin_session` を読み、帰りに書き直す）
 //! 2. 既定の回数の制限（slowapi の `SlowAPIMiddleware`。**app に直に足した経路だけ**、接続元とパスごとに 1 分 300 回）

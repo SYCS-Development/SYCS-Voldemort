@@ -67,6 +67,7 @@ pull request; the entry point is `.github/workflows/ci.yml`). The whole pipeline
 | [docs/UPGRADE.ja.md](docs/UPGRADE.ja.md) | Upgrading production: which version is running, what changes, what to check afterwards, how to roll back |
 | [docs/MONITORING.ja.md](docs/MONITORING.ja.md) | What Netdata can see, which alarms to set, what to check when it cannot read. What is sent to the public status page (Statuspage) |
 | [docs/TROUBLESHOOTING.ja.md](docs/TROUBLESHOOTING.ja.md) | Common problems, directory overview |
+| [Wiki](https://github.com/SYCS-Development/SYCS-Voldemort/wiki) | Finished plans and records of past production upgrades |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to work on this repository (summary; full guide in Japanese) |
 
 Detailed documentation is Japanese-only for now.
