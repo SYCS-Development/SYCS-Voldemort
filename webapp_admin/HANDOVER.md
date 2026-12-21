@@ -199,7 +199,9 @@
 - `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET` / `DISCORD_REDIRECT_URI` / `DISCORD_BOT_TOKEN`
 - `DEV_USER_ID`: 開発者パネルを使えるユーザー。未設定ならパネルごと 404
 - `FLASK_SECURE_COOKIES`: Cookie の Secure 属性と HSTS（https で開くなら真）
-- `TTS_BASE_URL`: macOS TTS API の URL（TTS 機能を使う場合）
+- `TTS_BASE_URL`: 読み上げの合成の API（Style-Bert-VITS2。本番は tts-01 の `:5000`）の URL。設定パネルの声の選択肢を
+  `/models/info` から取る（TTS 機能を使う場合）
+- `TTS_VOICES`: 声の選択肢を絞る（Bot と同じ値にする。空なら全部）
 - `USER_STATE_POSTGRES_DB` と `POSTGRES_*`: 設定・ユーザー状態監査・Bot への依頼の置き場
 - `TRUSTED_PROXY_CIDRS`: nginx のコンテナの帯域が入っていること（入っていないと、全員を nginx の IP として数える）
 - `SETTINGS_DIR`: ログ・監視データ・セッション鍵の保存先

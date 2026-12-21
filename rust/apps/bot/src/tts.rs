@@ -1,13 +1,24 @@
 //! 読み上げ（TTS）の設定の読み方と、読み上げる文の作り方。Python の `services/tts_store.py` と
 //! `services/tts_service.py` の `_clean_text`・`_apply_dictionary`・`enqueue_message`・`enqueue_vc_event` の文の部分。
+//! あわせて、合成の API（Style-Bert-VITS2。[`TtsApi`]）の呼び方。
 //!
-//! 音声の接続と再生（B9b）はここに無い。ここは「何を・どの声で・どの速さで読むか」までを決める（Discord にも
-//! 合成の API にも触らない）。
+//! 音声の接続と再生（B9b）はここに無い。ここは「何を・どの声で・どの速さで読むか」までを決める（Discord には
+//! 触らない）。
 //!
 //! 文の整え方は Python の `re.sub` と同じ結果にする。Rust の正規表現の `\w`・`\d`・`\s` は、Python と含む文字が
 //! 少し違うので、正規表現は使わず、Python の判定の表（[`crate::python_chars`]）で文字を見ながら左から読む。
+//!
+//! 合成の相手は、2026-12-21 に Mac 専用の「OSX TTS API」から Style-Bert-VITS2（litagin02/Style-Bert-VITS2 の
+//! `server_fastapi.py`。置き場は CT tts-01）に替えた。声の名前は「モデル名」か「モデル名/スタイル名」
+//! （[`sycs_core::tts_voices`]）。前の Mac の声の名前（`Kyoko` など）が設定に残っていても、知らない声として既定の声で
+//! 読む（設定は書き換えない）。速さ（設定の `rate`。Mac の 1 分あたりの語数）は、意味を変えずに `/voice` の
+//! `length` に直す（[`length_for`]）。
+
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use serde_json::{Map, Value};
+use sycs_core::tts_voices::{self, Model, NEUTRAL, allows, split_voice};
 
 use crate::commands::CommandError;
 use crate::commands::server::python::{dict_setting, int_text, strip};
@@ -15,8 +26,14 @@ use crate::commands::settings::python_truthy;
 use crate::python_chars::{Class, is};
 use crate::python_repr::python_str;
 
-/// 声の既定（Python の `_DEFAULT_VOICE`）。
-pub const DEFAULT_VOICE: &str = "Kyoko";
+/// 声の既定。空は「既定の声」（`TTS_DEFAULT_VOICE`、無ければ `TTS_VOICES` の最初、それも無ければ番号 0 のモデル。
+/// 決めるのは合成のとき。[`resolve_voice`]）。
+///
+/// Python のころは Mac の声 `Kyoko` だった。Style-Bert-VITS2 に移したので、声の名前を決め打ちしない
+/// （モデルは tts-01 に入れたものしだい）。
+pub const DEFAULT_VOICE: &str = "";
+/// 声の既定を画面（/tts status・/voice info）に出すときの文（空の欄は Discord が受け付けない）。
+pub const DEFAULT_VOICE_LABEL: &str = "既定の声";
 /// 速度の既定（Python の `_DEFAULT_RATE`）。
 pub const DEFAULT_RATE: i64 = 200;
 /// 整える前の本文を何文字で切るかの既定（Python の `_MAX_TEXT_LEN`）。
@@ -303,9 +320,9 @@ fn first_truthy<'a>(values: &[Option<&'a Value>]) -> Option<&'a Value> {
 pub struct Utterance {
     /// 読む文。
     pub text: String,
-    /// 声の名前。
+    /// 声の名前（「モデル名」か「モデル名/スタイル名」。空は既定の声）。
     pub voice: String,
-    /// 速度。
+    /// 速度（Mac の 1 分あたりの語数。合成のときに [`length_for`] で直す）。
     pub rate: i64,
     /// 読み上げる VC。
     pub vc_channel_id: i64,
@@ -429,86 +446,382 @@ pub fn vc_event_utterance(
     }))
 }
 
-/// 合成の API の場所の既定（Python の `TTS_BASE_URL` の既定）。
-pub const DEFAULT_BASE_URL: &str = "http://localhost:8080";
-/// 声の一覧を取るときの待ち時間（Python の `fetch_voices` の 10 秒）。
-pub const VOICES_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+/// 合成の API の場所の既定（`TTS_BASE_URL`）。本番の値（tts-01）は ConfigMap で入れる。
+pub const DEFAULT_BASE_URL: &str = tts_voices::DEFAULT_BASE_URL;
+/// 1 回に送る文字数の上限の既定（`TTS_MAX_CHARS`）。tts-01 の config.yml の `server.limit`（100）と同じ。
+///
+/// 200 文字を超えると tts-01 の GPU のメモリが足りず 500 になる（150 文字は通るが余裕が無い。2026-12-21 に
+/// メンテナンスが実測）。だから上限は上げず、長い文は分けて送る（[`split_text`]）。
+pub const DEFAULT_MAX_CHARS: usize = 100;
+/// `TTS_MAX_CHARS` の上限（文は URL の問い合わせに載せて送るので、長くしすぎない）。
+pub const MAX_CHARS_LIMIT: i64 = 1000;
+/// 合成を待つ時間（Python の `_synthesize` の 30 秒）。モデルを初めて使うときの読み込み（1.4〜3 秒）も入る。
+pub const SYNTH_TIMEOUT: Duration = Duration::from_secs(30);
+/// モデルの一覧を覚えておく時間（`/models/refresh` で増えたモデルも、これだけ経てば補完に出る）。
+pub const MODELS_TTL: Duration = Duration::from_secs(300);
+/// モデルの一覧を取れなかったとき、次に取りに行くまでの時間（tts-01 が落ちている間、発言のたびに取りに行かない）。
+pub const MODELS_RETRY: Duration = Duration::from_secs(30);
+/// 速さの基準（設定の `rate` がこの値のとき `length` が 1.0）。
+pub const BASE_RATE: i64 = DEFAULT_RATE;
+/// `length` の下限（設定の `rate` の上限 400 のとき）。
+pub const MIN_LENGTH: f64 = 0.5;
+/// `length` の上限（設定の `rate` の下限 100 のとき）。
+pub const MAX_LENGTH: f64 = 2.0;
+/// 読む言葉（`/voice` の `language`）。
+pub const LANGUAGE: &str = "JP";
 
-/// 合成の API（声の一覧。合成そのものは B9b で足す）。プロセスに 1 つだけ作って使い回す。
+/// 合成の API の使い方（環境変数から決める。[`crate::config::BotConfig`]）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TtsOptions {
+    /// 既定の声（`TTS_DEFAULT_VOICE`。「モデル名」か「モデル名/スタイル」）。無ければ `TTS_VOICES` の最初、それも
+    /// 無ければ番号 0 のモデル（[`resolve_voice`]）。
+    pub default_voice: Option<String>,
+    /// 使わせる声（`TTS_VOICES`。空なら絞らない）。外の声は既定の声で読み、補完にも出さない。
+    pub voices: Vec<String>,
+    /// 1 回に送る文字数の上限（`TTS_MAX_CHARS`。tts-01 の `server.limit` に合わせる）。長い文は分けて送る。
+    pub max_chars: usize,
+}
+
+impl Default for TtsOptions {
+    fn default() -> Self {
+        Self {
+            default_voice: None,
+            voices: Vec::new(),
+            max_chars: DEFAULT_MAX_CHARS,
+        }
+    }
+}
+
+impl TtsOptions {
+    /// 環境変数から読む（`TTS_DEFAULT_VOICE`・`TTS_VOICES`・`TTS_MAX_CHARS`。既定 100・下限 1・上限 1000）。
+    pub fn from_env(env: &sycs_core::env::Env) -> Self {
+        let max_chars = env.int(
+            "TTS_MAX_CHARS",
+            DEFAULT_MAX_CHARS as i64,
+            Some(1),
+            Some(MAX_CHARS_LIMIT),
+        );
+        Self {
+            default_voice: env
+                .raw("TTS_DEFAULT_VOICE")
+                .filter(|voice| split_voice(voice).is_some()),
+            voices: tts_voices::parse_voice_list(env.raw("TTS_VOICES").as_deref()),
+            max_chars: usize::try_from(max_chars).unwrap_or(DEFAULT_MAX_CHARS),
+        }
+    }
+}
+
+/// `/voice` に渡すモデルの指し方。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ModelRef {
+    /// `model_name`（model_assets の下のディレクトリの名前）。
+    Name(String),
+    /// `model_id`（モデルの一覧が取れていないときの既定。番号 0）。
+    Id(u64),
+}
+
+/// 合成に渡す声（モデルとスタイル）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VoiceChoice {
+    /// モデル。
+    pub model: ModelRef,
+    /// スタイル（`/voice` の `style`）。
+    pub style: String,
+}
+
+/// ログに出す形（「モデル名/スタイル」。番号なら `#0/スタイル`）。
+impl std::fmt::Display for VoiceChoice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match &self.model {
+            ModelRef::Name(name) => write!(f, "{name}/{}", self.style),
+            ModelRef::Id(id) => write!(f, "#{id}/{}", self.style),
+        }
+    }
+}
+
+/// 声の名前を、モデルの一覧と `TTS_VOICES`（`allowed`）に当てる。当たらなければ `None`。
+///
+/// モデルはあってスタイルが無い（消えた）ときは、そのモデルの既定のスタイルで読む（同じ声のほうが近い）。一覧が
+/// 空（tts-01 から取れていない）なら、名前をそのまま送る（合わなければ 422 で、その発言を読まない）。
+fn pick(voice: &str, models: &[Model], allowed: &[String]) -> Option<VoiceChoice> {
+    let (name, style) = split_voice(voice)?;
+    if models.is_empty() {
+        let style = style.unwrap_or(NEUTRAL);
+        let listed = allowed.is_empty()
+            || allowed
+                .iter()
+                .filter_map(|item| split_voice(item))
+                .any(|(m, s)| m == name && s.unwrap_or(NEUTRAL) == style);
+        return listed.then(|| VoiceChoice {
+            model: ModelRef::Name(name.to_string()),
+            style: style.to_string(),
+        });
+    }
+    let model = models.iter().find(|model| model.name == name)?;
+    let style = style
+        .filter(|style| model.has_style(style))
+        .or_else(|| model.default_style())?;
+    allows(allowed, model, style).then(|| VoiceChoice {
+        model: ModelRef::Name(model.name.clone()),
+        style: style.to_string(),
+    })
+}
+
+/// 設定の声の名前から、合成に渡す声を決める。
+///
+/// 1. 一覧にあり、`TTS_VOICES` が使わせる声なら、その声（スタイルを省けば Neutral。無ければ番号がいちばん小さい
+///    スタイル）
+/// 2. 空・知らない名前（前の Mac の声 `Kyoko` など）・`TTS_VOICES` の外は、既定の声: `TTS_DEFAULT_VOICE` →
+///    `TTS_VOICES` の最初 → 番号がいちばん小さいモデル（ふつうは 0）の既定のスタイル。一覧が取れていなければ
+///    `model_id=0` の `Neutral`
+///
+/// エラーにはしない（読み上げを止めない）。
+pub fn resolve_voice(voice: &str, models: &[Model], options: &TtsOptions) -> VoiceChoice {
+    if let Some(found) = pick(voice, models, &options.voices) {
+        return found;
+    }
+    if !voice.trim().is_empty() {
+        tracing::debug!("知らない声（{voice}）なので、既定の声で読みます");
+    }
+    // 既定の声は TTS_VOICES の外でも使う（`allowed` を空にして当てる）。
+    let fallback = options
+        .default_voice
+        .iter()
+        .chain(options.voices.first())
+        .find_map(|voice| pick(voice, models, &[]));
+    if let Some(found) = fallback {
+        return found;
+    }
+    match models.first() {
+        Some(model) => VoiceChoice {
+            model: ModelRef::Name(model.name.clone()),
+            style: model.default_style().unwrap_or(NEUTRAL).to_string(),
+        },
+        None => VoiceChoice {
+            model: ModelRef::Id(0),
+            style: NEUTRAL.to_string(),
+        },
+    }
+}
+
+/// 設定の速さ（Mac の 1 分あたりの語数。既定 200）を、`/voice` の `length`（大きいほど遅い。基準 1.0）に直す。
+///
+/// `length = 200 / rate`（200 → 1.0、100 → 2.0、400 → 0.5）。0.5〜2.0 に収める。0 以下（壊れた設定）は 1.0。
+pub fn length_for(rate: i64) -> f64 {
+    if rate <= 0 {
+        return 1.0;
+    }
+    (BASE_RATE as f64 / rate as f64).clamp(MIN_LENGTH, MAX_LENGTH)
+}
+
+/// 文の切れ目（ここで切ると自然）。
+fn strong_break(c: char) -> bool {
+    matches!(c, '。' | '！' | '？' | '!' | '?' | '\n')
+}
+
+/// 弱い切れ目（文の切れ目が無いときだけ使う）。
+fn weak_break(c: char) -> bool {
+    matches!(c, '、' | '，' | ',') || c.is_whitespace()
+}
+
+/// 長い文を、`max_chars` 文字以下のかたまりに分ける（前から順に。数えるのは文字）。
+///
+/// 切る位置は、上限までの中でいちばん後ろの文の切れ目（。！？!? と改行）の後ろ。無ければ、いちばん後ろの `、`・`，`・
+/// `,`・空白の後ろ。それも無ければ上限の文字数で切る。かたまりの前後の空白は落とし、空のかたまりは送らない。
+/// Style-Bert-VITS2 の `auto_split` は改行でしか切らないので頼らない。
+pub fn split_text(text: &str, max_chars: usize) -> Vec<String> {
+    let max = max_chars.max(1);
+    let chars: Vec<char> = text.chars().collect();
+    let mut pieces = Vec::new();
+    let mut start = 0;
+    while start < chars.len() {
+        let end = if chars.len() - start <= max {
+            chars.len()
+        } else {
+            let window = &chars[start..start + max];
+            let cut = window
+                .iter()
+                .rposition(|c| strong_break(*c))
+                .or_else(|| window.iter().rposition(|c| weak_break(*c)))
+                .map_or(max, |at| at + 1);
+            start + cut
+        };
+        let piece: String = chars[start..end].iter().collect();
+        let piece = piece.trim();
+        if !piece.is_empty() {
+            pieces.push(piece.to_string());
+        }
+        start = end;
+    }
+    pieces
+}
+
+/// 合成した 1 かたまり。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Synthesized {
+    /// wav のバイト列（`/voice` の答えそのもの）。
+    pub audio: Vec<u8>,
+    /// 合成にかかったミリ秒（ログに出す）。
+    pub ms: u64,
+}
+
+/// 覚えているモデルの一覧。
+struct Catalog {
+    /// 取りに行った時刻。
+    at: Instant,
+    /// 取れたか（取れなければ前の一覧を持ち越し、[`MODELS_RETRY`] で取り直す）。
+    ok: bool,
+    /// モデルの一覧（番号の順）。
+    models: Arc<Vec<Model>>,
+}
+
+/// 合成の API（Style-Bert-VITS2。モデルの一覧・合成）。プロセスに 1 つだけ作って使い回す。
+///
+/// Style-Bert-VITS2 は鍵を見ない（tts-01 は DC の VLAN の中に置き、認証なしで受ける）ので、鍵は送らない（読む
+/// 環境変数も無い）。
 pub struct TtsApi {
     base_url: String,
     http: reqwest::Client,
+    options: TtsOptions,
+    catalog: Mutex<Option<Catalog>>,
 }
 
 impl TtsApi {
-    /// 場所を受け取って作る。末尾の `/` は落とす（Python の `rstrip("/")`）。
+    /// 場所を受け取って作る（使い方は既定。末尾の `/` は落とす）。
     pub fn new(base_url: &str) -> Self {
+        Self::with_options(base_url, TtsOptions::default())
+    }
+
+    /// 場所と使い方（既定の声・使わせる声・1 回の文字数）を受け取って作る。末尾の `/` は落とす。
+    pub fn with_options(base_url: &str, options: TtsOptions) -> Self {
         Self {
             base_url: base_url.trim_end_matches('/').to_string(),
             http: reqwest::Client::new(),
+            options,
+            catalog: Mutex::new(None),
         }
     }
 
-    /// 使える声の名前。Python の `fetch_voices`（取れなければ空。失敗はログに残す）。
-    pub async fn fetch_voices(&self) -> Vec<String> {
-        let url = format!("{}/api/v1/voices", self.base_url);
-        let sent = self
-            .http
-            .get(&url)
-            .query(&[("locale", "ja")])
-            .timeout(VOICES_TIMEOUT)
-            .send()
-            .await;
-        let response = match sent {
-            Ok(response) => response,
+    /// 使い方。
+    pub fn options(&self) -> &TtsOptions {
+        &self.options
+    }
+
+    /// モデルの一覧（`GET /models/info`）。覚えているものが [`MODELS_TTL`] より新しければ、それを返す（合成のたびに
+    /// 取りに行かない）。取れなければ前の一覧（無ければ空）を返し、[`MODELS_RETRY`] のあとで取り直す。
+    pub async fn models(&self) -> Arc<Vec<Model>> {
+        let fresh = {
+            let catalog = self.catalog.lock().unwrap_or_else(|p| p.into_inner());
+            catalog
+                .as_ref()
+                .filter(|c| {
+                    let keep = if c.ok { MODELS_TTL } else { MODELS_RETRY };
+                    c.at.elapsed() < keep
+                })
+                .map(|c| Arc::clone(&c.models))
+        };
+        if let Some(models) = fresh {
+            return models;
+        }
+        let fetched =
+            tts_voices::fetch_models(&self.http, &self.base_url, Some(tts_voices::MODELS_TIMEOUT))
+                .await;
+        let mut catalog = self.catalog.lock().unwrap_or_else(|p| p.into_inner());
+        let (ok, models) = match fetched {
+            Ok(models) => (true, Arc::new(models)),
             Err(e) => {
                 tracing::warn!(
-                    "声の一覧を取れませんでした（空の一覧を返します）: {}",
-                    e.without_url()
+                    "読み上げのモデルの一覧を取れませんでした（前の一覧で続けます）: {e}"
                 );
-                return Vec::new();
+                let previous = catalog.as_ref().map(|c| Arc::clone(&c.models));
+                (false, previous.unwrap_or_default())
             }
         };
-        if response.status() != reqwest::StatusCode::OK {
-            return Vec::new();
-        }
-        // aiohttp の `resp.json()` が読む種類（`application/json` か `application/…+json`）。
-        let is_json = response
-            .headers()
-            .get(reqwest::header::CONTENT_TYPE)
-            .and_then(|v| v.to_str().ok())
-            .is_some_and(|v| crate::metal::is_json_content_type(&v.to_ascii_lowercase()));
-        let body = response.bytes().await.unwrap_or_default();
-        if !is_json {
-            tracing::warn!("声の一覧を取れませんでした（空の一覧を返します）: JSON でない応答");
-            return Vec::new();
-        }
-        let data: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
-        voice_names(&data)
+        *catalog = Some(Catalog {
+            at: Instant::now(),
+            ok,
+            models: Arc::clone(&models),
+        });
+        models
     }
-}
 
-/// 合成を待つ時間（Python の `_synthesize` の 30 秒）。
-pub const SYNTH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+    /// 使える声の名前（/tts の補完）。モデルの一覧から作り、`TTS_VOICES` の外は出さない。取れなければ空。
+    pub async fn fetch_voices(&self) -> Vec<String> {
+        tts_voices::voice_names(&self.models().await, &self.options.voices)
+    }
 
-impl TtsApi {
-    /// 文を合成して、音声の場所と、かかったミリ秒を返す。Python の `_synthesize`。
+    /// 文を合成する。長い文は [`split_text`] で分け、前から順に 1 かたまりずつ合成して、できたものから `each` に渡す。
+    /// 渡した数を返す。
     ///
-    /// `POST {TTS_BASE_URL}/api/v1/synthesize`（`{"text","voice","rate","format":"wav"}`）。200 以外・応答が読めない・
-    /// つながらないときは場所なし（理由はログに残す。失敗までにかかった時間も返す）。成功したら
-    /// `{TTS_BASE_URL}{応答の url}`。
-    pub async fn synthesize(&self, text: &str, voice: &str, rate: i64) -> (Option<String>, u64) {
-        let started = std::time::Instant::now();
+    /// どれかの合成に失敗したら、そこで止める（残りは送らない。文の途中から読むより、そこで黙るほうがよい）。声は
+    /// [`resolve_voice`]、速さは [`length_for`] で決める。
+    pub async fn synthesize_each(
+        &self,
+        text: &str,
+        voice: &str,
+        rate: i64,
+        mut each: impl FnMut(Synthesized),
+    ) -> usize {
+        let pieces = split_text(text, self.options.max_chars);
+        if pieces.is_empty() {
+            return 0;
+        }
+        let models = self.models().await;
+        let choice = resolve_voice(voice, &models, &self.options);
+        let length = length_for(rate);
+        for (done, piece) in pieces.iter().enumerate() {
+            let Some(synthesized) = self.synthesize_one(piece, &choice, length).await else {
+                if done + 1 < pieces.len() {
+                    tracing::warn!(
+                        "長い発言の {}/{} 個目を合成できなかったので、残りも読み上げません",
+                        done + 1,
+                        pieces.len()
+                    );
+                }
+                return done;
+            };
+            each(synthesized);
+        }
+        pieces.len()
+    }
+
+    /// 文を合成して、できたかたまりを順に返す（[`TtsApi::synthesize_each`] を並びに集めたもの）。
+    pub async fn synthesize(&self, text: &str, voice: &str, rate: i64) -> Vec<Synthesized> {
+        let mut done = Vec::new();
+        self.synthesize_each(text, voice, rate, |piece| done.push(piece))
+            .await;
+        done
+    }
+
+    /// 1 かたまりを合成する。Python の `_synthesize` にあたる。
+    ///
+    /// `POST {TTS_BASE_URL}/voice`。値は全部問い合わせ（クエリ）に付ける（Style-Bert-VITS2 は POST でも本文を読まない。
+    /// GET はサーバーのログに警告が出るので POST）。答えは wav のバイト列そのもの。200 以外（名前・スタイルが違う・
+    /// 文が長すぎるは 422）・音声でない・つながらないときは `None`（理由はログに残す。本文の頭も）。
+    async fn synthesize_one(
+        &self,
+        text: &str,
+        choice: &VoiceChoice,
+        length: f64,
+    ) -> Option<Synthesized> {
+        let started = Instant::now();
         let ms = || u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
-        let body = serde_json::json!({"text": text, "voice": voice, "rate": rate, "format": "wav"});
+        let mut query: Vec<(&str, String)> = vec![("text", text.to_string())];
+        match &choice.model {
+            ModelRef::Name(name) => query.push(("model_name", name.clone())),
+            ModelRef::Id(id) => query.push(("model_id", id.to_string())),
+        }
+        query.push(("style", choice.style.clone()));
+        query.push(("length", format!("{length:.2}")));
+        query.push(("language", LANGUAGE.to_string()));
         let sent = self
             .http
-            .post(format!("{}/api/v1/synthesize", self.base_url))
-            .header(reqwest::header::CONTENT_TYPE, "application/json")
-            .body(body.to_string())
+            .post(format!("{}/voice", self.base_url))
+            .query(&query)
             .timeout(SYNTH_TIMEOUT)
             .send()
             .await;
+        // URL には読む文が入るので、誤りの文から外す（without_url）。
         let response = match sent {
             Ok(response) => response,
             Err(e) => {
@@ -517,74 +830,53 @@ impl TtsApi {
                     ms(),
                     e.without_url()
                 );
-                return (None, ms());
+                return None;
             }
         };
         let status = response.status();
-        // aiohttp の `resp.json()` が読む種類でなければ、Python は例外になる（場所なし）。
-        let is_json = response
+        let is_audio = response
             .headers()
             .get(reqwest::header::CONTENT_TYPE)
             .and_then(|v| v.to_str().ok())
-            .is_some_and(|v| crate::metal::is_json_content_type(&v.to_ascii_lowercase()));
-        let bytes = response.bytes().await.unwrap_or_default();
-        if status != reqwest::StatusCode::OK {
-            let text = String::from_utf8_lossy(&bytes);
-            let head: String = text.chars().take(200).collect();
-            // 鍵が通らない（401・403）は人が直すまで続くので ERROR。ほか（429・5xx など）は 1 件を諦めるだけ。
-            if matches!(status.as_u16(), 401 | 403) {
-                tracing::error!(
-                    "読み上げの API に断られました（鍵を直すまで読み上げられません） {}（{}ms）: {head}",
-                    status.as_u16(),
-                    ms()
-                );
-            } else {
+            .is_some_and(|v| v.trim().to_ascii_lowercase().starts_with("audio/"));
+        let bytes = match response.bytes().await {
+            Ok(bytes) => bytes,
+            Err(e) => {
                 tracing::warn!(
-                    "読み上げの API に断られました（この発言は読み上げません） {}（{}ms）: {head}",
-                    status.as_u16(),
-                    ms()
+                    "読み上げを合成できませんでした（この発言は読み上げません）（{}ms）: {}",
+                    ms(),
+                    e.without_url()
                 );
+                return None;
             }
-            return (None, ms());
-        }
-        let url = serde_json::from_slice::<Value>(&bytes)
-            .ok()
-            .filter(|_| is_json)
-            .and_then(|data| data.get("url").map(python_str));
-        let Some(url) = url else {
+        };
+        if status != reqwest::StatusCode::OK {
+            // 422 の本文は FastAPI の detail（どの値が違うか）。1 件を諦めるだけ。
+            let head: String = String::from_utf8_lossy(&bytes).chars().take(200).collect();
             tracing::warn!(
-                "読み上げを合成できませんでした（この発言は読み上げません）（{}ms）: 応答に url が無い",
+                "読み上げの API に断られました（この発言は読み上げません） {}（{}ms / voice={choice}）: {head}",
+                status.as_u16(),
                 ms()
             );
-            return (None, ms());
-        };
+            return None;
+        }
+        if !is_audio || bytes.is_empty() {
+            tracing::warn!(
+                "読み上げを合成できませんでした（この発言は読み上げません）（{}ms）: 音声でない応答",
+                ms()
+            );
+            return None;
+        }
         tracing::debug!(
-            "合成 {}ms（{}文字 / voice={voice}）",
+            "合成 {}ms（{}文字 / voice={choice} / length={length:.2}）",
             ms(),
             text.chars().count()
         );
-        (Some(format!("{}{url}", self.base_url)), ms())
+        Some(Synthesized {
+            audio: bytes.to_vec(),
+            ms: ms(),
+        })
     }
-}
-
-/// 声の一覧の応答から、名前を取り出す。Python の `fetch_voices` の後ろ半分。
-///
-/// 並びならそのまま、辞書なら `voices` の並び。要素は辞書で、`name` が真のものだけ（`str()` にする）。
-pub fn voice_names(data: &Value) -> Vec<String> {
-    let voices = match data {
-        Value::Array(items) => items.as_slice(),
-        Value::Object(map) => match map.get("voices") {
-            Some(Value::Array(items)) => items.as_slice(),
-            _ => &[],
-        },
-        _ => &[],
-    };
-    voices
-        .iter()
-        .filter_map(|v| v.as_object()?.get("name"))
-        .filter(|name| python_truthy(Some(name)))
-        .map(python_str)
-        .collect()
 }
 
 /// 声の補完の候補。Python の `_voice_autocomplete`（入っている文字を含むもの。大文字小文字は見ない。25 件まで）。
@@ -643,5 +935,188 @@ mod tests {
         let guild = json!({"tts": {"enabled": true, "vc_channel_id": "0"}});
         let temporary = message_utterance(Some(&guild), Some(60), 1, "名前", "こんにちは");
         assert!(matches!(&temporary, Ok(Some(utterance)) if utterance.vc_channel_id == 60));
+    }
+
+    /// 長い文の分け方: 上限までの中のいちばん後ろの文の切れ目 → 読点・空白 → 上限の文字数。空のかたまりは落とす。
+    #[test]
+    fn long_text_is_split_at_sentence_breaks() {
+        let a = |n: usize| "あ".repeat(n);
+        let i = |n: usize| "い".repeat(n);
+        let u = |n: usize| "う".repeat(n);
+        // 短い文は 1 つのまま。
+        assert_eq!(split_text("こんにちは", 100), ["こんにちは"]);
+        // 文の切れ目（。）の後ろで切る。
+        let text = format!("{}。{}。", a(60), i(60));
+        assert_eq!(
+            split_text(&text, 100),
+            [format!("{}。", a(60)), format!("{}。", i(60))]
+        );
+        // 文の切れ目があれば、後ろにある読点より先に使う。
+        let text = format!("{}。{}、{}", a(10), i(80), u(20));
+        assert_eq!(
+            split_text(&text, 100),
+            [format!("{}。", a(10)), format!("{}、", i(80)), u(20)]
+        );
+        // 文の切れ目が無ければ読点。
+        let text = format!("{}、{}", a(70), i(70));
+        assert_eq!(
+            split_text(&text, 100),
+            [format!("{}、", a(70)), i(70)]
+        );
+        // どちらも無ければ上限の文字数で切る。
+        assert_eq!(split_text(&a(250), 100), [a(100), a(100), a(50)]);
+        // 空白でも切り、かたまりの前後の空白は落とす。空白だけのかたまりは送らない。
+        assert_eq!(
+            split_text("Hello world! How are you?", 10),
+            ["Hello", "world!", "How are", "you?"]
+        );
+        assert_eq!(split_text("ab\n\n\ncd", 3), ["ab", "cd"]);
+        assert!(split_text("  \n ", 100).is_empty());
+        // どのかたまりも上限を超えない（上限 0 は 1 として扱う）。
+        let text = format!("{}！{}?{}\n{}", a(130), i(5), u(99), a(3));
+        for max in [0, 1, 7, 100] {
+            let pieces = split_text(&text, max);
+            assert!(
+                pieces.iter().all(|p| p.chars().count() <= max.max(1)),
+                "{max}: {pieces:?}"
+            );
+            assert_eq!(pieces.concat().replace('\n', ""), text.replace('\n', ""));
+        }
+    }
+
+    /// 速さ: `length = 200 / rate`（200 → 1.0、100 → 2.0、400 → 0.5）を 0.5〜2.0 に収める。壊れた値は 1.0。
+    #[test]
+    fn rate_becomes_length() {
+        for (rate, length) in [
+            (200, "1.00"),
+            (100, "2.00"),
+            (400, "0.50"),
+            (150, "1.33"),
+            (50, "2.00"),
+            (1000, "0.50"),
+            (0, "1.00"),
+            (-5, "1.00"),
+        ] {
+            assert_eq!(format!("{:.2}", length_for(rate)), length, "{rate}");
+        }
+    }
+
+    fn model(id: u64, name: &str, styles: &[&str]) -> Model {
+        Model {
+            id,
+            name: name.to_string(),
+            styles: styles.iter().map(|s| (*s).to_string()).collect(),
+        }
+    }
+
+    fn named(name: &str, style: &str) -> VoiceChoice {
+        VoiceChoice {
+            model: ModelRef::Name(name.to_string()),
+            style: style.to_string(),
+        }
+    }
+
+    /// 声の決め方: 一覧にある声はそのまま。空・知らない声（前の Mac の Kyoko）・TTS_VOICES の外は既定の声。
+    #[test]
+    fn voices_are_resolved_against_the_models() {
+        let models = vec![
+            model(0, "amitaro", &["Neutral", "Happy"]),
+            model(1, "jvnv-F1-jp", &["Neutral", "Angry"]),
+            model(2, "loud", &["Loud", "Calm"]),
+        ];
+        let plain = TtsOptions::default();
+        let resolve = |voice: &str, options: &TtsOptions| resolve_voice(voice, &models, options);
+        assert_eq!(resolve("amitaro/Happy", &plain), named("amitaro", "Happy"));
+        assert_eq!(resolve("jvnv-F1-jp", &plain), named("jvnv-F1-jp", "Neutral"));
+        // Neutral の無いモデルは、番号のいちばん小さいスタイル。
+        assert_eq!(resolve("loud", &plain), named("loud", "Loud"));
+        // モデルはあってスタイルが無いときは、そのモデルの既定のスタイル。
+        assert_eq!(resolve("amitaro/Gone", &plain), named("amitaro", "Neutral"));
+        // 空・知らない声は、番号のいちばん小さいモデルの既定のスタイル。
+        assert_eq!(resolve("Kyoko", &plain), named("amitaro", "Neutral"));
+        assert_eq!(resolve("", &plain), named("amitaro", "Neutral"));
+        // TTS_DEFAULT_VOICE があれば、それ（それも知らなければ次へ）。
+        let with_default = TtsOptions {
+            default_voice: Some("jvnv-F1-jp/Angry".into()),
+            ..TtsOptions::default()
+        };
+        assert_eq!(resolve("Kyoko", &with_default), named("jvnv-F1-jp", "Angry"));
+        assert_eq!(resolve("loud/Calm", &with_default), named("loud", "Calm"));
+        let unknown_default = TtsOptions {
+            default_voice: Some("nobody".into()),
+            ..TtsOptions::default()
+        };
+        assert_eq!(resolve("Kyoko", &unknown_default), named("amitaro", "Neutral"));
+        // TTS_VOICES の外は既定の声（TTS_DEFAULT_VOICE が無ければ TTS_VOICES の最初）。
+        let narrowed = TtsOptions {
+            voices: vec!["jvnv-F1-jp".into(), "amitaro".into()],
+            ..TtsOptions::default()
+        };
+        assert_eq!(resolve("amitaro", &narrowed), named("amitaro", "Neutral"));
+        assert_eq!(resolve("amitaro/Happy", &narrowed), named("jvnv-F1-jp", "Neutral"));
+        assert_eq!(resolve("Kyoko", &narrowed), named("jvnv-F1-jp", "Neutral"));
+        // Neutral の無い最初のモデルでも、既定のスタイルで読む。
+        let only_loud = vec![model(3, "loud", &["Loud", "Calm"])];
+        assert_eq!(resolve_voice("", &only_loud, &plain), named("loud", "Loud"));
+    }
+
+    /// モデルの一覧が取れていないときは、名前をそのまま送る（既定は model_id=0 の Neutral）。TTS_VOICES の外は送らない。
+    #[test]
+    fn without_models_the_name_is_sent_as_written() {
+        let plain = TtsOptions::default();
+        assert_eq!(resolve_voice("Kyoko", &[], &plain), named("Kyoko", "Neutral"));
+        assert_eq!(resolve_voice("amitaro/Happy", &[], &plain), named("amitaro", "Happy"));
+        assert_eq!(
+            resolve_voice("", &[], &plain),
+            VoiceChoice {
+                model: ModelRef::Id(0),
+                style: "Neutral".into()
+            }
+        );
+        let narrowed = TtsOptions {
+            voices: vec!["amitaro".into()],
+            ..TtsOptions::default()
+        };
+        assert_eq!(resolve_voice("amitaro", &[], &narrowed), named("amitaro", "Neutral"));
+        assert_eq!(resolve_voice("Kyoko", &[], &narrowed), named("amitaro", "Neutral"));
+    }
+
+    /// 環境変数の読み方（TTS_DEFAULT_VOICE・TTS_VOICES・TTS_MAX_CHARS。既定 100・下限 1・上限 1000）。
+    #[test]
+    fn options_are_read_from_the_environment() {
+        let env = |pairs: &'static [(&'static str, &'static str)]| {
+            sycs_core::env::Env::from_fn(move |key| {
+                pairs
+                    .iter()
+                    .find(|(k, _)| *k == key)
+                    .map(|(_, v)| (*v).to_string())
+            })
+        };
+        assert_eq!(TtsOptions::from_env(&env(&[])), TtsOptions::default());
+        assert_eq!(TtsOptions::default().max_chars, 100);
+        let set = TtsOptions::from_env(&env(&[
+            ("TTS_DEFAULT_VOICE", " koharune-ami/Neutral "),
+            ("TTS_VOICES", "amitaro, koharune-ami ,,"),
+            ("TTS_MAX_CHARS", "150"),
+        ]));
+        assert_eq!(
+            set,
+            TtsOptions {
+                default_voice: Some("koharune-ami/Neutral".into()),
+                voices: vec!["amitaro".into(), "koharune-ami".into()],
+                max_chars: 150,
+            }
+        );
+        assert_eq!(
+            TtsOptions::from_env(&env(&[("TTS_MAX_CHARS", "0"), ("TTS_DEFAULT_VOICE", "/x")])),
+            TtsOptions {
+                max_chars: 1,
+                ..TtsOptions::default()
+            }
+        );
+        assert_eq!(
+            TtsOptions::from_env(&env(&[("TTS_MAX_CHARS", "99999")])).max_chars,
+            1000
+        );
     }
 }

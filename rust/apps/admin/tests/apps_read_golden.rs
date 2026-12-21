@@ -6,6 +6,12 @@
 //! を同じ並びにし、例の設定を置き場に入れて、同じ要求を [`AdminApp::respond`] に渡す。比べるのは要求ごとの状態・
 //! 見出しの全部・本文（バイトまで。公開トップの HTML は class とスタイルシートを除いて。`support::compare_reply`）・
 //! 偽物に届いた要求と、例ごとに足した数と `incidents.jsonl` の行。
+//!
+//! **読み上げの API の部分は、2026-12-21 に合成の相手を Style-Bert-VITS2 に移したので手で直した**（Python の答えでは
+//! ない）。偽物の答えは `GET /models/info` の形（モデルの番号 → `model_path`・`style2id`）にし、届く要求を
+//! `/models/info` に、声の選択肢（`tts_voices`）を「モデル名」「モデル名/スタイル」の並びに直した（本文と
+//! `content-length` も）。例 `voices_as_a_list`（Mac の API の並びの形）は、Neutral の無いモデルの例
+//! `voices_without_neutral` に替えた。
 
 mod support;
 

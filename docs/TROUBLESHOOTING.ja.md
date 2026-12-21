@@ -18,14 +18,20 @@
   `docker logs sycs-voldemort-nginx`）
 
 ### TTS が動かない
-- `TTS_BASE_URL` が TTS API サーバーの正しい URL を指しているか
-- TTS API サーバー（OSX-tts.api.server）が起動しているか（`GET /api/v1/health` で確認）
+- `TTS_BASE_URL` が合成の API（Style-Bert-VITS2。本番は tts-01 の `:5000`）を指しているか（前の Mac の API の
+  `:8080` のままだと、全部の発言が「読み上げを合成できませんでした」になる）
+- 合成の API が起動しているか（`GET /status` が 200。`GET /models/info` にモデルが並ぶか）
+- Bot のログ（カテゴリ `tts`）に `読み上げの API に断られました … 422` が出ているなら、本文の頭（FastAPI の
+  `detail`）を見る。`model_name=… not found`・`style=… not found` は声の名前が違う（`TTS_DEFAULT_VOICE`・
+  `TTS_VOICES` に一覧に無い名前を書いていないか）。文が長すぎる（`String should have at most …`）なら、
+  `TTS_MAX_CHARS` が tts-01 の `config.yml` の `server.limit` より大きい
+- 500 が続くなら tts-01 の GPU のメモリを疑う（モデルを使うたびに読み込むので、`TTS_VOICES` で使う声を絞る）
 - `/tts enable` / 管理 UI で TTS が有効になっているか
 - `/tts vc` または管理 UI で VC チャンネルが設定されているか
 - `/tts add_watch` または管理 UI で読み上げチャンネルが設定されているか
 - Bot に VC への接続権限があるか
 - Bot のログ（開発者パネルのログ。Bot の `tts` と `voice` のカテゴリ）に、合成や VC への接続の失敗が出ていないか
-  （読み上げは、TTS API が返した wav をそのまま鳴らす。ffmpeg は使わない。ffmpeg を使うのは DJAudio だけ）
+  （読み上げは、合成の API が返した wav をそのまま鳴らす。ffmpeg は使わない。ffmpeg を使うのは DJAudio だけ）
 
 ### 管理 UI にログインできない
 - `DISCORD_CLIENT_ID/SECRET/REDIRECT_URI` が一致しているか

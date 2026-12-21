@@ -14,6 +14,12 @@
 //!   消さない。どちらも何も消えない）
 //! - 終わったあとの、そのサーバーの設定（スティッキーが書き戻すメッセージの ID）
 //!
+//! **読み上げの例の「合成に渡した声と速さ」は、2026-12-21 に合成の相手を Style-Bert-VITS2 に移したので手で直した。**
+//! 合成の要求は `POST /voice?text=…&model_name=…&style=…&length=…`（問い合わせに付ける）になり、基準は
+//! `["synth", 文, モデル名, スタイル, length]` の形にした。偽物のモデルの一覧（`/models/info`）は amitaro の 1 つだけ
+//! なので、声が無い設定（前の既定 `Kyoko`）も知らない声（`Hattori`）も、既定の声の amitaro の Neutral で読む。速さは
+//! `200 / rate`（150 → 1.33）。モデルの一覧を取りに来た要求は、読むだけなので数えない。
+//!
 //! 設定の表に Postgres が要る（`SYCS_TEST_DATABASE_URL`）。手元の `cargo test` では飛ばし、CI は `--include-ignored` で
 //! 必ず回す。
 
@@ -74,10 +80,17 @@ fn read(name: &str) -> Value {
 }
 
 /// 偽物の Discord と合成の API の答え。送る 1004 は 403、消す 4040 は 404、`nope` を含む絵文字は 400、合成は 500
-/// （基準の合成も失敗を返す。キューには積まない）。
+/// （基準の合成も失敗を返す。キューには積まない）。合成の API のモデルの一覧は、amitaro の 1 つだけ。
 fn respond(method: &str, path: &str) -> (u16, String) {
-    if path == "/api/v1/synthesize" {
-        return (500, json!({"error": "偽物の合成"}).to_string());
+    if path == "/models/info" {
+        let models = json!({"0": {
+            "model_path": "model_assets/amitaro/amitaro.safetensors",
+            "style2id": {"Neutral": 0, "Happy": 1}
+        }});
+        return (200, models.to_string());
+    }
+    if path.starts_with("/voice?") {
+        return (500, json!({"detail": "偽物の合成"}).to_string());
     }
     let parts: Vec<&str> = path.trim_start_matches("/api/v10/").split('/').collect();
     match (method, parts.as_slice()) {
@@ -148,16 +161,32 @@ fn message_json(body: &Value) -> Value {
     json!({"content": body["content"], "embeds": embeds})
 }
 
+/// 合成の要求の問い合わせから、1 つの値を取り出す（`+` は空白、`%XX` はバイトに戻す）。
+fn query_value(query: &str, name: &str) -> Value {
+    query
+        .split('&')
+        .filter_map(|pair| pair.split_once('='))
+        .find(|(key, _)| *key == name)
+        .map_or(Value::Null, |(_, value)| {
+            json!(decode(&value.replace('+', " ")))
+        })
+}
+
 /// 偽物が受けた要求を、基準の effects と同じ形にする（受けた順のまま）。
 fn effects(seen: &[Seen]) -> Vec<Value> {
     let mut out = Vec::new();
     for s in seen {
-        if s.path == "/api/v1/synthesize" {
+        // モデルの一覧は、合成の声を決めるために読むだけ（Discord にも合成にも何もしない）。
+        if s.path == "/models/info" {
+            continue;
+        }
+        if let Some(query) = s.path.strip_prefix("/voice?") {
             out.push(json!([
                 "synth",
-                s.body["text"],
-                s.body["voice"],
-                s.body["rate"]
+                query_value(query, "text"),
+                query_value(query, "model_name"),
+                query_value(query, "style"),
+                query_value(query, "length")
             ]));
             continue;
         }

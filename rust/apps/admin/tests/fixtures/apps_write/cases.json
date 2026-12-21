@@ -74,9 +74,9 @@
    "GET /guilds/900000000000000001": {"json": {"id": "900000000000000001", "owner_id": "111111111111111111", "roles": []}},
    "GET /guilds/900000000000000001/members/0": {"status": 404}
   },
-  "voices": {"voices": [{"name": "Kyoko"}, {"name": "Otoya"}]},
-  "ok_tts": {"GET /api/v1/voices?locale=ja": {"json": {"$ref": "voices"}}},
-  "down_tts": {"GET /api/v1/voices?locale=ja": {"status": 500}}
+  "voices": {"0": {"model_path": "model_assets/Kyoko/kyoko.safetensors", "style2id": {"Neutral": 0}}, "1": {"model_path": "model_assets/Otoya/otoya.safetensors", "style2id": {"Neutral": 0}}},
+  "ok_tts": {"GET /models/info": {"json": {"$ref": "voices"}}},
+  "down_tts": {"GET /models/info": {"status": 500}}
  },
  "sessions": {
   "guild": {"user": {"$ref": "user"}, "admin_guilds": {"$ref": "guilds"}, "admin_guilds_at": 1779999990.25, "guild_id": 900000000000000001, "guild_name": "ホグワーツ魔法魔術学校", "guild_icon": null, "_csrf_token": "a6-csrf-token"},

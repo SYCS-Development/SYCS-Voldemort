@@ -61,12 +61,12 @@
    {"id": "700000000000000004", "name": "同じ位置", "position": 1},
    {"id": 700000000000000005, "name": 12345}
   ],
-  "voices": {"voices": [{"name": "Kyoko"}, {"name": "Otoya", "locale": "ja_JP"}, {"name": ""}, "x", {"id": 1}, {"name": 7}]},
+  "voices": {"0": {"model_path": "model_assets/amitaro/amitaro.safetensors", "style2id": {"Neutral": 0, "Happy": 1}}, "1": {"model_path": "model_assets/jvnv-F1-jp/jvnv-F1-jp_e160_s14000.safetensors", "style2id": {"Sad": 2, "Neutral": 0, "Angry": 1}}, "2": {"model_path": "model_assets/no-styles/x.safetensors", "style2id": {}}, "x": {"model_path": "model_assets/not-a-number/x.safetensors", "style2id": {"Neutral": 0}}},
   "ok_discord": {
    "GET /guilds/900000000000000001/channels": {"json": {"$ref": "channels"}},
    "GET /guilds/900000000000000001/roles": {"json": {"$ref": "roles"}}
   },
-  "ok_tts": {"GET /api/v1/voices?locale=ja": {"json": {"$ref": "voices"}}}
+  "ok_tts": {"GET /models/info": {"json": {"$ref": "voices"}}}
  },
  "sessions": {
   "guild": {"user": {"$ref": "user"}, "admin_guilds": {"$ref": "guilds"}, "admin_guilds_at": 1779999990.25, "guild_id": 900000000000000001, "guild_name": "ホグワーツ魔法魔術学校", "guild_icon": null, "_csrf_token": {"$ref": "token"}},
@@ -442,34 +442,34 @@
    ]
   },
   {
-   "name": "voices_as_a_list",
+   "name": "voices_without_neutral",
    "settings": {"guilds": {}},
    "discord": {"$ref": "ok_discord"},
-   "tts": {"GET /api/v1/voices?locale=ja": {"json": [{"name": "A"}, {"name": 5}, {"name": null}, {"name": "B", "x": 1}]}},
+   "tts": {"GET /models/info": {"json": {"0": {"model_path": "model_assets/A/a.safetensors", "style2id": {"Calm": 1, "Loud": 0}}, "1": {"model_path": "model_assets/B/b.safetensors", "style2id": {"Neutral": 5}}}}},
    "steps": [{"method": "GET", "target": "/admin/api/apps/tts", "session": "guild", "expect_status": 200}]
   },
   {
    "name": "voices_not_ok",
    "settings": {"guilds": {}},
    "discord": {"$ref": "ok_discord"},
-   "tts": {"GET /api/v1/voices?locale=ja": {"status": 503, "json": {"voices": [{"name": "A"}]}}},
+   "tts": {"GET /models/info": {"status": 503, "json": {"0": {"model_path": "model_assets/A/a.safetensors", "style2id": {"Neutral": 0}}}}},
    "steps": [{"method": "GET", "target": "/admin/api/apps/tts", "session": "guild", "expect_status": 200}]
   },
   {
    "name": "voices_not_json",
    "settings": {"guilds": {}},
    "discord": {"$ref": "ok_discord"},
-   "tts": {"GET /api/v1/voices?locale=ja": {"body": "{\"voices\": []}", "content_type": "text/html"}},
+   "tts": {"GET /models/info": {"body": "<html>502 Bad Gateway</html>", "content_type": "text/html"}},
    "steps": [{"method": "GET", "target": "/admin/api/apps/tts", "session": "guild", "expect_status": 200}]
   },
   {
    "name": "voices_null_and_text",
    "settings": {"guilds": {}},
    "discord": {"$ref": "ok_discord"},
-   "tts": {"GET /api/v1/voices?locale=ja": {"json": null}},
+   "tts": {"GET /models/info": {"json": null}},
    "steps": [
     {"method": "GET", "target": "/admin/api/apps/tts", "session": "guild", "expect_status": 200},
-    {"method": "GET", "target": "/admin/api/apps/tts", "session": "guild", "at": 1, "tts": {"GET /api/v1/voices?locale=ja": {"json": {"voices": "Kyoko"}}}, "expect_status": 200}
+    {"method": "GET", "target": "/admin/api/apps/tts", "session": "guild", "at": 1, "tts": {"GET /models/info": {"json": {"0": "amitaro", "voices": [{"name": "Kyoko"}]}}}, "expect_status": 200}
    ]
   },
   {
@@ -477,7 +477,7 @@
    "settings": {"guilds": {}},
    "voices_timeout": 0.3,
    "discord": {"$ref": "ok_discord"},
-   "tts": {"GET /api/v1/voices?locale=ja": {"json": [{"name": "Late"}], "delay": 1.5}},
+   "tts": {"GET /models/info": {"json": {"0": {"model_path": "model_assets/Late/late.safetensors", "style2id": {"Neutral": 0}}}, "delay": 1.5}},
    "steps": [{"method": "GET", "target": "/admin/api/apps/tts", "session": "guild", "expect_status": 200}]
   },
   {

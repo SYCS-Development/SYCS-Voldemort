@@ -9,6 +9,8 @@
 //! - 鳴らす前に、その VC に人間が居なければ飛ばす（切ったあとに合成が終わったときの幽霊接続を防ぐ）
 //! - つながらなければ 2 秒おきに 3 回までやり直し、それでもだめならその 1 件を捨てる（1 件でキュー全体を止めない）
 //! - 一時参加（/tts join）中は、その VC を読み上げる VC にする。切ったら（/tts leave・全員退出）元に戻す
+//! - 長い発言は分けて合成し（[`crate::tts::split_text`]）、かたまりを順に積む。1 つのサーバーでは 1 つの発言ずつ
+//!   合成するので、ほかの発言のかたまりが間に入らない
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -43,8 +45,8 @@ pub trait VoiceOut: Send + Sync + 'static {
     fn connect(&self, guild: u64, vc: u64) -> BoxFuture<'_, bool>;
     /// 切る。Python の `voice_session.release`。
     fn disconnect(&self, guild: u64) -> BoxFuture<'_, ()>;
-    /// 音声の場所（wav）を鳴らし、鳴り終わるまで待つ。
-    fn play(&self, guild: u64, url: String) -> BoxFuture<'_, Result<(), String>>;
+    /// 合成した音声（wav のバイト列）を鳴らし、鳴り終わるまで待つ。
+    fn play(&self, guild: u64, audio: Vec<u8>) -> BoxFuture<'_, Result<(), String>>;
     /// その VC に居る人間（Bot でない人）の数。VC でない・見つからなければ `None`（Python は飛ばさずに
     /// 接続を試みる）。
     fn humans_in(&self, guild: u64, vc: u64) -> Option<usize>;
@@ -60,7 +62,7 @@ impl VoiceOut for NoVoice {
     fn disconnect(&self, _guild: u64) -> BoxFuture<'_, ()> {
         Box::pin(async {})
     }
-    fn play(&self, _guild: u64, _url: String) -> BoxFuture<'_, Result<(), String>> {
+    fn play(&self, _guild: u64, _audio: Vec<u8>) -> BoxFuture<'_, Result<(), String>> {
         Box::pin(async { Err("VC につながない口".into()) })
     }
     fn humans_in(&self, _guild: u64, _vc: u64) -> Option<usize> {
@@ -71,8 +73,8 @@ impl VoiceOut for NoVoice {
 /// 鳴らす 1 件。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Item {
-    /// 合成した音声の場所。
-    pub audio_url: String,
+    /// 合成した音声（wav のバイト列。Style-Bert-VITS2 の `/voice` の答えそのもの。取りに行く場所は無い）。
+    pub audio: Vec<u8>,
     /// 鳴らす VC。
     pub vc_channel_id: u64,
     /// 合成にかかったミリ秒（ログに出す）。
@@ -90,6 +92,8 @@ struct GuildState {
 struct State {
     guilds: HashMap<u64, GuildState>,
     overrides: HashMap<u64, u64>,
+    /// サーバーごとの合成の順番（1 つの発言のかたまりを続けて積むため。[`synthesize_and_enqueue`]）。
+    turns: HashMap<u64, Arc<tokio::sync::Mutex<()>>>,
 }
 
 /// 読み上げの係（全サーバーぶん）。プロセスに 1 つだけ作って使い回す。
@@ -126,6 +130,11 @@ impl Speaker {
     /// 一時参加中か。Python の `has_temp_override`。
     pub fn has_temp_override(&self, guild: u64) -> bool {
         self.lock().overrides.contains_key(&guild)
+    }
+
+    /// そのサーバーで合成する順番の錠（持っている間、同じサーバーのほかの発言は合成を待つ）。
+    pub fn turn(&self, guild: u64) -> Arc<tokio::sync::Mutex<()>> {
+        Arc::clone(self.lock().turns.entry(guild).or_default())
     }
 
     /// 鳴らす 1 件を積む。係が居なければ起こす。Python の `enqueue_message` の後ろ半分。
@@ -183,6 +192,10 @@ impl Speaker {
 /// 読み上げる VC に人間が 1 人もいなければ、合成の API を呼ばない（Python の `_vc_has_no_humans`。鳴らす直前にも同じ
 /// 確かめがある。合成している間に全員が抜けることがあるため）。VC でない・見つからないときは読む。メッセージの読み上げ・
 /// 入退室の読み上げ・開発者パネルの通知テスト（[`crate::dev_test_notify`]）が、同じここを通る。
+///
+/// 長い発言は分けて合成し、できたかたまりから順に積む（1 つ目は、残りの合成を待たずに鳴り始める）。途中のかたまりの
+/// 合成に失敗したら、残りは積まない。合成はサーバーごとに 1 つの発言ずつ（[`Speaker::turn`]）にして、ほかの発言の
+/// かたまりが間に入らないようにする。鳴らすのは 1 件ずつなので、合成を順にしても遅くはならない（合成は鳴らすより速い）。
 pub async fn synthesize_and_enqueue(
     tts: &crate::tts::TtsApi,
     out: &dyn VoiceOut,
@@ -196,21 +209,23 @@ pub async fn synthesize_and_enqueue(
         debug!("VC に誰もいないので合成しません guild={guild}");
         return;
     }
-    let (url, synth_ms) = tts
-        .synthesize(&utterance.text, &utterance.voice, utterance.rate)
-        .await;
-    let (Some(audio_url), Ok(vc)) = (url, u64::try_from(utterance.vc_channel_id)) else {
+    let Ok(vc) = u64::try_from(utterance.vc_channel_id) else {
         return;
     };
-    speaker.enqueue(
-        guild,
-        Item {
-            audio_url,
-            vc_channel_id: vc,
-            synth_ms,
-            queued_at: Instant::now(),
-        },
-    );
+    let turn = speaker.turn(guild);
+    let _turn = turn.lock().await;
+    tts.synthesize_each(&utterance.text, &utterance.voice, utterance.rate, |piece| {
+        speaker.enqueue(
+            guild,
+            Item {
+                audio: piece.audio,
+                vc_channel_id: vc,
+                synth_ms: piece.ms,
+                queued_at: Instant::now(),
+            },
+        );
+    })
+    .await;
 }
 
 /// VC の出入り 1 つに応じて、読み上げの係にしてもらうこと。
@@ -345,7 +360,7 @@ async fn player_loop(
             item.synth_ms,
             item.synth_ms.saturating_add(wait_ms)
         );
-        if let Err(e) = out.play(guild, item.audio_url).await {
+        if let Err(e) = out.play(guild, item.audio).await {
             warn!("読み上げを再生できませんでした（次の読み上げへ進みます）: {e}");
         }
     }
@@ -389,8 +404,8 @@ mod tests {
             self.push(format!("disconnect {guild}"));
             Box::pin(async {})
         }
-        fn play(&self, guild: u64, url: String) -> BoxFuture<'_, Result<(), String>> {
-            self.push(format!("play {guild} {url}"));
+        fn play(&self, guild: u64, audio: Vec<u8>) -> BoxFuture<'_, Result<(), String>> {
+            self.push(format!("play {guild} {}", String::from_utf8_lossy(&audio)));
             Box::pin(async move {
                 if self.hold.load(Ordering::SeqCst) {
                     self.release.notified().await;
@@ -403,9 +418,10 @@ mod tests {
         }
     }
 
-    fn item(url: &str) -> Item {
+    /// 鳴らす 1 件（音声のバイト列は、ログで見分けられる文字にする）。
+    fn item(audio: &str) -> Item {
         Item {
-            audio_url: url.into(),
+            audio: audio.as_bytes().to_vec(),
             vc_channel_id: 50,
             synth_ms: 1,
             queued_at: Instant::now(),
@@ -541,6 +557,28 @@ mod tests {
             ["connect 7 50 true", "play 7 a", "disconnect 7"],
             "切ったのに、積んであったものを鳴らした"
         );
+    }
+
+    /// 合成の順番の錠は、サーバーごとに 1 つ（同じサーバーなら同じ錠、別のサーバーなら別の錠）。
+    #[test]
+    fn turns_are_per_guild() {
+        let speaker = Speaker::with_retry_delay(Arc::new(NoVoice), Duration::ZERO);
+        let first = speaker.turn(7);
+        assert!(Arc::ptr_eq(&first, &speaker.turn(7)));
+        assert!(!Arc::ptr_eq(&first, &speaker.turn(8)));
+        let _held = first.try_lock().unwrap();
+        assert!(speaker.turn(7).try_lock().is_err());
+        assert!(speaker.turn(8).try_lock().is_ok());
+    }
+
+    /// 合成した音声のバイト列が、そのまま鳴らす口に渡ること。
+    #[tokio::test]
+    async fn the_audio_bytes_are_played_as_they_are() {
+        let fake = Arc::new(Fake::default());
+        let speaker = Speaker::with_retry_delay(fake.clone(), Duration::ZERO);
+        speaker.enqueue(7, item("RIFF-wav"));
+        settle(&fake, 2).await;
+        assert_eq!(fake.log(), ["connect 7 50 true", "play 7 RIFF-wav"]);
     }
 
     /// 切ると、積んであったものは鳴らさない。そのあと積んだものは、新しい係が鳴らす。

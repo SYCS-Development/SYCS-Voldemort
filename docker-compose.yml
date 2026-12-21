@@ -299,8 +299,16 @@ services:
       # 近いものから、リンクを載せたメッセージごと消す）。
       - DJAUDIO_MAX_FILE_BYTES=${DJAUDIO_MAX_FILE_BYTES:-209715200}
       - DJAUDIO_CACHE_MAX_TOTAL_BYTES=${DJAUDIO_CACHE_MAX_TOTAL_BYTES:-5368709120}
-      # TTS: macOS TTS API サーバーの URL
-      - TTS_BASE_URL=${TTS_BASE_URL:-http://localhost:8080}
+      # TTS: 合成の API（Style-Bert-VITS2 の server_fastapi.py。本番は tts-01 の :5000。認証なし）
+      - TTS_BASE_URL=${TTS_BASE_URL:-http://localhost:5000}
+      # TTS: 既定の声（「モデル名」か「モデル名/スタイル」）。空なら TTS_VOICES の最初、それも空なら番号 0 のモデル。
+      # 声の設定が無いサーバー・知らない声（前の Mac の Kyoko など）は、この声で読む
+      - TTS_DEFAULT_VOICE=${TTS_DEFAULT_VOICE:-}
+      # TTS: 使わせる声（カンマ区切りの「モデル名」か「モデル名/スタイル」）。空なら絞らない。モデルは最初に使うときに
+      # GPU に読み込まれるので、全部を使わせると VRAM が足りなくなる。外の声は既定の声で読み、補完にも出さない
+      - TTS_VOICES=${TTS_VOICES:-}
+      # TTS: 1 回に送る文字数の上限（tts-01 の config.yml の server.limit と同じにする）。長い発言は分けて送る
+      - TTS_MAX_CHARS=${TTS_MAX_CHARS:-100}
       # 起動のたびにスラッシュコマンドの定義を Discord に登録し直す（手元の確かめでは偽にする）。
       - BOT_SYNC_COMMANDS=${BOT_SYNC_COMMANDS:-true}
       # ステータス欄（Ping・CPU・MEM）を書き換える間隔（秒。下限 5）。変わったときだけ送る。Discord のステータスの
@@ -358,8 +366,10 @@ services:
       - GROQ_PROXY=${GROQ_PROXY:-}
       - VIRUSTOTAL_API_KEY=${VIRUSTOTAL_API_KEY}
       - DEV_USER_ID=${DEV_USER_ID:-}
-      # TTS: macOS TTS API サーバーの URL（声一覧取得に使用）
-      - TTS_BASE_URL=${TTS_BASE_URL:-http://localhost:8080}
+      # TTS: 合成の API（Style-Bert-VITS2。設定パネルの声の一覧を /models/info から取る）
+      - TTS_BASE_URL=${TTS_BASE_URL:-http://localhost:5000}
+      # TTS: 声の選択肢を絞る（Bot と同じ値にする）。空なら絞らない
+      - TTS_VOICES=${TTS_VOICES:-}
       - FLASK_SECURE_COOKIES=${FLASK_SECURE_COOKIES:-false}
       - ADMIN_ASSET_VERSION=${ADMIN_ASSET_VERSION:-20260509-favicon-seo}
       # 死活と数（メトリクス）の置き場。回数の制限（ログインの試行など）は、管理画面のプロセスの中で数える。

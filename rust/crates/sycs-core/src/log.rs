@@ -113,6 +113,8 @@ pub const CATEGORY_RULES: &[(&str, &str)] = &[
     // （sycs_bot::tts は前方一致で tts_voice も入る）。
     ("sycs_bot::tts", "tts"),
     ("sycs_bot::commands::tts", "tts"),
+    // 読み上げの声の一覧（Style-Bert-VITS2 の /models/info。Bot と管理画面が共有する）。
+    ("sycs_core::tts_voices", "tts"),
     // 管理画面の設定パネルが声の一覧を取るところ（Python の services.tts_service.fetch_voices と同じ棚）。
     ("sycs_admin::apps::voices", "tts"),
     ("sycs_bot::voice_session", "voice"),

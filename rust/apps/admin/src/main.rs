@@ -16,7 +16,7 @@
 //!   `DISCORD_OAUTH_PROMPT`・`ADMIN_GUILDS_MAX_AGE_SECONDS`（Python と同じ読み方。`sycs_admin::auth`）
 //! - 設定の置き場: Bot と同じ Postgres（`USER_STATE_POSTGRES_*`・`POSTGRES_*`。`SETTINGS_PG_POLL_SECONDS`・
 //!   `SETTINGS_LOAD_TIMEOUT_SECONDS`・`SETTINGS_LOCK_TIMEOUT_SECONDS`）。起動では待たず、裏で読めるまで繰り返す
-//!   （`sycs_admin::apps::store`）。設定パネルの声は `TTS_BASE_URL`、DJAudio の既定は `DJAUDIO_*`
+//!   （`sycs_admin::apps::store`）。設定パネルの声は `TTS_BASE_URL`（Style-Bert-VITS2）・`TTS_VOICES`、DJAudio の既定は `DJAUDIO_*`
 //!
 //! - 開発者パネル（A8）: `DJAUDIO_CACHE_DIR`（キャッシュの一覧・削除・掃除。Bot と同じボリューム）・`<SETTINGS_DIR>/logs`
 //!   （ログの読み出し）・`DEV_USER_ID`。Bot への依頼は `user_state_audit` の `dev_signal` 表へ置く（`sycs_admin::dev`）
