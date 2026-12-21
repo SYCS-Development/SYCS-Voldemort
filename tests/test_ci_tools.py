@@ -431,10 +431,6 @@ class MutationShardTests(unittest.TestCase):
                 mutate_plan.plan([str(odd)])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class DependabotTests(unittest.TestCase):
     """Dependabot が Rust の依存も見張ること（本番は全部 Rust。2026-12-21 から）。"""
 
@@ -460,3 +456,57 @@ class DependabotTests(unittest.TestCase):
             relative = manifest.parent.relative_to(ROOT / "rust").as_posix()
             with self.subTest(relative):
                 self.assertIn(f'"{relative}"', members)
+
+
+class SupplyChainTests(unittest.TestCase):
+    """Rust の依存の検査（cargo deny）と、コードの静的解析（CodeQL）。本人の指示（2026-12-21）。"""
+
+    def test_cargo_deny_is_pinned_and_gates_the_merge(self):
+        """cargo deny は版と sha256 を決めて取り、Merge gate が待つ。"""
+        workflow = (ROOT / ".github" / "workflows" / "supply-chain.yml").read_text(encoding="utf-8")
+        self.assertRegex(workflow, r'CARGO_DENY_VERSION: "\d+\.\d+\.\d+"')
+        self.assertRegex(workflow, r'CARGO_DENY_SHA256: "[0-9a-f]{64}"')
+        self.assertIn('echo "${CARGO_DENY_SHA256}  cargo-deny.tar.gz" | sha256sum -c -', workflow)
+        self.assertIn("cargo-deny --locked check", workflow)
+        ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+        self.assertIn("  supply-chain:\n    name: Supply chain\n    uses: ./.github/workflows/supply-chain.yml\n", ci)
+        gate = ci[ci.index("  gate:") :]
+        self.assertIn("supply-chain", gate.split("\n    needs: ", 1)[1].split("\n", 1)[0])
+
+    def test_the_rust_image_matches_the_toolchain(self):
+        """cargo deny のコンテナの Rust の版は、rust/rust-toolchain.toml と同じ（rust.yml と同じ決まり）。"""
+        toolchain = (ROOT / "rust" / "rust-toolchain.toml").read_text(encoding="utf-8")
+        version = toolchain.split('channel = "', 1)[1].split('"', 1)[0]
+        workflow = (ROOT / ".github" / "workflows" / "supply-chain.yml").read_text(encoding="utf-8")
+        self.assertIn(f"    container: rust:{version}-slim-bookworm\n", workflow)
+
+    def test_deny_allows_only_crates_io(self):
+        """取ってくる場所は crates.io だけ（知らない置き場・git は落とす）。"""
+        deny = (ROOT / "rust" / "deny.toml").read_text(encoding="utf-8")
+        self.assertIn('unknown-registry = "deny"', deny)
+        self.assertIn('unknown-git = "deny"', deny)
+        self.assertIn('allow-registry = ["https://github.com/rust-lang/crates.io-index"]', deny)
+
+    def test_no_strong_copyleft_license_is_allowed(self):
+        """GPL・AGPL・LGPL・SSPL は許さない（足すなら本人に確かめてから、このテストも直す）。"""
+        deny = (ROOT / "rust" / "deny.toml").read_text(encoding="utf-8")
+        allow = deny.split("\n[licenses]\n", 1)[1].split("\nallow = [\n", 1)[1].split("\n]\n", 1)[0]
+        names = [line.split('"')[1] for line in allow.splitlines() if line.strip().startswith('"')]
+        self.assertIn("MIT", names)
+        for name in names:
+            with self.subTest(name):
+                self.assertNotRegex(name, r"GPL|SSPL")
+
+    def test_codeql_reads_every_language_here(self):
+        """CodeQL は Rust・Python・JS・Actions を調べ、外から持ってきたライブラリは外す。"""
+        workflow = (ROOT / ".github" / "workflows" / "codeql.yml").read_text(encoding="utf-8")
+        self.assertIn("        language: [rust, python, javascript-typescript, actions]\n", workflow)
+        self.assertIn("      security-events: write\n", workflow)
+        config = (ROOT / ".github" / "codeql" / "codeql-config.yml").read_text(encoding="utf-8")
+        for ignored in ("webapp/static/vendor/**", "tools/tailwind/vendor/**"):
+            with self.subTest(ignored):
+                self.assertIn(f'  - "{ignored}"\n', config)
+
+
+if __name__ == "__main__":
+    unittest.main()

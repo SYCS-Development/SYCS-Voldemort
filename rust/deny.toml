@@ -1,0 +1,61 @@
+# cargo deny の設定（.github/workflows/supply-chain.yml が CI で回す。本人の指示 2026-12-21。セキュリティ対策を
+# Enterprise 級に）。cargo-deny 0.22 の書き方。
+#
+# 見ているもの:
+#   advisories  RustSec の知らせ（脆弱性・取り下げ・手入れされていない crate）
+#   licenses    依存のライセンスが下の allow にあるか
+#   bans        同じ crate の別の版が並んでいないか（警告だけ）
+#   sources     取ってくる場所が crates.io だけか
+#
+# 落ちたときは、理由を書いてから直す（上げる・外す・下の ignore／exceptions に理由つきで足す）。黙って ignore に足さない。
+
+[graph]
+# 本番のイメージは x86_64 の Linux だけ（ほかの OS・CPU でしか入らない依存の知らせとライセンスは見ない）。
+targets = ["x86_64-unknown-linux-gnu"]
+all-features = true
+
+[advisories]
+# 手入れされていない crate（unmaintained）の知らせで落とすのは、ワークスペースが直に使っているものだけ。間接の依存は、
+# 使っている側が上げるまでこちらでは直せないので、警告にとどめる（脆弱性の知らせは、間接の依存でも落とす）。
+unmaintained = "workspace"
+# 取り下げ（yanked）られた版を使っていたら落とす。
+yanked = "deny"
+# 知らせを無視するときは、ここに理由と一緒に書く（{ id = "RUSTSEC-…", reason = "…" }）。
+ignore = []
+
+[licenses]
+# 許すライセンス（SPDX の名前）。2026-12-21 に Cargo.lock の 525 の crate を crates.io で調べた結果から、
+# 実際に使っているものだけを並べた。どれも、本番のバイナリに入れて配っても、ソースの公開を求めないもの
+# （MPL-2.0 は、その crate のファイルを書き換えたときだけ、そのファイルの公開を求める。書き換えていない）。
+# GPL・AGPL・LGPL・SSPL などの強いコピーレフトは、足す前に本人に確かめること。
+allow = [
+    "Apache-2.0",
+    "MIT",
+    # 以下は、MIT か Apache-2.0 のどちらかを選べない crate があるもの（2026-12-21 の Cargo.lock で）。
+    "BSD-3-Clause", # curve25519-dalek・ed25519-dalek・x25519-dalek・subtle・encoding_rs・redis・matchit ほか
+    "BSL-1.0", # xxhash-rust
+    "CDLA-Permissive-2.0", # webpki-roots（中身は Mozilla のルート証明書の一覧）
+    "ISC", # ring・rustls-webpki・untrusted・serenity・songbird・twilight-gateway ほか
+    "MPL-2.0", # symphonia（songbird の音声の読み込み）・hpke-rs（songbird が使う、Discord の音声の暗号の部品）
+    "Unicode-3.0", # icu_*・unicode-ident・zerovec ほか（Unicode の表）
+    "Zlib", # foldhash・nanorand・zlib-rs
+]
+confidence-threshold = 0.8
+exceptions = []
+
+[licenses.private]
+# ワークスペースの crate（publish = false）はライセンスを見ない（配らない）。
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+# ワークスペースの中の path 依存（sycs-core など）は版を書かない（= ワイルドカード扱い）ので許す。
+allow-wildcard-paths = true
+highlight = "all"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

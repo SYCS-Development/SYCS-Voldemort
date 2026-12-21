@@ -1,0 +1,76 @@
+name: CodeQL
+
+# コードの静的解析（GitHub の CodeQL）。見つけたものは、リポジトリの Security の Code scanning に出る（プルリクエストでは、
+# 変えた行に注記が付く）。本人の指示（2026-12-21。セキュリティ対策を Enterprise 級に）。
+#
+#   rust                   本番の全部（Bot・管理画面・Web・配信と共有の土台）。build-mode none（コンパイルせずに読む。
+#                          rust-analyzer と同じやり方で、cargo と rustup が要る。build script は動きうるので、
+#                          songbird が要るものを入れておく）
+#   python                 CI の道具とそのテスト（tools/・tests/）
+#   javascript-typescript  画面の JS（webapp/static/・webapp_admin/static/。外から持ってきたライブラリは外す）
+#   actions                GitHub Actions の workflow（権限の付けすぎ・信用できない入力の使い方）
+#
+# **Merge gate には入れていない**（ci.yml とは別の workflow）。解析は数分〜十数分かかり、見つけたものは人が見て
+# 決める（誤検知もある）ので、merge を止めない。見つけたものは Security の画面で扱う。main への push・プルリクエスト・
+# 毎週月曜（新しい問いで古いコードも調べ直す）に回る。
+#
+# 設定（調べないところ）は .github/codeql/codeql-config.yml。
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  schedule:
+    # 毎週月曜 6:30（日本時間。UTC の日曜 21:30）。Dependabot（月曜 9:00）より前に。
+    - cron: "30 21 * * 0"
+  workflow_dispatch:
+
+concurrency:
+  group: codeql-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      # 見つけたものを Code scanning に送る。
+      security-events: write
+      # 非公開のリポジトリで workflow の実行を読むため（公開のリポジトリでは要らないが、付けておいても広がらない）。
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [rust, python, javascript-typescript, actions]
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Install Rust (the version in rust/rust-toolchain.toml) and what build scripts need
+        if: matrix.language == 'rust'
+        working-directory: rust
+        # rustup 1.28 から、toolchain ファイルを見ても自動では入れなくなった。引数なしの install がファイルの版を入れる。
+        # libopus-dev・cmake・pkg-config は songbird の build script（rust.yml の lint と同じ）。
+        run: |
+          rustup toolchain install
+          rustc --version
+          cargo --version
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends libopus-dev cmake pkg-config
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          config-file: ./.github/codeql/codeql-config.yml
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:${{ matrix.language }}"

@@ -30,12 +30,17 @@ push / pull request
   │                                                               │
   │  K8s        deploy/k8s/ を組み立てて、k8s の形を確かめる          │
   │                                                               │
+  │  Supply chain  Rust の依存（脆弱性の知らせ・ライセンス・置き場）    │
+  │                                                               │
   │  Merge gate 上が全部通ったか                                    │
   └───────────────────────────────────────────────────────────────┘
         │
         ▼
   Merge gate が通ったら、main に入れられる（自動マージにしてあれば、勝手に入る）
 ```
+
+これとは別に、`CodeQL`（`.github/workflows/codeql.yml`）が同じきっかけ（と毎週月曜）で回ります。コードの静的解析で、
+見つけたものは Security の画面に出します。数分〜十数分かかり、見つけたものは人が見て決めるので、Merge gate には入れていません。
 
 ## 2. 検査の一覧
 
@@ -52,8 +57,10 @@ push / pull request
 | `Rust / image: web` | `rust.yml` | Web（Rust）のイメージを作り、本番の CPU のふりで起動し、本番の compose と同じ付け方（読み取り専用・`command` は付けない）で起こして、`/health` と API が答え、VAPID の鍵を作れることを確かめる | 2 分 |
 | `Rust / publish to GHCR (…)` | `rust.yml` | main への push のときだけ。Rust の検査が全部通ってから、イメージを GHCR に置く | 1 分 |
 | `K8s / k8s manifests` | `k8s.yml` | k8s（k3s）のマニフェスト（`deploy/k8s/`）の base と全部の overlay を、版を決めて sha256 を比べた kustomize で組み立て、kubeconform（`-strict`。k8s の版は docs/K8S.ja.md で入れる k3s と同じ）で形を確かめる。クラスターは立てない。compose との噛み合わせは `tests/test_k8s_manifests.py`（Python (tools) の unittest）が見る | 測っていない |
+| `Supply chain / cargo deny` | `supply-chain.yml` | Rust の依存を、版を決めて sha256 を比べた cargo-deny で確かめる（設定は `rust/deny.toml`）: RustSec の知らせ（脆弱性・取り下げ。手入れされていない crate はワークスペースが直に使うものだけ落とす）・ライセンス（許した一覧）・取ってくる場所（crates.io だけ）。同じ crate の別の版は警告だけ。落ちたら、理由を書いてから直す（上げる・外す・理由つきで ignore／exceptions に足す） | 測っていない |
 | `Mutation / rust (<一覧> i/n)`・`Mutation / python (<一覧> i/n)` | `mutate.yml` | 変異テスト（コードをわざと壊して、テストが落ちること）。一覧を分担に割る | Rust は 1 台 3〜4 分。Python は測っていない |
 | `Merge gate` | `ci.yml` | 上が全部通ったか。**main に入れてよいかは、これ 1 つを見る** | 数秒 |
+| `CodeQL / CodeQL (<言語>)` | `codeql.yml` | コードの静的解析（Rust・Python・画面の JS・GitHub Actions。問いは `security-extended`。設定は `.github/codeql/codeql-config.yml`）。**`ci.yml` の外で、Merge gate には入れていない**（数分〜十数分かかり、見つけたものは人が見て決める）。main への push・プルリクエスト・毎週月曜に回る。見つけたものは Security の Code scanning に出る | 測っていない |
 
 同時に始めるので、プルリクエストの待ち時間は、いちばん長い検査で決まります。
 
@@ -176,6 +183,10 @@ gh run view <run の ID> --log-failed # 落ちたステップのログ
 - Rust のテストは、落ちた組の出力だけを最後にまとめて出します。落ちたテストの名前は注釈にも出ます
 - 「並べたときだけ落ちた」という警告は、4 つ並べた負荷のときだけ落ちて、1 つだけで回し直すと通った組です。
   通しますが、時間に頼ったテストの印なので、続くようならテストを直します
+- `Supply chain / cargo deny` が落ちたら、ログの `error[...]` の行に crate と理由が出ます。脆弱性（`vulnerability`）と
+  取り下げ（`yanked`）は、その crate を上げます（`cargo update -p <crate>` で直る版があれば、それで。Dependabot の PR が
+  来ていればそれを入れる）。ライセンス（`rejected`）は、`rust/deny.toml` の `allow` に足してよいかを本人に確かめてから足します。
+  どれも、理由を書かずに `ignore`・`exceptions` に足して黙らせません
 - 変異テストで `baseline FAILED` と出たら、変異ではなく元のテストが落ちています（そのときだけテストの出力が出ます）
 
 ## 5. 手で回す
@@ -208,7 +219,9 @@ gh workflow run mutate.yml --ref <ブランチ> \
 | GHCR | 本番が取ってくるイメージ |
 | ルールセット・自動マージ | `Merge gate` を必須にして、通ったら自動で入れる |
 | Dependabot | Rust（`rust/` のワークスペース。脆弱性の更新とパッチの版はまとめて 1 つ、マイナー・メジャーは 1 つずつ）・pip（`tools/requirements.txt`・`docker/assets-requirements.txt`）・GitHub Actions の更新（`.github/dependabot.yml`） |
-| シークレットスキャン・push 保護 | 有効（リポジトリの設定） |
+| シークレットスキャン・push 保護 | 有効（リポジトリの設定。2026-12-21 に入れ直したときは切れていた） |
+| Dependabot alerts・security updates | 有効（リポジトリの設定。2026-12-21 から）。脆弱性の知らせと、それに合わせた更新の PR |
+| Code scanning（CodeQL） | `codeql.yml`（上の表）。見つけたものは Security の画面 |
 
 使っていないもの:
 
