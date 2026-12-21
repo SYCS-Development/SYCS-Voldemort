@@ -31,7 +31,7 @@ use std::time::Duration;
 
 use sqlx::postgres::PgPoolOptions;
 use sqlx::{PgConnection, PgPool};
-use sycs_core::db::{read_secret_file, userinfo, without_driver};
+use sycs_core::db::{credentials, read_secret_file, without_driver};
 use sycs_core::env::Env;
 use tracing::{error, info, warn};
 
@@ -55,14 +55,14 @@ pub fn database_url(env: &Env) -> String {
     let password = env
         .raw("POSTGRES_PASSWORD")
         .or_else(|| read_secret_file(env.raw("POSTGRES_PASSWORD_FILE")))
-        .unwrap_or_else(|| "postgres".to_string());
+        // 無ければパスワードを書かない（決め打ちの `postgres` では試さない。2026-12-21）。
+        .unwrap_or_default();
     let host = env.string("POSTGRES_HOST", "localhost");
     let port = env.string("POSTGRES_PORT", "5432");
     let db = env.string("POSTGRES_DB", "metal_prices");
     format!(
-        "postgresql://{}:{}@{host}:{port}/{db}",
-        userinfo(&user),
-        userinfo(&password)
+        "postgresql://{}@{host}:{port}/{db}",
+        credentials(&user, &password)
     )
 }
 
@@ -211,7 +211,7 @@ mod tests {
     fn the_url_is_built_like_webapp_db() {
         assert_eq!(
             database_url(&env(&[])),
-            "postgresql://postgres:postgres@localhost:5432/metal_prices"
+            "postgresql://postgres@localhost:5432/metal_prices"
         );
         let mut secret = tempfile::NamedTempFile::new().unwrap();
         writeln!(secret, "s3cretPassw0rd").unwrap();
@@ -247,7 +247,11 @@ mod tests {
             "postgresql://postgres:a%40b%3Ac%2Fd%20e@localhost:5432/metal_prices"
         );
         let unreadable = env(&[("POSTGRES_PASSWORD_FILE", "/does/not/exist")]);
-        assert!(database_url(&unreadable).contains(":postgres@"));
+        // 読めなければパスワードを書かない（決め打ちのパスワードで試さない）。
+        assert_eq!(
+            database_url(&unreadable),
+            "postgresql://postgres@localhost:5432/metal_prices"
+        );
     }
 
     /// 束の大きさの既定と下限（Python の頃の webapp/db.py と同じ値）。

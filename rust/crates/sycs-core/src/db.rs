@@ -113,6 +113,8 @@ pub fn runtime_pool(env: &Env) -> Result<PgPool, sqlx::Error> {
 /// 要素（ユーザー名・パスワード・ホスト・ポート）を、`own`（例 `USER_STATE_POSTGRES`）の `<own>_USER` などが
 /// あればそれ、無ければ共通の `POSTGRES_*`、どちらも無ければ既定値の順に拾い、`db` へつなぐ URL にする。
 /// パスワードは `<own>_PASSWORD` → `<own>_PASSWORD_FILE` → `POSTGRES_PASSWORD` → `POSTGRES_PASSWORD_FILE` の順。
+/// どれも無ければパスワードを書かない（決め打ちのパスワードでは試さない。2026-12-21 に既定の `postgres` を外した。
+/// 本番はどれもパスワードのファイルを渡すので、読めなければ Postgres が断り、その誤りがログに出る）。
 fn url_from_parts(env: &Env, own: Option<&str>, db: &str) -> String {
     let own_raw = |suffix: &str| own.and_then(|prefix| env.raw(&format!("{prefix}_{suffix}")));
     let pick = |suffix: &str, default: &str| {
@@ -125,14 +127,22 @@ fn url_from_parts(env: &Env, own: Option<&str>, db: &str) -> String {
         .or_else(|| read_secret_file(own_raw("PASSWORD_FILE")))
         .or_else(|| env.raw("POSTGRES_PASSWORD"))
         .or_else(|| read_secret_file(env.raw("POSTGRES_PASSWORD_FILE")))
-        .unwrap_or_else(|| "postgres".to_string());
+        .unwrap_or_default();
     let host = pick("HOST", "localhost");
     let port = pick("PORT", "5432");
     format!(
-        "postgresql://{}:{}@{host}:{port}/{db}",
-        utf8_percent_encode(&user, USERINFO),
-        utf8_percent_encode(&password, USERINFO),
+        "postgresql://{}@{host}:{port}/{db}",
+        credentials(&user, &password)
     )
+}
+
+/// URL の userinfo（`ユーザー名:パスワード`。逃がしたもの）。パスワードが空なら `:` ごと書かない。
+pub fn credentials(user: &str, password: &str) -> String {
+    if password.is_empty() {
+        userinfo(user)
+    } else {
+        format!("{}:{}", userinfo(user), userinfo(password))
+    }
 }
 
 /// URL の userinfo（ユーザー名・パスワード）に入れる文字を逃がす（`@`・`:`・`/`・空白などを `%XX` に）。
@@ -269,7 +279,7 @@ mod tests {
         // 何も無ければ既定（user_state_url と同じ既定の要素）。
         assert_eq!(
             runtime_url(&env(&[])),
-            "postgresql://postgres:postgres@localhost:5432/sycs_runtime"
+            "postgresql://postgres@localhost:5432/sycs_runtime"
         );
     }
 
