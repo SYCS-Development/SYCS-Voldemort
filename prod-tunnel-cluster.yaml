@@ -1,5 +1,5 @@
-# source: be6c31bb0ae559a885759bd635d2b6b1e3236e63
-# 自動で作ったもの（.github/workflows/k8s.yml の render）。手で直さない。元は deploy/k8s/overlays/prod-tunnel-cluster（main の be6c31bb0ae559a885759bd635d2b6b1e3236e63）。
+# source: 5b151fa37489ea16b0fb9fda8ba70826a59c1576
+# 自動で作ったもの（.github/workflows/k8s.yml の render）。手で直さない。元は deploy/k8s/overlays/prod-tunnel-cluster（main の 5b151fa37489ea16b0fb9fda8ba70826a59c1576）。
 # Secret（sycs-postgres・sycs-app・sycs-cloudflared）と ConfigMap の sycs-site は入っていない（手で作る。docs/K8S.ja.md の 3.）。
 apiVersion: v1
 kind: Namespace
@@ -42,7 +42,8 @@ data:
   SETTINGS_DIR: /app/data
   SETTINGS_LOCK_TIMEOUT_SECONDS: "10"
   TRUSTED_PROXY_CIDRS: 127.0.0.1/32,::1/128,172.16.0.0/12,10.42.0.0/16
-  TTS_BASE_URL: http://localhost:8080
+  TTS_BASE_URL: http://localhost:5000
+  TTS_VOICES: ""
   TZ: Asia/Tokyo
   USER_STATE_POSTGRES_DB: user_state_audit
   VALKEY_URL: redis://valkey:6379/0
@@ -50,7 +51,7 @@ kind: ConfigMap
 metadata:
   labels:
     app.kubernetes.io/part-of: sycs-voldemort
-  name: sycs-admin-env-gbc9fh5gb2
+  name: sycs-admin-env-cdgkkg2gf7
   namespace: sycs
 ---
 apiVersion: v1
@@ -82,7 +83,10 @@ data:
   SPAM_FLOOD_WINDOW_SECONDS: "10"
   SPAM_REPEAT_COUNT: "3"
   SPAM_REPEAT_WINDOW_SECONDS: "60"
-  TTS_BASE_URL: http://localhost:8080
+  TTS_BASE_URL: http://localhost:5000
+  TTS_DEFAULT_VOICE: ""
+  TTS_MAX_CHARS: "100"
+  TTS_VOICES: ""
   TZ: Asia/Tokyo
   USER_STATE_AUTO_REPAIR_ENABLED: "true"
   USER_STATE_AUTO_REPAIR_INTERVAL_SECONDS: "1800"
@@ -106,7 +110,7 @@ kind: ConfigMap
 metadata:
   labels:
     app.kubernetes.io/part-of: sycs-voldemort
-  name: sycs-bot-env-9hd4m6t5bh
+  name: sycs-bot-env-m7d6kfddm7
   namespace: sycs
 ---
 apiVersion: v1
@@ -618,7 +622,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-postgres-backup:sha-be6c31bb0ae559a885759bd635d2b6b1e3236e63
+        image: ghcr.io/sycs-development/sycs-voldemort-postgres-backup:sha-5b151fa37489ea16b0fb9fda8ba70826a59c1576
         imagePullPolicy: Always
         name: postgres-backup
         resources:
@@ -732,7 +736,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-statuspage-report:sha-be6c31bb0ae559a885759bd635d2b6b1e3236e63
+        image: ghcr.io/sycs-development/sycs-voldemort-statuspage-report:sha-5b151fa37489ea16b0fb9fda8ba70826a59c1576
         imagePullPolicy: Always
         name: statuspage-report
         resources:
@@ -863,11 +867,11 @@ spec:
               optional: true
         envFrom:
         - configMapRef:
-            name: sycs-admin-env-gbc9fh5gb2
+            name: sycs-admin-env-cdgkkg2gf7
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-admin-rs:sha-be6c31bb0ae559a885759bd635d2b6b1e3236e63
+        image: ghcr.io/sycs-development/sycs-voldemort-admin-rs:sha-5b151fa37489ea16b0fb9fda8ba70826a59c1576
         imagePullPolicy: Always
         livenessProbe:
           failureThreshold: 6
@@ -922,7 +926,7 @@ spec:
         - /sycs/ensure-databases.sh
         envFrom:
         - configMapRef:
-            name: sycs-admin-env-gbc9fh5gb2
+            name: sycs-admin-env-cdgkkg2gf7
         - configMapRef:
             name: sycs-site
             optional: true
@@ -1030,11 +1034,11 @@ spec:
               optional: true
         envFrom:
         - configMapRef:
-            name: sycs-bot-env-9hd4m6t5bh
+            name: sycs-bot-env-m7d6kfddm7
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-bot-rs:sha-be6c31bb0ae559a885759bd635d2b6b1e3236e63
+        image: ghcr.io/sycs-development/sycs-voldemort-bot-rs:sha-5b151fa37489ea16b0fb9fda8ba70826a59c1576
         imagePullPolicy: Always
         name: bot
         resources:
@@ -1065,7 +1069,7 @@ spec:
         - /sycs/ensure-databases.sh
         envFrom:
         - configMapRef:
-            name: sycs-bot-env-9hd4m6t5bh
+            name: sycs-bot-env-m7d6kfddm7
         - configMapRef:
             name: sycs-site
             optional: true
@@ -1152,7 +1156,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-cdn-rs:sha-be6c31bb0ae559a885759bd635d2b6b1e3236e63
+        image: ghcr.io/sycs-development/sycs-voldemort-cdn-rs:sha-5b151fa37489ea16b0fb9fda8ba70826a59c1576
         imagePullPolicy: Always
         livenessProbe:
           failureThreshold: 6
@@ -1259,7 +1263,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-nginx:sha-be6c31bb0ae559a885759bd635d2b6b1e3236e63
+        image: ghcr.io/sycs-development/sycs-voldemort-nginx:sha-5b151fa37489ea16b0fb9fda8ba70826a59c1576
         imagePullPolicy: Always
         lifecycle:
           preStop:
@@ -1391,7 +1395,7 @@ spec:
         - configMapRef:
             name: sycs-site
             optional: true
-        image: ghcr.io/sycs-development/sycs-voldemort-web-rs:sha-be6c31bb0ae559a885759bd635d2b6b1e3236e63
+        image: ghcr.io/sycs-development/sycs-voldemort-web-rs:sha-5b151fa37489ea16b0fb9fda8ba70826a59c1576
         imagePullPolicy: Always
         livenessProbe:
           failureThreshold: 6
