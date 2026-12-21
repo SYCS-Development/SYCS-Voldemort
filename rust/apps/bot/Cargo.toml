@@ -13,6 +13,9 @@ workspace = true
 # 版は rust/Cargo.toml の [workspace.dependencies] で決める。
 [dependencies]
 chrono = { workspace = true, features = ["clock", "std"] }
+# ニュースの記事のページを、書かれた文字コード（Shift_JIS・EUC-JP など）で読む（news_source.rs）。ロックにもともと
+# ある版（symphonia が使う）。
+encoding_rs = { workspace = true }
 # DJAudio のメタデータの補いで、圧縮された ID3 のフレームを mutagen と同じに読む（zlib）。sycs-core が既に使っている版。
 flate2 = { workspace = true }
 futures-util = { workspace = true, features = ["std", "sink"] }

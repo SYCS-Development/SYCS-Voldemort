@@ -15,6 +15,9 @@ workspace = true
 axum = { workspace = true, features = ["http1", "tokio"] }
 # インシデントの時刻（UTC の ISO 8601）。sycs-core が既に使っている版。
 chrono = { workspace = true, features = ["std"] }
+# 開発者パネルのニュースの試し送り（Bot の news_source.rs を #[path] で読む）が、Shift_JIS・EUC-JP の記事のページを読む。
+# Bot と同じ版（ロックにもともとある。symphonia が使う）。
+encoding_rs = { workspace = true }
 # CSRF の印とインシデントの ID（Python の secrets.token_hex・uuid4 と同じく OS の乱数）。
 getrandom = { workspace = true }
 # セッションの Cookie の署名（itsdangerous の TimestampSigner と同じ HMAC-SHA1）。ロックに既にある版。
