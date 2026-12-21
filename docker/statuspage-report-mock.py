@@ -45,6 +45,10 @@ def state_file(name: str) -> Path:
     """状態のファイル（STATE の直下だけ）。名前は要求から来るので、`../` などで STATE の外を指せば断る。"""
     root = os.path.normpath(STATE.resolve())
     full = os.path.normpath(os.path.join(root, name))
+    # STATE の下か（normpath のあとで頭を比べる。CodeQL の py/path-injection が読める形）。
+    if not full.startswith(root + os.sep):
+        raise ValueError(f"状態の名前として使えない: {name!r}")
+    # 下の下（a/b）や決めた形でない名前も断る。
     if os.path.dirname(full) != root or not SAFE_NAME.fullmatch(name):
         raise ValueError(f"状態の名前として使えない: {name!r}")
     return Path(full)
