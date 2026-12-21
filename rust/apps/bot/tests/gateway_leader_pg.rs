@@ -403,7 +403,10 @@ async fn the_holder_survives_a_failover_while_another_waits() {
     let now_holding = holders(key).await;
     assert_eq!(now_holding.len(), 1);
     assert!(!gone.contains(&now_holding[0]), "取り直していない");
-    assert!(!waiting.is_finished(), "担当が続いているのに、控えがつないだ");
+    assert!(
+        !waiting.is_finished(),
+        "担当が続いているのに、控えがつないだ"
+    );
     assert_eq!(row(&checker).await, Some(("bot-a".to_string(), false)));
     waiting.abort();
 }
