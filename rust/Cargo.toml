@@ -32,7 +32,7 @@ members = [
 [workspace.dependencies]
 # Web Push の本文の暗号（RFC 8291 の aes128gcm の AES-128-GCM。W3-8）。ロックに既にある版（Bot の音声の暗号
 # 〔songbird・openmls〕が使っている）。features は Web の crate が足す。
-aes-gcm = { version = "=0.10.3", default-features = false }
+aes-gcm = { version = "=0.11.1", default-features = false }
 # Rust の web のアプリ（配信・管理画面・公開サイト）の HTTP の受け口（tokio と hyper の上。serenity と同じ下回り）。
 # 前に nginx が立つので HTTP/1.1 だけを使う（features は各 crate が足す）。
 axum = { version = "=0.8.4", default-features = false }
