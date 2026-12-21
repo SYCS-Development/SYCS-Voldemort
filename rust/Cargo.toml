@@ -37,6 +37,7 @@ aes-gcm = { version = "=0.10.3", default-features = false }
 # 前に nginx が立つので HTTP/1.1 だけを使う（features は各 crate が足す）。
 axum = { version = "=0.8.4", default-features = false }
 chrono = { version = "=0.4.45", default-features = false }
+encoding_rs = { version = "=0.8.44" }
 flate2 = { version = "=1.1.11" }
 # 地震の通知を全部の送り先へ並べて送るのと、WebSocket の読み書き（既にロックにある版）。
 futures-util = { version = "=0.3.34", default-features = false }

@@ -20,12 +20,14 @@
 //!
 //! - 取る前に URL の安全確認（[`url_safety`]。内向きのアドレスは取らない）。転送は自分で追い、行き先ごとに確かめ直す
 //!   （[`MAX_REDIRECTS`] 回まで）
-//! - 時間切れ（[`ARTICLE_TIMEOUT`]）と大きさの上限（[`ARTICLE_MAX_BYTES`]）。HTML でないもの・UTF-8 でない
-//!   ページ（Shift_JIS など）は取らない
+//! - 時間切れ（[`ARTICLE_TIMEOUT`]）と大きさの上限（[`ARTICLE_MAX_BYTES`]）。HTML でないものは取らない。文字コードは
+//!   見出しの `charset`、無ければページの `<meta charset>` に書かれたもので読む（Shift_JIS・EUC-JP も。官公庁のサイト
+//!   にまだ多い。2026-12-21 に本人が了承）。知らない名前の文字コードのページは取らない（[`page_encoding`]）
 //! - 材料は、媒体が自分で書いた説明（`og:description`・`description`・`twitter:description` の順）と、本文の頭
 //!   （`<article>` の中の `<p>` を、短い行〔メニューなど〕を除いてつなぎ、[`BODY_CHARS`] 字まで）
 //!
-//! `NEWS_PROXY`（WARP）があれば、Google へも記事へもそれを通す（家の回線の IP を記事のサイトに出さない）。
+//! `NEWS_PROXY`（WARP）があれば、Google へも記事へもそれを通す。WARP の出口が断られたとき（Google の 429、媒体の
+//! サイトの 403・429）だけ、家の回線から取り直す（2026-12-21 に本人が了承）。
 //!
 //! # 信用できる媒体（[`TrustedDomains`]）
 //!
@@ -475,13 +477,16 @@ pub fn extract_material(url: &str, html: &str) -> Material {
     }
 }
 
-/// 文字コードが UTF-8（か書いていない）か。見出しの `charset` とページの `<meta charset>` を見る。
-pub fn is_utf8_page(content_type: &str, head: &str) -> bool {
-    let declared = CHARSET
-        .captures(content_type)
-        .or_else(|| CHARSET.captures(head))
-        .map(|c| c[1].to_ascii_lowercase());
-    matches!(declared.as_deref(), None | Some("utf-8" | "utf8"))
+/// ページを読む文字コード。見出しの `charset` が先、無ければページの `<meta charset>`（`http-equiv` の
+/// `content="…; charset=…"` も）、どちらも無ければ UTF-8。名前は WHATWG の決まりで引く（`Shift_JIS`・`sjis`・
+/// `windows-31j` は Shift_JIS、`EUC-JP`・`x-euc-jp` は EUC-JP）。知らない名前なら `None`（読まない）。UTF-16 と
+/// 書いてあっても UTF-8 として読む（HTML の決まり。`output_encoding`）。
+pub fn page_encoding(content_type: &str, head: &str) -> Option<&'static encoding_rs::Encoding> {
+    match CHARSET.captures(content_type).or_else(|| CHARSET.captures(head)) {
+        None => Some(encoding_rs::UTF_8),
+        Some(found) => encoding_rs::Encoding::for_label(found[1].trim().as_bytes())
+            .map(encoding_rs::Encoding::output_encoding),
+    }
 }
 
 /// 材料を取る道の設定。
@@ -877,11 +882,13 @@ impl ArticleSource {
             let bytes = read_capped(response, ARTICLE_MAX_BYTES)
                 .await
                 .map_err(ArticleError::Other)?;
-            let html = String::from_utf8_lossy(&bytes);
-            let head: String = html.chars().take(4096).collect();
-            if !is_utf8_page(&content_type, &head) {
-                return Err(ArticleError::Other("UTF-8 でないページ".into()));
-            }
+            // 文字コードの宣言は ASCII で書かれるので、頭を UTF-8 として（壊れた所は置き換えて）読めば見つかる。
+            let head = String::from_utf8_lossy(&bytes[..bytes.len().min(4096)]);
+            let Some(encoding) = page_encoding(&content_type, &head) else {
+                return Err(ArticleError::Other("読めない文字コードのページ".into()));
+            };
+            // 頭に BOM があれば、そちらを信じる（encoding_rs の decode）。読めない並びは置き換える（UTF-8 も前から同じ）。
+            let (html, _, _) = encoding.decode(&bytes);
             return Ok(extract_material(&url, &html));
         }
         Err(ArticleError::Other(format!(
@@ -1146,16 +1153,34 @@ mod tests {
         );
     }
 
-    /// UTF-8（か書いていない）ページだけ読む。
+    /// 文字コードは見出しの charset が先、無ければ <meta>、どちらも無ければ UTF-8。知らない名前は読まない。
     #[test]
-    fn only_utf8_pages_are_read() {
-        assert!(is_utf8_page("text/html; charset=UTF-8", ""));
-        assert!(is_utf8_page("text/html", r#"<meta charset="utf-8">"#));
-        assert!(is_utf8_page("text/html", "<html>"));
-        assert!(!is_utf8_page("text/html; charset=Shift_JIS", ""));
-        assert!(!is_utf8_page(
-            "text/html",
-            r#"<meta http-equiv="Content-Type" content="text/html; charset=EUC-JP">"#
-        ));
+    fn the_page_encoding_follows_the_declaration() {
+        use encoding_rs::{EUC_JP, SHIFT_JIS, UTF_8};
+        assert_eq!(page_encoding("text/html; charset=UTF-8", ""), Some(UTF_8));
+        assert_eq!(
+            page_encoding("text/html", r#"<meta charset="utf-8">"#),
+            Some(UTF_8)
+        );
+        assert_eq!(page_encoding("text/html", "<html>"), Some(UTF_8));
+        assert_eq!(
+            page_encoding("text/html; charset=Shift_JIS", ""),
+            Some(SHIFT_JIS)
+        );
+        assert_eq!(
+            page_encoding(
+                "text/html",
+                r#"<meta http-equiv="Content-Type" content="text/html; charset=EUC-JP">"#
+            ),
+            Some(EUC_JP)
+        );
+        // 見出しが先（ページの <meta> と食い違っても）。Windows の名前も Shift_JIS の仲間。
+        assert_eq!(
+            page_encoding("text/html; charset=windows-31j", r#"<meta charset="utf-8">"#),
+            Some(SHIFT_JIS)
+        );
+        // UTF-16 と書いてあっても UTF-8 として読む（HTML の決まり）。
+        assert_eq!(page_encoding("text/html; charset=utf-16", ""), Some(UTF_8));
+        assert_eq!(page_encoding("text/html; charset=x-no-such", ""), None);
     }
 }

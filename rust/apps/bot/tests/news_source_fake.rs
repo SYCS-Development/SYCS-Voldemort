@@ -97,8 +97,22 @@ fn answer(base: &str, method: &str, path: &str, form: &str) -> Vec<u8> {
             b"",
         ),
         ("GET", "/article/THIN") => html("<html><body><p>短い</p></body></html>"),
+        // 古い文字コードのページ（官公庁などにまだ多い）。見出しで Shift_JIS と言うもの、<meta> で EUC-JP と言うもの。
         ("GET", "/article/SJIS") => {
-            http(200, "text/html; charset=Shift_JIS", &[], ARTICLE.as_bytes())
+            let page = ARTICLE.replace(r#"<meta charset="utf-8">"#, "");
+            let (bytes, _, _) = encoding_rs::SHIFT_JIS.encode(&page);
+            http(200, "text/html; charset=Shift_JIS", &[], &bytes)
+        }
+        ("GET", "/article/EUCJP") => {
+            let page = ARTICLE.replace(
+                r#"<meta charset="utf-8">"#,
+                r#"<meta http-equiv="Content-Type" content="text/html; charset=EUC-JP">"#,
+            );
+            let (bytes, _, _) = encoding_rs::EUC_JP.encode(&page);
+            http(200, "text/html", &[], &bytes)
+        }
+        ("GET", "/article/NOSUCHCHARSET") => {
+            http(200, "text/html; charset=x-no-such", &[], ARTICLE.as_bytes())
         }
         ("GET", "/article/PDF") => http(200, "application/pdf", &[], b"%PDF"),
         _ => http(404, "text/plain", &[], b"no"),
@@ -211,8 +225,13 @@ async fn links_become_materials() {
         got[1].as_ref().map(|m| m.url.as_str()),
         Some(format!("{base}/article/OK").as_str())
     );
-    // 直せない・署名が無い・UTF-8 でない・HTML でない・転送が続く は None。
-    for i in [2, 3, 5, 6, 7] {
+    // Shift_JIS のページも、見出しの文字コードで読む。
+    assert_eq!(
+        got[5].as_ref().map(|m| m.description.as_str()),
+        Some("媒体が書いた説明です。金価格が大きく下がりました。")
+    );
+    // 直せない・署名が無い・HTML でない・転送が続く は None。
+    for i in [2, 3, 6, 7] {
         assert!(
             got[i].is_none(),
             "{} の材料を作った: {:?}",
@@ -416,6 +435,35 @@ async fn other_article_failures_are_not_retried_on_the_home_line() {
         seen.lock().unwrap().requests.is_empty(),
         "家の回線で取り直した"
     );
+}
+
+/// 記事のページは書かれた文字コードで読む（<meta> の EUC-JP も）。知らない名前の文字コードのページは読まない
+/// （2026-12-21 の本番で、JRA のページが Shift_JIS で、概要なしになっていた）。
+#[tokio::test(flavor = "multi_thread")]
+async fn pages_are_read_in_their_declared_charset() {
+    let (base, _seen) = start_fake().await;
+    let s = source(&base);
+    for path in ["SJIS", "EUCJP"] {
+        let material = s
+            .fetch_material(&format!("{base}/article/{path}"))
+            .await
+            .unwrap_or_else(|e| panic!("{path}: 読めなかった: {e}"));
+        assert_eq!(
+            material.description,
+            "媒体が書いた説明です。金価格が大きく下がりました。",
+            "{path}"
+        );
+        assert!(
+            material.body.starts_with("国際金価格が年初来高値から34%超下落し"),
+            "{path}: {}",
+            material.body
+        );
+    }
+    let error = s
+        .fetch_material(&format!("{base}/article/NOSUCHCHARSET"))
+        .await
+        .expect_err("知らない文字コードなのに読んだ");
+    assert_eq!(error, "読めない文字コードのページ");
 }
 
 /// 元の記事が信用できる媒体の一覧に無ければ、ページを取りに行かないこと（URL は直す）。
