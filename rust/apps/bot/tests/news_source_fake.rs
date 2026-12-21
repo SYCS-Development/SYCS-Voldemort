@@ -279,6 +279,11 @@ async fn a_throttled_google_stops_the_round() {
 /// 何を頼まれても 429 で断る偽物のプロキシ（WARP の出口が Google に絞られているときのまね）。届いた要求の
 /// 1 行目を覚える。
 async fn start_throttling_proxy() -> (String, Arc<Mutex<Vec<String>>>) {
+    start_refusing_proxy(429).await
+}
+
+/// 何を頼まれても `status` で断る偽物のプロキシ（WARP の出口を断るサイトのまね）。届いた要求の 1 行目を覚える。
+async fn start_refusing_proxy(status: u16) -> (String, Arc<Mutex<Vec<String>>>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let seen: Arc<Mutex<Vec<String>>> = Arc::default();
@@ -303,7 +308,7 @@ async fn start_throttling_proxy() -> (String, Arc<Mutex<Vec<String>>>) {
                 let first = head.lines().next().unwrap_or("").to_string();
                 seen.lock().unwrap().push(first);
                 let _ = sock
-                    .write_all(&http(429, "text/plain", &[], b"unusual traffic"))
+                    .write_all(&http(status, "text/plain", &[], b"unusual traffic"))
                     .await;
             });
         }
@@ -366,6 +371,45 @@ async fn a_throttled_home_line_still_stops_the_round() {
     assert_eq!(through_proxy.lock().unwrap().len(), 1);
     let requests = seen.lock().unwrap().requests.clone();
     assert_eq!(requests, vec!["GET /rss/articles/THROTTLE".to_string()]);
+}
+
+/// 記事のページを WARP（プロキシ）で断られたら（403・429）、家の回線（プロキシなし）で 1 回取り直すこと
+/// （2026-12-21 の本番で、毎日新聞が WARP からの取得を 403 で断った）。
+#[tokio::test(flavor = "multi_thread")]
+async fn an_article_refused_on_warp_is_fetched_on_the_home_line() {
+    for status in [403, 429] {
+        let (base, seen) = start_fake().await;
+        let (proxy, through_proxy) = start_refusing_proxy(status).await;
+        let s = source_behind(&base, &proxy);
+        let material = s
+            .fetch_material(&format!("{base}/article/OK"))
+            .await
+            .unwrap_or_else(|e| panic!("status={status}: 家の回線で取れなかった: {e}"));
+        assert_eq!(material.description, "媒体が書いた説明です。金価格が大きく下がりました。");
+        let proxied = through_proxy.lock().unwrap().clone();
+        assert_eq!(proxied.len(), 1, "status={status}: {proxied:?}");
+        assert!(proxied[0].contains("/article/OK"), "{proxied:?}");
+        assert_eq!(
+            seen.lock().unwrap().requests,
+            vec!["GET /article/OK".to_string()],
+            "status={status}"
+        );
+    }
+}
+
+/// 断られた（403・429）のでない失敗は、家の回線で取り直さないこと（無いページを 2 回取りに行かない）。
+#[tokio::test(flavor = "multi_thread")]
+async fn other_article_failures_are_not_retried_on_the_home_line() {
+    let (base, seen) = start_fake().await;
+    let (proxy, through_proxy) = start_refusing_proxy(404).await;
+    let s = source_behind(&base, &proxy);
+    let error = s
+        .fetch_material(&format!("{base}/article/OK"))
+        .await
+        .expect_err("404 なのに取れた");
+    assert_eq!(error, "status=404");
+    assert_eq!(through_proxy.lock().unwrap().len(), 1);
+    assert!(seen.lock().unwrap().requests.is_empty(), "家の回線で取り直した");
 }
 
 /// 元の記事が信用できる媒体の一覧に無ければ、ページを取りに行かないこと（URL は直す）。
