@@ -207,8 +207,10 @@ impl Reporter {
     ///
     /// **起動したときに Valkey が落ちていても、あとで戻れば報告を再開する。** 最初の
     /// 1 回しかつなぎに行かない形にすると、起動の順番しだいで、そのプロセスの報告が
-    /// 再起動まで二度と届かない（管理画面では sycs_up が 0 のまま）。一度つながれば、
-    /// 切れたあとのつなぎ直しは ConnectionManager が受け持つ。
+    /// 再起動まで二度と届かない（管理画面では sycs_up が 0 のまま）。
+    ///
+    /// 報告に失敗した接続は [`Reporter::report_once`] が捨てる（次の回はここでつなぎ直す）。ConnectionManager は
+    /// 「切れた」と分かったときしかつなぎ直さず、答えない接続（時間切れ）は使い続けるため。
     async fn connection(&self, url: &str) -> Result<ConnectionManager, String> {
         let mut guard = self.conn.lock().await;
         if let Some(conn) = guard.as_ref() {
@@ -247,6 +249,11 @@ impl Reporter {
         };
         if let Err(e) = result {
             self.counters.restore(drained);
+            // 壊れた接続を使い回さない（管理画面の読む側〔monitor/valkey.rs〕・Web の共有の置き場〔shared.rs〕と同じ）。
+            // Valkey のノードが落ちると、古い TCP 接続には切断の知らせ（RST）が来ない。ConnectionManager は時間切れ
+            // ではつなぎ直さないので、捨てないと、カーネルが再送を諦める約 15 分のあいだ、Valkey が戻っていても
+            // 毎回時間切れになる（2026-12-09・12-10 の本番で、管理画面・配信・Web の 3 台が約 15 分、報告できなかった）。
+            *self.conn.lock().await = None;
             warn!("メトリクスの報告に失敗しました（次の回で送り直します）: {e}");
         }
     }
