@@ -40,10 +40,12 @@ jobs:
           cargo --version
 
       - name: Download cargo-deny (pinned, sha256-checked)
+        # git は、cargo-deny が RustSec の知らせの一覧を取ってくるのに使う（0.22 から、自前の git ではなく git の
+        # コマンドを呼ぶ。無いと "failed to spawn git" で落ちる。2026-12-21 に踏んだ）。
         run: |
           set -eu
           apt-get update -qq
-          apt-get install -y -qq --no-install-recommends curl ca-certificates
+          apt-get install -y -qq --no-install-recommends curl ca-certificates git
           bin="$RUNNER_TEMP/cargo-deny"
           mkdir -p "$bin"
           cd "$RUNNER_TEMP"
