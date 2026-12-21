@@ -1,7 +1,7 @@
 //! 貴金属の公開サイト（rust-05）の API。Python の `webapp/`（`web_main.py` → uvicorn → `webapp.app:app`）を置き換える。
 //!
 //! nginx の後ろに立ち、`/api/*` と `/health` に Python の Web と同じ答えを返す（`/static/*`・`/`・`/sw.js`・
-//! `/manifest.webmanifest`・SPA の受け皿は nginx が返す。計画 `PLAN.ja.md` の 7. と 11. の 2）。この塊（W3-1）は骨組みで、
+//! `/manifest.webmanifest`・SPA の受け皿は nginx が返す。Wiki の計画 W3 の 7. と 11. の 2）。この塊（W3-1）は骨組みで、
 //! Python の層を外から順に同じに写している（計画の 1.2）:
 //!
 //! 1. `ServerErrorMiddleware`（拾えなかった例外は素の 500。見出しは付かない）

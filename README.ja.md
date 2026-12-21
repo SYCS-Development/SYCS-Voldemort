@@ -75,4 +75,5 @@ k8s（k3s）で複数のノードに分けて動かすときのマニフェス�
 | [docs/MONITORING.ja.md](docs/MONITORING.ja.md) | Netdata から何が見えるか、立てるべきアラーム、読めないときの切り分け。公開の稼働状況ページ（Statuspage）へ何を送るか |
 | [docs/TROUBLESHOOTING.ja.md](docs/TROUBLESHOOTING.ja.md) | よくある詰まりどころ、ディレクトリ概要 |
 | [docs/CI.ja.md](docs/CI.ja.md) | CI（GitHub Actions）のしくみ。何がいつ回り、何が自動で、落ちたら何を見るか |
+| [Wiki](https://github.com/SYCS-Development/SYCS-Voldemort/wiki) | 終わった計画と、本番を上げ終えた版の記録 |
 | [CONTRIBUTING.ja.md](CONTRIBUTING.ja.md) | 手を入れるときの約束ごと。コミットの書き方、テストの検証の仕方、型検査で防御を外さないこと |
