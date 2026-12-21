@@ -28,7 +28,10 @@ async function boot() {
   // スクロールバーの太さを CSS 変数（--scrollbar）へ渡す（送り先の外にある要素を揃えるため）
   measureScrollbar();
 
-  const target = targetFromLocation();
+  let target = targetFromLocation();
+  // Access のログイン（/admin/dev）から戻ってきたら（管理画面は #dev で戻す）、開きたかった窓を開く（SQL エディタなど）。
+  const returned = target === "dev" ? api.takeAccessReturn() : null;
+  if (returned) target = returned;
 
   let groups;
   try {
@@ -42,7 +45,7 @@ async function boot() {
     return;
   }
 
-  const desktop = new Desktop({ groups });
+  const desktop = new Desktop({ groups, afterAccess: Boolean(returned) });
 
   const layout = Desktop.loadLayout();
   if (layout.length) {

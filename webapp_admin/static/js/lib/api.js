@@ -32,6 +32,55 @@ export const ACCESS_MESSAGE =
 // 確かめに読む道（GET で読むだけ。ログイン済みなら転送されずに答える）。
 const ACCESS_PROBE = "/admin/api/dev/overview";
 
+/* Access の後ろの道を叩く窓（開発者パネルと SQL エディタ。どちらも開発者だけのパネル）。管理画面の中から開くときも、
+   開く前に Access を通ったかを確かめ、通っていなければ ACCESS_LOGIN_PATH（Access のログイン）へ移る（本人の指示
+   2026-12-21。窓だけ開いて中身が「ログインし直して」で止まるのをやめ、Access を必ず通らせる）。 */
+export const ACCESS_APPS = ["dev", "sql"];
+// ログインへ移るときに、戻ってから開く窓を覚えておく場所（sessionStorage。タブごと）。
+export const ACCESS_RETURN_KEY = "sycs-admin-access-return";
+// 戻ってきたと見なす長さ（これより前に覚えたものは捨てる。ログインをやめたあとで、別の時に開き直さないように）。
+const ACCESS_RETURN_TTL_MS = 10 * 60 * 1000;
+
+/** 今の Access のログインで、Access の後ろの道を読めるか。転送された（ログインが要る）・通信に失敗した・断られたら
+    false（開かせない側に倒す）。転送は追わない（Access のログインは別のオリジンで、追うと CORS で失敗する）。 */
+export async function accessPassed() {
+  try {
+    const probe = await fetch(ACCESS_PROBE, {
+      redirect: "manual",
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: { Accept: "application/json" },
+    });
+    return probe.ok;
+  } catch {
+    return false;
+  }
+}
+
+/** Access のログイン（ACCESS_LOGIN_PATH）へ移る。ログインのあと管理画面は #dev で戻るので、開きたかった窓を覚えておく。 */
+export function goThroughAccess(appId) {
+  try {
+    window.sessionStorage.setItem(ACCESS_RETURN_KEY, JSON.stringify({ appId, at: Date.now() }));
+  } catch {
+    /* 覚えられなくても、戻ったときに開発者パネルが開くだけ */
+  }
+  window.location.assign(ACCESS_LOGIN_PATH);
+}
+
+/** Access のログインから戻ってきたところなら、開きたかった窓の ID（1 回だけ読める）。でなければ null。 */
+export function takeAccessReturn() {
+  let saved = null;
+  try {
+    saved = JSON.parse(window.sessionStorage.getItem(ACCESS_RETURN_KEY) || "null");
+    window.sessionStorage.removeItem(ACCESS_RETURN_KEY);
+  } catch {
+    return null;
+  }
+  if (!saved || !ACCESS_APPS.includes(saved.appId)) return null;
+  if (!(Date.now() - Number(saved.at) < ACCESS_RETURN_TTL_MS)) return null;
+  return saved.appId;
+}
+
 function underAccess(url) {
   const path = new URL(url, window.location.origin).pathname;
   return ACCESS_PATHS.some((base) => path === base || path.startsWith(`${base}/`));

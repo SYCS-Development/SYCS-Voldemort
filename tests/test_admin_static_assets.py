@@ -438,6 +438,31 @@ class AccessHintTests(unittest.TestCase):
         self.assertIn('redirect: "manual"', api)
         self.assertIn('probe.type === "opaqueredirect"', api)
 
+    def test_the_guarded_windows_go_through_access(self):
+        """開発者パネルと SQL エディタの窓は、開く前に Access を確かめ、通れなければ /admin/dev へ移る。"""
+        api = (ADMIN_JS / "lib" / "api.js").read_text(encoding="utf-8")
+        found = re.search(r"export const ACCESS_APPS = \[(.*?)\];", api)
+        assert found is not None
+        guarded = set(re.findall(r'"([^"]+)"', found.group(1)))
+        # 開発者だけのパネル（schema の dev_only）が、Access の後ろの窓そのもの。
+        schema_path = ROOT / "rust" / "apps" / "admin" / "tests" / "fixtures" / "schema" / "schema.json"
+        schema = json.loads(schema_path.read_text(encoding="utf-8"))
+        self.assertEqual(guarded, {panel["id"] for panel in schema["panels"] if panel.get("dev_only")})
+        self.assertIn("window.location.assign(ACCESS_LOGIN_PATH);", api)
+        desktop = (ADMIN_JS / "wm" / "desktop.js").read_text(encoding="utf-8")
+        self.assertIn("if (ACCESS_APPS.includes(appId) && !(await accessPassed())) {", desktop)
+        self.assertIn("goThroughAccess(appId);", desktop)
+        # 前回の並びを戻すときは、ログインへ移らない。
+        self.assertIn("await this.open(rect.appId, rect, { restoring: true });", desktop)
+        # 戻ってきてもまだ通れないなら、ログインへ移り直さない（回り続けない）。
+        self.assertIn("if (this.afterAccess) {", desktop)
+        main = (ADMIN_JS / "main.js").read_text(encoding="utf-8")
+        self.assertIn('const returned = target === "dev" ? api.takeAccessReturn() : null;', main)
+        # /admin/dev は Access を通ったあと、管理画面の #dev へ戻す（main.js が戻ってきたと見分ける印）。
+        routes = (ROOT / "rust" / "apps" / "admin" / "src" / "routes.rs").read_text(encoding="utf-8")
+        self.assertIn('("/admin/dev", "dev"),', routes)
+        self.assertIn('Reply::redirect(303, &format!("/admin/overview#{panel}"))', routes)
+
     def test_the_doc_names_the_paths(self):
         """手順書が、Access の後ろの道と、ログインし直す道を挙げている。"""
         doc = (ROOT / "docs" / "ADMIN.ja.md").read_text(encoding="utf-8")
