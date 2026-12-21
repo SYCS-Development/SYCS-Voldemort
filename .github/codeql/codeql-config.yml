@@ -1,7 +1,9 @@
 # CodeQL（.github/workflows/codeql.yml）の設定。
 #
-# 調べるのは、このリポジトリで書いたコードだけ。外から持ってきて置いてあるもの（最小化した JS のライブラリ・
-# Tailwind の部品）は、こちらで直せないので外す。ビルドの成果物と、テストの基準（Python の頃の答え）も外す。
+# 調べるのは、このリポジトリで書いた、本番で動くコードと CI の道具だけ。外から持ってきて置いてあるもの（最小化した
+# JS のライブラリ・Tailwind の部品）は、こちらで直せないので外す。ビルドの成果物と、テストのコード（tests/ の下。
+# 本番のイメージに入らない。偽物のサーバーや決め打ちの値をわざと使う）も外す（2026-12-21 の最初の解析で、テストの
+# 指摘が 7 件あり、どれも本番に関わらなかった）。Rust の src/ の中の #[cfg(test)] は外せないので、出たら 1 件ずつ見る。
 name: SYCS CodeQL
 
 # 既定の問い（security-extended）: セキュリティに関わるものを、既定より広く。品質だけの指摘（security-and-quality）は
@@ -13,6 +15,7 @@ paths-ignore:
   - "**/vendor/**"
   - "**/target/**"
   - "**/node_modules/**"
-  - "**/tests/fixtures/**"
+  - "tests/**"
+  - "rust/**/tests/**"
   - "webapp/static/vendor/**"
   - "tools/tailwind/vendor/**"

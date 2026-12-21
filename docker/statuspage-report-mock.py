@@ -21,6 +21,7 @@ URL のまま届くようにする）。本物の Statuspage へは出ない。
 """
 
 import json
+import os
 import re
 import sys
 import threading
@@ -36,10 +37,25 @@ METRIC = re.compile(r"^/v1/pages/smokepage/metrics/([a-z0-9]+)/data$")
 INCIDENTS = "/v1/pages/smokepage/incidents"
 INCIDENT = re.compile(r"^/v1/pages/smokepage/incidents/([a-z0-9]+)$")
 LOCK = threading.Lock()
+# 状態のファイルの名前（component-<ID> の ID は本物と同じく英小文字と数字）。
+SAFE_NAME = re.compile(r"[a-z][a-z0-9-]*")
+
+
+def state_file(name: str) -> Path:
+    """状態のファイル（STATE の直下だけ）。名前は要求から来るので、`../` などで STATE の外を指せば断る。"""
+    root = os.path.normpath(STATE.resolve())
+    full = os.path.normpath(os.path.join(root, name))
+    # STATE の下か（normpath のあとで頭を比べる。CodeQL の py/path-injection が読める形）。
+    if not full.startswith(root + os.sep):
+        raise ValueError(f"状態の名前として使えない: {name!r}")
+    # 下の下（a/b）や決めた形でない名前も断る。
+    if os.path.dirname(full) != root or not SAFE_NAME.fullmatch(name):
+        raise ValueError(f"状態の名前として使えない: {name!r}")
+    return Path(full)
 
 
 def state(name: str, default: str) -> str:
-    path = STATE / name
+    path = state_file(name)
     return path.read_text(encoding="utf-8").strip() if path.exists() else default
 
 
@@ -70,7 +86,7 @@ def save_incidents(items: list[dict]) -> None:
 def apply_components(fields: dict) -> None:
     """インシデントに付いてきた部品の状態を、部品へ書く（本物の Statuspage も、そうする）。"""
     for component_id, status in (fields.get("components") or {}).items():
-        (STATE / f"component-{component_id}").write_text(status, encoding="utf-8")
+        state_file(f"component-{component_id}").write_text(status, encoding="utf-8")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -136,7 +152,7 @@ class Handler(BaseHTTPRequestHandler):
         if found and self.command in ("GET", "PATCH"):
             name = f"component-{found.group(1)}"
             if self.command == "PATCH":
-                (STATE / name).write_text(json.loads(body)["component"]["status"], encoding="utf-8")
+                state_file(name).write_text(json.loads(body)["component"]["status"], encoding="utf-8")
             self.answer(200, json.dumps(component(found.group(1)), ensure_ascii=False), "application/json")
         elif METRIC.match(self.path) and self.command == "POST":
             self.answer(201, json.dumps({"data": json.loads(body)["data"]}), "application/json")

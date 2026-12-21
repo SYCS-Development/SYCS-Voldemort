@@ -30,6 +30,11 @@ on:
         type: string
         default: changed
 
+# 読むだけ（ブランチへ積まない・GHCR へ置かない）。手で回したとき（workflow_dispatch）も、CI から呼ばれたときも、
+# トークンはこれ以上の権限を持たない（CodeQL の actions/missing-workflow-permissions。2026-12-21）。
+permissions:
+  contents: read
+
 jobs:
   plan:
     name: plan
