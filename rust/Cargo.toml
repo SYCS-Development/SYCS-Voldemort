@@ -102,7 +102,7 @@ sycs-web = { path = "crates/sycs-web" }
 tempfile = { version = "=3.27.0" }
 tokio = { version = "=1.54.1" }
 # 地震の電文の受け取り（P2P地震情報の WebSocket）。songbird が既に使っている版・同じ TLS（rustls）。
-tokio-tungstenite = { version = "=0.26.2", default-features = false }
+tokio-tungstenite = { version = "=0.30.0", default-features = false }
 tracing = { version = "=0.1.44" }
 tracing-subscriber = { version = "=0.3.23", default-features = false }
 # URL の安全確認の NFKC（Python の urlsplit の検査と同じ）。url crate が既に使っている版。
