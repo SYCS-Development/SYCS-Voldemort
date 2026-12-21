@@ -321,11 +321,17 @@ Cloudflare Access が立ちます（Discord のログインとの二段構え。
 - Access のログインは **GitHub だけ**です（メールのワンタイムコードなど、ほかの方法は使えない）。通すのは GitHub の
   Organization「SYCS-Development」のメンバーで、使う人を増やすときは Org に招待します（Cloudflare 側は触らない）。
   GitHub のログイン（OAuth アプリ「SYCS Cloudflare Access」）は Org の持ち物です
-- 最初に `/admin/dev` をブラウザで直に開き、GitHub でログインします（そのあと 24 時間は、デスクトップの中から使える）。
-  初回は GitHub が Org の情報を読む許可を求めるので、SYCS-Development に許可を出します（出さないと Org のメンバーと
+- **デスクトップの中から開発者パネル・SQL エディタを開くときも、必ず Access を通ります**（2026-12-21 から）。開く前に
+  Access の後ろの道（`/admin/api/dev/overview`）を転送を追わずに読み、Access のログインが要れば（転送された・通信に
+  失敗した）窓を開かずに `/admin/dev` へ移ります。GitHub でログインすると `/admin/overview#dev` に戻り、開こうとした窓
+  （SQL エディタなら SQL エディタ）が開きます。Access のログインは 24 時間有効なので、その間は転送されずにそのまま開きます
+  （`webapp_admin/static/js/lib/api.js` の `ACCESS_APPS`・`accessPassed`・`goThroughAccess`）
+- 前回の窓の並びを戻すとき（管理画面を開いたとき）は、Access を通れない窓は開かないだけで、ログインへは移りません
+  （監視や設定を見に来ただけで GitHub のログインへ飛ばされないように）
+- 初回は GitHub が Org の情報を読む許可を求めるので、SYCS-Development に許可を出します（出さないと Org のメンバーと
   判定されず、断られる）
-- Access のログインが切れていると、開発者パネルと SQL エディタは「Cloudflare Access のログインが切れています。
-  /admin/dev を開いて…」と出します（`webapp_admin/static/js/lib/api.js`）
+- 開いたあとで Access のログインが切れたら、開発者パネルと SQL エディタは「Cloudflare Access のログインが切れています。
+  /admin/dev を開いて…」と出します（`api.js` の `ACCESS_MESSAGE`）
 - 開発者パネルの API の道を足したり変えたりしたら、Access のアプリの道と `api.js` の `ACCESS_PATHS` も合わせます
 
 ---

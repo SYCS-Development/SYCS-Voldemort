@@ -10,6 +10,7 @@
      タスクバーのボタン[data-active]・[data-minimized] … 手前の窓・最小化した窓
      メニュー[data-closing]       … 消える動きの最中 */
 
+import { ACCESS_APPS, accessPassed, goThroughAccess } from "../lib/api.js";
 import { el, icon, clear } from "../lib/dom.js";
 import { DUR, EASE_IN, EASE_OUT, play, stopAnimations } from "../lib/motion.js";
 import { toast } from "../lib/toast.js";
@@ -39,8 +40,11 @@ export class Desktop {
   /** 閉じる動きの世代。開き直されたときに、古い動きの後始末で隠さないための番号。 */
   static #menuTicket = 0;
 
-  constructor({ groups }) {
+  constructor({ groups, afterAccess = false }) {
     this.groups = groups;
+    // Access のログイン（/admin/dev）から戻ってきたところか。戻ってきてもまだ通れないなら、ログインへ移り直さない
+    // （移り直すと、Access が黙って通して戻し、また移る、を繰り返す）。
+    this.afterAccess = afterAccess;
     this.windows = new Map();
     this.zIndex = 10;
     this.focused = null;
@@ -67,7 +71,9 @@ export class Desktop {
 
   /* ── アプリを開く ─────────────────────────────────────── */
 
-  async open(appId, rect = null) {
+  /* restoring: 前回の並びを戻すとき。Access を通れない窓は、ログインへ移らずに開かないだけにする（管理画面を
+     開いただけで、Access のログインへ飛ばされないように）。 */
+  async open(appId, rect = null, { restoring = false } = {}) {
     const app = this.apps.get(appId);
     if (!app) {
       // 存在しない・権限が無いアプリID（開発者専用パネルへの古いリンクを
@@ -84,6 +90,23 @@ export class Desktop {
       else existing.focus();
       this.closeStartMenu();
       return existing;
+    }
+
+    // 開発者パネルと SQL エディタは、開く前に Cloudflare Access を通ったかを確かめる（api.js の ACCESS_APPS）。
+    if (ACCESS_APPS.includes(appId) && !(await accessPassed())) {
+      if (restoring) return null;
+      if (this.afterAccess) {
+        this.afterAccess = false;
+        toast(
+          "Cloudflare Access のログインのあとも、開発者パネルの API に届きませんでした。少し待ってから開き直してください。",
+          "danger",
+          { duration: 8000 }
+        );
+        return null;
+      }
+      this.closeStartMenu();
+      goThroughAccess(appId);
+      return null;
     }
 
     const win = new AppWindow({
@@ -452,7 +475,7 @@ export class Desktop {
   async restore(layout) {
     for (const rect of layout) {
       if (!this.apps.has(rect.appId)) continue;
-      await this.open(rect.appId, rect);
+      await this.open(rect.appId, rect, { restoring: true });
     }
   }
 
