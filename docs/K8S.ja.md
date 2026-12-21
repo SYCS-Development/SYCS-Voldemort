@@ -858,6 +858,13 @@ kubectl -n sycs get endpointslices -l kubernetes.io/service-name=postgres -o wid
      `/metrics` の `sycs_up` が 1
 
   initdb が作った空の DB `app` は使っていない。消すなら本体で `DROP DATABASE app`（残しても害は無い）
+
+  **本番は 2026-12-21 09:16 JST に消した**（#142 を 664ce4d で反映したあと）。反映で Cluster `sycs-pg` の spec から
+  `import` と `externalClusters` が消えた（generation 2。Portainer の apply で消えたので、持ち主の問題は起きなかった）。
+  消す前に、Service の `postgres` が本体（`sycs-pg-1`）を指し、`postgres-0` への接続が 0 なのを確かめた。消したのは
+  StatefulSet の `postgres`・Service の `postgres-legacy`・PVC `data-postgres-0`（PV ごと）・k3s-01 の名札
+  `sycs-voldemort/data`。消したあと、PVC は `postgres-backups`・`sycs-pg-1`・`sycs-pg-2` だけ、Cluster は healthy（2/2）、
+  `sycs_up` は 4 つとも 1。前の Postgres の控えは PBS のスナップショット（CT 301、2026-12-20 12:01 UTC）
 - **バックアップ**（`postgres-backup`）は、今までどおり Service の `postgres`（本体）から取る。複製から取らないのは、
   取ったあとに結果を `sycs_runtime` の表 `backup_run` へ書くため（複製は読むだけ）。DB は小さい（2026-12-03 に 59MB）
   ので、本体への負荷は気にしなくてよい。バックアップのイメージ（postgres:16-alpine）の pg_dump は、本体と同じか
