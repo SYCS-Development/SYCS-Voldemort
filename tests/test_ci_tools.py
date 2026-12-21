@@ -433,3 +433,30 @@ class MutationShardTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DependabotTests(unittest.TestCase):
+    """Dependabot が Rust の依存も見張ること（本番は全部 Rust。2026-12-21 から）。"""
+
+    def test_the_rust_workspace_is_watched(self):
+        """ワークスペースの根（/rust）を見張り、脆弱性の更新とパッチの版はまとめ、ほかは 1 つずつ。"""
+        text = (ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8")
+        block = text.split("  - package-ecosystem: cargo\n", 1)[1].split("\n  - package-ecosystem:", 1)[0]
+        self.assertIn("    directory: /rust\n", block)
+        self.assertIn("      rust-security:\n        applies-to: security-updates\n", block)
+        self.assertIn(
+            '      rust-patch:\n        applies-to: version-updates\n        patterns: ["*"]\n'
+            "        update-types: [patch]\n",
+            block,
+        )
+
+    def test_every_crate_is_in_the_watched_workspace(self):
+        """Cargo.toml は、どれもワークスペース（/rust）のメンバー（外の crate は見張られない）。"""
+        workspace = (ROOT / "rust" / "Cargo.toml").read_text(encoding="utf-8")
+        members = workspace.split("members = [", 1)[1].split("]", 1)[0]
+        for manifest in ROOT.rglob("Cargo.toml"):
+            if "target" in manifest.parts or manifest == ROOT / "rust" / "Cargo.toml":
+                continue
+            relative = manifest.parent.relative_to(ROOT / "rust").as_posix()
+            with self.subTest(relative):
+                self.assertIn(f'"{relative}"', members)
