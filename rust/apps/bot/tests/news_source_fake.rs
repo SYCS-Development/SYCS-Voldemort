@@ -276,6 +276,98 @@ async fn a_throttled_google_stops_the_round() {
     );
 }
 
+/// 何を頼まれても 429 で断る偽物のプロキシ（WARP の出口が Google に絞られているときのまね）。届いた要求の
+/// 1 行目を覚える。
+async fn start_throttling_proxy() -> (String, Arc<Mutex<Vec<String>>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let seen: Arc<Mutex<Vec<String>>> = Arc::default();
+    let shared = Arc::clone(&seen);
+    tokio::spawn(async move {
+        loop {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                return;
+            };
+            let seen = Arc::clone(&shared);
+            tokio::spawn(async move {
+                let mut buf = Vec::new();
+                let mut tmp = [0u8; 8192];
+                while !buf.windows(4).any(|w| w == b"\r\n\r\n") {
+                    let n = sock.read(&mut tmp).await.unwrap_or(0);
+                    if n == 0 {
+                        return;
+                    }
+                    buf.extend_from_slice(&tmp[..n]);
+                }
+                let head = String::from_utf8_lossy(&buf);
+                let first = head.lines().next().unwrap_or("").to_string();
+                seen.lock().unwrap().push(first);
+                let _ = sock
+                    .write_all(&http(429, "text/plain", &[], b"unusual traffic"))
+                    .await;
+            });
+        }
+    });
+    (url, seen)
+}
+
+fn source_behind(base: &str, proxy: &str) -> ArticleSource {
+    ArticleSource::new(SourceConfig {
+        google_base: base.into(),
+        proxy: Some(proxy.into()),
+        spacing: Duration::ZERO,
+        allow_private: true,
+        trusted: TrustedDomains::all(),
+    })
+}
+
+/// WARP（プロキシ）で 429 なら、家の回線（プロキシなし）から取り直し、その回の残りも家の回線で尋ねること
+/// （2026-12-21 の本番で、RSS を取った 2 秒後に転送用ページが 429 になった）。
+#[tokio::test(flavor = "multi_thread")]
+async fn a_throttled_warp_falls_back_to_the_home_line() {
+    let (base, seen) = start_fake().await;
+    let (proxy, through_proxy) = start_throttling_proxy().await;
+    let s = source_behind(&base, &proxy);
+    let links = [gn("OK"), gn("MOVED")];
+    let refs: Vec<&str> = links.iter().map(String::as_str).collect();
+    let got = s.resolve(&refs).await;
+    assert_eq!(
+        got,
+        vec![
+            Some(format!("{base}/article/OK")),
+            Some(format!("{base}/article/MOVED")),
+        ]
+    );
+    // WARP には 1 回だけ（1 件目の転送用ページ）。そのあとは家の回線だけ。
+    let proxied = through_proxy.lock().unwrap().clone();
+    assert_eq!(proxied.len(), 1, "{proxied:?}");
+    assert!(proxied[0].contains("/rss/articles/OK"), "{proxied:?}");
+    let requests = seen.lock().unwrap().requests.clone();
+    assert_eq!(
+        requests,
+        vec![
+            "GET /rss/articles/OK".to_string(),
+            "GET /rss/articles/MOVED".to_string(),
+            "POST /_/DotsSplashUi/data/batchexecute".to_string(),
+        ]
+    );
+}
+
+/// 家の回線でも 429 なら、その回の残りは尋ねないこと（WARP と家の回線を行き来して何度も尋ねない）。
+#[tokio::test(flavor = "multi_thread")]
+async fn a_throttled_home_line_still_stops_the_round() {
+    let (base, seen) = start_fake().await;
+    let (proxy, through_proxy) = start_throttling_proxy().await;
+    let s = source_behind(&base, &proxy);
+    let links = [gn("THROTTLE"), gn("OK"), gn("MOVED")];
+    let refs: Vec<&str> = links.iter().map(String::as_str).collect();
+    let got = s.resolve(&refs).await;
+    assert_eq!(got, vec![None, None, None]);
+    assert_eq!(through_proxy.lock().unwrap().len(), 1);
+    let requests = seen.lock().unwrap().requests.clone();
+    assert_eq!(requests, vec!["GET /rss/articles/THROTTLE".to_string()]);
+}
+
 /// 元の記事が信用できる媒体の一覧に無ければ、ページを取りに行かないこと（URL は直す）。
 #[tokio::test(flavor = "multi_thread")]
 async fn untrusted_articles_are_not_fetched() {

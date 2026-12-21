@@ -521,11 +521,37 @@ enum FetchError {
     Other(String),
 }
 
+/// Google へ取りに行く通り道（ログに出す名前は [`Route::name`]）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Route {
+    /// プロキシ（本番は Cloudflare WARP）を通す。
+    Warp,
+    /// プロキシを通さない（本番は家の回線）。プロキシが無いときは、はじめからこれ。
+    Direct,
+}
+
+impl Route {
+    /// 回のはじめの通り道（プロキシがあれば WARP）。
+    fn start(has_proxy: bool) -> Self {
+        if has_proxy { Self::Warp } else { Self::Direct }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Warp => "WARP",
+            Self::Direct => "家の回線",
+        }
+    }
+}
+
 /// 記事の材料を取る口。1 つを使い回す（取った材料を覚えておくため）。
 pub struct ArticleSource {
     config: SourceConfig,
-    /// Google へ取りに行く（転送は reqwest に任せる。行き先は Google だけ）。
+    /// Google へ取りに行く（転送は reqwest に任せる。行き先は Google だけ）。プロキシがあれば通す。
     google: reqwest::Client,
+    /// Google へプロキシを通さずに取りに行く（`proxy` があるときだけ）。WARP の出口で 429 のとき、家の回線から
+    /// 取り直す（RSS の取り方〔`News::fetch`〕と同じ決まり）。
+    google_direct: Option<reqwest::Client>,
     /// 記事のページを取る（転送は自分で追い、行き先ごとに安全確認をする）。
     article: reqwest::Client,
     materials: Mutex<TtlCache<String, Material>>,
@@ -534,27 +560,44 @@ pub struct ArticleSource {
 impl ArticleSource {
     /// 作る。
     pub fn new(config: SourceConfig) -> Self {
-        let build = |redirect: reqwest::redirect::Policy, timeout: Duration| {
-            let mut builder = reqwest::Client::builder()
+        let base = |redirect: reqwest::redirect::Policy, timeout: Duration| {
+            reqwest::Client::builder()
                 .user_agent(USER_AGENT)
                 .timeout(timeout)
-                .redirect(redirect);
-            if let Some(url) = config.proxy.as_deref() {
-                match reqwest::Proxy::all(url) {
-                    Ok(proxy) => builder = builder.proxy(proxy),
-                    // URL は認証を含みうるので出さない。
-                    Err(_) => warn!(
+                .redirect(redirect)
+        };
+        // プロキシの URL が読めれば Some。URL は認証を含みうるので出さない。
+        let proxy = config
+            .proxy
+            .as_deref()
+            .and_then(|url| match reqwest::Proxy::all(url) {
+                Ok(proxy) => Some(proxy),
+                Err(_) => {
+                    warn!(
                         "NEWS_PROXY を読めないので、記事の材料はプロキシを通さずに取ります（http://ホスト:ポート の形で書く）"
-                    ),
+                    );
+                    None
                 }
-            }
+            });
+        let build = |redirect: reqwest::redirect::Policy, timeout: Duration| {
+            let builder = match &proxy {
+                Some(proxy) => base(redirect, timeout).proxy(proxy.clone()),
+                None => base(redirect, timeout),
+            };
             builder.build().unwrap_or_default()
         };
         let google = build(reqwest::redirect::Policy::limited(5), GOOGLE_TIMEOUT);
+        let google_direct = proxy.as_ref().map(|_| {
+            base(reqwest::redirect::Policy::limited(5), GOOGLE_TIMEOUT)
+                .no_proxy()
+                .build()
+                .unwrap_or_default()
+        });
         let article = build(reqwest::redirect::Policy::none(), ARTICLE_TIMEOUT);
         Self {
             config,
             google,
+            google_direct,
             article,
             materials: Mutex::new(TtlCache::new(CACHE_TTL_SECONDS, CACHE_MAX)),
         }
@@ -606,10 +649,15 @@ impl ArticleSource {
     /// リンクを元の記事の URL に直す（並びは `links` と同じ。直せないものは `None`）。
     ///
     /// Google News の転送用でないリンク（http・https）は、そのまま記事の URL とみなす。
+    ///
+    /// プロキシ（WARP）を通して 429 だったときは、家の回線から取り直し、この回の残りも家の回線で尋ねる（WARP の
+    /// 出口の IP は大勢で分け合うので、Google に一時的に絞られることがある。2026-12-21 の本番で、RSS を取った
+    /// 2 秒後に転送用ページが 429）。家の回線でも 429 なら、この回の残りは尋ねない（続けると制限が延びる）。
     pub async fn resolve(&self, links: &[&str]) -> Vec<Option<String>> {
         let mut out: Vec<Option<String>> = vec![None; links.len()];
         let mut asked: Vec<(usize, &str, DecodingParams)> = Vec::new();
         let mut first = true;
+        let mut route = Route::start(self.google_direct.is_some());
         for (i, link) in links.iter().enumerate() {
             let Some(id) = google_news_id(link) else {
                 if is_http_url(link) {
@@ -621,11 +669,20 @@ impl ArticleSource {
                 tokio::time::sleep(self.config.spacing).await;
             }
             first = false;
-            match self.decoding_params_for(id).await {
+            let mut fetched = self.decoding_params_for(self.client(route), id).await;
+            if matches!(fetched, Err(FetchError::Throttled)) && route == Route::Warp {
+                info!(
+                    "Google News の転送用ページが 429 で断られました（WARP。家の回線で取り直します）"
+                );
+                route = Route::Direct;
+                fetched = self.decoding_params_for(self.client(route), id).await;
+            }
+            match fetched {
                 Ok(params) => asked.push((i, id, params)),
                 Err(FetchError::Throttled) => {
                     warn!(
-                        "Google News の転送用ページが 429 で断られました（この回の残りの記事は要約しません）"
+                        "Google News の転送用ページが 429 で断られました（{}。この回の残りの記事は要約しません）",
+                        route.name()
                     );
                     break;
                 }
@@ -642,7 +699,15 @@ impl ArticleSource {
         }
         let items: Vec<(&str, &DecodingParams)> =
             asked.iter().map(|(_, id, params)| (*id, params)).collect();
-        match self.ask_original_urls(&items).await {
+        let mut answered = self.ask_original_urls(self.client(route), &items).await;
+        if matches!(answered, Err(FetchError::Throttled)) && route == Route::Warp {
+            info!(
+                "Google News への問い合わせが 429 で断られました（WARP。家の回線で尋ね直します）"
+            );
+            route = Route::Direct;
+            answered = self.ask_original_urls(self.client(route), &items).await;
+        }
+        match answered {
             Ok(urls) if urls.len() == asked.len() => {
                 for ((i, _, _), url) in asked.iter().zip(urls) {
                     out[*i] = url;
@@ -653,18 +718,32 @@ impl ArticleSource {
                 asked.len(),
                 urls.len()
             ),
-            Err(e) => warn!("Google News に元の記事の URL を尋ねられませんでした: {e:?}"),
+            Err(e) => warn!(
+                "Google News に元の記事の URL を尋ねられませんでした（{}）: {e:?}",
+                route.name()
+            ),
         }
         out
     }
 
-    async fn decoding_params_for(&self, id: &str) -> Result<DecodingParams, FetchError> {
+    /// その通り道で Google へ取りに行く口。
+    fn client(&self, route: Route) -> &reqwest::Client {
+        match (route, &self.google_direct) {
+            (Route::Direct, Some(direct)) => direct,
+            _ => &self.google,
+        }
+    }
+
+    async fn decoding_params_for(
+        &self,
+        google: &reqwest::Client,
+        id: &str,
+    ) -> Result<DecodingParams, FetchError> {
         let url = format!(
             "{}/rss/articles/{id}",
             self.config.google_base.trim_end_matches('/')
         );
-        let response = self
-            .google
+        let response = google
             .get(&url)
             .send()
             .await
@@ -683,14 +762,14 @@ impl ArticleSource {
 
     async fn ask_original_urls(
         &self,
+        google: &reqwest::Client,
         items: &[(&str, &DecodingParams)],
     ) -> Result<Vec<Option<String>>, FetchError> {
         let url = format!(
             "{}/_/DotsSplashUi/data/batchexecute",
             self.config.google_base.trim_end_matches('/')
         );
-        let response = self
-            .google
+        let response = google
             .post(&url)
             .header(
                 CONTENT_TYPE,
