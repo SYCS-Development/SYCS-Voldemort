@@ -16,6 +16,10 @@
 //!
 //! **読み上げの API の偽物の答えは、2026-12-21 に合成の相手を Style-Bert-VITS2 に移したので手で直した。**
 //! `GET /models/info` の形にし、モデルの名前を前の声の名前（Kyoko・Otoya）にしたので、声の選択肢と答えは変わらない。
+//!
+//! **声の既定も、2026-12-21 に Style-Bert-VITS2 に移したので手で直した**（Python の答えではない）。設定に声が無い
+//! （読めない）ときの答えの `values.default_voice` は、Mac の声 `Kyoko` から null（Bot の既定の声）にした（本文と
+//! `content-length` も）。利用者ごとの声・偽物のモデルの名前の `Kyoko` は入力なので、そのまま。
 
 mod support;
 

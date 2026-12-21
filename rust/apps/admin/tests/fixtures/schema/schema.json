@@ -1100,8 +1100,8 @@
         "widget": "select",
         "nullable": false,
         "required": false,
-        "help": "TTS API に接続できないときは声の名前を直接入力できます。",
-        "default": "Kyoko",
+        "help": "声を選んでいないあいだは、Bot の既定の声で読みます。TTS API に接続できないときは声の名前を直接入力できます。",
+        "empty_label": "既定の声",
         "free_text": true,
         "choice_source": "tts_voices"
        },
@@ -3327,9 +3327,7 @@
    "identifiers": [
     "default_voice"
    ],
-   "constants": {
-    "DEFAULT_VOICE": "Kyoko"
-   }
+   "constants": {}
   },
   "webapp_admin.schema.panels.tts._watch_add": {
    "module": "webapp_admin.schema.panels.tts",

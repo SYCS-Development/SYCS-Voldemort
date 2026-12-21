@@ -534,6 +534,8 @@ mod tests {
             .find(|f| f.key == "default_voice")
             .unwrap();
         assert_eq!(voice.source, Some(ChoiceSource::TtsVoices));
+        // 声の既定は空（Bot の既定の声）。2026-12-21 に Style-Bert-VITS2 に移すまでは Mac の声 `Kyoko` だった。
+        assert_eq!(voice.default, Value::Null);
     }
 
     /// `to_json_value` の手で書いた例（Python の値の比べ方: `False == 0`・`0.0 == 0`、`str()` の書き方、`int()` の読み方）。
