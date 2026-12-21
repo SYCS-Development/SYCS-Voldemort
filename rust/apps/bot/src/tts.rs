@@ -959,10 +959,7 @@ mod tests {
         );
         // 文の切れ目が無ければ読点。
         let text = format!("{}、{}", a(70), i(70));
-        assert_eq!(
-            split_text(&text, 100),
-            [format!("{}、", a(70)), i(70)]
-        );
+        assert_eq!(split_text(&text, 100), [format!("{}、", a(70)), i(70)]);
         // どちらも無ければ上限の文字数で切る。
         assert_eq!(split_text(&a(250), 100), [a(100), a(100), a(50)]);
         // 空白でも切り、かたまりの前後の空白は落とす。空白だけのかたまりは送らない。
@@ -1027,7 +1024,10 @@ mod tests {
         let plain = TtsOptions::default();
         let resolve = |voice: &str, options: &TtsOptions| resolve_voice(voice, &models, options);
         assert_eq!(resolve("amitaro/Happy", &plain), named("amitaro", "Happy"));
-        assert_eq!(resolve("jvnv-F1-jp", &plain), named("jvnv-F1-jp", "Neutral"));
+        assert_eq!(
+            resolve("jvnv-F1-jp", &plain),
+            named("jvnv-F1-jp", "Neutral")
+        );
         // Neutral の無いモデルは、番号のいちばん小さいスタイル。
         assert_eq!(resolve("loud", &plain), named("loud", "Loud"));
         // モデルはあってスタイルが無いときは、そのモデルの既定のスタイル。
@@ -1040,20 +1040,29 @@ mod tests {
             default_voice: Some("jvnv-F1-jp/Angry".into()),
             ..TtsOptions::default()
         };
-        assert_eq!(resolve("Kyoko", &with_default), named("jvnv-F1-jp", "Angry"));
+        assert_eq!(
+            resolve("Kyoko", &with_default),
+            named("jvnv-F1-jp", "Angry")
+        );
         assert_eq!(resolve("loud/Calm", &with_default), named("loud", "Calm"));
         let unknown_default = TtsOptions {
             default_voice: Some("nobody".into()),
             ..TtsOptions::default()
         };
-        assert_eq!(resolve("Kyoko", &unknown_default), named("amitaro", "Neutral"));
+        assert_eq!(
+            resolve("Kyoko", &unknown_default),
+            named("amitaro", "Neutral")
+        );
         // TTS_VOICES の外は既定の声（TTS_DEFAULT_VOICE が無ければ TTS_VOICES の最初）。
         let narrowed = TtsOptions {
             voices: vec!["jvnv-F1-jp".into(), "amitaro".into()],
             ..TtsOptions::default()
         };
         assert_eq!(resolve("amitaro", &narrowed), named("amitaro", "Neutral"));
-        assert_eq!(resolve("amitaro/Happy", &narrowed), named("jvnv-F1-jp", "Neutral"));
+        assert_eq!(
+            resolve("amitaro/Happy", &narrowed),
+            named("jvnv-F1-jp", "Neutral")
+        );
         assert_eq!(resolve("Kyoko", &narrowed), named("jvnv-F1-jp", "Neutral"));
         // Neutral の無い最初のモデルでも、既定のスタイルで読む。
         let only_loud = vec![model(3, "loud", &["Loud", "Calm"])];
@@ -1064,8 +1073,14 @@ mod tests {
     #[test]
     fn without_models_the_name_is_sent_as_written() {
         let plain = TtsOptions::default();
-        assert_eq!(resolve_voice("Kyoko", &[], &plain), named("Kyoko", "Neutral"));
-        assert_eq!(resolve_voice("amitaro/Happy", &[], &plain), named("amitaro", "Happy"));
+        assert_eq!(
+            resolve_voice("Kyoko", &[], &plain),
+            named("Kyoko", "Neutral")
+        );
+        assert_eq!(
+            resolve_voice("amitaro/Happy", &[], &plain),
+            named("amitaro", "Happy")
+        );
         assert_eq!(
             resolve_voice("", &[], &plain),
             VoiceChoice {
@@ -1077,8 +1092,14 @@ mod tests {
             voices: vec!["amitaro".into()],
             ..TtsOptions::default()
         };
-        assert_eq!(resolve_voice("amitaro", &[], &narrowed), named("amitaro", "Neutral"));
-        assert_eq!(resolve_voice("Kyoko", &[], &narrowed), named("amitaro", "Neutral"));
+        assert_eq!(
+            resolve_voice("amitaro", &[], &narrowed),
+            named("amitaro", "Neutral")
+        );
+        assert_eq!(
+            resolve_voice("Kyoko", &[], &narrowed),
+            named("amitaro", "Neutral")
+        );
     }
 
     /// 環境変数の読み方（TTS_DEFAULT_VOICE・TTS_VOICES・TTS_MAX_CHARS。既定 100・下限 1・上限 1000）。

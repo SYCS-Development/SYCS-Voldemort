@@ -229,7 +229,10 @@ mod tests {
             model(0, "a", &["Happy", "Neutral"]).default_style(),
             Some("Neutral")
         );
-        assert_eq!(model(0, "a", &["Loud", "Calm"]).default_style(), Some("Loud"));
+        assert_eq!(
+            model(0, "a", &["Loud", "Calm"]).default_style(),
+            Some("Loud")
+        );
         assert_eq!(model(0, "a", &[]).default_style(), None);
     }
 
@@ -237,7 +240,10 @@ mod tests {
     #[test]
     fn voices_are_split_at_the_first_slash() {
         assert_eq!(split_voice("amitaro"), Some(("amitaro", None)));
-        assert_eq!(split_voice(" amitaro / Happy "), Some(("amitaro", Some("Happy"))));
+        assert_eq!(
+            split_voice(" amitaro / Happy "),
+            Some(("amitaro", Some("Happy")))
+        );
         assert_eq!(split_voice("amitaro/"), Some(("amitaro", None)));
         assert_eq!(split_voice("a/b/c"), Some(("a", Some("b/c"))));
         assert_eq!(split_voice("/Happy"), None);

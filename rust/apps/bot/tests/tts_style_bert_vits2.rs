@@ -241,7 +241,9 @@ async fn voice_is_posted_with_the_query_and_the_wav_is_kept() {
     let (base, seen) = start_fake(Script::ok()).await;
     // 末尾の `/` は落とす（設定と同じ）。
     let api = TtsApi::new(&format!("{base}/"));
-    let done = api.synthesize("こんにちは 世界+1", "jvnv-F1-jp/Happy", 100).await;
+    let done = api
+        .synthesize("こんにちは 世界+1", "jvnv-F1-jp/Happy", 100)
+        .await;
     assert_eq!(wav_texts(&done), ["RIFF:こんにちは 世界+1"]);
     assert_eq!(
         voice_queries(&seen),
@@ -289,7 +291,13 @@ async fn voice_is_posted_with_the_query_and_the_wav_is_kept() {
 async fn unknown_voices_are_read_in_the_default_voice() {
     let (base, seen) = start_fake(Script::ok()).await;
     let api = TtsApi::new(&base);
-    for voice in ["koharune-ami", "amitaro/Happy", "Kyoko", "", "jvnv-F1-jp/Gone"] {
+    for voice in [
+        "koharune-ami",
+        "amitaro/Happy",
+        "Kyoko",
+        "",
+        "jvnv-F1-jp/Gone",
+    ] {
         assert_eq!(api.synthesize("あ", voice, 200).await.len(), 1, "{voice}");
     }
     assert_eq!(
@@ -370,7 +378,10 @@ async fn voice_choices_come_from_models_info() {
         voice_choices(&voices, "HAPPY"),
         ["amitaro/Happy", "jvnv-F1-jp/Happy"]
     );
-    assert_eq!(voice_choices(&voices, "ami"), ["amitaro", "amitaro/Happy", "koharune-ami"]);
+    assert_eq!(
+        voice_choices(&voices, "ami"),
+        ["amitaro", "amitaro/Happy", "koharune-ami"]
+    );
     // 打つたびに取りに行かない（覚えた一覧を使う）。
     assert_eq!(api.fetch_voices().await, voices);
     assert_eq!(models_requests(&seen), 1);
@@ -466,13 +477,23 @@ async fn failures_are_not_read() {
         ..Script::ok()
     };
     let (base, _) = start_fake(script).await;
-    assert!(TtsApi::new(&base).synthesize("あ", "amitaro", 200).await.is_empty());
+    assert!(
+        TtsApi::new(&base)
+            .synthesize("あ", "amitaro", 200)
+            .await
+            .is_empty()
+    );
     let script = Script {
         voice: Some((200, "audio/wav", String::new())),
         ..Script::ok()
     };
     let (base, _) = start_fake(script).await;
-    assert!(TtsApi::new(&base).synthesize("あ", "amitaro", 200).await.is_empty());
+    assert!(
+        TtsApi::new(&base)
+            .synthesize("あ", "amitaro", 200)
+            .await
+            .is_empty()
+    );
     // つながらない（空いた口を取って、すぐ閉じる）。
     let closed = {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -483,7 +504,12 @@ async fn failures_are_not_read() {
     assert!(api.fetch_voices().await.is_empty());
     // 空の文は送らない。
     let (base, seen) = start_fake(Script::ok()).await;
-    assert!(TtsApi::new(&base).synthesize("  ", "amitaro", 200).await.is_empty());
+    assert!(
+        TtsApi::new(&base)
+            .synthesize("  ", "amitaro", 200)
+            .await
+            .is_empty()
+    );
     assert!(seen.lock().unwrap().is_empty());
 }
 
