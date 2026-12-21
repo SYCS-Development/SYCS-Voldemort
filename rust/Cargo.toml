@@ -35,8 +35,8 @@ members = [
 aes-gcm = { version = "=0.10.3", default-features = false }
 # Rust の web のアプリ（配信・管理画面・公開サイト）の HTTP の受け口（tokio と hyper の上。serenity と同じ下回り）。
 # 前に nginx が立つので HTTP/1.1 だけを使う（features は各 crate が足す）。
-axum = { version = "=0.8.4", default-features = false }
-chrono = { version = "=0.4.45", default-features = false }
+axum = { version = "=0.8.9", default-features = false }
+chrono = { version = "=0.4.46", default-features = false }
 flate2 = { version = "=1.1.11" }
 # 地震の通知を全部の送り先へ並べて送るのと、WebSocket の読み書き（既にロックにある版）。
 futures-util = { version = "=0.3.34", default-features = false }
@@ -69,17 +69,17 @@ p256 = { version = "=0.13.2", default-features = false }
 # 地震の地図のタイル（PNG）を、ファイルに入っている色の形のまま読む（明るさへの直し方を Pillow に
 # 合わせるため）。image が既に使っている版。
 png = { version = "=0.18.1" }
-redis = { version = "=1.8.3", default-features = false }
+redis = { version = "=1.8.5", default-features = false }
 # リアクションロールの絵文字の照合で、Python と同じ正規表現をそのまま使う（ログのフィルタが既に使っている版）。
 regex = { version = "=1.13.2" }
 # serenity が使っているのと同じ版・同じ TLS（rustls）にして、二重に入らないようにする。
 reqwest = { version = "=0.12.28", default-features = false }
 # ニュースの RSS を読む（読むだけの小さな XML の木。依存は既にロックにある memchr だけ）。
-roxmltree = { version = "=0.21.2" }
+roxmltree = { version = "=0.21.3" }
 # Web のレート制限の窓の時計（Linux の CLOCK_MONOTONIC。Python の time.monotonic() と同じ時計を読み、Python と Rust の
 # Web が同じ Valkey の窓を数えられるようにする）。tempfile が既に使っている版。features は Web の crate が足す。
 rustix = { version = "=1.1.6", default-features = false }
-serde_json = { version = "=1.0.154" }
+serde_json = { version = "=1.0.157" }
 sha1 = { version = "=0.10.7" }
 # VirusTotal の URL の鍵とファイルのハッシュ（sqlx が既に使っている版）。
 sha2 = { version = "=0.10.9" }
@@ -100,11 +100,11 @@ sycs-text = { path = "crates/sycs-text" }
 # Rust の web のアプリが共通で使う土台（待ち受け・信頼するプロキシ・メトリクス・/health）。
 sycs-web = { path = "crates/sycs-web" }
 tempfile = { version = "=3.27.0" }
-tokio = { version = "=1.54.1" }
+tokio = { version = "=1.54.2" }
 # 地震の電文の受け取り（P2P地震情報の WebSocket）。songbird が既に使っている版・同じ TLS（rustls）。
 tokio-tungstenite = { version = "=0.26.2", default-features = false }
-tracing = { version = "=0.1.44" }
-tracing-subscriber = { version = "=0.3.23", default-features = false }
+tracing = { version = "=0.1.45" }
+tracing-subscriber = { version = "=0.3.24", default-features = false }
 # URL の安全確認の NFKC（Python の urlsplit の検査と同じ）。url crate が既に使っている版。
 unicode-normalization = { version = "=0.1.26" }
 # 文字の種類（重ねる記号か）で、raqm と同じに用字を決める（idna が既に使っている版）。
