@@ -870,7 +870,9 @@ impl ArticleSource {
                 .unwrap_or("")
                 .to_ascii_lowercase();
             if !content_type.is_empty() && !content_type.contains("html") {
-                return Err(ArticleError::Other(format!("HTML でない（{content_type}）")));
+                return Err(ArticleError::Other(format!(
+                    "HTML でない（{content_type}）"
+                )));
             }
             let bytes = read_capped(response, ARTICLE_MAX_BYTES)
                 .await

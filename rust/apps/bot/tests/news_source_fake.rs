@@ -385,7 +385,10 @@ async fn an_article_refused_on_warp_is_fetched_on_the_home_line() {
             .fetch_material(&format!("{base}/article/OK"))
             .await
             .unwrap_or_else(|e| panic!("status={status}: 家の回線で取れなかった: {e}"));
-        assert_eq!(material.description, "媒体が書いた説明です。金価格が大きく下がりました。");
+        assert_eq!(
+            material.description,
+            "媒体が書いた説明です。金価格が大きく下がりました。"
+        );
         let proxied = through_proxy.lock().unwrap().clone();
         assert_eq!(proxied.len(), 1, "status={status}: {proxied:?}");
         assert!(proxied[0].contains("/article/OK"), "{proxied:?}");
@@ -409,7 +412,10 @@ async fn other_article_failures_are_not_retried_on_the_home_line() {
         .expect_err("404 なのに取れた");
     assert_eq!(error, "status=404");
     assert_eq!(through_proxy.lock().unwrap().len(), 1);
-    assert!(seen.lock().unwrap().requests.is_empty(), "家の回線で取り直した");
+    assert!(
+        seen.lock().unwrap().requests.is_empty(),
+        "家の回線で取り直した"
+    );
 }
 
 /// 元の記事が信用できる媒体の一覧に無ければ、ページを取りに行かないこと（URL は直す）。
