@@ -671,7 +671,9 @@ impl ArticleSource {
             first = false;
             let mut fetched = self.decoding_params_for(self.client(route), id).await;
             if matches!(fetched, Err(FetchError::Throttled)) && route == Route::Warp {
-                info!("Google News の転送用ページが 429 で断られました（WARP。家の回線で取り直します）");
+                info!(
+                    "Google News の転送用ページが 429 で断られました（WARP。家の回線で取り直します）"
+                );
                 route = Route::Direct;
                 fetched = self.decoding_params_for(self.client(route), id).await;
             }
@@ -699,7 +701,9 @@ impl ArticleSource {
             asked.iter().map(|(_, id, params)| (*id, params)).collect();
         let mut answered = self.ask_original_urls(self.client(route), &items).await;
         if matches!(answered, Err(FetchError::Throttled)) && route == Route::Warp {
-            info!("Google News への問い合わせが 429 で断られました（WARP。家の回線で尋ね直します）");
+            info!(
+                "Google News への問い合わせが 429 で断られました（WARP。家の回線で尋ね直します）"
+            );
             route = Route::Direct;
             answered = self.ask_original_urls(self.client(route), &items).await;
         }
