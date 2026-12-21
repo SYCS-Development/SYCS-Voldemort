@@ -334,13 +334,22 @@ impl SettingsStore {
     }
 }
 
+/// 古い Python の頃の `SETTINGS_BACKEND` が、`postgres` 以外の値で**設定されている**ときだけ、その値（小文字）を返す。
+///
+/// 未設定・空なら `None`（知らせることが無い）。前は未設定を Python の既定の `file` とみなしていたため、環境変数を
+/// どこにも書いていないのに、起動のたびに「SETTINGS_BACKEND=file は読みません」と出ていた（2026-12-21 に本番で見つけた）。
+fn leftover_backend(env: &Env) -> Option<String> {
+    env.raw("SETTINGS_BACKEND")
+        .map(|value| value.to_lowercase())
+        .filter(|value| value != "postgres")
+}
+
 /// 環境変数から置き場を作る（Bot と同じ接続先 `sycs_core::db::user_state_url`。つなぐのは最初に使うとき）。
 ///
 /// 接続先が読めないときは、読むたびにその理由で失敗する置き場にする（管理画面はほかの画面のために起動を続ける。
 /// Python も設定を読むところだけが失敗する）。
 pub fn from_env(env: &Env) -> SettingsStore {
-    let backend = env.string("SETTINGS_BACKEND", "file").to_lowercase();
-    if backend != "postgres" {
+    if let Some(backend) = leftover_backend(env) {
         // 古い Python の頃の環境変数が残っているだけで、動きには関わらない（ログのレベルの決まり: 対応は要らない）。
         info!(
             "環境変数 SETTINGS_BACKEND={backend} は読みません（Rust の管理画面は Postgres の bot_settings_guild だけを読みます。消して構いません）"
@@ -497,5 +506,23 @@ mod tests {
         assert_eq!(short.poll_interval, Duration::from_secs(1));
         assert_eq!(short.write_timeout, Duration::from_millis(200));
         assert_eq!(short.load_timeout, Duration::from_secs(1));
+    }
+
+    /// 残った `SETTINGS_BACKEND` を知らせるのは、`postgres` 以外の値が書いてあるときだけ（未設定・空・postgres は黙る）。
+    #[test]
+    fn only_a_leftover_settings_backend_is_reported() {
+        let with = |value: Option<&'static str>| {
+            Env::from_fn(move |key| match key {
+                "SETTINGS_BACKEND" => value.map(str::to_string),
+                _ => None,
+            })
+        };
+        assert_eq!(leftover_backend(&with(None)), None);
+        assert_eq!(leftover_backend(&with(Some(""))), None);
+        assert_eq!(leftover_backend(&with(Some("  "))), None);
+        assert_eq!(leftover_backend(&with(Some("postgres"))), None);
+        assert_eq!(leftover_backend(&with(Some(" Postgres "))), None);
+        assert_eq!(leftover_backend(&with(Some("file"))), Some("file".to_string()));
+        assert_eq!(leftover_backend(&with(Some("FILE"))), Some("file".to_string()));
     }
 }
