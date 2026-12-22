@@ -68,10 +68,16 @@ pub const FORECAST_FLAT_THRESHOLD_PCT: f64 = 0.3;
 /// `when:7d` で直近 7 日に、`intitle:` で題にその金属が出る記事に絞る。`forecast` は、値段の一覧やカードの宣伝の
 /// ページを避けるため。Python の頃の検索語は語が多く日付の絞りも無かったので、何か月も前の記事が混ざっていた
 /// （2026-12-23 に測ると、30 日より前の記事が金 18 件中 6 件・銀 18 件中 9 件・プラチナ 5 件中 5 件）。
+///
+/// プラチナだけ題に `stock price` を含む記事を除く。鉱山会社 Platinum Group Metals の株価予想が混ざるため（同じ日に
+/// 11 件中 2 件）。会社の名前では除かない（白金族という普通の語でもあり、相場の記事まで落ちる）。
 pub const NEWS_QUERY_BY_METAL: [(&str, &str); 3] = [
     ("gold", "intitle:gold price forecast when:7d"),
     ("silver", "intitle:silver price forecast when:7d"),
-    ("platinum", "intitle:platinum price forecast when:7d"),
+    (
+        "platinum",
+        "intitle:platinum price forecast -intitle:\"stock price\" when:7d",
+    ),
 ];
 
 /// 上がる向きの語（`POSITIVE_TOKENS`）。
@@ -1455,6 +1461,11 @@ mod tests {
             assert!(query.starts_with(&format!("intitle:{metal} ")), "{query}");
             assert!(query.ends_with(&window), "{query}");
         }
+        // 引用符つきの「題にこの語があれば除く」が、そのまま URL に載ること。
+        assert_eq!(
+            quote_plus(NEWS_QUERY_BY_METAL[2].1),
+            "intitle%3Aplatinum+price+forecast+-intitle%3A%22stock+price%22+when%3A7d"
+        );
     }
 
     /// AI の答えの読み方: 範囲外は丸め、無い金属は 0、-0.0 は 0.0、理由は 140 字。

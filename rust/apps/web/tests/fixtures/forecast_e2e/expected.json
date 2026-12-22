@@ -670,7 +670,7 @@
     {
      "role": "news:platinum",
      "method": "GET",
-     "target": "/news/rss/search?q=intitle%3Aplatinum+price+forecast+when%3A7d&hl=en-US&gl=US&ceid=US:en",
+     "target": "/news/rss/search?q=intitle%3Aplatinum+price+forecast+-intitle%3A%22stock+price%22+when%3A7d&hl=en-US&gl=US&ceid=US:en",
      "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
      "authorization": null,
      "content_type": null,
@@ -2638,7 +2638,7 @@
     {
      "role": "news:platinum",
      "method": "GET",
-     "target": "/news/rss/search?q=intitle%3Aplatinum+price+forecast+when%3A7d&hl=en-US&gl=US&ceid=US:en",
+     "target": "/news/rss/search?q=intitle%3Aplatinum+price+forecast+-intitle%3A%22stock+price%22+when%3A7d&hl=en-US&gl=US&ceid=US:en",
      "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
      "authorization": null,
      "content_type": null,
@@ -4560,7 +4560,7 @@
     {
      "role": "news:platinum",
      "method": "GET",
-     "target": "/news/rss/search?q=intitle%3Aplatinum+price+forecast+when%3A7d&hl=en-US&gl=US&ceid=US:en",
+     "target": "/news/rss/search?q=intitle%3Aplatinum+price+forecast+-intitle%3A%22stock+price%22+when%3A7d&hl=en-US&gl=US&ceid=US:en",
      "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
      "authorization": null,
      "content_type": null,
@@ -6379,7 +6379,7 @@
     {
      "role": "news:platinum",
      "method": "GET",
-     "target": "/news/rss/search?q=intitle%3Aplatinum+price+forecast+when%3A7d&hl=en-US&gl=US&ceid=US:en",
+     "target": "/news/rss/search?q=intitle%3Aplatinum+price+forecast+-intitle%3A%22stock+price%22+when%3A7d&hl=en-US&gl=US&ceid=US:en",
      "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
      "authorization": null,
      "content_type": null,
@@ -8250,7 +8250,7 @@
     {
      "role": "news:platinum",
      "method": "GET",
-     "target": "/news/rss/search?q=intitle%3Aplatinum+price+forecast+when%3A7d&hl=en-US&gl=US&ceid=US:en",
+     "target": "/news/rss/search?q=intitle%3Aplatinum+price+forecast+-intitle%3A%22stock+price%22+when%3A7d&hl=en-US&gl=US&ceid=US:en",
      "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
      "authorization": null,
      "content_type": null,
@@ -10121,7 +10121,7 @@
     {
      "role": "news:platinum",
      "method": "GET",
-     "target": "/news/rss/search?q=intitle%3Aplatinum+price+forecast+when%3A7d&hl=en-US&gl=US&ceid=US:en",
+     "target": "/news/rss/search?q=intitle%3Aplatinum+price+forecast+-intitle%3A%22stock+price%22+when%3A7d&hl=en-US&gl=US&ceid=US:en",
      "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
      "authorization": null,
      "content_type": null,
