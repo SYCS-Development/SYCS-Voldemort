@@ -14,7 +14,8 @@
 //!    （[`batchexecute_form`]。何件かまとめて 1 回で送れる）。答えの `garturlres` に元の URL がある
 //!    （[`parse_batchexecute`]。送った順に並ぶ）
 //!
-//! 2026-12-21 に本物で確かめた（3 件ずつ 2 回、6 件とも直った）。直せなかった記事は材料なし。
+//! 2026-12-21 に本物で確かめた（3 件ずつ 2 回、6 件とも直った）。直せなかった記事は材料なし。回数の制限（429）で
+//! 尋ねられなかった記事は、ほかの失敗と分けて返す（[`Miss::Throttled`]。Bot の巡回は、あとで取り直して概要を付け足す）。
 //!
 //! # 記事のページから材料を取る（[`ArticleSource::fetch_material`]・[`extract_material`]）
 //!
@@ -208,6 +209,15 @@ pub struct Material {
     pub description: String,
     /// 本文の頭（[`BODY_CHARS`] 字まで。無ければ空）。
     pub body: String,
+}
+
+/// 材料（か、元の記事の URL）を取れなかったわけ。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Miss {
+    /// Google に回数の制限（429）で断られて、尋ねられていない。時間をおけば取れることがある。
+    Throttled,
+    /// 尋ねたが取れなかった（媒体が断った・信用できる媒体の一覧に無い・HTML でないなど）。
+    Unavailable,
 }
 
 impl Material {
@@ -625,26 +635,40 @@ impl ArticleSource {
         self.materials.lock().unwrap_or_else(|p| p.into_inner())
     }
 
-    /// 記事のリンクごとに材料を取る（並びは `links` と同じ。取れないものは `None`）。元の記事の URL が信用できる
+    /// 記事のリンクごとに材料を取る（並びは `links` と同じ。取れないものは `None`）。わけまで要るなら
+    /// [`ArticleSource::lookup`]。
+    pub async fn materials(&self, links: &[&str]) -> Vec<Option<Material>> {
+        self.lookup(links).await.into_iter().map(Result::ok).collect()
+    }
+
+    /// 記事のリンクごとに材料を取る（並びは `links` と同じ。取れないものは、そのわけ）。元の記事の URL が信用できる
     /// 媒体（[`SourceConfig::trusted`]）でなければ取りに行かない。
     ///
     /// 取れた材料はリンクごとに 6 時間覚える（同じ記事を別のフィードや送り直しで取り直さない）。足りるかどうか
     /// （[`Material::is_enough`]）は使い手が決める。
-    pub async fn materials(&self, links: &[&str]) -> Vec<Option<Material>> {
+    pub async fn lookup(&self, links: &[&str]) -> Vec<Result<Material, Miss>> {
         let now = monotonic();
-        let mut out: Vec<Option<Material>> = links
+        let mut out: Vec<Result<Material, Miss>> = links
             .iter()
-            .map(|link| self.cache().get(&link.to_string(), now))
+            .map(|link| {
+                self.cache()
+                    .get(&link.to_string(), now)
+                    .ok_or(Miss::Unavailable)
+            })
             .collect();
-        let pending: Vec<usize> = (0..links.len()).filter(|&i| out[i].is_none()).collect();
+        let pending: Vec<usize> = (0..links.len()).filter(|&i| out[i].is_err()).collect();
         if pending.is_empty() {
             return out;
         }
         let wanted: Vec<&str> = pending.iter().map(|&i| links[i]).collect();
         let resolved = self.resolve(&wanted).await;
         for (&i, url) in pending.iter().zip(resolved) {
-            let Some(url) = url else {
-                continue;
+            let url = match url {
+                Ok(url) => url,
+                Err(miss) => {
+                    out[i] = Err(miss);
+                    continue;
+                }
             };
             if !self.config.trusted.allows_url(&url) {
                 debug!("元の記事が信用できる媒体の一覧に無いので、取りに行きません url={url}");
@@ -654,35 +678,45 @@ impl ArticleSource {
                 Ok(material) => {
                     self.cache()
                         .set(links[i].to_string(), material.clone(), monotonic());
-                    out[i] = Some(material);
+                    out[i] = Ok(material);
                 }
                 Err(e) => {
-                    info!("記事のページを取れませんでした（概要なしで送ります） url={url}: {e}")
+                    info!("記事のページを取れませんでした（概要なしにします） url={url}: {e}")
                 }
             }
         }
         out
     }
 
-    /// リンクを元の記事の URL に直す（並びは `links` と同じ。直せないものは `None`）。
+    /// リンクを元の記事の URL に直す（並びは `links` と同じ。直せないものは、そのわけ）。
     ///
     /// Google News の転送用でないリンク（http・https）は、そのまま記事の URL とみなす。
     ///
     /// プロキシ（WARP）を通して 429 だったときは、家の回線から取り直し、この回の残りも家の回線で尋ねる（WARP の
     /// 出口の IP は大勢で分け合うので、Google に一時的に絞られることがある。2026-12-21 の本番で、RSS を取った
-    /// 2 秒後に転送用ページが 429）。家の回線でも 429 なら、この回の残りは尋ねない（続けると制限が延びる）。
-    pub async fn resolve(&self, links: &[&str]) -> Vec<Option<String>> {
-        let mut out: Vec<Option<String>> = vec![None; links.len()];
+    /// 2 秒後に転送用ページが 429）。家の回線でも 429 なら、この回の残りは尋ねず [`Miss::Throttled`] にする（続けると
+    /// 制限が延びる）。
+    pub async fn resolve(&self, links: &[&str]) -> Vec<Result<String, Miss>> {
+        let mut out: Vec<Result<String, Miss>> = vec![Err(Miss::Unavailable); links.len()];
         let mut asked: Vec<(usize, &str, DecodingParams)> = Vec::new();
         let mut first = true;
+        // 何件目で断られたかを、ログから数えられるように。
+        let total = links.iter().filter(|l| google_news_id(l).is_some()).count();
+        let mut nth = 0;
+        let mut refused = false;
         let mut route = Route::start(self.google_direct.is_some());
         for (i, link) in links.iter().enumerate() {
             let Some(id) = google_news_id(link) else {
                 if is_http_url(link) {
-                    out[i] = Some((*link).to_string());
+                    out[i] = Ok((*link).to_string());
                 }
                 continue;
             };
+            if refused {
+                out[i] = Err(Miss::Throttled);
+                continue;
+            }
+            nth += 1;
             if !first {
                 tokio::time::sleep(self.config.spacing).await;
             }
@@ -690,7 +724,7 @@ impl ArticleSource {
             let mut fetched = self.decoding_params_for(self.client(route), id).await;
             if matches!(fetched, Err(FetchError::Throttled)) && route == Route::Warp {
                 info!(
-                    "Google News の転送用ページが 429 で断られました（WARP。家の回線で取り直します）"
+                    "Google News の転送用ページが 429 で断られました（WARP・{nth}/{total} 件目。家の回線で取り直します）"
                 );
                 route = Route::Direct;
                 fetched = self.decoding_params_for(self.client(route), id).await;
@@ -699,10 +733,11 @@ impl ArticleSource {
                 Ok(params) => asked.push((i, id, params)),
                 Err(FetchError::Throttled) => {
                     warn!(
-                        "Google News の転送用ページが 429 で断られました（{}。この回の残りの記事は要約しません）",
+                        "Google News の転送用ページが 429 で断られました（{}・{nth}/{total} 件目。この回の残りは尋ねません）",
                         route.name()
                     );
-                    break;
+                    out[i] = Err(Miss::Throttled);
+                    refused = true;
                 }
                 Err(FetchError::Other(e)) => {
                     info!("Google News の転送用ページを読めませんでした id={id}: {e}");
@@ -728,18 +763,26 @@ impl ArticleSource {
         match answered {
             Ok(urls) if urls.len() == asked.len() => {
                 for ((i, _, _), url) in asked.iter().zip(urls) {
-                    out[*i] = url;
+                    out[*i] = url.ok_or(Miss::Unavailable);
                 }
             }
             Ok(urls) => warn!(
-                "Google News の答えの数が合いません（送った {} 件・答え {} 件。この回は要約しません）",
+                "Google News の答えの数が合いません（送った {} 件・答え {} 件。この回は概要なしにします）",
                 asked.len(),
                 urls.len()
             ),
-            Err(e) => warn!(
-                "Google News に元の記事の URL を尋ねられませんでした（{}）: {e:?}",
-                route.name()
-            ),
+            Err(e) => {
+                warn!(
+                    "Google News に元の記事の URL を尋ねられませんでした（{}・{} 件）: {e:?}",
+                    route.name(),
+                    asked.len()
+                );
+                if e == FetchError::Throttled {
+                    for (i, _, _) in &asked {
+                        out[*i] = Err(Miss::Throttled);
+                    }
+                }
+            }
         }
         out
     }

@@ -40,6 +40,8 @@ struct Seen {
     rss: Vec<(String, String)>,
     /// 転送用ページ・batchexecute・記事のページに届いた要求（方法と道）。
     google: Vec<String>,
+    /// 真のあいだ、転送用ページを 429 で断る。
+    refuse_pages: bool,
 }
 
 type Shared = Arc<Mutex<Seen>>;
@@ -205,11 +207,16 @@ async fn start_fake() -> (String, Shared) {
                     rss_answer(&target).await
                 } else {
                     let form = String::from_utf8_lossy(&buf[header_end..]).to_string();
-                    seen.lock()
-                        .unwrap()
-                        .google
-                        .push(format!("{method} {target}"));
-                    Some(google_answer(&origin, &method, &target, &form))
+                    let refused = {
+                        let mut seen = seen.lock().unwrap();
+                        seen.google.push(format!("{method} {target}"));
+                        seen.refuse_pages && target.starts_with("/rss/articles/")
+                    };
+                    Some(if refused {
+                        http(429, "text/plain", &[], b"slow down")
+                    } else {
+                        google_answer(&origin, &method, &target, &form)
+                    })
                 };
                 if let Some(bytes) = answer {
                     let _ = sock.write_all(&bytes).await;
@@ -340,6 +347,9 @@ struct Recorder {
     send_fails: HashSet<u64>,
     state: Mutex<Settings>,
     sends: Mutex<Vec<Value>>,
+    /// 送ったメッセージの編集。`edit_fails` が真なら、記録だけして失敗を返す。
+    edits: Mutex<Vec<Value>>,
+    edit_fails: bool,
     writes: Mutex<Vec<Value>>,
 }
 
@@ -350,13 +360,31 @@ impl Outlet for Recorder {
             .is_some_and(|channels| channels.contains(&channel_id))
     }
 
-    async fn send(&self, channel_id: u64, embed: CreateEmbed) -> Result<(), String> {
-        self.sends
-            .lock()
-            .unwrap()
-            .push(json!({"channel": channel_id, "embed": embed_json(&embed)}));
+    /// メッセージの ID は、送った順の番号に 1000 を足したもの。
+    async fn send(&self, channel_id: u64, embed: CreateEmbed) -> Result<u64, String> {
+        let mut sends = self.sends.lock().unwrap();
+        let message_id = 1000 + sends.len() as u64;
+        sends.push(json!({"channel": channel_id, "embed": embed_json(&embed)}));
         if self.send_fails.contains(&channel_id) {
             Err("400 Bad Request".into())
+        } else {
+            Ok(message_id)
+        }
+    }
+
+    async fn edit(
+        &self,
+        channel_id: u64,
+        message_id: u64,
+        embed: CreateEmbed,
+    ) -> Result<(), String> {
+        self.edits.lock().unwrap().push(json!({
+            "channel": channel_id,
+            "message": message_id,
+            "embed": embed_json(&embed),
+        }));
+        if self.edit_fails {
+            Err("404 Unknown Message".into())
         } else {
             Ok(())
         }
@@ -423,6 +451,8 @@ fn recorder(case: &Value) -> Recorder {
             .collect(),
         state: Mutex::new(settings(&case["guilds"])),
         sends: Mutex::default(),
+        edits: Mutex::default(),
+        edit_fails: false,
         writes: Mutex::default(),
     }
 }
@@ -685,6 +715,108 @@ async fn the_summary_is_the_publishers_description() {
     assert_eq!(asks, 1, "{google:?}");
 }
 
+/// Google に 429 で断られた記事は、概要なしで先に送り、10 分後・30 分後・1 時間後に取り直して、取れたら送った
+/// メッセージに付け足すこと（本番で、1 件目から断られて概要の無い記事が並ぶことがあった）。
+#[tokio::test(flavor = "multi_thread")]
+async fn refused_summaries_are_added_later() {
+    let (base, seen) = start_fake().await;
+    seen.lock().unwrap().refuse_pages = true;
+    let fakes = Fakes::Inside {
+        base,
+        seen: Arc::clone(&seen),
+    };
+    let news = news_for(&fakes, news::FETCH_TIMEOUT, None);
+    let outlet = recorder(&one_feed("feed:basic"));
+    let snapshot = || Arc::new(outlet.state.lock().unwrap().clone());
+    let asked = || seen.lock().unwrap().google.len();
+    news::run_news_feeds(&news, &outlet, snapshot, |_| true, NOW).await;
+    let sends = outlet.sends.lock().unwrap().clone();
+    assert_eq!(sends.len(), 3, "断られた記事を送っていない");
+    assert!(sends.iter().all(|s| summary_of(s).is_none()));
+    assert_eq!(asked(), 1, "断られたあとも尋ねた");
+    // 10 分たつまでは尋ねない。10 分後はまだ断られる（1 件目だけ尋ねて、残りは次へ回す）。
+    news::add_late_summaries(&news, &outlet, NOW + 599.0).await;
+    assert_eq!(asked(), 1);
+    news::add_late_summaries(&news, &outlet, NOW + 600.0).await;
+    assert_eq!(asked(), 2);
+    assert!(outlet.edits.lock().unwrap().is_empty());
+    // 次は 30 分後。取れたので、送った 3 件に付け足す。
+    seen.lock().unwrap().refuse_pages = false;
+    news::add_late_summaries(&news, &outlet, NOW + 1799.0).await;
+    assert_eq!(asked(), 2);
+    news::add_late_summaries(&news, &outlet, NOW + 1800.0).await;
+    let edits = outlet.edits.lock().unwrap().clone();
+    assert_eq!(edits.len(), 3, "{edits:?}");
+    for (i, id) in ["CBMiCCC333", "CBMiBBB222", "CBMiAAA111"].iter().enumerate() {
+        assert_eq!(edits[i]["channel"], sends[i]["channel"]);
+        assert_eq!(edits[i]["message"], json!(1000 + i));
+        assert_eq!(
+            summary_of(&edits[i]),
+            Some(format!("「{id}」の媒体の説明です。"))
+        );
+        // 概要のほかは、送ったときのまま。
+        assert_eq!(edits[i]["embed"]["title"], sends[i]["embed"]["title"]);
+        assert_eq!(edits[i]["embed"]["footer"], sends[i]["embed"]["footer"]);
+    }
+    // 付け足した記事は、もう尋ねない。
+    let before = asked();
+    news::add_late_summaries(&news, &outlet, NOW + 3600.0).await;
+    assert_eq!(asked(), before);
+    assert_eq!(outlet.edits.lock().unwrap().len(), 3);
+}
+
+/// 3 回取り直して全部断られたら、諦めること。
+#[tokio::test(flavor = "multi_thread")]
+async fn late_summaries_give_up_after_an_hour() {
+    let (base, seen) = start_fake().await;
+    seen.lock().unwrap().refuse_pages = true;
+    let fakes = Fakes::Inside {
+        base,
+        seen: Arc::clone(&seen),
+    };
+    let news = news_for(&fakes, news::FETCH_TIMEOUT, None);
+    let outlet = recorder(&one_feed("feed:basic"));
+    let snapshot = || Arc::new(outlet.state.lock().unwrap().clone());
+    news::run_news_feeds(&news, &outlet, snapshot, |_| true, NOW).await;
+    // 送ったときに 1 回、10 分後・30 分後・1 時間後に 1 回ずつ。そのあとは尋ねない。
+    for (after, want) in [(600.0, 2), (1800.0, 3), (3600.0, 4), (7200.0, 4)] {
+        news::add_late_summaries(&news, &outlet, NOW + after).await;
+        assert_eq!(seen.lock().unwrap().google.len(), want, "{after} 秒後");
+    }
+    assert!(outlet.edits.lock().unwrap().is_empty());
+}
+
+/// 送れなかった記事は待たないこと（付け足す先が無い）。消されたメッセージの記事は、1 回で諦めること。
+#[tokio::test(flavor = "multi_thread")]
+async fn messages_that_are_not_there_are_not_edited_again() {
+    for (send_fails, edits) in [(true, 0), (false, 3)] {
+        let (base, seen) = start_fake().await;
+        seen.lock().unwrap().refuse_pages = true;
+        let fakes = Fakes::Inside {
+            base,
+            seen: Arc::clone(&seen),
+        };
+        let news = news_for(&fakes, news::FETCH_TIMEOUT, None);
+        let mut case = one_feed("feed:basic");
+        if send_fails {
+            case["send_fails"] = json!([10]);
+        }
+        let mut outlet = recorder(&case);
+        outlet.edit_fails = true;
+        let snapshot = || Arc::new(outlet.state.lock().unwrap().clone());
+        news::run_news_feeds(&news, &outlet, snapshot, |_| true, NOW).await;
+        seen.lock().unwrap().refuse_pages = false;
+        for after in [600.0, 1800.0, 3600.0] {
+            news::add_late_summaries(&news, &outlet, NOW + after).await;
+        }
+        assert_eq!(
+            outlet.edits.lock().unwrap().len(),
+            edits,
+            "send_fails={send_fails}"
+        );
+    }
+}
+
 /// 信用できる媒体の一覧に無い配信元の記事は、送らず「送った」にも入れないこと（一覧を足せば、次の番から送る）。
 #[tokio::test(flavor = "multi_thread")]
 async fn untrusted_sources_are_not_sent() {
@@ -713,6 +845,9 @@ async fn untrusted_sources_are_not_sent() {
         !google.iter().any(|r| r.contains("/article/")),
         "{google:?}"
     );
+    // 429 のほかのわけで概要が無い記事は、あとから取り直さない。
+    news::add_late_summaries(&news, &outlet, NOW + 3600.0).await;
+    assert_eq!(fakes.log().await.2.len(), google.len());
 }
 
 /// RSS はブラウザの名前で取りに行く（ボットと名乗ると Google News が厳しく数える）。

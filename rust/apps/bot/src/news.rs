@@ -10,6 +10,10 @@
 //!
 //! 送れなかった記事は「送った」に入れないので、次の巡回でまた送ろうとする（Python と同じ）。
 //!
+//! 概要を尋ねる先（Google）に回数の制限（429）で断られた記事は、概要なしで先に送り、10 分後・30 分後・1 時間後に
+//! 取り直して、取れたら送ったメッセージを編集して付け足す（[`add_late_summaries`]。2026-12-22 に本人が決めた）。待っている
+//! 記事はメモリの上だけで、Bot を起こし直すと消える（その記事は概要なしのまま）。
+//!
 //! # Python と揃えてあるもの
 //!
 //! - 行き先: `quote()` で作った URL を aiohttp が送り直す形まで同じ（`' ` だけ `%27` のまま送る。意味は同じ）
@@ -30,7 +34,7 @@
 //!   書いた説明をそのまま載せる（本人が決めた。Groq の 1 日の上限も使わない）。取れなければ概要なしで送る
 
 use std::future::Future;
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
 use chrono::{
@@ -41,8 +45,8 @@ use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use regex::Regex;
 use serde_json::{Value, json};
 use serenity::all::{
-    Cache, ChannelId, CreateEmbed, CreateEmbedAuthor, CreateEmbedFooter, CreateMessage, GuildId,
-    Http,
+    Cache, ChannelId, CreateEmbed, CreateEmbedAuthor, CreateEmbedFooter, CreateMessage,
+    EditMessage, GuildId, Http, MessageId,
 };
 use sycs_core::env::Env;
 use sycs_core::settings::{Settings, SettingsCache};
@@ -50,7 +54,7 @@ use sycs_core::url_safety;
 use tracing::{error, info, warn};
 
 use crate::groq::{python_float, python_is_space};
-use crate::news_source::{self, ArticleSource, SourceConfig, TrustedDomains};
+use crate::news_source::{self, ArticleSource, Miss, SourceConfig, TrustedDomains};
 use crate::{email_date, html_unescape, log_channel};
 
 /// 巡回の間隔（1 分。分の変わり目に合わせて回す。[`sleep_until_next_tick`]）。
@@ -63,6 +67,8 @@ pub const INTERVAL: Duration = Duration::from_secs(60);
 pub const THROTTLED_BACKOFF: Duration = Duration::from_secs(300);
 /// 区切りを数える時刻帯（日本時間。夏時間は無い）。60 分なら毎時 0 分、120 分なら 0・2・4…時の 0 分、1440 分なら 0 時。
 pub const SLOT_UTC_OFFSET_SECONDS: f64 = 9.0 * 3600.0;
+/// 概要を取り直す時刻（記事を送ってからの秒数。10 分後・30 分後・1 時間後）。全部断られたら諦める。
+pub const LATE_SUMMARY_AFTER_SECONDS: [f64; 3] = [600.0, 1800.0, 3600.0];
 /// 1 回の巡回で 1 フィードから送る記事の上限。
 pub const MAX_PER_RUN: usize = 5;
 /// 覚えておく「送った記事」の数（Python の `NEWS_SEEN_HASHES_KEEP`）。
@@ -712,6 +718,26 @@ pub fn apply_feed_state(
     }
 }
 
+/// 概要を待っている記事（概要なしで先に送ったもの）。
+struct Late {
+    channel_id: u64,
+    message_id: u64,
+    article: Article,
+    /// 送った時刻（UNIX 秒）。
+    sent_at: f64,
+    /// 取り直した回数。
+    tries: usize,
+}
+
+impl Late {
+    /// 次に取り直す時刻（もう取り直さないなら `None`）。
+    fn next_at(&self) -> Option<f64> {
+        LATE_SUMMARY_AFTER_SECONDS
+            .get(self.tries)
+            .map(|after| self.sent_at + after)
+    }
+}
+
 /// ニュースを取って要約する口。1 つを使い回す（要約を覚えておくため）。
 pub struct News {
     config: NewsConfig,
@@ -720,6 +746,8 @@ pub struct News {
     direct: Option<reqwest::Client>,
     /// 記事の概要（媒体が書いた説明）を取る口。
     source: ArticleSource,
+    /// 概要を待っている記事。
+    late: Mutex<Vec<Late>>,
 }
 
 impl News {
@@ -759,7 +787,22 @@ impl News {
             http,
             direct,
             source,
+            late: Mutex::default(),
         }
+    }
+
+    fn late(&self) -> std::sync::MutexGuard<'_, Vec<Late>> {
+        self.late.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// 取り直す時刻が来た記事を、待っている一覧から取り出す。
+    fn take_due(&self, now: f64) -> Vec<Late> {
+        let mut late = self.late();
+        let (due, rest) = std::mem::take(&mut *late)
+            .into_iter()
+            .partition(|l| l.next_at().is_none_or(|at| now >= at));
+        *late = rest;
+        due
     }
 
     /// 時刻帯の書いていない日付の読み方。
@@ -869,25 +912,39 @@ impl News {
         Fetched::Articles(articles)
     }
 
-    /// 記事ごとの概要（媒体が自分で書いた説明を整えたもの。取れなければ空）。並びは `articles` と同じ。
+    /// 記事ごとの概要（媒体が自分で書いた説明を整えたもの。見出しと同じだけなら空。取れなければ、そのわけ）。並びは
+    /// `articles` と同じ。
     ///
     /// Google News の転送用の URL を元の記事に直し、記事のページの `og:description` などを読む
-    /// （[`ArticleSource::materials`]。何件かまとめて Google に尋ね、取れた材料は 6 時間覚える）。
-    pub async fn summaries(&self, articles: &[&Article]) -> Vec<String> {
+    /// （[`ArticleSource::lookup`]。何件かまとめて Google に尋ね、取れた材料は 6 時間覚える）。
+    pub async fn summaries(&self, articles: &[&Article]) -> Vec<Result<String, Miss>> {
+        if articles.is_empty() {
+            return Vec::new();
+        }
         let links: Vec<&str> = articles.iter().map(|a| a.link.as_str()).collect();
-        self.source
-            .materials(&links)
+        let summaries: Vec<Result<String, Miss>> = self
+            .source
+            .lookup(&links)
             .await
             .into_iter()
             .zip(articles)
             .map(|(material, article)| {
-                material.map_or_else(String::new, |m| {
+                material.map(|m| {
                     let summary =
                         news_source::summary_from(&article.title, &article.desc, &m.description);
                     normalize_summary(&summary, SUMMARY_MAX_CHARS)
                 })
             })
-            .collect()
+            .collect();
+        let count = |f: fn(&Result<String, Miss>) -> bool| summaries.iter().filter(|s| f(s)).count();
+        info!(
+            "記事の概要を尋ねました 記事={} 取れた={} 429={} 取れない={}",
+            summaries.len(),
+            count(|s| s.as_ref().is_ok_and(|text| !text.is_empty())),
+            count(|s| *s == Err(Miss::Throttled)),
+            count(|s| *s == Err(Miss::Unavailable) || s.as_ref().is_ok_and(String::is_empty)),
+        );
+        summaries
     }
 }
 
@@ -895,10 +952,17 @@ impl News {
 pub trait Outlet: Sync {
     /// そのギルドのテキストチャンネル（お知らせを含む）か。ギルドやチャンネルが見えなければ偽。
     fn is_text_channel(&self, guild_id: u64, channel_id: u64) -> bool;
-    /// Embed を送る。
+    /// Embed を送る。送ったメッセージの ID を返す。
     fn send(
         &self,
         channel_id: u64,
+        embed: CreateEmbed,
+    ) -> impl Future<Output = Result<u64, String>> + Send;
+    /// 送ったメッセージの Embed を差し替える。
+    fn edit(
+        &self,
+        channel_id: u64,
+        message_id: u64,
         embed: CreateEmbed,
     ) -> impl Future<Output = Result<(), String>> + Send;
     /// 巡回の結果（時刻と、送った記事の印）を設定へ書く。
@@ -997,12 +1061,24 @@ where
             let to_send = articles_to_send(&trusted, &seen);
             let summaries = news.summaries(&to_send).await;
             for (article, summary) in to_send.into_iter().zip(summaries) {
-                let sent = match article_embed(article, &summary, news.naive_zone()) {
+                let text = summary.as_deref().unwrap_or("");
+                let sent = match article_embed(article, text, news.naive_zone()) {
                     Ok(embed) => outlet.send(feed.channel_id, embed).await,
                     Err(e) => Err(e),
                 };
                 match sent {
-                    Ok(()) => seen.push(json!(url_hash(&article.link))),
+                    Ok(message_id) => {
+                        seen.push(json!(url_hash(&article.link)));
+                        if summary == Err(Miss::Throttled) {
+                            news.late().push(Late {
+                                channel_id: feed.channel_id,
+                                message_id,
+                                article: article.clone(),
+                                sent_at: now,
+                                tries: 0,
+                            });
+                        }
+                    }
                     Err(e) => {
                         warn!(
                             "記事を送れませんでした（この記事は次の番で送り直します） feed={feed_id}: {e}"
@@ -1014,6 +1090,57 @@ where
         }
     }
     Round::Done
+}
+
+/// 概要を待っている記事のうち、取り直す時刻（[`LATE_SUMMARY_AFTER_SECONDS`]）が来たものを取り直し、取れたら
+/// 送ったメッセージを編集して付け足す。
+///
+/// また 429 なら次の時刻まで待つ。ほかのわけで取れない記事と、編集できない（メッセージが消されたなど）記事は、そこで
+/// 諦める。`now` は [`run_news_feeds`] と同じ巡回の時刻（UNIX 秒）。
+pub async fn add_late_summaries<O: Outlet>(news: &News, outlet: &O, now: f64) {
+    let due = news.take_due(now);
+    if due.is_empty() {
+        return;
+    }
+    let articles: Vec<&Article> = due.iter().map(|l| &l.article).collect();
+    let summaries = news.summaries(&articles).await;
+    let (mut added, mut waiting, mut gave_up) = (0, 0, 0);
+    for (mut late, summary) in due.into_iter().zip(summaries) {
+        let summary = match summary {
+            Ok(summary) if !summary.is_empty() => summary,
+            Err(Miss::Throttled) => {
+                late.tries += 1;
+                if late.next_at().is_some() {
+                    waiting += 1;
+                    news.late().push(late);
+                } else {
+                    gave_up += 1;
+                }
+                continue;
+            }
+            Ok(_) | Err(Miss::Unavailable) => {
+                gave_up += 1;
+                continue;
+            }
+        };
+        let edited = match article_embed(&late.article, &summary, news.naive_zone()) {
+            Ok(embed) => outlet.edit(late.channel_id, late.message_id, embed).await,
+            Err(e) => Err(e),
+        };
+        match edited {
+            Ok(()) => added += 1,
+            Err(e) => {
+                gave_up += 1;
+                info!(
+                    "送った記事に概要を付け足せませんでした（そのままにします） channel={} message={}: {e}",
+                    late.channel_id, late.message_id
+                );
+            }
+        }
+    }
+    info!(
+        "あとから概要を付け足しました 付けた={added} また待つ={waiting} 概要なしのまま={gave_up}"
+    );
 }
 
 /// 本物の Discord と設定への出口。
@@ -1034,9 +1161,26 @@ impl Outlet for DiscordOutlet<'_> {
                 .is_some()
     }
 
-    async fn send(&self, channel_id: u64, embed: CreateEmbed) -> Result<(), String> {
+    async fn send(&self, channel_id: u64, embed: CreateEmbed) -> Result<u64, String> {
         ChannelId::new(channel_id)
             .send_message(self.http, CreateMessage::new().embed(embed))
+            .await
+            .map(|message| message.id.get())
+            .map_err(|e| e.to_string())
+    }
+
+    async fn edit(
+        &self,
+        channel_id: u64,
+        message_id: u64,
+        embed: CreateEmbed,
+    ) -> Result<(), String> {
+        ChannelId::new(channel_id)
+            .edit_message(
+                self.http,
+                MessageId::new(message_id),
+                EditMessage::new().embed(embed),
+            )
             .await
             .map(|_| ())
             .map_err(|e| e.to_string())
