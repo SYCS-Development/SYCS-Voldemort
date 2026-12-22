@@ -308,6 +308,43 @@ pub fn daily_volatility(prices: &[f64], window: i64) -> Result<f64, Crash> {
     pstdev(&returns)
 }
 
+/// 中心を傾ける 3 つの材料の組（寄与なら 1 日あたりの割合、重みなら 0〜1）。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PerSignal {
+    /// 為替。
+    pub fx: f64,
+    /// ニュース。
+    pub news: f64,
+    /// AI の判定。
+    pub llm: f64,
+}
+
+impl PerSignal {
+    /// 3 つとも同じ値。
+    pub const fn all(value: f64) -> Self {
+        Self {
+            fx: value,
+            news: value,
+            llm: value,
+        }
+    }
+
+    /// 合計。
+    pub fn sum(self) -> f64 {
+        self.fx + self.news + self.llm
+    }
+
+    /// 材料ごとに重みを掛ける（重みが 0 なら、符号の付かない 0）。
+    fn weighted(self, weights: Self) -> Self {
+        let scale = |value: f64, weight: f64| if weight == 0.0 { 0.0 } else { value * weight };
+        Self {
+            fx: scale(self.fx, weights.fx),
+            news: scale(self.news, weights.news),
+            llm: scale(self.llm, weights.llm),
+        }
+    }
+}
+
 /// `forecast_for_metal` の入力（Python のキーワード引数のまま。W3-6 が材料から組む）。
 #[derive(Clone, Copy, Debug)]
 pub struct MetalInputs<'a> {
@@ -343,6 +380,8 @@ pub struct MetalInputs<'a> {
     pub recent_coverage: Option<f64>,
     /// 傾きの実績（`improvement_pct`・`samples`・`baseline_mae_pct`・`model_mae_pct` の辞書。答えにもそのまま返す）。
     pub tilt_effect: Option<&'a Map<String, Value>>,
+    /// 実績から決めた材料の重み（[`super::learning`]。`None` ならそのまま使い、根拠にも重みを書かない。Python と同じ）。
+    pub weights: Option<PerSignal>,
 }
 
 /// 予測の 1 日（`_daily_path` の辞書）。
@@ -471,6 +510,8 @@ pub struct MetalForecast {
     pub drivers: Vec<String>,
     /// 根拠の内訳。
     pub driver_breakdown: Vec<DriverRow>,
+    /// 材料ごとの寄与（1 日あたりの割合。重みを掛ける前。答えには出さず、[`super::learning`] が残す）。
+    pub signals: PerSignal,
 }
 
 impl MetalForecast {
@@ -570,9 +611,10 @@ struct Fit {
     gaps: usize,
     fx_beta: f64,
     beta_samples: usize,
-    fx_component: f64,
-    news_component: f64,
-    llm_component: f64,
+    /// 材料ごとの寄与（重みを掛ける前）。
+    signals: PerSignal,
+    /// 重みを掛けたあとの寄与。
+    components: PerSignal,
     raw_tilt: f64,
     tilt: f64,
     interval: Interval,
@@ -686,10 +728,15 @@ fn fit(
         input.fx_returns_by_date,
         config,
     )?;
-    let fx_component = input.fx_daily_factor * fx_beta;
-    let news_component = input.news_score * NEWS_WEIGHT;
-    let llm_component = input.llm_score * input.llm_confidence * config.llm_weight;
-    let raw_tilt = fx_component + news_component + llm_component;
+    let signals = PerSignal {
+        fx: input.fx_daily_factor * fx_beta,
+        news: input.news_score * NEWS_WEIGHT,
+        llm: input.llm_score * input.llm_confidence * config.llm_weight,
+    };
+    let components = input
+        .weights
+        .map_or(signals, |weights| signals.weighted(weights));
+    let raw_tilt = components.sum();
     let tilt = clamp(raw_tilt, -config.tilt_max_per_day, config.tilt_max_per_day);
     let interval = horizon_interval(
         dated_series,
@@ -716,9 +763,8 @@ fn fit(
         gaps,
         fx_beta,
         beta_samples,
-        fx_component,
-        news_component,
-        llm_component,
+        signals,
+        components,
         raw_tilt,
         tilt,
         interval,
@@ -828,24 +874,33 @@ fn signal_rows(fit: &Fit, input: &MetalInputs<'_>) -> Vec<DriverRow> {
     let news = format_fixed(input.news_score, 3, true);
     let llm = format_fixed(input.llm_score, 3, true);
     let confidence = format_fixed(input.llm_confidence, 3, false);
+    let weight = |pick: fn(PerSignal) -> f64| {
+        input.weights.map_or_else(String::new, |weights| {
+            format!(" / 実績の重み {}", format_percent(pick(weights), 0))
+        })
+    };
     let rows = vec![
         DriverRow::new(
             text::FX_LABEL,
-            Some(py_round(fit.fx_component * 100.0, 3)),
+            Some(py_round(fit.components.fx * 100.0, 3)),
             "signal",
-            fx_detail,
+            format!("{fx_detail}{}", weight(|w| w.fx)),
         ),
         DriverRow::new(
             text::NEWS_LABEL,
-            Some(py_round(fit.news_component * 100.0, 3)),
+            Some(py_round(fit.components.news * 100.0, 3)),
             "signal",
-            format!("見出しスコア {news} / {}件", input.article_count),
+            format!(
+                "見出しスコア {news} / {}件{}",
+                input.article_count,
+                weight(|w| w.news)
+            ),
         ),
         DriverRow::new(
             text::LLM_LABEL,
-            Some(py_round(fit.llm_component * 100.0, 3)),
+            Some(py_round(fit.components.llm * 100.0, 3)),
             "signal",
-            format!("スコア {llm} / 確信度 {confidence}"),
+            format!("スコア {llm} / 確信度 {confidence}{}", weight(|w| w.llm)),
         ),
     ];
     // rows.sort(key=lambda row: abs(row["value_pct_per_day"]), reverse=True)（安定。同じ大きさは元の順）。
@@ -1036,6 +1091,7 @@ pub fn forecast_for_metal(
         drivers: drivers(&breakdown),
         daily: fit.daily,
         driver_breakdown: breakdown,
+        signals: fit.signals,
     }))
 }
 
@@ -1075,7 +1131,38 @@ mod tests {
             recent_mae_pct: None,
             recent_coverage: None,
             tilt_effect: None,
+            weights: None,
         }
+    }
+
+    /// 重みは材料ごとに掛かり、根拠に書かれること。残す寄与は、掛ける前のままであること。
+    #[test]
+    fn weights_scale_each_signal() {
+        let (items, fx) = (history(&[100.0, 101.0, 100.5]), ReturnsByDate::new());
+        let config = ForecastConfig::default();
+        let mut input = inputs(&items, &fx);
+        let plain = forecast_for_metal(&input, &config).unwrap().unwrap();
+        assert_eq!(plain.signals.llm, 0.2 * 0.5 * 0.008);
+        input.weights = Some(PerSignal {
+            fx: 0.0,
+            news: 0.0,
+            llm: 0.25,
+        });
+        let made = forecast_for_metal(&input, &config).unwrap().unwrap();
+        assert_eq!(made.signals, plain.signals);
+        assert_eq!(made.implied_daily_return_pct, 0.02);
+        let detail = |label: &str| {
+            let row = made.driver_breakdown.iter().find(|row| row.label == label);
+            row.unwrap().detail.clone()
+        };
+        assert_eq!(
+            detail(text::LLM_LABEL),
+            "スコア +0.200 / 確信度 0.500 / 実績の重み 25%"
+        );
+        assert!(detail(text::NEWS_LABEL).ends_with("5件 / 実績の重み 0%"));
+        input.weights = Some(PerSignal::all(0.0));
+        let flat = forecast_for_metal(&input, &config).unwrap().unwrap();
+        assert_eq!(flat.projected_price_per_gram, flat.start_price_per_gram);
     }
 
     /// 既定の係数は、環境変数が無いときの読み方と同じで、Python の 0.15 / 100 は 0.0015 と同じビット。

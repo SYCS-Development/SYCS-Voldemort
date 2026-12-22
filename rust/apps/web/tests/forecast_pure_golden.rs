@@ -381,6 +381,7 @@ impl OwnedInputs {
             recent_mae_pct: self.recent_mae_pct,
             recent_coverage: self.recent_coverage,
             tilt_effect: self.tilt_effect.as_ref(),
+            weights: None,
         }
     }
 }
