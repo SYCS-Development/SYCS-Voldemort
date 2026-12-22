@@ -2,8 +2,9 @@
 //!
 //! - 為替（[`fetch_usdjpy_signal`]）: Frankfurter（ECB）の USD/JPY の 45 日ぶん（**今日は UTC**。Python のまま）。
 //!   最新と 6 つ前（無ければ最初）の比が週の変化、日の係数＝週の変化÷5、日付つきの日次リターン
-//! - ニュース（[`fetch_news_signals`]）: 金属ごとの英語の検索語で Google News の RSS（3 本を同時に）。先頭 18 件の
-//!   題＋説明に決めた語（単語の境目つき）が出た数の差を `tanh(差 ÷ max(2, 件数×1.4))`。見出しは先頭 8 件
+//! - ニュース（[`fetch_news_signals`]）: 金属ごとの英語の検索語で Google News の RSS（3 本を同時に）。直近 7 日の記事
+//!   （[`NEWS_MAX_AGE_DAYS`]）の先頭 18 件の題＋説明に、決めた語（単語の境目つき）が出た数の差を
+//!   `tanh(差 ÷ max(2, 件数×1.4))`。見出しは先頭 8 件
 //! - AI の判定（[`fetch_llm_signal`]）と要約（[`fetch_forecast_summaries`]）: Groq に JSON で答えさせる（bucket は
 //!   `forecast`。[`JsonChat`]。本番は [`GroqChat`]）。プロンプトの文字は Python と 1 文字も違わない（基準
 //!   `forecast_signals` が比べる）。Workers AI の設定があれば、同じ材料で先にそちらへ尋ねる（[`super::workers_ai`]）
@@ -20,7 +21,7 @@ use std::pin::Pin;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use chrono::{Days, NaiveDate};
+use chrono::{DateTime, Days, NaiveDate, TimeDelta, Utc};
 use indexmap::IndexMap;
 use serde_json::Value;
 use sycs_core::env::Env;
@@ -53,6 +54,8 @@ pub const NEWS_SOURCE_NAME: &str = "Google News RSS";
 pub const FX_LOOKBACK_DAYS: u64 = 45;
 /// 1 つの検索で読む記事の数（`_fetch_news_for_query` の `limit`）。
 pub const NEWS_LIMIT: usize = 18;
+/// 何日前までの記事を読むか（検索語の `when:7d` と同じ。予測する 7 日と長さをそろえる）。
+pub const NEWS_MAX_AGE_DAYS: i64 = 7;
 /// 要約の揺らぎ。
 pub const SUMMARY_TEMPERATURE: f64 = 0.3;
 /// AI に渡す見出しの数。
@@ -60,20 +63,15 @@ pub const HEADLINE_SAMPLE: usize = 8;
 /// 予測レンジが「ほぼ横ばい」とみなす 7 日の変化率（%。`FORECAST_FLAT_THRESHOLD_PCT`）。
 pub const FORECAST_FLAT_THRESHOLD_PCT: f64 = 0.3;
 
-/// 金属ごとの検索語（`NEWS_QUERY_BY_METAL`。並びは Python の dict の順）。
+/// 金属ごとの検索語（並びは Python の dict の順）。
+///
+/// `when:7d` で直近 7 日に、`intitle:` で題にその金属が出る記事に絞る。`forecast` は、値段の一覧やカードの宣伝の
+/// ページを避けるため。Python の頃の検索語は語が多く日付の絞りも無かったので、何か月も前の記事が混ざっていた
+/// （2026-12-23 に測ると、30 日より前の記事が金 18 件中 6 件・銀 18 件中 9 件・プラチナ 5 件中 5 件）。
 pub const NEWS_QUERY_BY_METAL: [(&str, &str); 3] = [
-    (
-        "gold",
-        "gold price xau bullion federal reserve inflation usd jpy",
-    ),
-    (
-        "silver",
-        "silver price xag bullion industrial demand usd jpy",
-    ),
-    (
-        "platinum",
-        "platinum price xpt auto catalyst industrial demand usd jpy",
-    ),
+    ("gold", "intitle:gold price forecast when:7d"),
+    ("silver", "intitle:silver price forecast when:7d"),
+    ("platinum", "intitle:platinum price forecast when:7d"),
 ];
 
 /// 上がる向きの語（`POSITIVE_TOKENS`）。
@@ -748,11 +746,23 @@ fn find_text(node: roxmltree::Node<'_, '_>, name: &str) -> String {
     text
 }
 
+/// [`NEWS_MAX_AGE_DAYS`] 日以内の記事か（`pubDate` を見る）。検索語の `when:7d` が効かなくなっても、古い記事を材料に
+/// しないための確かめ。日付が無い・読めない記事は、検索の絞りに任せて残す。
+fn is_recent(item: roxmltree::Node<'_, '_>, now: DateTime<Utc>) -> bool {
+    DateTime::parse_from_rfc2822(find_text(item, "pubDate").trim())
+        .ok()
+        .is_none_or(|at| now.signed_duration_since(at) <= TimeDelta::days(NEWS_MAX_AGE_DAYS))
+}
+
 /// RSS の本文から（見出し, 感情）を作る（`_fetch_news_for_query` の後半）。読めない XML は `Err`（理由）。
 ///
 /// `root.findall("./channel/item")[:limit]`（根のすぐ下の channel の、すぐ下の item。channel が 2 つあれば両方を
-/// 並びの順に）。題が空の記事は数えない。
-pub fn read_news(body: &[u8], limit: usize) -> Result<(Vec<String>, f64), String> {
+/// 並びの順に）。古い記事（`is_recent`）は limit に入れず、題が空の記事は数えない。
+pub fn read_news(
+    body: &[u8],
+    limit: usize,
+    now: DateTime<Utc>,
+) -> Result<(Vec<String>, f64), String> {
     let text = decode_xml(body).ok_or_else(|| "読めない文字コード".to_string())?;
     let doc = roxmltree::Document::parse(&text).map_err(|e| e.to_string())?;
     let root = doc.root_element();
@@ -760,6 +770,7 @@ pub fn read_news(body: &[u8], limit: usize) -> Result<(Vec<String>, f64), String
         .children()
         .filter(|node| is_named(node, "channel"))
         .flat_map(|channel| channel.children().filter(|node| is_named(node, "item")))
+        .filter(|item| is_recent(*item, now))
         .take(limit);
     let mut titles = Vec::new();
     let mut raw_score = 0i64;
@@ -801,6 +812,7 @@ pub async fn fetch_news_for_query(
     http: &reqwest::Client,
     template: &str,
     query: &str,
+    now: DateTime<Utc>,
 ) -> (Vec<String>, f64) {
     let url = template.replace("{query}", &quote_plus(query));
     let body = match fetch(http, &url).await {
@@ -818,7 +830,7 @@ pub async fn fetch_news_for_query(
             return (Vec::new(), 0.0);
         }
     };
-    match read_news(&body, NEWS_LIMIT) {
+    match read_news(&body, NEWS_LIMIT, now) {
         Ok(found) => found,
         Err(reason) => {
             let head = String::from_utf8_lossy(&body[..body.len().min(300)]).into_owned();
@@ -831,12 +843,16 @@ pub async fn fetch_news_for_query(
 }
 
 /// `fetch_news_signals(session)`（3 つの金属を同時に取る。1 つの失敗はほかに響かない）。
-pub async fn fetch_news_signals(http: &reqwest::Client, template: &str) -> NewsSignal {
+pub async fn fetch_news_signals(
+    http: &reqwest::Client,
+    template: &str,
+    now: DateTime<Utc>,
+) -> NewsSignal {
     let [gold, silver, platinum] = NEWS_QUERY_BY_METAL;
     let (first, second, third) = tokio::join!(
-        fetch_news_for_query(http, template, gold.1),
-        fetch_news_for_query(http, template, silver.1),
-        fetch_news_for_query(http, template, platinum.1),
+        fetch_news_for_query(http, template, gold.1, now),
+        fetch_news_for_query(http, template, silver.1, now),
+        fetch_news_for_query(http, template, platinum.1, now),
     );
     let mut signal = NewsSignal::empty();
     for ((metal, _), (titles, score)) in NEWS_QUERY_BY_METAL.iter().zip([first, second, third]) {
@@ -1394,13 +1410,36 @@ mod tests {
             "<item><title>Silver falls<b>x</b></title></item>",
             "</channel></rss>"
         );
-        let (titles, score) = read_news(body.as_bytes(), 18).unwrap();
+        let now = DateTime::UNIX_EPOCH;
+        let (titles, score) = read_news(body.as_bytes(), 18, now).unwrap();
         assert_eq!(titles, ["Gold prices rise", "Silver falls"]);
         assert_eq!(score, (1.0_f64 / 2.8).tanh());
-        let (limited, _) = read_news(body.as_bytes(), 1).unwrap();
+        let (limited, _) = read_news(body.as_bytes(), 1, now).unwrap();
         assert_eq!(limited, ["Gold prices rise"]);
-        assert!(read_news(b"<rss><channel>", 18).is_err());
-        assert_eq!(read_news(b"<rss/>", 18).unwrap(), (Vec::new(), 0.0));
+        assert!(read_news(b"<rss><channel>", 18, now).is_err());
+        assert_eq!(read_news(b"<rss/>", 18, now).unwrap(), (Vec::new(), 0.0));
+    }
+
+    /// 7 日より前の記事は、読む件数にも点数にも入れないこと（ちょうど 7 日と、日付が読めない記事は残す）。
+    #[test]
+    fn old_articles_are_left_out() {
+        let item = |title: &str, date: &str| {
+            format!("<item><title>{title}</title><pubDate>{date}</pubDate></item>")
+        };
+        let body = format!(
+            "<rss><channel>{}{}{}{}{}</channel></rss>",
+            item("Gold falls to $1,900", "Thu, 30 Nov 2017 08:00:00 GMT"),
+            item("Gold drops", "Tue, 15 Dec 2026 14:59:59 GMT"),
+            item("Gold rises", "Tue, 15 Dec 2026 15:00:00 GMT"),
+            item("Gold gains", "Tue, 22 Dec 2026 14:00:00 GMT"),
+            item("Gold outlook", "yesterday"),
+        );
+        let now = "2026-12-22T15:00:00Z".parse().unwrap();
+        let (titles, score) = read_news(body.as_bytes(), 18, now).unwrap();
+        assert_eq!(titles, ["Gold rises", "Gold gains", "Gold outlook"]);
+        assert_eq!(score, (2.0_f64 / (3.0 * 1.4)).tanh());
+        let (limited, _) = read_news(body.as_bytes(), 1, now).unwrap();
+        assert_eq!(limited, ["Gold rises"]);
     }
 
     /// quote_plus と、検索の URL。
@@ -1408,7 +1447,14 @@ mod tests {
     fn queries_are_quoted_like_quote_plus() {
         assert_eq!(quote_plus("gold price/xau é~"), "gold+price%2Fxau+%C3%A9~");
         let url = GOOGLE_NEWS_RSS_URL.replace("{query}", &quote_plus(NEWS_QUERY_BY_METAL[0].1));
-        assert!(url.starts_with("https://news.google.com/rss/search?q=gold+price+xau+bullion"));
+        assert!(url.starts_with(
+            "https://news.google.com/rss/search?q=intitle%3Agold+price+forecast+when%3A7d&"
+        ));
+        let window = format!(" when:{NEWS_MAX_AGE_DAYS}d");
+        for (metal, query) in NEWS_QUERY_BY_METAL {
+            assert!(query.starts_with(&format!("intitle:{metal} ")), "{query}");
+            assert!(query.ends_with(&window), "{query}");
+        }
     }
 
     /// AI の答えの読み方: 範囲外は丸め、無い金属は 0、-0.0 は 0.0、理由は 140 字。
