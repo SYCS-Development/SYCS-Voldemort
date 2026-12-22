@@ -104,6 +104,8 @@ pub struct BotConfig {
     pub moderation_cache_ttl: f64,
     /// 投稿の判定に使うモデル（`MODERATION_MODEL`、既定 `openai/gpt-oss-20b`）。
     pub moderation_model: String,
+    /// 上限に当たったときに判定を尋ね直すモデル（`MODERATION_FALLBACK_MODEL`、既定 `qwen/qwen3.8-27b`）。
+    pub moderation_fallback_model: String,
     /// AI の会話に使うモデル（`CHAT_MODEL`、既定 `openai/gpt-oss-120b`）。
     pub chat_model: String,
     /// メッセージと VC の検査の秒・回数・日数（タイムアウトの長さ・スパムと VC の荒らしの数え方・新しい
@@ -189,6 +191,10 @@ impl BotConfig {
             moderation_cache_ttl: env.int("MODERATION_CACHE_TTL_SECONDS", 300, Some(10), None)
                 as f64,
             moderation_model: env.string(crate::moderation::MODEL_ENV, crate::moderation::MODEL),
+            moderation_fallback_model: env.string(
+                crate::moderation::FALLBACK_MODEL_ENV,
+                crate::moderation::FALLBACK_MODEL,
+            ),
             chat_model: env.string(crate::chat::MODEL_ENV, crate::chat::MODEL),
             security: SecurityConfig::from_env(env),
             metal: MetalConfig::from_env(env),
@@ -314,9 +320,11 @@ mod tests {
             (c.moderation_model.as_str(), c.chat_model.as_str()),
             ("openai/gpt-oss-20b", "openai/gpt-oss-120b")
         );
+        assert_eq!(c.moderation_fallback_model, "qwen/qwen3.8-27b");
         let models = BotConfig::from_env(&env(&[
             ("DISCORD_BOT_TOKEN", "t"),
             ("MODERATION_MODEL", "m/a"),
+            ("MODERATION_FALLBACK_MODEL", "m/c"),
             ("CHAT_MODEL", " m/b "),
         ]))
         .unwrap();
@@ -324,6 +332,7 @@ mod tests {
             (models.moderation_model.as_str(), models.chat_model.as_str()),
             ("m/a", "m/b")
         );
+        assert_eq!(models.moderation_fallback_model, "m/c");
         assert_eq!(c.security, crate::security::SecurityConfig::default());
         assert_eq!(c.vt.api_key, None);
         assert_eq!(c.groq.api_key, None);

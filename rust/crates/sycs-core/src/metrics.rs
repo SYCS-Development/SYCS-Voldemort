@@ -190,6 +190,11 @@ impl Reporter {
         self
     }
 
+    /// アプリの名前（カウンタのラベル `app` に使う）。
+    pub fn app(&self) -> &str {
+        &self.app
+    }
+
     /// 心拍を書く鍵（`hb:<アプリ>:<台>`）。
     pub fn heartbeat_key(&self) -> String {
         heartbeat_key(&self.app, &self.instance)

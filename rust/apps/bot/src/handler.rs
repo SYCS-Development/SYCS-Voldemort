@@ -87,6 +87,8 @@ pub struct AppState {
     pub metal: MetalPrices,
     /// 合成の API（Style-Bert-VITS2。モデルの一覧・合成）。
     pub tts: crate::tts::TtsApi,
+    /// Groq を呼ぶ口（投稿の判定と AI の会話が同じものを使う。ここでは 1 日の残りを `/metrics` に出すために持つ）。
+    pub groq: Arc<Groq>,
     /// songbird の管理役（Discord のクライアントにも登録する）。
     pub songbird: Arc<songbird::Songbird>,
     /// VC への接続と再生（songbird）。
@@ -119,10 +121,11 @@ impl AppState {
         let vt = Arc::new(VirusTotal::new(config.vt.clone()));
         // Groq は用途ごとの枠を共有するので、プロセスに 1 つだけ作って配る（投稿の判定・ニュースの要約・
         // AI の会話）。
-        let groq = Arc::new(Groq::new(config.groq.clone()));
+        let groq = Arc::new(Groq::new(config.groq.clone()).with_reporter(Arc::clone(&reporter)));
         let moderation = Arc::new(
             Moderation::new(Arc::clone(&groq), config.moderation_cache_ttl)
-                .with_model(config.moderation_model.clone()),
+                .with_model(config.moderation_model.clone())
+                .with_fallback_model(config.moderation_fallback_model.clone()),
         );
         let chats = Chats::new(Arc::clone(&groq)).with_model(config.chat_model.clone());
         // ニュースは Groq を使わない（記事の媒体が書いた説明を概要として載せる。2026-12-21 から）。
@@ -169,6 +172,7 @@ impl AppState {
             quake_screens: commands::quake::Screens::default(),
             metal,
             tts,
+            groq,
             songbird,
             voice_out,
             speaker,
@@ -1594,6 +1598,23 @@ pub fn gauges(
     gauges
 }
 
+/// Groq の 1 日の回数の残り（使うモデルごと。まだ答えをもらっていないモデルは出さない）。
+///
+/// 残りは最後の応答で聞いた数に、そのあと戻ったはずの分を足したもの（[`Groq::remaining_requests`]）。
+fn groq_gauges(groq: &Groq, config: &BotConfig) -> Vec<(&'static str, f64)> {
+    [
+        ("bot_groq_remaining_chat", &config.chat_model),
+        ("bot_groq_remaining_moderation", &config.moderation_model),
+        (
+            "bot_groq_remaining_moderation_fallback",
+            &config.moderation_fallback_model,
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(name, model)| Some((name, groq.remaining_requests(model)?)))
+    .collect()
+}
+
 /// 心拍と数値を送り続ける。**Bot の死活そのもの**（止まると sycs_up が 0 になる）。
 async fn report_metrics_forever(state: Arc<AppState>, cache: Arc<Cache>) {
     loop {
@@ -1615,10 +1636,9 @@ async fn report_metrics_forever(state: Arc<AppState>, cache: Arc<Cache>) {
         // 読み上げで VC につながっている（つなぎにいっている途中も含む）数。Python の `len(bot.voice_clients)`。
         // 2026-11-28 に Rust の Bot へ替えてから B13 までは 0 を決め打ちで出していた。
         let voice_clients = state.voice_out.voice_clients().await;
-        state
-            .reporter
-            .report_once(&gauges(guild_ids.len(), members, voice_clients, latency))
-            .await;
+        let mut numbers = gauges(guild_ids.len(), members, voice_clients, latency);
+        numbers.extend(groq_gauges(&state.groq, &state.config));
+        state.reporter.report_once(&numbers).await;
         tokio::time::sleep(state.config.metrics_interval).await;
     }
 }

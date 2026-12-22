@@ -525,3 +525,89 @@ async fn scans_run_four_at_a_time_and_keep_their_order() {
         );
     }
 }
+
+/// Groq に尋ねるかを決める材料（リンクと添付の数・文字の偽装・新規・新しいアカウント）が、投稿のとおりに判定へ渡ること。
+/// 渡し忘れると、尋ねるはずの投稿が黙って尋ねられなくなる（決め方は `moderation::worth_asking`）。
+#[tokio::test]
+async fn the_reasons_to_ask_reach_the_judge() {
+    let seen: Arc<Mutex<Vec<AssessRequest>>> = Arc::default();
+    let log = Arc::clone(&seen);
+    let assess: Assess = Arc::new(move |r: AssessRequest| {
+        log.lock().unwrap().push(r);
+        Box::pin(async { Verdict::NotAsked })
+    });
+    let scan: Scan = Arc::new(|_| {
+        Box::pin(async {
+            VtResult {
+                status: "ok".into(),
+                kind: "url".into(),
+                malicious: 0,
+                suspicious: 0,
+                reason: None,
+            }
+        })
+    });
+    let judges = Judges {
+        scan,
+        assess,
+        scan_concurrency: message_security::DEFAULT_SCAN_CONCURRENCY,
+    };
+    let settings = json!({});
+    let config = SecurityConfig::default();
+    // (投稿, リンク, 添付, 文字の偽装, 参加したばかり)
+    let cases = [
+        (json!({"content": "こんにちは"}), 0, 0, false, false),
+        (
+            json!({"content": "https://a.example discord.gg/abc"}),
+            2,
+            0,
+            false,
+            false,
+        ),
+        (
+            json!({"content": "", "attachments": ["https://cdn.example/a.png"]}),
+            0,
+            1,
+            false,
+            false,
+        ),
+        (json!({"content": "exe.\u{202E}gnp"}), 0, 0, true, false),
+        (
+            json!({"content": "はじめまして", "joined_days_ago": 1}),
+            0,
+            0,
+            false,
+            true,
+        ),
+    ];
+    for (case, links, files, trick, new) in cases {
+        let (spam, raid) = (SpamDetector::default(), RaidDetector::default());
+        let cx = Context {
+            settings: Some(&settings),
+            config: &config,
+            spam: &spam,
+            raid: &raid,
+            judges: &judges,
+            clock,
+        };
+        let calls: Calls = Arc::default();
+        let fx = Fake::new(&case, &calls);
+        message_security::check_message(&fx, &cx, &post(&case)).await;
+        let asked = seen.lock().unwrap().pop().unwrap();
+        assert_eq!(
+            (
+                asked.links,
+                asked.attachments,
+                asked.unicode_trick,
+                asked.is_new_member
+            ),
+            (links, files, trick, new),
+            "{case}"
+        );
+        // 尋ねていない投稿は、注意の材料にも措置の理由にもしない。
+        let calls = calls.lock().unwrap();
+        let report = calls.iter().rev().find(|c| c[0] == "log").unwrap();
+        assert_eq!(report[3][1], json!(["GPT判定", "NOT_ASKED"]), "{case}");
+        assert!(!calls.iter().any(|c| c[0] == "delete"), "{case}");
+    }
+}

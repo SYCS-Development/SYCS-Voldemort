@@ -1223,11 +1223,13 @@ pub fn vt_icon(malicious: i64, suspicious: i64, status: Option<&str>) -> &'stati
     }
 }
 
-/// GPT の判定の印。判定できなかった（UNKNOWN）は安全ではなく注意。Python の `gpt_icon`。
+/// GPT の判定の印。判定できなかった（UNKNOWN）は安全ではなく注意。尋ねていない（NOT_ASKED）は、安全とも書かない。
+/// Python の `gpt_icon`。
 pub fn gpt_icon(result: &str) -> &'static str {
     match result {
         "DANGEROUS" => ALERT_ICON,
         "SUSPICIOUS" | "UNKNOWN" => WARN_ICON,
+        "NOT_ASKED" => "[INFO]",
         _ => SAFE_ICON,
     }
 }
@@ -2070,6 +2072,7 @@ b"
         assert_eq!(gpt_icon("UNKNOWN"), WARN_ICON);
         assert_eq!(gpt_icon("DANGEROUS"), ALERT_ICON);
         assert_eq!(gpt_icon("SAFE"), SAFE_ICON);
+        assert_eq!(gpt_icon("NOT_ASKED"), "[INFO]");
         assert_eq!(reason_icon("GPT:DANGEROUS"), "[GPT]");
         assert_eq!(reason_icon("VT_SUSPICIOUS"), "[VT]");
         assert_eq!(reason_icon("NEW_ACCOUNT"), "[ACCOUNT]");
