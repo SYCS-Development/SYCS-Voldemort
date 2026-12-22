@@ -58,12 +58,7 @@ fn completion(content: Value) -> Vec<u8> {
         ("x-ratelimit-limit-requests", "100"),
         ("x-ratelimit-remaining-requests", "41"),
     ];
-    http(
-        200,
-        "application/json",
-        &quota,
-        body.to_string().as_bytes(),
-    )
+    http(200, "application/json", &quota, body.to_string().as_bytes())
 }
 
 fn error(status: u16, headers: &[(&str, &str)]) -> Vec<u8> {
