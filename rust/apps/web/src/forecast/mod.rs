@@ -37,8 +37,8 @@ pub mod value;
 pub mod workers_ai;
 
 pub use models::{
-    DailyPoint, DriverRow, ForecastConfig, MODEL_VARIANT, MetalForecast, MetalInputs,
-    PerSignal, ReturnsByDate, daily_trend, daily_volatility, extract_prices, forecast_for_metal,
+    DailyPoint, DriverRow, ForecastConfig, MODEL_VARIANT, MetalForecast, MetalInputs, PerSignal,
+    ReturnsByDate, daily_trend, daily_volatility, extract_prices, forecast_for_metal,
 };
 pub use series::IntervalMethod;
 pub use value::PyValue;
