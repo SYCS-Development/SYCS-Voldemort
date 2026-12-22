@@ -936,7 +936,8 @@ impl News {
                 })
             })
             .collect();
-        let count = |f: fn(&Result<String, Miss>) -> bool| summaries.iter().filter(|s| f(s)).count();
+        let count =
+            |f: fn(&Result<String, Miss>) -> bool| summaries.iter().filter(|s| f(s)).count();
         info!(
             "記事の概要を尋ねました 記事={} 取れた={} 429={} 取れない={}",
             summaries.len(),

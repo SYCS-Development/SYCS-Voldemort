@@ -747,7 +747,10 @@ async fn refused_summaries_are_added_later() {
     news::add_late_summaries(&news, &outlet, NOW + 1800.0).await;
     let edits = outlet.edits.lock().unwrap().clone();
     assert_eq!(edits.len(), 3, "{edits:?}");
-    for (i, id) in ["CBMiCCC333", "CBMiBBB222", "CBMiAAA111"].iter().enumerate() {
+    for (i, id) in ["CBMiCCC333", "CBMiBBB222", "CBMiAAA111"]
+        .iter()
+        .enumerate()
+    {
         assert_eq!(edits[i]["channel"], sends[i]["channel"]);
         assert_eq!(edits[i]["message"], json!(1000 + i));
         assert_eq!(

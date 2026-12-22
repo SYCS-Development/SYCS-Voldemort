@@ -638,7 +638,11 @@ impl ArticleSource {
     /// 記事のリンクごとに材料を取る（並びは `links` と同じ。取れないものは `None`）。わけまで要るなら
     /// [`ArticleSource::lookup`]。
     pub async fn materials(&self, links: &[&str]) -> Vec<Option<Material>> {
-        self.lookup(links).await.into_iter().map(Result::ok).collect()
+        self.lookup(links)
+            .await
+            .into_iter()
+            .map(Result::ok)
+            .collect()
     }
 
     /// 記事のリンクごとに材料を取る（並びは `links` と同じ。取れないものは、そのわけ）。元の記事の URL が信用できる
