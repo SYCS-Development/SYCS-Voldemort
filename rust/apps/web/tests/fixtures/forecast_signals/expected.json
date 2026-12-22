@@ -464,7 +464,7 @@
    "name": "one_metal_fails_alone",
    "targets": [
     "/news/rss/search?q=intitle%3Agold+price+forecast+when%3A7d&hl=en-US&gl=US&ceid=US:en",
-    "/news/rss/search?q=intitle%3Aplatinum+price+forecast+when%3A7d&hl=en-US&gl=US&ceid=US:en",
+    "/news/rss/search?q=intitle%3Aplatinum+price+forecast+-intitle%3A%22stock+price%22+when%3A7d&hl=en-US&gl=US&ceid=US:en",
     "/news/rss/search?q=intitle%3Asilver+price+forecast+when%3A7d&hl=en-US&gl=US&ceid=US:en"
    ],
    "result": {
@@ -506,7 +506,7 @@
    "name": "nothing_found",
    "targets": [
     "/news/rss/search?q=intitle%3Agold+price+forecast+when%3A7d&hl=en-US&gl=US&ceid=US:en",
-    "/news/rss/search?q=intitle%3Aplatinum+price+forecast+when%3A7d&hl=en-US&gl=US&ceid=US:en",
+    "/news/rss/search?q=intitle%3Aplatinum+price+forecast+-intitle%3A%22stock+price%22+when%3A7d&hl=en-US&gl=US&ceid=US:en",
     "/news/rss/search?q=intitle%3Asilver+price+forecast+when%3A7d&hl=en-US&gl=US&ceid=US:en"
    ],
    "result": {
