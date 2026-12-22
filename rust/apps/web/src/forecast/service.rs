@@ -297,10 +297,10 @@ impl WeeklyForecasts {
         mae_by_metal: &IndexMap<String, f64>,
     ) -> Result<Gathered, JobError> {
         let signals = &self.settings.signals;
-        let today_utc = self.clock.now().date_naive();
+        let now = self.clock.now();
         let (fx, news) = tokio::join!(
-            fetch_usdjpy_signal(&self.http, &signals.fx_base_url, today_utc),
-            fetch_news_signals(&self.http, &signals.news_url_template),
+            fetch_usdjpy_signal(&self.http, &signals.fx_base_url, now.date_naive()),
+            fetch_news_signals(&self.http, &signals.news_url_template, now),
         );
         let fx = fx?;
         let first = match &self.workers_ai {

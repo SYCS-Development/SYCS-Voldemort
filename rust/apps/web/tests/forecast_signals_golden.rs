@@ -6,12 +6,14 @@
 //! （`forecast_support::FakeRemote`）に向けて取り、Groq は呼び出しを控える偽物（[`FakeChat`]）が答える。比べるのは、
 //! 答え（Python の `json.dumps` と同じ書き方の文字。鍵の並び・小数の repr まで）、偽物に届いた要求のパスと問い合わせ、
 //! Groq への呼び出し（秒数・モデル・プロンプトの文字そのもの・temperature・枠・推論の深さ）。
+//!
+//! ニュースの検索語は 2026-12-23 に Python の頃から変えたので、基準の要求の検索語は手で直してある。
 
 mod forecast_support;
 
 use std::sync::Mutex;
 
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Utc};
 use indexmap::IndexMap;
 use serde_json::{Value, json};
 use sycs_core::python_repr::repr_float;
@@ -179,12 +181,11 @@ fn pairs<'a>(cases: &'a Value, expected: &'a Value, section: &str) -> Vec<(&'a V
     cases.iter().zip(results).collect()
 }
 
-/// UTC の今日（例の文書の now）。
-fn today_utc(cases: &Value) -> NaiveDate {
+/// UTC の今（例の文書の now）。
+fn now_utc(cases: &Value) -> DateTime<Utc> {
     DateTime::parse_from_rfc3339(cases["now"].as_str().unwrap())
         .unwrap()
         .with_timezone(&Utc)
-        .date_naive()
 }
 
 /// 偽物に届いた要求のパスと問い合わせ（役の順）。
@@ -201,12 +202,13 @@ fn targets(fake: &FakeRemote) -> Value {
 async fn check_fetches(cases: &Value, expected: &Value, differ: &mut Differ) -> usize {
     let fake = FakeRemote::start().await;
     let http = reqwest::Client::new();
+    let now = now_utc(cases);
     let mut count = 0;
     for (case, want) in pairs(cases, expected, "fx") {
         let name = case["name"].as_str().unwrap();
         fake.script(json!({"fx": case["response"]}));
         let result =
-            match signals::fetch_usdjpy_signal(&http, &fake.fx_base(), today_utc(cases)).await {
+            match signals::fetch_usdjpy_signal(&http, &fake.fx_base(), now.date_naive()).await {
                 Ok(signal) => enc(&signal.to_py()),
                 Err(e) => error_json(&e.kind, &e.message),
             };
@@ -228,7 +230,7 @@ async fn check_fetches(cases: &Value, expected: &Value, differ: &mut Differ) -> 
             .1;
         fake.script(json!({"news": {metal: case["response"]}}));
         let (titles, score) =
-            signals::fetch_news_for_query(&http, &fake.news_template(), query).await;
+            signals::fetch_news_for_query(&http, &fake.news_template(), query, now).await;
         let result = json!({"titles": titles, "score": {"$float": repr_float(score)}});
         differ.check(&format!("news「{name}」の答え"), &want["result"], &result);
         differ.check(
@@ -241,7 +243,7 @@ async fn check_fetches(cases: &Value, expected: &Value, differ: &mut Differ) -> 
     for (case, want) in pairs(cases, expected, "news_signals") {
         let name = case["name"].as_str().unwrap();
         fake.script(json!({"news": case["responses"]}));
-        let signal = signals::fetch_news_signals(&http, &fake.news_template()).await;
+        let signal = signals::fetch_news_signals(&http, &fake.news_template(), now).await;
         differ.check(
             &format!("news_signals「{name}」の答え"),
             &want["result"],
