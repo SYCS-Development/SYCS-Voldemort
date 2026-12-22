@@ -165,7 +165,10 @@ impl ForecastAi {
                     .scores
                     .iter()
                     .map(|(metal, score)| {
-                        format!("{metal}={score:+.2}（確信度 {:.2}）", signal.confidences[metal])
+                        format!(
+                            "{metal}={score:+.2}（確信度 {:.2}）",
+                            signal.confidences[metal]
+                        )
                     })
                     .collect();
                 info!("Workers AI に尋ねました 予測の判定 {}", scores.join(" "));
@@ -278,7 +281,10 @@ mod tests {
             assert_eq!(question["type"], "score");
             assert_eq!(question["criteria"].as_array().unwrap().len(), 5);
             let text = question["instructions"].as_str().unwrap();
-            assert!(text.contains(&format!("metals.{} and fx", metal.key)), "{text}");
+            assert!(
+                text.contains(&format!("metals.{} and fx", metal.key)),
+                "{text}"
+            );
         }
     }
 }

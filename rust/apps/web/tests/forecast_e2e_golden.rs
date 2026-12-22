@@ -150,7 +150,12 @@ async fn workers_ai_is_asked_before_groq() {
         (
             json!({"signal": broken, "summary": broken}),
             "Groq",
-            vec!["groq:signal", "groq:summary", "workers:signal", "workers:summary"],
+            vec![
+                "groq:signal",
+                "groq:summary",
+                "workers:signal",
+                "workers:summary",
+            ],
         ),
     ];
     for (workers, source, roles) in steps {

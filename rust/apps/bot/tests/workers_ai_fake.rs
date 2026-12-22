@@ -384,8 +384,8 @@ async fn a_chat_is_answered_by_workers_ai() {
 async fn a_failed_chat_moves_on_to_groq() {
     let (base, fake) = start(vec![failed(500, 1000), written("  ")]).await;
     let ai = Arc::new(workers_ai(&base));
-    let chats =
-        Chats::new(groq(&base, Some("groq-key"))).with_workers_ai(Some(Arc::clone(&ai)), CHAT_MODEL);
+    let chats = Chats::new(groq(&base, Some("groq-key")))
+        .with_workers_ai(Some(Arc::clone(&ai)), CHAT_MODEL);
     assert_eq!(chats.say(1, 2, "一つ目", now()).await, "SUSPICIOUS");
     assert_eq!(chats.say(1, 2, "二つ目", now()).await, "SUSPICIOUS");
     {

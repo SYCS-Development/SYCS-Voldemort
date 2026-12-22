@@ -133,8 +133,8 @@ pub fn request_body(model: &str, history: &[Turn], now: DateTime<FixedOffset>) -
 
 /// Workers AI に渡すやり取り。日付から曜日を出させると間違えたり長く考えたりするので、曜日も書いておく。
 pub fn workers_ai_messages(history: &[Turn], now: DateTime<FixedOffset>) -> Value {
-    let weekday = ["月", "火", "水", "木", "金", "土", "日"]
-        [now.weekday().num_days_from_monday() as usize];
+    let weekday =
+        ["月", "火", "水", "木", "金", "土", "日"][now.weekday().num_days_from_monday() as usize];
     let system = format!("{}今日は{weekday}曜日である。", system_content(now));
     messages(system, history)
 }
@@ -633,11 +633,11 @@ mod tests {
         }];
         let asked = workers_ai_messages(&history, now());
         let system = format!("{}今日は金曜日である。", system_content(now()));
+        assert_eq!(asked[0], json!({"role": "system", "content": system}));
         assert_eq!(
-            asked[0],
-            json!({"role": "system", "content": system})
+            asked[1],
+            request_body(MODEL, &history, now())["messages"][1]
         );
-        assert_eq!(asked[1], request_body(MODEL, &history, now())["messages"][1]);
     }
 
     /// 依頼は、最初の文・履歴の順。モデルと揺らぎは決まった値。

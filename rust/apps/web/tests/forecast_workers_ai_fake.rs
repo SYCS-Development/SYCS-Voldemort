@@ -124,7 +124,13 @@ async fn an_unusable_answer_is_left_to_groq() {
         let ai = fake.workers_ai();
         let (history, fx) = (HistoryByMetal::new(), FxSignal::empty());
         let answer = ai
-            .signal(&config(), &history, &fx, &NewsSignal::empty(), &IndexMap::new())
+            .signal(
+                &config(),
+                &history,
+                &fx,
+                &NewsSignal::empty(),
+                &IndexMap::new(),
+            )
             .await;
         assert_eq!(answer.unwrap(), None, "{signal}");
         let answer = ai.summaries(&config(), &forecast()).await;
