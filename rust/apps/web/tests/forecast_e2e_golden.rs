@@ -24,13 +24,13 @@ use serde_json::{Value, json};
 use sycs_core::env::Env;
 use sycs_core::groq::{Groq, GroqConfig};
 use sycs_webapp::clock::FixedClock;
-use sycs_webapp::forecast::pyjson;
+use sycs_webapp::forecast::pyjson::{self, PyJson};
 use sycs_webapp::forecast::service::{ForecastSettings, WEB_GROQ_USER_AGENT, WeeklyForecasts};
 use sycs_webapp::forecast::signals::{GroqChat, JsonChat};
 
 use forecast_support::{
-    Differ, FakeRemote, TRUNCATE_SQL, apply_settings, assert_same_tables, dec, enc, error_json,
-    isolated_pool, read, run_sql, tables,
+    Differ, FakeRemote, TRUNCATE_SQL, apply_settings, assert_same_tables, dec, decided, enc,
+    error_json, isolated_pool, read, run_sql, tables, written,
 };
 
 const FIXTURE: &str = "forecast_e2e";
@@ -121,4 +121,67 @@ async fn refresh_matches_python_end_to_end() {
         );
     }
     differ.finish();
+}
+
+/// Workers AI の設定があれば、判定も要約も先にそちらへ尋ね、答えれば Groq には尋ねないこと。失敗したら Groq に
+/// 尋ね直すこと（ここは Python には無い道なので、基準ではなく見込みと比べる）。
+#[tokio::test]
+#[ignore = "本物の Postgres が要る（SYCS_TEST_DATABASE_URL）"]
+async fn workers_ai_is_asked_before_groq() {
+    let cases = read(FIXTURE, "cases.json");
+    let expected = read(FIXTURE, "expected.json");
+    let pool = isolated_pool("forecast_workers_ai").await;
+    assert_same_tables(&pool, &expected).await;
+    let now = DateTime::parse_from_rfc3339(cases["now"].as_str().unwrap())
+        .unwrap()
+        .with_timezone(&Utc);
+    let fake = FakeRemote::start().await;
+    // 全部が答える例。
+    let case = &cases["cases"][0];
+    let text = "上下どちらにも動く可能性があります。";
+    let summaries = json!({"summaries": {"gold": text, "silver": text, "platinum": text}});
+    let broken = json!({"status": 500, "content_type": "application/json", "body": "{}"});
+    let steps = [
+        (
+            json!({"signal": decided(2.5, 0.5), "summary": written(&summaries.to_string())}),
+            "Workers AI",
+            vec!["workers:signal", "workers:summary"],
+        ),
+        (
+            json!({"signal": broken, "summary": broken}),
+            "Groq",
+            vec!["groq:signal", "groq:summary", "workers:signal", "workers:summary"],
+        ),
+    ];
+    for (workers, source, roles) in steps {
+        run_sql(&pool, &seed_statements(&cases, case)).await;
+        let mut script = pyjson::to_value(&dec(&case["script"], &cases["library"])).unwrap();
+        script["workers"] = workers;
+        fake.script(script);
+        let mut settings = ForecastSettings::from_lookup(|_| None);
+        settings.signals.fx_base_url = fake.fx_base();
+        settings.signals.news_url_template = fake.news_template();
+        let clock = Arc::new(FixedClock {
+            now,
+            monotonic: 0.0,
+        });
+        let forecasts = WeeklyForecasts::new(pool.clone(), clock, chat_for(case, &fake), settings)
+            .with_workers_ai(Some(fake.workers_ai()));
+        let payload = forecasts.refresh_weekly_forecast_cache(7).await.unwrap();
+        let asked: Vec<String> = fake
+            .sorted_records()
+            .iter()
+            .map(|record| record["role"].as_str().unwrap().to_string())
+            .filter(|role| role.starts_with("groq:") || role.starts_with("workers:"))
+            .collect();
+        assert_eq!(asked, roles, "{source}");
+        let pick = |path: &[&str]| -> PyJson {
+            path.iter()
+                .fold(&payload, |value, key| value.get(key).unwrap())
+                .clone()
+        };
+        assert_eq!(pick(&["signals", "llm", "source"]).as_str(), Some(source));
+        let summary = pick(&["forecast", "gold", "summary"]);
+        assert_eq!(summary.as_str() == Some(text), source == "Workers AI");
+    }
 }

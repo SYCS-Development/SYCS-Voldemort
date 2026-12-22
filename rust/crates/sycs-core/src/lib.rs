@@ -27,6 +27,7 @@
 //! - [`python_error`] Python の例外（型の名前と文。もとは管理画面の中にあった。[`host`] と [`pyfloat`] が返す）
 //! - [`tts_voices`] 読み上げの声（Style-Bert-VITS2 のモデルとスタイル）の一覧と、`TTS_VOICES` での絞り方（Bot の合成・
 //!   補完と、管理画面の声の選択肢が同じ一覧を出すため）
+//! - [`workers_ai`] Cloudflare Workers AI の呼び出し（AI を使うところは、[`groq`] の先にここへ尋ねる）
 
 pub mod db;
 pub mod env;
@@ -48,3 +49,4 @@ pub mod ttl_cache;
 pub mod tts_voices;
 pub mod url_safety;
 pub mod user_state;
+pub mod workers_ai;

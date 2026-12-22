@@ -369,7 +369,7 @@ Cloudflare Access が立ちます（Discord のログインとの二段構え。
 | `settings` | 設定が読み込まれた・書き換えられた。どのギルドで（値は残しません） |
 | `bot` | 起動・再接続と、常駐の仕事の開始。管理画面からの依頼の受け取りと実行も |
 | `security` | 迷惑投稿・レイド検知・URL 検査・コンテンツ判定 |
-| `ai` | AI（Groq）の呼び出し。会話・判定・ニュースの要約・相場の予測 |
+| `ai` | AI（Workers AI・Groq）の呼び出し。会話・判定・相場の予測 |
 | `voice` / `tts` / `djaudio` | 音声まわり |
 | `earthquake` / `news` / `welcome` / `sticky` / `reactionrole` / `metal` | 各通知機能 |
 | `auditlog` | 監査チャンネルへの送信 |

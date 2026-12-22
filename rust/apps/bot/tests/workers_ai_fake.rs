@@ -1,14 +1,17 @@
-//! 投稿の判定が、Workers AI（Clef 2）→ Groq の順に尋ねることを、テストの中で立てた偽物に当てて確かめる。
+//! 投稿の判定と AI の会話が、Workers AI → Groq の順に尋ねることを、テストの中で立てた偽物に当てて確かめる。
 //!
 //! 偽物は 1 つで両方を受ける。Workers AI の答えは決めた順に返し（尽きたら 500）、Groq はいつも SUSPICIOUS と答える
-//! （Workers AI の答えには SUSPICIOUS を使わないので、判定を見ればどちらが答えたか分かる）。
+//! （Workers AI の答えには SUSPICIOUS を使わないので、答えを見ればどちらが答えたか分かる）。
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use chrono::{DateTime, FixedOffset, TimeZone};
 use serde_json::{Value, json};
+use sycs_bot::chat::{self, Chats, Role};
 use sycs_bot::groq::{Groq, GroqConfig};
+use sycs_bot::log_channel::jst;
 use sycs_bot::moderation::{self, AssessInput, Moderation, Verdict};
 use sycs_bot::security::SpamCheck;
 use sycs_bot::workers_ai::{WorkersAi, WorkersAiConfig};
@@ -18,6 +21,7 @@ use tokio::net::{TcpListener, TcpStream};
 
 const ACCOUNT: &str = "0123456789abcdef0123456789abcdef";
 const MODEL: &str = "@cf/cloudflare/clef-2";
+const CHAT_MODEL: &str = "@cf/openai/gpt-oss-120b";
 
 /// Workers AI の答え方。
 enum Reply {
@@ -113,8 +117,8 @@ async fn start(replies: Vec<Reply>) -> (String, Shared) {
     (base, fake)
 }
 
-fn moderation(base: &str, groq_key: Option<&str>, reporter: &Arc<Reporter>) -> Moderation {
-    let groq = Groq::new(GroqConfig {
+fn groq(base: &str, groq_key: Option<&str>) -> Arc<Groq> {
+    Arc::new(Groq::new(GroqConfig {
         api_key: groq_key.map(str::to_string),
         base_url: base.into(),
         max_concurrent: 3,
@@ -124,17 +128,20 @@ fn moderation(base: &str, groq_key: Option<&str>, reporter: &Arc<Reporter>) -> M
         retry_max_delay: 0.5,
         max_retry_after: 30.0,
         proxy: None,
-    });
-    let ai = WorkersAi::new(WorkersAiConfig {
+    }))
+}
+
+fn workers_ai(base: &str) -> WorkersAi {
+    WorkersAi::new(WorkersAiConfig {
         api_token: "cf-token".into(),
         account_id: ACCOUNT.into(),
-        model: MODEL.into(),
         base_url: base.into(),
-        // 遅い環境でも、答えが返る前に切れない長さ。
-        timeout: Duration::from_secs(3),
     })
-    .with_reporter(Arc::clone(reporter));
-    Moderation::new(Arc::new(groq), 300.0).with_workers_ai(Some(ai))
+}
+
+fn moderation(base: &str, groq_key: Option<&str>, reporter: &Arc<Reporter>) -> Moderation {
+    let ai = Arc::new(workers_ai(base).with_reporter(Arc::clone(reporter)));
+    Moderation::new(groq(base, groq_key), 300.0).with_workers_ai(Some(ai), MODEL)
 }
 
 fn reporter() -> Arc<Reporter> {
@@ -298,4 +305,109 @@ async fn workers_ai_works_without_a_groq_key() {
     assert_eq!(assess(&m, "一つ目").await, Verdict::Dangerous);
     assert_eq!(assess(&m, "二つ目").await, Verdict::Unknown);
     assert_eq!(fake.lock().unwrap().groq, 0);
+}
+
+/// 文章のモデルの、本物と同じ形の答え（2026-12-22 に受けたもの）。
+fn written(text: &str) -> Reply {
+    Reply::Json(
+        200,
+        json!({
+            "success": true,
+            "errors": [],
+            "messages": [],
+            "result": {
+                "object": "chat.completion",
+                "choices": [{
+                    "index": 0,
+                    "message": {"role": "assistant", "content": text},
+                    "finish_reason": "stop",
+                }],
+                "usage": {"prompt_tokens": 213, "completion_tokens": 41, "total_tokens": 254},
+            },
+        }),
+    )
+}
+
+/// 2026-12-22（火）の夜。
+fn now() -> DateTime<FixedOffset> {
+    jst().with_ymd_and_hms(2026, 12, 22, 20, 50, 0).unwrap()
+}
+
+/// 会話も Workers AI が答えれば Groq には尋ねないこと。返事は履歴に残り、次の問いに付くこと。
+#[tokio::test]
+async fn a_chat_is_answered_by_workers_ai() {
+    let (base, fake) = start(vec![written(" 余に任せよ。\n"), written("水曜日だ。")]).await;
+    let reporter = reporter();
+    let ai = Arc::new(workers_ai(&base).with_reporter(Arc::clone(&reporter)));
+    let chats = Chats::new(groq(&base, Some("groq-key"))).with_workers_ai(Some(ai), CHAT_MODEL);
+    assert_eq!(chats.say(1, 2, "助けて", now()).await, "余に任せよ。");
+    assert_eq!(chats.say(1, 2, "明日は何曜日？", now()).await, "水曜日だ。");
+    let f = fake.lock().unwrap();
+    assert_eq!((f.asked.len(), f.groq), (2, 0));
+    let (path, auth, body) = &f.asked[1];
+    assert_eq!(
+        *path,
+        format!("/client/v4/accounts/{ACCOUNT}/ai/run/{CHAT_MODEL}")
+    );
+    assert_eq!(auth, "Bearer cf-token");
+    assert_eq!(body["reasoning_effort"], "low");
+    let messages = body["messages"].as_array().unwrap();
+    let system = messages[0]["content"].as_str().unwrap();
+    assert!(system.ends_with("今日は火曜日である。"), "{system}");
+    let talk: Vec<&str> = messages[1..]
+        .iter()
+        .map(|m| m["content"].as_str().unwrap())
+        .collect();
+    assert_eq!(talk, ["助けて", "余に任せよ。", "明日は何曜日？"]);
+    let mut counted: Vec<_> = reporter
+        .counters()
+        .drain()
+        .into_iter()
+        .map(|(name, labels, n)| {
+            assert_eq!(labels["model"], CHAT_MODEL);
+            (name, n)
+        })
+        .collect();
+    counted.sort();
+    assert_eq!(
+        counted,
+        [
+            ("workers_ai_input_tokens_total".to_string(), 426),
+            ("workers_ai_output_tokens_total".to_string(), 82),
+            ("workers_ai_requests_total".to_string(), 2),
+        ]
+    );
+}
+
+/// Workers AI の失敗と空の答えは、Groq に尋ね直すこと。Groq も駄目なら決まった文を返し、履歴には残さないこと。
+#[tokio::test]
+async fn a_failed_chat_moves_on_to_groq() {
+    let (base, fake) = start(vec![failed(500, 1000), written("  ")]).await;
+    let ai = Arc::new(workers_ai(&base));
+    let chats =
+        Chats::new(groq(&base, Some("groq-key"))).with_workers_ai(Some(Arc::clone(&ai)), CHAT_MODEL);
+    assert_eq!(chats.say(1, 2, "一つ目", now()).await, "SUSPICIOUS");
+    assert_eq!(chats.say(1, 2, "二つ目", now()).await, "SUSPICIOUS");
+    {
+        let f = fake.lock().unwrap();
+        assert_eq!((f.asked.len(), f.groq), (2, 2));
+    }
+    let chats = Chats::new(groq(&base, None)).with_workers_ai(Some(ai), CHAT_MODEL);
+    assert_eq!(chats.say(1, 2, "三つ目", now()).await, chat::FAILED_REPLY);
+    let roles: Vec<Role> = chats.history(1, 2).iter().map(|turn| turn.role).collect();
+    assert_eq!(roles, [Role::User]);
+}
+
+/// 無料枠はアカウントで 1 つなので、判定で使い切ったら会話も送らないこと。
+#[tokio::test]
+async fn the_daily_quota_is_shared_between_uses() {
+    let (base, fake) = start(vec![failed(429, 3036), written("送られない")]).await;
+    let ai = Arc::new(workers_ai(&base));
+    let groq = groq(&base, Some("groq-key"));
+    let m = Moderation::new(Arc::clone(&groq), 300.0).with_workers_ai(Some(Arc::clone(&ai)), MODEL);
+    let chats = Chats::new(groq).with_workers_ai(Some(ai), CHAT_MODEL);
+    assert_eq!(assess(&m, "使い切った").await, Verdict::Suspicious);
+    assert_eq!(chats.say(1, 2, "問い", now()).await, "SUSPICIOUS");
+    let f = fake.lock().unwrap();
+    assert_eq!((f.asked.len(), f.groq), (1, 2));
 }

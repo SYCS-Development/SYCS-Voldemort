@@ -28,7 +28,7 @@ use tracing::{info, warn};
 use crate::groq::{Groq, GroqError, python_is_space};
 use crate::security::SpamCheck;
 use crate::virustotal::{MALICIOUS_THRESHOLD, VtResult};
-use crate::workers_ai::{WorkersAi, WorkersAiConfig, WorkersAiError};
+use crate::workers_ai::{self, WorkersAi, WorkersAiConfig, WorkersAiError};
 
 /// Groq の用途の名前（同時に送る数・間隔をこの用途で数える）。
 pub const BUCKET: &str = "moderation";
@@ -42,6 +42,10 @@ pub const FALLBACK_MODEL: &str = "qwen/qwen3.8-27b";
 pub const FALLBACK_MODEL_ENV: &str = "MODERATION_FALLBACK_MODEL";
 /// 1 回の送信の上限（Python の `get_groq_client(timeout=20.0)`）。
 pub const TIMEOUT: Duration = Duration::from_secs(20);
+/// Workers AI で判定に使うモデルを決める環境変数（既定は [`workers_ai::DECISION_MODEL`]）。
+pub const WORKERS_AI_MODEL_ENV: &str = "MODERATION_WORKERS_AI_MODEL";
+/// Workers AI への 1 回の送信の上限（ふつうは 0.2〜1.2 秒。遅いときは待たずに Groq へ回す）。
+pub const WORKERS_AI_TIMEOUT: Duration = Duration::from_secs(5);
 /// Clef 2 の DANGEROUS を危険とみなす確からしさ（0〜1）。届かなければ SUSPICIOUS（ログに出すだけ）にする。
 ///
 /// 危険とした投稿は消して 24 時間のタイムアウトにするので、低めの DANGEROUS では動かない。2026-12-22 に作った例では、
@@ -213,21 +217,19 @@ pub fn fallback_body_for(model: &str, context_block: &str, text: &str) -> Value 
 
 /// Workers AI の Clef 2 へ送る本文。基準は [`prompt`] と同じ。答えの文は作らず、3 つの確からしさを返す。
 pub fn decision_body(model: &str, context_block: &str, text: &str) -> Value {
-    json!({
-        "model": model.rsplit('/').next().unwrap_or(model),
-        "state": format!("{context_block}投稿内容:\n{text}"),
-        "questions": {
-            "verdict": {
-                "type": "choice",
-                "instructions": "Discordサーバーへの投稿を、セキュリティの観点で判定してください。",
-                "criteria": {
-                    "DANGEROUS": "フィッシング詐欺、マルウェア拡散、レイド攻撃、明確な規約違反",
-                    "SUSPICIOUS": "スパム行動、不審なリンク、新規メンバーによる一方的な宣伝、疑わしい内容",
-                    "SAFE": "通常のコミュニケーション",
-                },
+    let state = json!(format!("{context_block}投稿内容:\n{text}"));
+    let questions = json!({
+        "verdict": {
+            "type": "choice",
+            "instructions": "Discordサーバーへの投稿を、セキュリティの観点で判定してください。",
+            "criteria": {
+                "DANGEROUS": "フィッシング詐欺、マルウェア拡散、レイド攻撃、明確な規約違反",
+                "SUSPICIOUS": "スパム行動、不審なリンク、新規メンバーによる一方的な宣伝、疑わしい内容",
+                "SAFE": "通常のコミュニケーション",
             },
         },
-    })
+    });
+    workers_ai::decision_body(model, state, questions)
 }
 
 /// Clef 2 の答えを判定にする。読めなければ `None`。
@@ -281,7 +283,8 @@ fn monotonic() -> f64 {
 /// 判定する口。1 つを使い回す（判定を覚えておくため）。
 pub struct Moderation {
     /// Groq の先に尋ねる Workers AI（設定が無ければ使わない）。
-    workers_ai: Option<WorkersAi>,
+    workers_ai: Option<Arc<WorkersAi>>,
+    workers_ai_model: String,
     groq: Arc<Groq>,
     model: String,
     /// 上限に当たったときに尋ね直すモデル（無ければ尋ね直さない）。
@@ -294,6 +297,7 @@ impl Moderation {
     pub fn new(groq: Arc<Groq>, cache_ttl_seconds: f64) -> Self {
         Self {
             workers_ai: None,
+            workers_ai_model: workers_ai::DECISION_MODEL.to_string(),
             groq,
             model: MODEL.to_string(),
             fallback_model: None,
@@ -316,10 +320,15 @@ impl Moderation {
         self
     }
 
-    /// Groq の先に尋ねる Workers AI を渡す（`None` なら Groq だけ）。
+    /// Groq の先に尋ねる Workers AI と、そのモデルを渡す（`None` なら Groq だけ）。
     #[must_use]
-    pub fn with_workers_ai(mut self, workers_ai: Option<WorkersAi>) -> Self {
+    pub fn with_workers_ai(
+        mut self,
+        workers_ai: Option<Arc<WorkersAi>>,
+        model: impl Into<String>,
+    ) -> Self {
         self.workers_ai = workers_ai;
+        self.workers_ai_model = model.into();
         self
     }
 
@@ -330,7 +339,10 @@ impl Moderation {
         Self::new(groq, ttl as f64)
             .with_model(env.string(MODEL_ENV, MODEL))
             .with_fallback_model(env.string(FALLBACK_MODEL_ENV, FALLBACK_MODEL))
-            .with_workers_ai(WorkersAiConfig::from_env(env).map(WorkersAi::new))
+            .with_workers_ai(
+                WorkersAiConfig::from_env(env).map(|c| Arc::new(WorkersAi::new(c))),
+                env.string(WORKERS_AI_MODEL_ENV, workers_ai::DECISION_MODEL),
+            )
     }
 
     /// 判定する。Python の `gpt_assess`。
@@ -370,7 +382,9 @@ impl Moderation {
     /// Workers AI に尋ねる。設定が無い・失敗したときは `None`（Groq に尋ねる）。
     async fn ask_workers_ai(&self, context: &str, text: &str) -> Option<Verdict> {
         let ai = self.workers_ai.as_ref()?;
-        let result = match ai.run(&decision_body(ai.model(), context, text)).await {
+        let model = &self.workers_ai_model;
+        let body = decision_body(model, context, text);
+        let result = match ai.run(model, WORKERS_AI_TIMEOUT, &body).await {
             Ok(result) => result,
             // 使い切ったことは、止めたときに 1 回ログに出してある。
             Err(WorkersAiError::Held) => return None,

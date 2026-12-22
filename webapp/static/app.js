@@ -736,7 +736,7 @@ function renderForecastReasonBox(noteEl, metalKey, item) {
     drivers.push(`AI判定所見: ${llmRationale}`);
   }
   // SARIMAXの係数や合成シグナル値など専門的な箇条書きは分かりにくいというフィードバックを
-  // 受け、Groqが生成した平易な要約文(item.summary)があればそちらを主表示にする。
+  // 受け、AIが生成した平易な要約文(item.summary)があればそちらを主表示にする。
   // 要約が無い(生成失敗/無効化/旧キャッシュ)場合は従来通り箇条書きをそのまま見せる。
   const summary = String(item?.summary || "").trim();
   const breakdown = Array.isArray(item?.driver_breakdown) ? item.driver_breakdown : [];

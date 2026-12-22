@@ -77,14 +77,15 @@ docker compose up -d
 |---|---|---|
 | `DISCORD_BOT_TOKEN` | Yes | Bot トークン |
 | `METALPRICE_API_KEY` | 推奨 | 金属価格 API |
-| `GROQ_API_KEY` | 任意 | AI 会話/モデレーション。metalprice の週次予測AI判定にも使用（`sycs-voldemort-web`にも設定要） |
+| `GROQ_API_KEY` | 任意 | AI の控え。会話・投稿の判定・metalprice の週次予測で、Workers AI（下の `WORKERS_AI_*`）が使えないときに尋ねる（`sycs-voldemort-web`にも設定要） |
 | `NEWS_TRUSTED_DOMAINS_ADD` | 任意 | Bot と管理画面（開発者パネルの「ニュースの試し送り」）が読む。ニュースを送ってよい媒体に足すドメイン（カンマか空白で区切る。そのドメインとサブドメインを許す）。既定の一覧は `rust/apps/bot/src/news_source.rs` の `DEFAULT_TRUSTED_DOMAINS`（全国紙・通信社・在京テレビ局・海外の通信社・経済誌・公的機関など。Yahoo! ニュースは個人の寄稿も載るので入れていない）。`*` を書くと絞らない |
 | `NEWS_TRUSTED_DOMAINS_REMOVE` | 任意 | 既定の一覧から外すドメイン（書き方は上と同じ） |
-| `CHAT_MODEL` | 任意 | AI の会話（応答チャンネル）に使うモデル（既定 `openai/gpt-oss-120b`）。Groq の回数の上限は組織 × モデルごと（gpt-oss 系は 1 日 100 回・1 分 10 回・1 分 8K トークン・1 日 200K トークン）なので、ほかの用途と枠を分けたいときに変える |
-| `WORKERS_AI_API_TOKEN` | 任意 | Bot。投稿の判定を、Groq の先に Cloudflare Workers AI（判定専用のモデル Clef 2）へ尋ねるための API トークン。Cloudflare の画面の「API トークン」で、権限を「アカウント / Workers AI / 読み取り」だけにして作る。空なら Groq だけに尋ねる。無料枠は 1 日 10,000 Neurons（約 2,000 件ぶん。日本時間の 9:00 に戻る）で、使い切ったら Groq に尋ねる |
+| `CHAT_MODEL` | 任意 | AI の会話（応答チャンネル）に使う Groq のモデル（既定 `openai/gpt-oss-120b`）。Groq の回数の上限は組織 × モデルごと（gpt-oss 系は 1 日 100 回・1 分 10 回・1 分 8K トークン・1 日 200K トークン）なので、ほかの用途と枠を分けたいときに変える |
+| `WORKERS_AI_API_TOKEN` | 任意 | Bot・Web。AI を使うところ（投稿の判定・会話・相場の予測）を、どれも Groq の先に Cloudflare Workers AI へ尋ねるための API トークン。Cloudflare の画面の「API トークン」で、権限を「アカウント / Workers AI / 読み取り」だけにして作る。空なら Groq だけに尋ねる。無料枠は 1 日 10,000 Neurons で、全部の用途で分け合う（日本時間の 9:00 に戻る。1 回に使う量は [DESIGN.ja.md](DESIGN.ja.md) の 13.）。使い切ったら Groq に尋ねる |
 | `WORKERS_AI_ACCOUNT_ID` | 任意 | 上のトークンを作った Cloudflare のアカウント ID（16 進の 32 桁）。トークンと両方そろったときだけ使う |
-| `MODERATION_WORKERS_AI_MODEL` | 任意 | Workers AI で使うモデル（既定 `@cf/cloudflare/clef-2`）。同じ形で答える Clef のモデルだけが使える |
-| `MODERATION_MODEL` | 任意 | 投稿の判定に使うモデル（既定 `openai/gpt-oss-20b`）。考え方は `CHAT_MODEL` と同じ。尋ねるのは、リンクか添付がある・文字の偽装がある・スパムの条件に当たった・参加 7 日未満か新しいアカウントの投稿だけ（[DESIGN.ja.md](DESIGN.ja.md) の 9.1）。Web の予測のモデルは `FORECAST_LLM_MODEL`（Web に設定する） |
+| `MODERATION_WORKERS_AI_MODEL` | 任意 | 投稿の判定に Workers AI で使うモデル（既定 `@cf/cloudflare/clef-2`）。同じ形で答える Clef のモデルだけが使える |
+| `CHAT_WORKERS_AI_MODEL` | 任意 | AI の会話に Workers AI で使うモデル（既定 `@cf/openai/gpt-oss-120b`） |
+| `MODERATION_MODEL` | 任意 | 投稿の判定に使う Groq のモデル（既定 `openai/gpt-oss-20b`）。考え方は `CHAT_MODEL` と同じ。尋ねるのは、リンクか添付がある・文字の偽装がある・スパムの条件に当たった・参加 7 日未満か新しいアカウントの投稿だけ（[DESIGN.ja.md](DESIGN.ja.md) の 9.1）。Web の予測のモデルは `FORECAST_LLM_MODEL`（Web に設定する） |
 | `MODERATION_FALLBACK_MODEL` | 任意 | `MODERATION_MODEL` が回数の上限に当たったときに、投稿の判定を尋ね直すモデル（既定 `qwen/qwen3.8-27b`。上限はモデルごとなので、別の 100 回を使う）。`MODERATION_MODEL` と同じモデルを書くと、尋ね直さない |
 | `GROQ_MAX_CONCURRENT_REQUESTS` | 任意 | Groq呼び出しの用途別(会話/モデレーション/ニュース要約/metalprice予測)同時実行数上限（既定 `3`）。Bot・管理画面・Web が同じ読み方で使う（`rust/crates/sycs-core/src/groq.rs`） |
 | `GROQ_MIN_REQUEST_INTERVAL_SECONDS` | 任意 | Groq呼び出しの用途別最小間隔秒（既定 `0.25`） |
@@ -182,14 +183,16 @@ docker compose up -d
 | `METAL_AUTO_REPAIR_FORCE_FORECAST_REFRESH` | 任意 | 各修復時に予測キャッシュ再生成を強制（既定 `false`） |
 | `METAL_REPAIR_RETRY_COOLDOWN_HOURS` | 任意 | 本日分の価格データ欠損を検知した際、API再取得を再試行するまでのクールダウン時間（時間、既定 `6`）。MetalpriceAPIの無料枠(月100回)を無条件リトライで食いつぶさないための制限 |
 | `FORECAST_REFRESH_EXTRA_HOURS_JST` | 任意 | 週次予測を日中に強制リフレッシュするJST時刻（カンマ区切り、既定 `6,12,18`）。0時分はJST 00:00の日次スナップショットジョブが既にカバーしているため対象外。以前は毎時(1日24回)リフレッシュしGroq/ニュースRSS/為替APIを浪費していたため間引いた |
-| `FORECAST_LLM_WEIGHT` | 任意 | AI(Groq)判定のスコア×確信度が予測日次リターンに反映される係数（既定 `0.008`）。heuristic_daily_returnのclamp(±4%/日)は別途維持される |
+| `FORECAST_WORKERS_AI_MODEL` | 任意 | 予測のAI判定に Workers AI で使うモデル（既定 `@cf/cloudflare/clef-2`）。Clef のモデルだけが使える。`FORECAST_LLM_*` のモデル・トークン上限・推論の深さは Groq に尋ねるときのもの |
+| `FORECAST_SUMMARY_WORKERS_AI_MODEL` | 任意 | 「予測の根拠」の要約に Workers AI で使うモデル（既定 `@cf/openai/gpt-oss-120b`） |
+| `FORECAST_LLM_WEIGHT` | 任意 | AI判定のスコア×確信度が予測日次リターンに反映される係数（既定 `0.008`）。heuristic_daily_returnのclamp(±4%/日)は別途維持される |
 | `FORECAST_HISTORY_WINDOW_MIN_DAYS` | 任意 | 予測区間の推定に使う価格履歴の日数（既定 `120`）。重複ありの7日リターンを集めるため、長いほど経験分位点が安定する |
 | `FORECAST_INTERVAL_PROB` | 任意 | 予測区間の名目確率（既定 `0.8` = 80%区間） |
 | `FORECAST_TILT_MAX_PCT_PER_DAY` | 任意 | 中心値の傾きの上限（%/日、既定 `0.15`）。時系列外挿に予測力が無いと実測で判明したため、外部シグナルが中心を動かせる幅を厳しく制限する |
 | `FORECAST_WIDTH_REFERENCE_PCT` | 任意 | 信頼度を区間の狭さから求めるときの基準（既定 `12.0`）。7日の片側幅がこの%なら幅由来の寄与が0になる |
 | `FORECAST_INTERVAL_WIDTH_MULTIPLIER` | 任意 | 予測区間の幅にかける補正係数の**上限**（既定 `1.35`、サンプルが少ない局面で適用）。重複ありの7日リターンは強く自己相関するため標本分位点が裾を過小評価する。本番実データ102点で較正し、補正なし66.7%→補正後81.4%の被覆率になった |
 | `FORECAST_INTERVAL_WIDTH_MULTIPLIER_MIN` | 任意 | 同係数の**下限**（既定 `1.10`）。7日リターンが43本→150本と増えるにつれ上限からこの値まで逓減する。固定のままだとデータ蓄積に伴い被覆率が名目80%に対し91%まで広がってしまうため |
-| `FORECAST_SUMMARY_ENABLED` | 任意 | `true/false`。「予測の根拠」の専門的な箇条書きをGroqで平易な要約文に言い換えるか（既定 `true`）。scoring用のGroq呼び出しとは別に、予測リフレッシュ1回につき+1回呼び出す |
+| `FORECAST_SUMMARY_ENABLED` | 任意 | `true/false`。「予測の根拠」の専門的な箇条書きをAIで平易な要約文に言い換えるか（既定 `true`）。scoring用の呼び出しとは別に、予測リフレッシュ1回につき+1回呼び出す |
 | `FORECAST_SUMMARY_TIMEOUT_SECONDS` | 任意 | 上記要約呼び出しのタイムアウト秒数（既定 `20`） |
 | `FORECAST_LLM_MAX_COMPLETION_TOKENS` | 任意 | AI判定呼び出しの生成トークン上限（既定 `3000`）。gpt-ossは推論モデルで**推論トークンもこの枠を消費する**ため、小さすぎるとcontentが空になりJSONパースが失敗する |
 | `FORECAST_SUMMARY_MAX_COMPLETION_TOKENS` | 任意 | 根拠要約呼び出しの生成トークン上限（既定 `3000`）。同上 |
