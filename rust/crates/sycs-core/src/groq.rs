@@ -20,6 +20,11 @@
 //! 別々に数える）。2026-12-15 から本番で gpt-oss-120b の 1 日の上限（100 回）に当たり続け、ニュースの要約が 1 件ごとに
 //! 30 秒 × 2 回待ってから諦めていた（配信が 1 件 1 分ずつ遅れた）ので入れた。
 //!
+//! 1 日の回数: 答えが返るたびに、応答の見出し（`x-ratelimit-remaining-requests`）から 1 日の残りを読み、INFO のログに
+//! 出す。残り（[`Groq::remaining_requests`]）と、用途 × モデル × 結果ごとの回数（`groq_requests_total`。
+//! [`Groq::with_reporter`] で報告口を渡したプロセスだけ）は、管理画面の `/metrics` にも出せる。2026-12-21 の夜に投稿の
+//! 判定が 1 日の上限に当たったとき、1 日に何回呼んでいるかがどこにも出ていなかったので入れた。
+//!
 //! 1 回の呼び出しで送るのは、最大 `GROQ_MAX_RETRIES` + 1 回（既定 3 回）。以前は SDK の再試行（2 回）と
 //! こちらの再試行が掛け算になり、回数制限が続くと 1 回で 9 回送っていた。`retry-after` にも上限が無く、
 //! 極端な値が来ると枠を持ったまま待ち続けた（rust-09 の (g)）。待っている間も同時に送る数の枠は持ったまま
@@ -36,9 +41,10 @@ use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::{Map, Value, json};
 use tokio::sync::Semaphore;
-use tracing::{debug, warn};
+use tracing::{debug, info, warn};
 
 use crate::env::Env;
+use crate::metrics::{Labels, Reporter};
 use crate::python_repr::python_str;
 
 /// 本番の API の場所（groq SDK の既定）。
@@ -173,6 +179,15 @@ impl std::fmt::Display for GroqError {
 }
 
 impl GroqError {
+    /// 回数の上限で答えをもらえなかったか（429 か、前の長い 429 で止めている）。上限はモデルごとなので、別のモデルなら
+    /// 通ることがある。
+    pub fn is_rate_limited(&self) -> bool {
+        matches!(
+            self,
+            Self::Status { status: 429, .. } | Self::Cooldown { .. }
+        )
+    }
+
     /// こちらで再試行する失敗か。Python の `_is_retryable`。
     ///
     /// 回数制限（429）は再試行する（長い 429 は、[`Groq::chat_completion`] がここを見る前に諦める）。ほかは SDK の
@@ -378,6 +393,38 @@ pub fn completion_text(response: &Value) -> Result<(String, Option<String>), Gro
     Ok((text, finish_reason))
 }
 
+/// 1 日の回数の上限と残り（応答の見出しで聞いたもの）と、聞いた時刻。
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Quota {
+    limit: f64,
+    remaining: f64,
+    at: Instant,
+}
+
+impl Quota {
+    /// 応答の見出し（`x-ratelimit-limit-requests`・`x-ratelimit-remaining-requests`。どちらも 1 日の回数）から読む。
+    /// 無い・数でないなら `None`。
+    fn read(limit: Option<&str>, remaining: Option<&str>, at: Instant) -> Option<Self> {
+        let number = |text: Option<&str>| {
+            text.and_then(python_float)
+                .filter(|x| x.is_finite() && *x >= 0.0)
+        };
+        Some(Self {
+            limit: number(limit)?,
+            remaining: number(remaining)?,
+            at,
+        })
+    }
+
+    /// `now` の残り。使った分は日付の変わり目にまとめて戻るのではなく、1 日かけて 1 回ずつ戻る（上限 100 回なら
+    /// 14 分 24 秒ごとに 1 回。429 の本文の `try again in 14m24s`）ので、聞いてから経ったぶんを足す（上限まで）。
+    fn remaining_at(&self, now: Instant) -> f64 {
+        let elapsed = now.saturating_duration_since(self.at).as_secs_f64();
+        let back = (elapsed * self.limit / 86_400.0).floor();
+        (self.remaining + back).min(self.limit)
+    }
+}
+
 /// 用途ごとの枠と、最後に送った時刻。
 struct Bucket {
     gate: Semaphore,
@@ -391,6 +438,10 @@ pub struct Groq {
     buckets: Mutex<HashMap<String, Arc<Bucket>>>,
     /// 長い 429 で止めているモデルと、止める終わりの時刻（[`long_rate_limit`]）。
     cooldowns: Mutex<HashMap<String, Instant>>,
+    /// モデルごとの、1 日の回数の残り（最後の応答で聞いたもの）。
+    quotas: Mutex<HashMap<String, Quota>>,
+    /// 回数を数える先（無ければ数えない）。
+    reporter: Option<Arc<Reporter>>,
 }
 
 impl Groq {
@@ -418,7 +469,44 @@ impl Groq {
             http,
             buckets: Mutex::new(HashMap::new()),
             cooldowns: Mutex::new(HashMap::new()),
+            quotas: Mutex::new(HashMap::new()),
+            reporter: None,
         }
+    }
+
+    /// 呼び出しの回数を、報告口のカウンタ `groq_requests_total{app,bucket,model,result}` に数える。`result` は `ok`・
+    /// `limited`（429）・`error`（ほかの失敗）・`held`（止めているので送らなかった）。再試行も 1 回ずつ数える。
+    #[must_use]
+    pub fn with_reporter(mut self, reporter: Arc<Reporter>) -> Self {
+        self.reporter = Some(reporter);
+        self
+    }
+
+    fn count(&self, bucket: &str, model: &str, result: &str) {
+        let Some(reporter) = &self.reporter else {
+            return;
+        };
+        let labels: Labels = [
+            ("app", reporter.app()),
+            ("bucket", bucket),
+            ("model", model),
+            ("result", result),
+        ]
+        .into_iter()
+        .map(|(name, value)| (name.to_string(), value.to_string()))
+        .collect();
+        reporter.counters().add("groq_requests_total", &labels, 1);
+    }
+
+    fn quota(&self, model: &str) -> Option<Quota> {
+        let quotas = self.quotas.lock().unwrap_or_else(|p| p.into_inner());
+        quotas.get(model).copied()
+    }
+
+    /// そのモデルの 1 日の回数の残り（最後の応答で聞いた残りに、そのあと戻ったはずの分を足したもの）。まだ 1 回も
+    /// 答えをもらっていなければ `None`。
+    pub fn remaining_requests(&self, model: &str) -> Option<f64> {
+        self.quota(model).map(|q| q.remaining_at(Instant::now()))
     }
 
     /// そのモデルを止めているなら、残りの長さ。終わっていれば覚えを消して `None`。
@@ -444,8 +532,9 @@ impl Groq {
         }
     }
 
-    /// 止めているモデルへの呼び出しの失敗。
-    fn cooldown_error(model: &str, remaining: Duration) -> GroqError {
+    /// 止めているモデルへの呼び出しの失敗（送らなかった回数にも数える）。
+    fn cooldown_error(&self, bucket: &str, model: &str, remaining: Duration) -> GroqError {
+        self.count(bucket, model, "held");
         GroqError::Cooldown {
             model: model.to_string(),
             remaining_seconds: remaining.as_secs_f64().ceil() as u64,
@@ -484,7 +573,7 @@ impl Groq {
         };
         let model = body.get("model").and_then(Value::as_str).unwrap_or("");
         if let Some(remaining) = self.cooldown_remaining(model) {
-            return Err(Self::cooldown_error(model, remaining));
+            return Err(self.cooldown_error(bucket, model, remaining));
         }
         let slot = self.bucket(bucket);
         // 待っている間も枠は持ったまま（Python の `async with semaphore` と同じ）。
@@ -494,12 +583,22 @@ impl Groq {
             self.respect_min_interval(&slot).await;
             // 枠や間隔を待つ間に、ほかの呼び出しが長い 429 を受けて止めたかもしれない。
             if let Some(remaining) = self.cooldown_remaining(model) {
-                return Err(Self::cooldown_error(model, remaining));
+                return Err(self.cooldown_error(bucket, model, remaining));
             }
-            let error = match self.send_once(api_key, timeout, body).await {
-                Ok(response) => return Ok(response),
+            let error = match self.send_once(api_key, timeout, model, body).await {
+                Ok(response) => {
+                    self.count(bucket, model, "ok");
+                    let left = self.quota(model).map_or_else(
+                        || "不明".to_string(),
+                        |q| format!("{}/{}", q.remaining, q.limit),
+                    );
+                    info!("Groq に尋ねました bucket={bucket} model={model} 1 日の残り={left}");
+                    return Ok(response);
+                }
                 Err(error) => error,
             };
+            let limited = matches!(error, GroqError::Status { status: 429, .. });
+            self.count(bucket, model, if limited { "limited" } else { "error" });
             if let Some(hold) = long_rate_limit(&error, self.config.max_retry_after) {
                 self.open_cooldown(model, hold);
                 let kind = match &error {
@@ -526,7 +625,7 @@ impl Groq {
                 self.config.retry_max_delay,
                 self.config.max_retry_after,
             ) + 0.5 * unit_random();
-            if matches!(error, GroqError::Status { status: 429, .. }) {
+            if limited {
                 warn!(
                     "Groq APIレート制限を検知。{delay:.1}秒待機してリトライ bucket={bucket} attempt={}/{}",
                     attempt + 1,
@@ -599,6 +698,7 @@ impl Groq {
         &self,
         api_key: &str,
         timeout: Duration,
+        model: &str,
         body: &Value,
     ) -> Result<Value, GroqError> {
         let url = format!(
@@ -631,13 +731,23 @@ impl Groq {
                 GroqError::Connection(e.to_string())
             }
         })?;
+        let header = |name: &str| {
+            headers
+                .get(name)
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_string)
+        };
+        // 1 日の残りは、断られた応答にも付いてくる。
+        let quota = Quota::read(
+            header("x-ratelimit-limit-requests").as_deref(),
+            header("x-ratelimit-remaining-requests").as_deref(),
+            Instant::now(),
+        );
+        if let Some(quota) = quota {
+            let mut quotas = self.quotas.lock().unwrap_or_else(|p| p.into_inner());
+            quotas.insert(model.to_string(), quota);
+        }
         if status >= 400 {
-            let header = |name: &str| {
-                headers
-                    .get(name)
-                    .and_then(|v| v.to_str().ok())
-                    .map(str::to_string)
-            };
             return Err(GroqError::Status {
                 status,
                 retry_after: header("retry-after"),
@@ -832,6 +942,66 @@ mod tests {
         assert!(GroqError::Connection("reset".into()).is_retryable());
         assert!(!GroqError::Decode("eof".into()).is_retryable());
         assert!(!GroqError::NoKey.is_retryable());
+    }
+
+    /// 1 日の残りを見出しから読むこと（どちらかが無い・数でないなら読まない）。
+    #[test]
+    fn the_daily_quota_is_read_from_the_headers() {
+        let at = Instant::now();
+        let quota = Quota::read(Some("100"), Some("57"), at).unwrap();
+        assert_eq!((quota.limit, quota.remaining), (100.0, 57.0));
+        for (limit, remaining) in [
+            (None, Some("1")),
+            (Some("100"), None),
+            (Some("many"), Some("1")),
+            (Some("100"), Some("-1")),
+            (Some("inf"), Some("1")),
+        ] {
+            assert_eq!(
+                Quota::read(limit, remaining, at),
+                None,
+                "{limit:?} {remaining:?}"
+            );
+        }
+    }
+
+    /// 聞いてから経ったぶんだけ 1 回ずつ戻り（上限 100 回なら 864 秒ごと）、上限は超えないこと。
+    #[test]
+    fn the_daily_quota_comes_back_one_by_one() {
+        let at = Instant::now();
+        let quota = Quota::read(Some("100"), Some("0"), at).unwrap();
+        for (elapsed, want) in [(0, 0.0), (863, 0.0), (864, 1.0), (8_640, 10.0)] {
+            let now = at + Duration::from_secs(elapsed);
+            assert_eq!(quota.remaining_at(now), want, "{elapsed} 秒後");
+        }
+        let nearly_full = Quota::read(Some("100"), Some("99"), at).unwrap();
+        let later = at + Duration::from_secs(86_400);
+        assert_eq!(nearly_full.remaining_at(later), 100.0);
+    }
+
+    /// 別のモデルに回してよい失敗は、429 と、止めているときだけ。
+    #[test]
+    fn only_limits_count_as_rate_limited() {
+        assert!(status_429(None, "").is_rate_limited());
+        let held = GroqError::Cooldown {
+            model: "m".into(),
+            remaining_seconds: 1,
+        };
+        assert!(held.is_rate_limited());
+        for other in [
+            GroqError::NoKey,
+            GroqError::Timeout,
+            GroqError::Connection("reset".into()),
+            GroqError::Decode("eof".into()),
+            GroqError::Status {
+                status: 500,
+                retry_after: None,
+                should_retry: None,
+                body: String::new(),
+            },
+        ] {
+            assert!(!other.is_rate_limited(), "{other:?}");
+        }
     }
 
     /// 再試行の待ち: retry-after（負・NaN は 0、上限 30 秒で頭打ち）か、始まりの値から倍々で上限まで。

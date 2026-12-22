@@ -243,6 +243,12 @@ pub struct AssessRequest {
     pub is_new_member: bool,
     /// 新しいアカウントなら、その日数のしきい値（AI に渡す文に書く）。でなければ `None`。
     pub new_account_days: Option<i64>,
+    /// 本文のリンクの数。
+    pub links: usize,
+    /// 添付の数。
+    pub attachments: usize,
+    /// 文字の偽装があるか。
+    pub unicode_trick: bool,
 }
 
 /// 投稿を判定する（Groq）。
@@ -276,6 +282,9 @@ impl Judges {
                     spam: &r.spam,
                     is_new_member: r.is_new_member,
                     new_account_days: r.new_account_days,
+                    links: r.links,
+                    attachments: r.attachments,
+                    unicode_trick: r.unicode_trick,
                 })
                 .await
             })
@@ -460,7 +469,8 @@ pub async fn collect_findings<E: Effects>(
         flags.push("TOO_MANY_LINKS".into());
         logs.push("リンク数過多".into());
     }
-    if security::has_unicode_trick(&post.content) {
+    let unicode_trick = security::has_unicode_trick(&post.content);
+    if unicode_trick {
         flags.push("UNICODE_TRICK".into());
         logs.push("ユニコードトリック検出".into());
     }
@@ -476,6 +486,9 @@ pub async fn collect_findings<E: Effects>(
         spam: spam.clone(),
         is_new_member: is_new,
         new_account_days: new_account.then_some(days),
+        links: links.len(),
+        attachments: post.attachments.len(),
+        unicode_trick,
     })
     .await;
     flags.push(format!("GPT:{}", gpt.as_str()));

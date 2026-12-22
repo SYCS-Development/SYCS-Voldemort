@@ -7,8 +7,11 @@
 //!    あっても SUSPICIOUS になっていた。rust-09 の (f)）
 //! 2. Groq の鍵が無ければ SAFE（判定の機能が無い、という扱い。「疑わしい」にはしない）
 //! 3. 本文が空白だけで、VirusTotal の結果も無ければ SAFE（尋ねる材料が無い）
-//! 4. 同じ材料（本文・状況・VirusTotal の数）の判定を 5 分覚えておき、覚えていればそれ
-//! 5. Groq に尋ねる。答えに DANGEROUS があれば DANGEROUS、SUSPICIOUS か WARNING があれば SUSPICIOUS、
+//! 4. **尋ねる理由（[`worth_asking`]）が無い投稿は NOT_ASKED**（Groq に尋ねない）。以前はふつうの発言も 1 件ずつ尋ねて
+//!    いて、2026-12-21 の夜に 1 日の上限（100 回）に当たり、43 件が判定なしで通った。絞る条件は本人が決めた
+//! 5. 同じ材料（本文・状況・VirusTotal の数）の判定を 5 分覚えておき、覚えていればそれ
+//! 6. Groq に尋ねる。上限に当たっていれば、控えのモデル（`MODERATION_FALLBACK_MODEL`。上限はモデルごと）に尋ね直す。
+//!    答えに DANGEROUS があれば DANGEROUS、SUSPICIOUS か WARNING があれば SUSPICIOUS、
 //!    それ以外は SAFE。**呼び出しが失敗したら UNKNOWN**（「安全」と混ぜない。覚えもしない）
 
 use std::sync::{Arc, LazyLock, Mutex};
@@ -20,7 +23,7 @@ use sycs_core::env::Env;
 use sycs_core::ttl_cache::TtlCache;
 use tracing::warn;
 
-use crate::groq::{Groq, python_is_space};
+use crate::groq::{Groq, GroqError, python_is_space};
 use crate::security::SpamCheck;
 use crate::virustotal::{MALICIOUS_THRESHOLD, VtResult};
 
@@ -30,6 +33,10 @@ pub const BUCKET: &str = "moderation";
 pub const MODEL: &str = "openai/gpt-oss-20b";
 /// 判定に使うモデルを決める環境変数。Groq の回数の上限は組織 × モデルごとなので、ほかの用途と枠を分けたいときに変える。
 pub const MODEL_ENV: &str = "MODERATION_MODEL";
+/// 上限に当たったときに尋ね直すモデルの既定（`MODERATION_FALLBACK_MODEL` で変えられる）。
+pub const FALLBACK_MODEL: &str = "qwen/qwen3.8-27b";
+/// 上限に当たったときに尋ね直すモデルを決める環境変数。[`MODEL_ENV`] と同じモデルを書くと、尋ね直さない。
+pub const FALLBACK_MODEL_ENV: &str = "MODERATION_FALLBACK_MODEL";
 /// 1 回の送信の上限（Python の `get_groq_client(timeout=20.0)`）。
 pub const TIMEOUT: Duration = Duration::from_secs(20);
 /// 覚えておく判定の数。
@@ -49,6 +56,8 @@ pub enum Verdict {
     Safe,
     /// 判定できなかった（Groq の呼び出しの失敗）。
     Unknown,
+    /// 尋ねる理由が無いので、尋ねていない（[`worth_asking`]）。
+    NotAsked,
 }
 
 impl Verdict {
@@ -59,6 +68,7 @@ impl Verdict {
             Self::Suspicious => "SUSPICIOUS",
             Self::Safe => "SAFE",
             Self::Unknown => "UNKNOWN",
+            Self::NotAsked => "NOT_ASKED",
         }
     }
 }
@@ -75,6 +85,23 @@ pub struct AssessInput<'a> {
     pub is_new_member: bool,
     /// 新しいアカウントなら、その日数のしきい値（「【新しいアカウント】…」の行に書く）。でなければ `None`。
     pub new_account_days: Option<i64>,
+    /// 本文のリンクの数（https:// の無い招待も数える。[`crate::security::extract_links`]）。
+    pub links: usize,
+    /// 添付の数。
+    pub attachments: usize,
+    /// 文字の偽装があるか（[`crate::security::has_unicode_trick`]）。
+    pub unicode_trick: bool,
+}
+
+/// Groq に尋ねる理由があるか: リンクか添付がある・文字の偽装がある・スパムの条件に当たった・参加して 7 日未満か、
+/// 新しいアカウント。どれも無い投稿（前からいる人の、ふつうの発言）は尋ねない。
+pub fn worth_asking(input: &AssessInput<'_>) -> bool {
+    input.links > 0
+        || input.attachments > 0
+        || input.unicode_trick
+        || input.spam.is_spam()
+        || input.is_new_member
+        || input.new_account_days.is_some()
 }
 
 /// VirusTotal の結果だけで決まる判定。決まらなければ `None`（Groq に尋ねる）。Python の `_vt_verdict`。
@@ -166,6 +193,16 @@ pub fn request_body_for(model: &str, context_block: &str, text: &str) -> Value {
     })
 }
 
+/// 控えのモデルへ送る本文。既定の Qwen は考えた文を答えに混ぜることがあり、その中の「DANGEROUS」を判定と読み違えるので、
+/// 答えだけを返させる（`reasoning_format`）。OpenAI のモデルは考えた文を別に返すので付けない。
+pub fn fallback_body_for(model: &str, context_block: &str, text: &str) -> Value {
+    let mut body = request_body_for(model, context_block, text);
+    if !model.starts_with("openai/") {
+        body["reasoning_format"] = json!("hidden");
+    }
+    body
+}
+
 /// 判定を使い回してよい範囲の鍵。本文だけでなく、状況と VirusTotal の数も混ぜる（同じ文でも
 /// 状況が違えば別の答えが出うる）。Python の `_verdict_key`。
 pub fn verdict_key(text: &str, vt_results: &[VtResult], context_block: &str) -> String {
@@ -206,6 +243,8 @@ fn monotonic() -> f64 {
 pub struct Moderation {
     groq: Arc<Groq>,
     model: String,
+    /// 上限に当たったときに尋ね直すモデル（無ければ尋ね直さない）。
+    fallback_model: Option<String>,
     cache: Mutex<TtlCache<String, Verdict>>,
 }
 
@@ -215,6 +254,7 @@ impl Moderation {
         Self {
             groq,
             model: MODEL.to_string(),
+            fallback_model: None,
             cache: Mutex::new(TtlCache::new(cache_ttl_seconds, CACHE_MAX)),
         }
     }
@@ -226,10 +266,21 @@ impl Moderation {
         self
     }
 
-    /// 環境変数（`MODERATION_CACHE_TTL_SECONDS`、既定 300・下限 10。`MODERATION_MODEL`、既定 [`MODEL`]）から作る。
+    /// 上限に当たったときに尋ね直すモデルを決める（`MODERATION_FALLBACK_MODEL`）。[`Moderation::with_model`] のあとに
+    /// 呼ぶ。同じモデルなら尋ね直さない（枠が同じなので通らない）。
+    #[must_use]
+    pub fn with_fallback_model(mut self, model: impl Into<String>) -> Self {
+        self.fallback_model = Some(model.into()).filter(|m| *m != self.model);
+        self
+    }
+
+    /// 環境変数（`MODERATION_CACHE_TTL_SECONDS`、既定 300・下限 10。`MODERATION_MODEL`、既定 [`MODEL`]。
+    /// `MODERATION_FALLBACK_MODEL`、既定 [`FALLBACK_MODEL`]）から作る。
     pub fn from_env(groq: Arc<Groq>, env: &Env) -> Self {
         let ttl = env.int("MODERATION_CACHE_TTL_SECONDS", 300, Some(10), None);
-        Self::new(groq, ttl as f64).with_model(env.string(MODEL_ENV, MODEL))
+        Self::new(groq, ttl as f64)
+            .with_model(env.string(MODEL_ENV, MODEL))
+            .with_fallback_model(env.string(FALLBACK_MODEL_ENV, FALLBACK_MODEL))
     }
 
     /// 判定する。Python の `gpt_assess`。
@@ -242,15 +293,19 @@ impl Moderation {
         }
         let context = context_block(input.spam, input.is_new_member, input.new_account_days);
         // 判じるものが何も無いなら呼ばない（画像だけの投稿など）。
-        if input.text.chars().all(python_is_space) && input.vt_results.is_empty() {
+        let blank = input.text.chars().all(python_is_space);
+        if blank && input.vt_results.is_empty() {
             return Verdict::Safe;
+        }
+        // 本文も状況も空なら、添付があっても Groq に渡すものが無い（添付の中身は VirusTotal が見る）。
+        if !worth_asking(input) || (blank && context.is_empty()) {
+            return Verdict::NotAsked;
         }
         let key = verdict_key(input.text, input.vt_results, &context);
         if let Some(cached) = self.lock().get(&key, monotonic()) {
             return cached;
         }
-        let body = request_body_for(&self.model, &context, input.text);
-        let reply = match self.groq.chat_completion(BUCKET, TIMEOUT, &body).await {
+        let reply = match self.ask(&context, input.text).await {
             Ok(response) => reply_of(&response).map(str::to_string),
             Err(e) => {
                 warn!("Groq の判定に失敗しました（この投稿は判定なしで続けます）: {e}");
@@ -267,6 +322,18 @@ impl Moderation {
         let verdict = verdict_of(&reply);
         self.lock().set(key, verdict, monotonic());
         verdict
+    }
+
+    /// Groq に尋ねる。上限に当たっていたら、控えのモデルに尋ね直す（ほかの失敗は、モデルを替えても直らないのでそのまま）。
+    async fn ask(&self, context: &str, text: &str) -> Result<Value, GroqError> {
+        let body = request_body_for(&self.model, context, text);
+        let first = self.groq.chat_completion(BUCKET, TIMEOUT, &body).await;
+        let limited = matches!(&first, Err(e) if e.is_rate_limited());
+        let Some(model) = self.fallback_model.as_deref().filter(|_| limited) else {
+            return first;
+        };
+        let body = fallback_body_for(model, context, text);
+        self.groq.chat_completion(BUCKET, TIMEOUT, &body).await
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, TtlCache<String, Verdict>> {
@@ -389,6 +456,12 @@ mod tests {
         let other = request_body_for("other/model", "", "hi");
         assert_eq!(other["model"], "other/model");
         assert_eq!(other["messages"], body["messages"]);
+        // 控えのモデル: 問いは同じで、考えた文を答えに混ぜない指定だけを足す（OpenAI のモデルには足さない）。
+        let mut fallback = fallback_body_for(FALLBACK_MODEL, "", "hi");
+        assert_eq!(fallback["reasoning_format"], "hidden");
+        fallback.as_object_mut().unwrap().remove("reasoning_format");
+        assert_eq!(fallback, request_body_for(FALLBACK_MODEL, "", "hi"));
+        assert_eq!(fallback_body_for(MODEL, "", "hi"), body);
     }
 
     /// MODERATION_MODEL を読み、空なら既定のモデルにすること。
@@ -413,6 +486,31 @@ mod tests {
         assert_eq!(Moderation::from_env(groq(), &env(" m/x ")).model, "m/x");
         assert_eq!(Moderation::from_env(groq(), &env("  ")).model, MODEL);
         assert_eq!(Moderation::new(groq(), 300.0).model, MODEL);
+    }
+
+    /// MODERATION_FALLBACK_MODEL を読み、空なら既定にすること。判定のモデルと同じなら尋ね直さないこと。
+    #[test]
+    fn the_fallback_model_comes_from_the_environment() {
+        let fallback = |pairs: &'static [(&'static str, &'static str)]| {
+            let env = Env::from_fn(move |k| {
+                pairs
+                    .iter()
+                    .find(|(name, _)| *name == k)
+                    .map(|(_, value)| value.to_string())
+            });
+            Moderation::from_env(Arc::new(Groq::new(GroqConfig::from_env(&env))), &env)
+                .fallback_model
+        };
+        assert_eq!(fallback(&[]).as_deref(), Some(FALLBACK_MODEL));
+        assert_eq!(
+            fallback(&[(FALLBACK_MODEL_ENV, "m/y")]).as_deref(),
+            Some("m/y")
+        );
+        assert_eq!(fallback(&[(FALLBACK_MODEL_ENV, MODEL)]), None);
+        assert_eq!(
+            fallback(&[(MODEL_ENV, "m/z"), (FALLBACK_MODEL_ENV, "m/z")]),
+            None
+        );
     }
 
     /// 答えの読み方（大文字にそろえて、含まれるかで見る）。
@@ -484,6 +582,86 @@ mod tests {
             spam: &QUIET,
             is_new_member: false,
             new_account_days: None,
+            links: 1,
+            attachments: 0,
+            unicode_trick: false,
+        }
+    }
+
+    /// 尋ねる理由は 6 つ（どれか 1 つで尋ねる）。前からいる人のふつうの発言は尋ねないこと。
+    #[test]
+    fn ordinary_posts_are_not_worth_asking() {
+        let ordinary = || AssessInput {
+            links: 0,
+            ..input("こんにちは", &[])
+        };
+        assert!(!worth_asking(&ordinary()));
+        // 送る間隔が短いだけ（スパムの条件には当たっていない）では尋ねない。
+        let fast = spam(0.5);
+        assert!(!worth_asking(&AssessInput {
+            spam: &fast,
+            ..ordinary()
+        }));
+        let repeat = SpamCheck {
+            repeat: true,
+            ..SpamCheck::default()
+        };
+        let flood = SpamCheck {
+            flood: true,
+            ..SpamCheck::default()
+        };
+        for (why, asked) in [
+            (
+                "リンク",
+                AssessInput {
+                    links: 1,
+                    ..ordinary()
+                },
+            ),
+            (
+                "添付",
+                AssessInput {
+                    attachments: 1,
+                    ..ordinary()
+                },
+            ),
+            (
+                "文字の偽装",
+                AssessInput {
+                    unicode_trick: true,
+                    ..ordinary()
+                },
+            ),
+            (
+                "同じ内容の繰り返し",
+                AssessInput {
+                    spam: &repeat,
+                    ..ordinary()
+                },
+            ),
+            (
+                "連投",
+                AssessInput {
+                    spam: &flood,
+                    ..ordinary()
+                },
+            ),
+            (
+                "参加したばかり",
+                AssessInput {
+                    is_new_member: true,
+                    ..ordinary()
+                },
+            ),
+            (
+                "新しいアカウント",
+                AssessInput {
+                    new_account_days: Some(7),
+                    ..ordinary()
+                },
+            ),
+        ] {
+            assert!(worth_asking(&asked), "{why}");
         }
     }
 
@@ -507,9 +685,21 @@ mod tests {
                 "{blank:?}"
             );
         }
+        // 尋ねる理由が無い投稿も、本文も状況も空の添付も呼ばない。
+        let ordinary = AssessInput {
+            links: 0,
+            ..input("x", &[])
+        };
+        assert_eq!(m.assess(&ordinary).await, Verdict::NotAsked);
+        assert_eq!(m.assess(&input(" ", &[vt(0, 0)])).await, Verdict::NotAsked);
         // 材料があれば呼ぶ（ここでは呼べないので UNKNOWN）。
         assert_eq!(m.assess(&input("x", &[])).await, Verdict::Unknown);
-        assert_eq!(m.assess(&input(" ", &[vt(0, 0)])).await, Verdict::Unknown);
+        let clean = [vt(0, 0)];
+        let new_member = AssessInput {
+            is_new_member: true,
+            ..input(" ", &clean)
+        };
+        assert_eq!(m.assess(&new_member).await, Verdict::Unknown);
     }
 
     /// 失敗（UNKNOWN）は覚えないこと。

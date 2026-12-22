@@ -70,6 +70,8 @@ sudo -u netdata /usr/libexec/netdata/plugins.d/go.d.plugin -d -m prometheus
 | `sycs_bot_members_visible` | gauge | 見えている人数 |
 | `sycs_bot_voice_clients` | gauge | 声の接続数 |
 | `sycs_bot_gateway_latency_seconds` | gauge | Discord ゲートウェイまでの往復（秒） |
+| `sycs_groq_requests_total{app,bucket,model,result}` | counter | Bot が Groq を呼んだ回数。`bucket` は用途（`moderation`・`chat`）、`result` は `ok`・`limited`（429）・`error`・`held`（上限に当たって止めているので送らなかった） |
+| `sycs_bot_groq_remaining_moderation`・`…_moderation_fallback`・`…_chat` | gauge | そのモデルの 1 日の回数の残り（最後の応答で聞いた数に、そのあと戻った分を足したもの）。起動してから 1 回も答えをもらっていないモデルは出ない |
 | `sycs_web_cache_items_*` | gauge | Web のプロセスの中の一次キャッシュ件数（`history`・`latest`・`calculate`・`forecast`） |
 
 `app` に入る値は `bot`、`admin`、`cdn`（配信）、`web` です（前の版の Web は `web-<PID>`〔いつも `web-1`〕でした。

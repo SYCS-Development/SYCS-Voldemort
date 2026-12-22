@@ -17,6 +17,7 @@ use sycs_bot::groq::{Groq, GroqConfig, GroqError};
 use sycs_bot::moderation::{self, AssessInput, Moderation, Verdict};
 use sycs_bot::security::SpamCheck;
 use sycs_bot::virustotal::VtResult;
+use sycs_core::metrics::Reporter;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
@@ -52,7 +53,12 @@ fn http(status: u16, ctype: &str, headers: &[(&str, &str)], body: &[u8]) -> Vec<
 fn completion(content: Value) -> Vec<u8> {
     let body =
         json!({"choices": [{"index": 0, "message": {"role": "assistant", "content": content}}]});
-    http(200, "application/json", &[], body.to_string().as_bytes())
+    // 1 日の回数の上限と残り（本物はどの応答にも付ける）。
+    let quota = [
+        ("x-ratelimit-limit-requests", "100"),
+        ("x-ratelimit-remaining-requests", "41"),
+    ];
+    http(200, "application/json", &quota, body.to_string().as_bytes())
 }
 
 fn error(status: u16, headers: &[(&str, &str)]) -> Vec<u8> {
@@ -99,6 +105,9 @@ fn answer(name: &str, n: usize) -> Vec<u8> {
         "rlhuge" => completion(json!("SUSPICIOUS")),
         // 1 日の上限（本番で受けた形。retry-after の見出しは無く、待ちは本文にだけある）。
         "rpd" => http(429, "application/json", &[], RPD_BODY.as_bytes()),
+        // 1 回目だけ 1 日の上限（控えのモデルに尋ね直すと答える）。
+        "rpdonce" if n == 1 => http(429, "application/json", &[], RPD_BODY.as_bytes()),
+        "rpdonce" => completion(json!("DANGEROUS")),
         _ => error(404, &[]),
     }
 }
@@ -266,6 +275,9 @@ async fn assess_with(
         spam,
         is_new_member,
         new_account_days: None,
+        links: 1,
+        attachments: 0,
+        unicode_trick: false,
     })
     .await
 }
@@ -349,12 +361,15 @@ async fn verdicts_are_cached_but_failures_are_not() {
         spam: &quiet,
         is_new_member: false,
         new_account_days: Some(7),
+        links: 1,
+        attachments: 0,
+        unicode_trick: false,
     };
     m.assess(&new_account).await;
     assert_eq!(total(&seen) - before, 6, "状況の違いを同じ鍵にした");
 }
 
-/// VirusTotal で決まるとき・鍵が無いとき・本文が空白だけのときは呼ばないこと。
+/// VirusTotal で決まるとき・鍵が無いとき・本文が空白だけのとき・尋ねる理由が無いときは呼ばないこと。
 #[tokio::test]
 async fn some_inputs_never_reach_groq() {
     let (base, seen) = start_fake().await;
@@ -369,14 +384,87 @@ async fn some_inputs_never_reach_groq() {
         Verdict::Safe,
         "空白だけ"
     );
+    // 前からいる人の、リンクも添付も無いふつうの発言（以前は尋ねていて、1 日の上限に当たった）。
+    let ordinary = AssessInput {
+        text: "case=dangerous#o",
+        vt_results: &[],
+        spam: &quiet,
+        is_new_member: false,
+        new_account_days: None,
+        links: 0,
+        attachments: 0,
+        unicode_trick: false,
+    };
+    assert_eq!(m.assess(&ordinary).await, Verdict::NotAsked);
+    // 本文も状況も空の添付（渡すものが無い）。
+    let bare = assess_with(&m, " ", &vt(&[(0, 0)]), &quiet, false).await;
+    assert_eq!(bare, Verdict::NotAsked);
     assert_eq!(total(&seen), 0);
-    // 走査の結果があれば、本文が空白でも尋ねる。引っかからなかった結果（-1 を含む）も尋ねる。
-    assess_with(&m, " ", &vt(&[(0, 0)]), &quiet, false).await;
+    // 状況があれば、本文が空白でも尋ねる。引っかからなかった結果（-1 を含む）も尋ねる。
+    assess_with(&m, " ", &vt(&[(0, 0)]), &quiet, true).await;
     assess_with(&m, "case=safe#w", &vt(&[(0, 0), (-1, -1)]), &quiet, false).await;
     assert_eq!(total(&seen), 2);
     let no_key = Moderation::new(Arc::new(Groq::new(config(&base, None))), 300.0);
     assert_eq!(assess(&no_key, "case=dangerous#n").await, Verdict::Safe);
     assert_eq!(total(&seen), 2, "鍵が無いのに送った");
+}
+
+/// 1 日の上限に当たったら控えのモデルに尋ね直し、止めている間もそちらに尋ねること。上限のほかの失敗では尋ね直さない
+/// こと。回数は結果ごとに数えること。
+#[tokio::test]
+async fn a_daily_limit_moves_on_to_the_fallback_model() {
+    let (base, seen) = start_fake().await;
+    let reporter = Arc::new(Reporter::new("bot", None));
+    let groq = Groq::new(config(&base, Some("test-key"))).with_reporter(Arc::clone(&reporter));
+    let groq = Arc::new(groq);
+    let m = Moderation::new(Arc::clone(&groq), 300.0).with_fallback_model("other/model");
+    // 偽物は、1 回目（判定のモデル）だけ 1 日の上限を返し、2 回目（控え）には答える。
+    assert_eq!(assess(&m, "case=rpdonce").await, Verdict::Dangerous);
+    assert_eq!(total(&seen), 2, "1 回断られて、控えに 1 回");
+    assert_eq!(assess(&m, "case=suspicious#f").await, Verdict::Suspicious);
+    assert_eq!(total(&seen), 3, "止めているモデルに送った");
+    {
+        let s = seen.lock().unwrap();
+        let models: Vec<&str> = s
+            .bodies
+            .iter()
+            .map(|b| b["model"].as_str().unwrap())
+            .collect();
+        assert_eq!(models, [moderation::MODEL, "other/model", "other/model"]);
+        assert_eq!(s.bodies[1]["reasoning_format"], "hidden");
+        assert_eq!(s.bodies[1]["messages"], s.bodies[0]["messages"]);
+    }
+    // 応答の見出しから読んだ 1 日の残り（偽物の other/model は 100 回中 41 回）。
+    assert_eq!(groq.remaining_requests("other/model"), Some(41.0));
+    assert_eq!(groq.remaining_requests("unknown/model"), None);
+    let mut counted: Vec<(String, String, i64)> = reporter
+        .counters()
+        .drain()
+        .into_iter()
+        .map(|(name, labels, n)| {
+            assert_eq!(name, "groq_requests_total");
+            assert_eq!(labels["app"], "bot");
+            assert_eq!(labels["bucket"], moderation::BUCKET);
+            (labels["model"].clone(), labels["result"].clone(), n)
+        })
+        .collect();
+    counted.sort();
+    let row = |model: &str, result: &str, n: i64| (model.to_string(), result.to_string(), n);
+    assert_eq!(
+        counted,
+        [
+            row(moderation::MODEL, "held", 1),
+            row(moderation::MODEL, "limited", 1),
+            row("other/model", "ok", 2),
+        ]
+    );
+
+    // 上限のほかの失敗は、モデルを替えない。
+    let (base, seen) = start_fake().await;
+    let groq = Arc::new(Groq::new(config(&base, Some("test-key"))));
+    let m = Moderation::new(groq, 300.0).with_fallback_model("other/model");
+    assert_eq!(assess(&m, "case=bad400").await, Verdict::Unknown);
+    assert_eq!(total(&seen), 1);
 }
 
 /// 送る中身が Python と同じ形であること（モデル・システムへの指示・状況の行・本文）。
