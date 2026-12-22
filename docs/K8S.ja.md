@@ -329,6 +329,8 @@ kubectl -n sycs create secret generic sycs-app \
   --from-literal=METALPRICE_API_KEY="$METALPRICE_API_KEY" \
   --from-literal=OPENAI_API_KEY="$OPENAI_API_KEY" \
   --from-literal=GROQ_API_KEY="$GROQ_API_KEY" \
+  --from-literal=WORKERS_AI_API_TOKEN="$WORKERS_AI_API_TOKEN" \
+  --from-literal=WORKERS_AI_ACCOUNT_ID="$WORKERS_AI_ACCOUNT_ID" \
   --from-literal=VIRUSTOTAL_API_KEY="$VIRUSTOTAL_API_KEY" \
   --from-literal=VAPID_PUBLIC_KEY="$VAPID_PUBLIC_KEY" \
   --from-literal=VAPID_PRIVATE_KEY="$VAPID_PRIVATE_KEY" \
@@ -341,6 +343,7 @@ kubectl -n sycs create secret generic sycs-app \
 | `DISCORD_BOT_TOKEN` | Bot・管理画面（**これだけは必須**。無いと Pod が起きない） |
 | `DISCORD_CLIENT_ID`・`DISCORD_CLIENT_SECRET`・`ADMIN_FLASK_SECRET_KEY`・`OPENAI_API_KEY` | 管理画面 |
 | `METALPRICE_API_KEY`・`GROQ_API_KEY` | Bot・管理画面・Web |
+| `WORKERS_AI_API_TOKEN`・`WORKERS_AI_ACCOUNT_ID` | Bot。投稿の判定に使う Cloudflare Workers AI（作り方は [SETUP.ja.md](SETUP.ja.md) の環境変数の表）。どちらかが空なら Groq だけに尋ねる |
 | `VIRUSTOTAL_API_KEY` | Bot・管理画面 |
 | `VAPID_PUBLIC_KEY`・`VAPID_PRIVATE_KEY` | Web（ふつうは空。入れると表の鍵より勝つ） |
 | `TURNSTILE_SECRET_KEY` | Web。Push 通知の登録の前のボット除け（Cloudflare Turnstile）の秘密のキー。Cloudflare の Turnstile の画面のウィジェット「SYCS Push 通知の登録」から写す。空なら確かめない。あとから足すときは `kubectl -n sycs edit secret sycs-app` か、同じコマンドで作り直す |

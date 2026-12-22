@@ -81,6 +81,9 @@ docker compose up -d
 | `NEWS_TRUSTED_DOMAINS_ADD` | 任意 | Bot と管理画面（開発者パネルの「ニュースの試し送り」）が読む。ニュースを送ってよい媒体に足すドメイン（カンマか空白で区切る。そのドメインとサブドメインを許す）。既定の一覧は `rust/apps/bot/src/news_source.rs` の `DEFAULT_TRUSTED_DOMAINS`（全国紙・通信社・在京テレビ局・海外の通信社・経済誌・公的機関など。Yahoo! ニュースは個人の寄稿も載るので入れていない）。`*` を書くと絞らない |
 | `NEWS_TRUSTED_DOMAINS_REMOVE` | 任意 | 既定の一覧から外すドメイン（書き方は上と同じ） |
 | `CHAT_MODEL` | 任意 | AI の会話（応答チャンネル）に使うモデル（既定 `openai/gpt-oss-120b`）。Groq の回数の上限は組織 × モデルごと（gpt-oss 系は 1 日 100 回・1 分 10 回・1 分 8K トークン・1 日 200K トークン）なので、ほかの用途と枠を分けたいときに変える |
+| `WORKERS_AI_API_TOKEN` | 任意 | Bot。投稿の判定を、Groq の先に Cloudflare Workers AI（判定専用のモデル Clef 2）へ尋ねるための API トークン。Cloudflare の画面の「API トークン」で、権限を「アカウント / Workers AI / 読み取り」だけにして作る。空なら Groq だけに尋ねる。無料枠は 1 日 10,000 Neurons（約 2,000 件ぶん。日本時間の 9:00 に戻る）で、使い切ったら Groq に尋ねる |
+| `WORKERS_AI_ACCOUNT_ID` | 任意 | 上のトークンを作った Cloudflare のアカウント ID（16 進の 32 桁）。トークンと両方そろったときだけ使う |
+| `MODERATION_WORKERS_AI_MODEL` | 任意 | Workers AI で使うモデル（既定 `@cf/cloudflare/clef-2`）。同じ形で答える Clef のモデルだけが使える |
 | `MODERATION_MODEL` | 任意 | 投稿の判定に使うモデル（既定 `openai/gpt-oss-20b`）。考え方は `CHAT_MODEL` と同じ。尋ねるのは、リンクか添付がある・文字の偽装がある・スパムの条件に当たった・参加 7 日未満か新しいアカウントの投稿だけ（[DESIGN.ja.md](DESIGN.ja.md) の 9.1）。Web の予測のモデルは `FORECAST_LLM_MODEL`（Web に設定する） |
 | `MODERATION_FALLBACK_MODEL` | 任意 | `MODERATION_MODEL` が回数の上限に当たったときに、投稿の判定を尋ね直すモデル（既定 `qwen/qwen3.8-27b`。上限はモデルごとなので、別の 100 回を使う）。`MODERATION_MODEL` と同じモデルを書くと、尋ね直さない |
 | `GROQ_MAX_CONCURRENT_REQUESTS` | 任意 | Groq呼び出しの用途別(会話/モデレーション/ニュース要約/metalprice予測)同時実行数上限（既定 `3`）。Bot・管理画面・Web が同じ読み方で使う（`rust/crates/sycs-core/src/groq.rs`） |

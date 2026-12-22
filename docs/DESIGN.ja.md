@@ -960,7 +960,7 @@ Bot の `/tmp` は `exec` つきにしてある（`noexec` だと全部失敗す
      ├─ スパム判定（同じ内容を 60 秒に 3 回・内容を問わず 10 秒に 8 回）
      ├─ リンク数過多・文字の向きの細工
      ├─ VirusTotal（URL / 添付ファイル）      → 10 以上で DANGEROUS
-     ├─ LLM 判定（Groq。尋ねる理由がある投稿だけ） → DANGEROUS / SUSPICIOUS / SAFE
+     ├─ AI 判定（Workers AI → Groq。尋ねる理由がある投稿だけ） → DANGEROUS / SUSPICIOUS / SAFE
      ├─ 新規参加者（7日以内）・新しいアカウント（作って 7 日未満）なら材料に足す
      └─ VC にいれば VC の荒らしの数に入っているか
 ```
@@ -972,7 +972,12 @@ LLM に尋ねるのは、リンクか添付がある・文字の向きの細工�
 アカウントの投稿だけ（`moderation::worth_asking`）。前からいる人のふつうの発言は尋ねず、結果は `NOT_ASKED` になる。
 本文が空の画像だけの投稿も、渡す材料が無いので、新規参加者などでなければ尋ねない（画像は VirusTotal が見る）。
 Groq の無料枠は 1 日 100 回で、全部の発言を尋ねていると使い切る（2026-12-21 の夜に 43 件が判定なしで通った）。
-上限に当たったら別のモデルに尋ね直し、そちらも駄目なら `UNKNOWN`（判定なしで通す。ほかの検査は効いている）。
+
+尋ねる順は、Cloudflare Workers AI の Clef 2（`WORKERS_AI_API_TOKEN` を設定したときだけ）→ Groq → Groq の別のモデル。
+どれも駄目なら `UNKNOWN`（判定なしで通す。ほかの検査は効いている）。Clef 2 は文を作らない判定専用のモデルで、
+3 つの判定の確からしさを返す。無料枠が 1 日に約 2,000 件ぶんあり、荒らしがまとめて来ても使い切りにくい。
+DANGEROUS でも確からしさが 0.55（`moderation::DANGER_THRESHOLD`）に届かなければ SUSPICIOUS にする（危険とした投稿は
+消してタイムアウトにするので）。確からしさは `bot.log` に出るので、境目を直すときはそれを見る。
 
 措置は取った形で決める。危険なら投稿を消して 24 時間のタイムアウト（タイムアウトを使わないサーバーでは
 全ロールを外す）、スパムだけなら消して 10 分のタイムアウト（使わないなら消すだけ）。タイムアウトを使うのは、
@@ -1293,6 +1298,7 @@ nginx が自分で返す画面と `/static/` にも、同じ見出しと許す�
 | 相手 | 使う機能 | 集約先 |
 |---|---|---|
 | Groq (LLM) | 会話AI / モデレーション / 週次予測 | `rust/crates/sycs-core/src/groq.rs` |
+| Cloudflare Workers AI | モデレーション（Groq の先に尋ねる） | `rust/apps/bot/src/workers_ai.rs` |
 | Discord API | Bot のゲートウェイと送信（serenity）、管理画面のログイン・チャンネル・ロールの一覧 | `rust/apps/bot`、`rust/apps/admin/src/auth.rs`・`apps/choices.rs` |
 | P2PQuake | 地震情報（WebSocket）、開発者パネルの一覧 | `rust/apps/bot/src/earthquake_feed.rs`、`rust/apps/admin/src/dev/remote.rs` |
 | 気象庁 | 地震の詳細ページのリンク | `rust/apps/bot/src/earthquake_feed.rs` |

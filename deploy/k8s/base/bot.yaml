@@ -110,6 +110,18 @@ spec:
                   name: sycs-app
                   key: GROQ_API_KEY
                   optional: true
+            - name: WORKERS_AI_API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: sycs-app
+                  key: WORKERS_AI_API_TOKEN
+                  optional: true
+            - name: WORKERS_AI_ACCOUNT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: sycs-app
+                  key: WORKERS_AI_ACCOUNT_ID
+                  optional: true
             - name: VIRUSTOTAL_API_KEY
               valueFrom:
                 secretKeyRef:
