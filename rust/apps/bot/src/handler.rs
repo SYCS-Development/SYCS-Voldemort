@@ -294,14 +294,20 @@ impl AppState {
             http: &ctx.http,
             settings: &self.settings,
         };
-        news::run_news_feeds(
+        let now = news::unix_now();
+        let round = news::run_news_feeds(
             &self.news,
             &outlet,
             || self.settings.snapshot(),
             |g| self.config.handles(g),
-            news::unix_now(),
+            now,
         )
-        .await
+        .await;
+        // RSS が 429 だった回は、同じ相手（Google）に尋ねない（次の巡回で取り直す）。
+        if round == news::Round::Done {
+            news::add_late_summaries(&self.news, &outlet, now).await;
+        }
+        round
     }
 
     /// 地震の電文の受け取りを始める（動いていれば止めてから）。Python の `_signal_earthquake_reconnect`。

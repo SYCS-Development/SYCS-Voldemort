@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use sycs_bot::news_source::{ArticleSource, SourceConfig, TrustedDomains};
+use sycs_bot::news_source::{ArticleSource, Miss, SourceConfig, TrustedDomains};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
@@ -61,6 +61,9 @@ fn answer(base: &str, method: &str, path: &str, form: &str) -> Vec<u8> {
             percent_encoding::percent_decode_str(form.strip_prefix("f.req=").unwrap_or(""))
                 .decode_utf8_lossy()
                 .into_owned();
+        if decoded.contains("SIG-BUSY") {
+            return http(429, "text/plain", &[], b"slow down");
+        }
         let freq: Value = serde_json::from_str(&decoded).unwrap_or(Value::Null);
         let mut entries: Vec<Value> = Vec::new();
         for rpc in freq[0].as_array().into_iter().flatten() {
@@ -285,14 +288,51 @@ async fn a_throttled_google_stops_the_round() {
     let links = [gn("OK"), gn("THROTTLE"), gn("MOVED")];
     let refs: Vec<&str> = links.iter().map(String::as_str).collect();
     let got = s.resolve(&refs).await;
-    assert_eq!(got[0], Some(format!("{base}/article/OK")));
-    assert_eq!(got[1], None);
-    assert_eq!(got[2], None, "429 のあとも尋ねた");
+    assert_eq!(got[0], Ok(format!("{base}/article/OK")));
+    assert_eq!(got[1], Err(Miss::Throttled));
+    assert_eq!(got[2], Err(Miss::Throttled), "429 のあとも尋ねた");
     let requests = seen.lock().unwrap().requests.clone();
     assert!(
         !requests.iter().any(|r| r.ends_with("/rss/articles/MOVED")),
         "{requests:?}"
     );
+}
+
+/// 取れなかったわけを、あとで取り直せば取れるもの（429）と、そうでないものに分けて返すこと。429 のあとでも、Google に
+/// 尋ねなくてよいリンクは取ること。
+#[tokio::test(flavor = "multi_thread")]
+async fn misses_say_whether_to_try_again() {
+    let (base, _seen) = start_fake().await;
+    let s = source(&base);
+    let links = [
+        gn("GONE"),
+        gn("PDF"),
+        gn("OK"),
+        gn("THROTTLE"),
+        gn("MOVED"),
+        format!("{base}/article/OK"),
+    ];
+    let refs: Vec<&str> = links.iter().map(String::as_str).collect();
+    let got: Vec<Result<(), Miss>> = s
+        .lookup(&refs)
+        .await
+        .into_iter()
+        .map(|r| r.map(|_| ()))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            Err(Miss::Unavailable),
+            Err(Miss::Unavailable),
+            Ok(()),
+            Err(Miss::Throttled),
+            Err(Miss::Throttled),
+            Ok(()),
+        ]
+    );
+    // 元の URL をまとめて尋ねるところで断られたら、尋ねた分は全部あとで取り直せる。
+    let got = s.resolve(&[&gn("BUSY"), &gn("MOVED")]).await;
+    assert_eq!(got, vec![Err(Miss::Throttled); 2]);
 }
 
 /// 何を頼まれても 429 で断る偽物のプロキシ（WARP の出口が Google に絞られているときのまね）。届いた要求の
@@ -358,8 +398,8 @@ async fn a_throttled_warp_falls_back_to_the_home_line() {
     assert_eq!(
         got,
         vec![
-            Some(format!("{base}/article/OK")),
-            Some(format!("{base}/article/MOVED")),
+            Ok(format!("{base}/article/OK")),
+            Ok(format!("{base}/article/MOVED")),
         ]
     );
     // WARP には 1 回だけ（1 件目の転送用ページ）。そのあとは家の回線だけ。
@@ -386,7 +426,7 @@ async fn a_throttled_home_line_still_stops_the_round() {
     let links = [gn("THROTTLE"), gn("OK"), gn("MOVED")];
     let refs: Vec<&str> = links.iter().map(String::as_str).collect();
     let got = s.resolve(&refs).await;
-    assert_eq!(got, vec![None, None, None]);
+    assert_eq!(got, vec![Err(Miss::Throttled); 3]);
     assert_eq!(through_proxy.lock().unwrap().len(), 1);
     let requests = seen.lock().unwrap().requests.clone();
     assert_eq!(requests, vec!["GET /rss/articles/THROTTLE".to_string()]);
