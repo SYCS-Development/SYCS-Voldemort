@@ -168,6 +168,7 @@ compose（いまの本番、1 台）と k8s（k3s。複数のノードへ分け�
 | `weekly_forecast_meta` | 週次予測1回ぶんのメタ（モデル種別、為替の出所、材料） |
 | `weekly_forecast_daily` | その予測の日ごとの中心値と区間 |
 | `forecast_accuracy_log` | 答え合わせ用。予測・実勢・区間に入ったか・ベースライン |
+| `forecast_signal_log` | 予測のたびの材料（為替・ニュース・AI の判定）と、使った重み（Alembic の外の表。→ 12.4） |
 | `push_subscription` | Web Push の購読 |
 | `notification_dispatch` | 通知の送信記録（重複送信を防ぐ） |
 | `alembic_version` | 表の形の版の印（いつも `0005`。下記） |
@@ -241,6 +242,7 @@ compose（いまの本番、1 台）と k8s（k3s。複数のノードへ分け�
 | `bot_settings_guild`・`bot_settings_state` | Bot と管理画面（`sycs_core::settings::ensure_tables`） | 起動して設定を読む前 |
 | `admin_session_secret` | 管理画面（`rust/apps/admin/src/secret.rs`） | 起動のとき（環境変数の鍵が無ければ） |
 | `web_vapid_key` | Web（`rust/apps/web/src/push/vapid_table.rs`） | 起動のとき（環境変数の鍵が無く、自動で作るとき）。`IF NOT EXISTS` |
+| `forecast_signal_log` | Web（`rust/apps/web/src/forecast/learning.rs`） | 予測を作り直すとき。`IF NOT EXISTS` |
 | `app_log`・`app_log_default`（`sycs_runtime`） | Bot・管理画面・Web（`sycs_core::log_db` の `ensure_schema`） | 最初にログを書くとき。`IF NOT EXISTS` を、取引の advisory lock（鍵 721045802）の中で。日ごとの区分け（`app_log_pYYYYMMDD`）は管理画面の担当（鍵 721045801）が 1 日 1 回、今日と明日の分 |
 | `djaudio_entry`・`djaudio_chunk`（`sycs_runtime`） | Bot・配信・管理画面（`sycs_core::db::djaudio` の `Store::ensure_schema`） | 最初に使うとき。`IF NOT EXISTS` を、取引の advisory lock（鍵 721045901）の中で。塊の列は、まだ EXTERNAL でなければ `SET STORAGE EXTERNAL` |
 | `monitor_heartbeat`・`admin_incident`・`backup_run`・`runtime_import`（`sycs_runtime`） | 管理画面（`rust/apps/admin/src/monitor/runtime.rs`）。`backup_run` はバックアップ（`docker/postgres-backup.sh`）も | 最初に使うとき。`IF NOT EXISTS` を、取引の advisory lock（鍵 721045602）の中で（同時に作りに行っても落ちない）。`backup_run` の文は 2 か所にあり、同じであることを管理画面のテストが確かめる |
@@ -254,7 +256,7 @@ compose（いまの本番、1 台）と k8s（k3s。複数のノードへ分け�
 （Python の版に戻しても、Alembic が「もう最新」と読めるように）。`alembic_version` が `0005` の DB
 （いまの本番）には 1 行も 1 列も書かない。版が違う DB・表が一部だけの DB には触らず、定期の仕事を止めて
 ログに残す（API は答える）。`0005` より新しい形が要るときは、`schema.rs` に足す（足す口はまだ無い）。
-ただし Alembic の外の表 `web_vapid_key`（→ 2.4）だけは、`0005` の DB にも Web が足す。版の確かめが数えるのは
+ただし Alembic の外の表 `web_vapid_key`（→ 2.4）と `forecast_signal_log`（→ 12.4）は、`0005` の DB にも Web が足す。版の確かめが数えるのは
 Alembic の表の名前だけなので、この表があっても「空の DB」「表が一部だけ」の見分けは変わらない（Python に戻しても、
 知らない表は読まれずに残るだけ）。
 相場の DB には、もとの Alembic の `0002` が作っていた `user_state_current`・`user_state_event` は作らない
@@ -1198,6 +1200,7 @@ Discord を知らない独立した Web アプリ（`rust/apps/web`）。金・�
                                      │
                                      ▼
                           forecast_accuracy_log（答え合わせ）
+                          forecast_signal_log（使った材料）
 ```
 
 定期の仕事（JST。`rust/apps/web/src/jobs.rs`。時計は `scheduler.rs`）:
@@ -1256,6 +1259,19 @@ AI判定）は履歴を再現できず有効性が未検証なので、中心を
 を一緒に記録し、7日後に実勢価格と突き合わせる（`forecast_accuracy_log`）。
 2つ目があることで、「外部シグナルによる傾きが本当に予測を良くしているか」と
 「予測が何もしないより良いか」を本番で常時測れる。
+
+測った結果は、次の予測に使う（`forecast/learning.rs`）。予測のたびに、材料（為替・ニュース・AI 判定）ごとの
+寄与と AI に見せた中身を `forecast_signal_log` に残す。次の予測では、直近 90 日の材料を 7 日後の値段と比べ、
+**当たっていた材料だけを使う**。金属と材料ごとに 0〜1 の重みを掛け、逆を言っていた材料は 0、当たり続けた材料は
+1 に近づく。実績が少ないうちは控えめに使う。重みは画面の根拠に「実績の重み 25%」のように出る。
+
+- 重みが 0 でも、材料は残し続ける。当たり始めれば、重みも戻る
+- 材料ごとの記録が無い古い予測は、`forecast_accuracy_log` にある合計の傾きで測る
+- 実績を読めないときは、傾けずに予測を作る
+
+こうしたのは、2026-12-22 に測ると、直近 14 日は傾けたほうが誤差が大きかったため（金 13.2%・銀 3.3%・
+プラチナ 6.4%）。過去の値段と作り物の材料で試すと、逆を言う材料の害（誤差が 18% 増える）はほぼ無くなり、
+当たる材料の効き（誤差が 13% 減る）は 12% ぶん残った。
 
 モデルを変えたときの合格基準は、
 **MAE が naive を上回らないこと**と**名目80%区間の実測被覆率が70〜90%に
@@ -1497,6 +1513,6 @@ Rust のテストがそれと 1 例残らず突き合わせる形で確かめて
 | 表の形の変更 | 移行の仕組みが無い。相場の DB は Alembic の `0005` の形のまま（→ 2.2）。形を変えるときは、作る文と、既にある DB を直す手順の両方を足す必要がある |
 | 基準が固定 | もとの Python に答えさせて基準を作り直すことはできない（→ 15.1）。振る舞いを変えるときは、基準を手で直す |
 | スパム / レイド検出 | プロセス内のメモリだけで動く。Bot を再起動すると履歴が消え、複数インスタンスでは共有されない |
-| 予測 | 時系列外挿に予測力が無いことは実証済み。外部シグナルの有効性は未検証で、中心の傾きを厳しく制限したうえで本番で測り続けている段階。モデルを検証する道具は、いまは無い（→ 12.4） |
+| 予測 | 時系列外挿に予測力が無いことは実証済み。外部シグナルが効くかはまだ分からないので、中心の傾きを厳しく制限し、当たった実績のぶんだけ使う。モデルを検証する道具は、いまは無い（→ 12.4） |
 | 予測の材料の欠損 | 収集ジョブが止まると履歴に穴が空く。系列側で吸収しているが、穴が大きいほど区間は広がる |
 | 監査ログからの実行者特定 | BAN / KICK の実行者は Discord の監査ログを引いて特定する。権限が無い、または反映が遅れると取れない |

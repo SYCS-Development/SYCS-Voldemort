@@ -9,6 +9,8 @@
 //! → 金属ごとに予測（W3-4 の [`forecast_for_metal`]）→ 1 つも作れなければ `RuntimeError` → 要約 → 形にする。保存
 //! （[`store_weekly_forecast`]）が落ちれば作り直しは失敗、答え合わせの控え（[`record_forecast_snapshot`]）が落ちても
 //! ログに残すだけ（Python のまま）。
+//!
+//! Python に無いもの: 材料の重みを過去の実績から決め、使った材料を残す（[`super::learning`]）。
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -22,15 +24,17 @@ use sycs_core::groq::{Groq, GroqConfig};
 use sycs_core::metrics::Reporter;
 use tracing::{error, info};
 
+use super::learning::{self, Learned, Record};
 use super::models::{
-    ForecastConfig, MODEL_VARIANT, MetalInputs, ReturnsByDate, forecast_for_metal,
+    ForecastConfig, MODEL_VARIANT, MetalForecast, MetalInputs, PerSignal, ReturnsByDate,
+    forecast_for_metal,
 };
 use super::pyjson::{self, PyJson};
 use super::pymath::{format_fixed, format_percent};
 use super::signals::{
     BROWSER_USER_AGENT, FxSignal, GroqChat, HistoryByMetal, JsonChat, LlmSignal, NewsSignal,
     SignalsConfig, fetch_forecast_summaries, fetch_llm_signal, fetch_news_signals,
-    fetch_usdjpy_signal, float_dict,
+    fetch_usdjpy_signal, float_dict, llm_inputs,
 };
 use super::store::{
     LOOKBACK_DAYS, RECONCILE_MAX_ROWS, RecentAccuracy, StoreDefaults, load_recent_forecast_error,
@@ -59,6 +63,8 @@ pub struct ForecastSettings {
     pub model: ForecastConfig,
     /// `FORECAST_HISTORY_WINDOW_MIN_DAYS`（既定 120・下限 45）。
     pub history_window_min_days: i64,
+    /// `FORECAST_LEARN_WEIGHTS`（既定 true）。材料の重みを過去の実績から決めるか。
+    pub learn_weights: bool,
 }
 
 impl ForecastSettings {
@@ -77,6 +83,7 @@ impl ForecastSettings {
                 Some(45),
                 None,
             ),
+            learn_weights: env.boolean("FORECAST_LEARN_WEIGHTS", true),
         }
     }
 
@@ -132,6 +139,22 @@ fn history_dicts(history: &History) -> HistoryByMetal {
         })
         .collect()
 }
+
+/// 作った予測と、材料を残すのに要るもの。
+struct Built {
+    payload: PyJson,
+    as_of: NaiveDate,
+    generated_at: String,
+    history: HistoryByMetal,
+    accuracy: RecentAccuracy,
+    gathered: Gathered,
+    /// 金属ごとの重み（重みを使わなければ空）。
+    weights: Weights,
+    made: Vec<(&'static str, MetalForecast)>,
+}
+
+/// 金属 → 材料の重み。
+type Weights = IndexMap<&'static str, PerSignal>;
 
 /// 集めた材料（為替・ニュース・AI の判定）。
 struct Gathered {
@@ -304,6 +327,34 @@ impl WeeklyForecasts {
         Ok(Gathered { fx, news, llm })
     }
 
+    /// 過去の実績から決めた、金属ごとの重み（使わない設定なら空）。読めない間は、当たるか分からない材料で傾けない。
+    async fn weights(&self, today: NaiveDate) -> Weights {
+        if !self.settings.learn_weights {
+            return Weights::new();
+        }
+        let tilt_max = self.settings.model.tilt_max_per_day;
+        let learned = match learning::load_weights(&self.pool, today, tilt_max).await {
+            Ok(learned) => learned,
+            Err(e) => {
+                error!("予測の実績を DB から読めなかった（材料で傾けずに予測を作る）: {e}");
+                return METALS
+                    .iter()
+                    .map(|metal| (metal.key, PerSignal::all(0.0)))
+                    .collect();
+            }
+        };
+        for (metal, Learned { weights, days }) in &learned {
+            info!(
+                "予測の材料の重みを実績から決めました {metal} 為替={:.2} ニュース={:.2} AI={:.2}（答えの出た {days} 日分）",
+                weights.fx, weights.news, weights.llm
+            );
+        }
+        learned
+            .into_iter()
+            .map(|(metal, learned)| (metal, learned.weights))
+            .collect()
+    }
+
     /// `_forecast_all_metals(...)`（作れた金属だけ。並びは金属の表の順）。
     fn forecast_all_metals(
         &self,
@@ -312,7 +363,8 @@ impl WeeklyForecasts {
         today: NaiveDate,
         gathered: &Gathered,
         accuracy: &RecentAccuracy,
-    ) -> Result<PyJson, JobError> {
+        weights: &Weights,
+    ) -> Result<Vec<(&'static str, MetalForecast)>, JobError> {
         let Gathered { fx, news, llm } = gathered;
         // {str(key): safe_float(value) or 0.0}（有限でない・0 は 0.0）。
         let fx_returns: ReturnsByDate = fx
@@ -327,7 +379,7 @@ impl WeeklyForecasts {
                 (date.clone(), value)
             })
             .collect();
-        let mut forecast = PyJson::Dict(Vec::new());
+        let mut forecast = Vec::new();
         for metal in METALS {
             let key = metal.key;
             let input = MetalInputs {
@@ -347,16 +399,17 @@ impl WeeklyForecasts {
                 recent_mae_pct: accuracy.mean_abs_error_pct.get(key).copied(),
                 recent_coverage: accuracy.coverage.get(key).copied(),
                 tilt_effect: accuracy.tilt_effect.get(key),
+                weights: weights.get(key).copied(),
             };
             if let Some(made) = forecast_for_metal(&input, &self.settings.model)? {
-                forecast.set(key, pyjson::from_py(&made.to_py()));
+                forecast.push((key, made));
             }
         }
         Ok(forecast)
     }
 
     /// `build_weekly_forecast(session, horizon_days=…)`（材料を集めて金属ごとに新しく計算する。保存は別）。
-    pub async fn build_weekly_forecast(&self, horizon_days: i64) -> Result<PyJson, JobError> {
+    async fn build_weekly_forecast(&self, horizon_days: i64) -> Result<Built, JobError> {
         let window = self.settings.history_window_min_days.max(horizon_days * 20);
         let today = self.clock.today_jst();
         let history = PgPriceStore::new(self.pool.clone())
@@ -369,10 +422,21 @@ impl WeeklyForecasts {
             .await?;
         let now = now_jst(self.clock.as_ref());
         let as_of = now.date_naive();
-        let mut forecast =
-            self.forecast_all_metals(&history, horizon_days, as_of, &gathered, &accuracy)?;
-        if !forecast.truthy() {
+        let weights = self.weights(as_of).await;
+        let made = self.forecast_all_metals(
+            &history,
+            horizon_days,
+            as_of,
+            &gathered,
+            &accuracy,
+            &weights,
+        )?;
+        if made.is_empty() {
             return Err(JobError::new("RuntimeError", NO_HISTORY));
+        }
+        let mut forecast = PyJson::Dict(Vec::new());
+        for (key, made) in &made {
+            forecast.set(key, pyjson::from_py(&made.to_py()));
         }
         // _fill_summaries: 予測のある金属にだけ、空でない要約を入れる。
         let signals = &self.settings.signals;
@@ -396,10 +460,11 @@ impl WeeklyForecasts {
              USD/JPY・ニュース・AI判定は中心をわずかに傾けるだけに留める。",
             format_percent(self.settings.model.interval_prob, 0)
         );
-        Ok(PyJson::dict(vec![
+        let generated_at = isoformat(&now);
+        let payload = PyJson::dict(vec![
             ("timezone", PyJson::text("Asia/Tokyo")),
             ("as_of_date", PyJson::text(iso(as_of))),
-            ("generated_at", PyJson::text(isoformat(&now))),
+            ("generated_at", PyJson::text(generated_at.clone())),
             ("horizon_days", PyJson::Int(horizon_days)),
             (
                 "model",
@@ -413,7 +478,54 @@ impl WeeklyForecasts {
                 live_signals_payload(&gathered, &accuracy, &self.settings.model),
             ),
             ("forecast", forecast),
-        ]))
+        ]);
+        Ok(Built {
+            payload,
+            as_of,
+            generated_at,
+            history,
+            accuracy,
+            gathered,
+            weights,
+            made,
+        })
+    }
+
+    /// 使った材料を残す（次からの重みを決めるのに使う）。
+    async fn record_signals(&self, built: &Built) -> Result<(), JobError> {
+        let Gathered { fx, news, llm } = &built.gathered;
+        let errors = &built.accuracy.mean_abs_error_pct;
+        let seen = pyjson::to_value(&llm_inputs(&built.history, fx, news, errors)?)?;
+        let records: Vec<Record> = built
+            .made
+            .iter()
+            .map(|&(metal_key, ref made)| Record {
+                metal_key,
+                start_price: made.start_price_per_gram,
+                parts: made.signals,
+                weights: built
+                    .weights
+                    .get(metal_key)
+                    .copied()
+                    .unwrap_or(PerSignal::all(1.0)),
+                tilt_pct_per_day: made.implied_daily_return_pct,
+                inputs: json!({
+                    "fx": seen["fx"],
+                    "fx_beta": made.fx_beta,
+                    "metal": seen["metals"][metal_key],
+                    "daily_sigma_pct": made.daily_sigma_pct,
+                    "llm": {
+                        "available": llm.available,
+                        "source": llm.source,
+                        "model": llm.model,
+                        "score": llm.scores.get(metal_key),
+                        "confidence": llm.confidences.get(metal_key),
+                        "rationale": llm.rationales.get(metal_key),
+                    },
+                }),
+            })
+            .collect();
+        learning::record(&self.pool, built.as_of, &built.generated_at, &records).await
     }
 
     /// `refresh_weekly_forecast_cache(session, horizon_days=…)`（作る → 保存 → 答え合わせの控え。控えの失敗はログだけ）。
@@ -421,20 +533,23 @@ impl WeeklyForecasts {
         &self,
         horizon_days: i64,
     ) -> Result<PyJson, JobError> {
-        let payload = self.build_weekly_forecast(horizon_days).await?;
+        let built = self.build_weekly_forecast(horizon_days).await?;
         store_weekly_forecast(
             &self.pool,
-            &payload,
+            &built.payload,
             horizon_days,
             self.clock.as_ref(),
             &self.defaults,
         )
         .await?;
-        if let Err(e) = record_forecast_snapshot(&self.pool, &payload).await {
+        if let Err(e) = record_forecast_snapshot(&self.pool, &built.payload).await {
             // 精度の記録の失敗は、予測の配信そのものの失敗にしない（Python の logger.exception）。
             error!("予測精度の記録を DB に書けなかった（予測はそのまま返す）: {e}");
         }
-        Ok(payload)
+        if let Err(e) = self.record_signals(&built).await {
+            error!("予測の材料を DB に残せなかった（予測はそのまま返す）: {e}");
+        }
+        Ok(built.payload)
     }
 
     /// `reconcile_forecast_accuracy_job` の中身（答え合わせ → 数のログ → 傾きの実績のログ）。

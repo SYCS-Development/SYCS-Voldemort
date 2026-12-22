@@ -99,6 +99,8 @@ async fn refresh_matches_python_end_to_end() {
         settings.signals.fx_base_url = fake.fx_base();
         settings.signals.news_url_template = fake.news_template();
         apply_settings(&mut settings.signals, &case["settings"]);
+        // 実績から決める重みは Python に無い（下の the_track_record_weighs_the_signals で見る）。
+        settings.learn_weights = false;
         let clock = Arc::new(FixedClock {
             now,
             monotonic: 0.0,
@@ -189,4 +191,75 @@ async fn workers_ai_is_asked_before_groq() {
         let summary = pick(&["forecast", "gold", "summary"]);
         assert_eq!(summary.as_str() == Some(text), source == "Workers AI");
     }
+}
+
+/// 実績から決めた重みが予測に掛かり、使った材料が残ること。実績を読めなくても、傾けない予測を返すこと。
+#[tokio::test]
+#[ignore = "本物の Postgres が要る（SYCS_TEST_DATABASE_URL）"]
+async fn the_track_record_weighs_the_signals() {
+    let cases = read(FIXTURE, "cases.json");
+    let expected = read(FIXTURE, "expected.json");
+    let pool = isolated_pool("forecast_weights").await;
+    assert_same_tables(&pool, &expected).await;
+    let now = DateTime::parse_from_rfc3339(cases["now"].as_str().unwrap())
+        .unwrap()
+        .with_timezone(&Utc);
+    let fake = FakeRemote::start().await;
+    // 全部が答える例。金と銀には答えの出た予測が 1 日分だけある。
+    let case = &cases["cases"][0];
+    let refresh = async || {
+        run_sql(&pool, &seed_statements(&cases, case)).await;
+        fake.script(pyjson::to_value(&dec(&case["script"], &cases["library"])).unwrap());
+        let mut settings = ForecastSettings::from_lookup(|_| None);
+        settings.signals.fx_base_url = fake.fx_base();
+        settings.signals.news_url_template = fake.news_template();
+        let clock = Arc::new(FixedClock {
+            now,
+            monotonic: 0.0,
+        });
+        let payload = WeeklyForecasts::new(pool.clone(), clock, chat_for(case, &fake), settings)
+            .refresh_weekly_forecast_cache(7)
+            .await
+            .unwrap();
+        enc(payload.get("forecast").unwrap().get("gold").unwrap())
+    };
+
+    let gold = refresh().await;
+    assert!(
+        gold.to_string()
+            .contains("スコア +0.400 / 確信度 0.600 / 実績の重み 0%"),
+        "{gold}"
+    );
+    let rows: Vec<String> = sqlx::query_scalar(
+        "SELECT json_build_array(metal_key, llm_weight BETWEEN 0.001 AND 0.01, \
+         round(llm_pct_per_day::numeric, 3)::text, inputs->'llm'->>'rationale', \
+         inputs->'metal' IS NOT NULL)::text FROM forecast_signal_log ORDER BY id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let rows: Vec<Value> = rows
+        .iter()
+        .map(|row| serde_json::from_str(row).unwrap())
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            json!(["gold", true, "0.192", "安全資産への需要", true]),
+            json!(["silver", true, "-0.048", "工業需要の弱さ", true]),
+            json!(["platinum", false, "0.000", "材料に乏しい", true]),
+        ]
+    );
+
+    let broken = [
+        json!("DROP TABLE forecast_signal_log"),
+        json!("CREATE TABLE forecast_signal_log (id int)"),
+    ];
+    run_sql(&pool, &broken).await;
+    let gold = refresh().await;
+    assert_eq!(gold["implied_daily_return_pct"], json!({"$float": "0.0"}));
+    assert_eq!(
+        gold["projected_price_per_gram"],
+        gold["start_price_per_gram"]
+    );
 }
