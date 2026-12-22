@@ -653,7 +653,11 @@ mod tests {
             ("SAFE", 0.01, Some(Verdict::Safe)),
             ("OTHER", 0.9, None),
         ] {
-            assert_eq!(decision_of(&answer(choice, dangerous)), want, "{choice} {dangerous}");
+            assert_eq!(
+                decision_of(&answer(choice, dangerous)),
+                want,
+                "{choice} {dangerous}"
+            );
         }
         assert_eq!(decision_of(&json!({"response": "SAFE"})), None);
         assert_eq!(

@@ -192,7 +192,10 @@ fn counted(reporter: &Reporter) -> Vec<(String, String, i64)> {
         .drain()
         .into_iter()
         .map(|(name, labels, n)| {
-            assert_eq!((labels["app"].as_str(), labels["model"].as_str()), ("bot", MODEL));
+            assert_eq!(
+                (labels["app"].as_str(), labels["model"].as_str()),
+                ("bot", MODEL)
+            );
             (name, labels.get("result").cloned().unwrap_or_default(), n)
         })
         .collect();
@@ -217,7 +220,10 @@ async fn workers_ai_answers_first() {
         let f = fake.lock().unwrap();
         assert_eq!((f.asked.len(), f.groq), (2, 0));
         let (path, auth, body) = &f.asked[0];
-        assert_eq!(*path, format!("/client/v4/accounts/{ACCOUNT}/ai/run/{MODEL}"));
+        assert_eq!(
+            *path,
+            format!("/client/v4/accounts/{ACCOUNT}/ai/run/{MODEL}")
+        );
         assert_eq!(auth, "Bearer cf-token");
         let context = moderation::context_block(&SpamCheck::default(), true, None);
         assert_eq!(*body, moderation::decision_body(MODEL, &context, "一つ目"));
@@ -235,7 +241,10 @@ async fn a_failure_moves_on_to_groq() {
         failed(500, 1000),
         failed(429, 3040),
         Reply::Text("{"),
-        Reply::Json(200, json!({"success": true, "result": {"response": "SAFE"}})),
+        Reply::Json(
+            200,
+            json!({"success": true, "result": {"response": "SAFE"}}),
+        ),
         Reply::Hang,
         decided("SAFE", 0.01),
     ])
@@ -243,7 +252,11 @@ async fn a_failure_moves_on_to_groq() {
     let reporter = reporter();
     let m = moderation(&base, Some("groq-key"), &reporter);
     for i in 1..=5 {
-        assert_eq!(assess(&m, &format!("失敗 {i}")).await, Verdict::Suspicious, "{i}");
+        assert_eq!(
+            assess(&m, &format!("失敗 {i}")).await,
+            Verdict::Suspicious,
+            "{i}"
+        );
         let f = fake.lock().unwrap();
         assert_eq!((f.asked.len(), f.groq), (i, i));
     }
