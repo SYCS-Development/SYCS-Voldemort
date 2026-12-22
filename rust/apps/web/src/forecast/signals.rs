@@ -346,6 +346,17 @@ pub struct NewsSignal {
 }
 
 impl NewsSignal {
+    /// 記事が 1 件も無いときの形。
+    pub fn empty() -> Self {
+        Self {
+            available: false,
+            source: NEWS_SOURCE_NAME.to_string(),
+            sentiment: IndexMap::new(),
+            article_counts: IndexMap::new(),
+            sample_headlines: IndexMap::new(),
+        }
+    }
+
     /// Python の辞書。
     pub fn to_py(&self) -> PyJson {
         PyJson::dict(vec![
@@ -827,13 +838,7 @@ pub async fn fetch_news_signals(http: &reqwest::Client, template: &str) -> NewsS
         fetch_news_for_query(http, template, silver.1),
         fetch_news_for_query(http, template, platinum.1),
     );
-    let mut signal = NewsSignal {
-        available: false,
-        source: NEWS_SOURCE_NAME.to_string(),
-        sentiment: IndexMap::new(),
-        article_counts: IndexMap::new(),
-        sample_headlines: IndexMap::new(),
-    };
+    let mut signal = NewsSignal::empty();
     for ((metal, _), (titles, score)) in NEWS_QUERY_BY_METAL.iter().zip([first, second, third]) {
         signal
             .sentiment
