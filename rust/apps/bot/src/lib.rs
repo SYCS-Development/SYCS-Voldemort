@@ -54,3 +54,5 @@ pub mod vc_notify;
 pub mod virustotal;
 pub mod voice_session;
 pub mod welcome;
+// Cloudflare Workers AI の呼び出し（投稿の判定）。
+pub mod workers_ai;

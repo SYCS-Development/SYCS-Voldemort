@@ -101,6 +101,8 @@ pub const CATEGORY_RULES: &[(&str, &str)] = &[
     // 管理画面が呼ぶ分（開発者パネルのニュースの即時送信）も、移してからは admin ではなく ai の棚に出る（Python と同じ棚）。
     ("sycs_core::groq", "ai"),
     ("sycs_bot::groq", "ai"),
+    // 投稿の判定が Groq の先に尋ねる Workers AI の口。
+    ("sycs_bot::workers_ai", "ai"),
     // Python の services.chatgpt_service と同じ棚（応答チャンネルでの受け答え）。
     ("sycs_bot::chat", "ai"),
     // Python の services.earthquake_service と同じ棚（earthquake_feed も前方一致で入る）。
@@ -717,6 +719,7 @@ mod tests {
             ("sycs_bot::message_security", "security"),
             ("sycs_core::groq", "ai"),
             ("sycs_bot::groq", "ai"),
+            ("sycs_bot::workers_ai", "ai"),
             ("sycs_bot::chat", "ai"),
             ("sycs_bot::earthquake", "earthquake"),
             ("sycs_bot::earthquake_feed", "earthquake"),

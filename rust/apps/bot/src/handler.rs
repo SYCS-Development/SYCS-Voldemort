@@ -41,6 +41,7 @@ use crate::user_state::{self, GuildView};
 use crate::vc_notify::{self, Filter, Plan, VcTracker};
 use crate::virustotal::VirusTotal;
 use crate::welcome::{self, Kind};
+use crate::workers_ai::WorkersAi;
 use crate::{commands, compat, dev_test_notify, message_logs, signals, user_state_sync};
 
 /// Bot が動いている間ずっと持っているもの。
@@ -125,7 +126,13 @@ impl AppState {
         let moderation = Arc::new(
             Moderation::new(Arc::clone(&groq), config.moderation_cache_ttl)
                 .with_model(config.moderation_model.clone())
-                .with_fallback_model(config.moderation_fallback_model.clone()),
+                .with_fallback_model(config.moderation_fallback_model.clone())
+                .with_workers_ai(
+                    config
+                        .workers_ai
+                        .clone()
+                        .map(|c| WorkersAi::new(c).with_reporter(Arc::clone(&reporter))),
+                ),
         );
         let chats = Chats::new(Arc::clone(&groq)).with_model(config.chat_model.clone());
         // ニュースは Groq を使わない（記事の媒体が書いた説明を概要として載せる。2026-12-21 から）。

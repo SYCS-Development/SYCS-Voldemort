@@ -72,6 +72,8 @@ sudo -u netdata /usr/libexec/netdata/plugins.d/go.d.plugin -d -m prometheus
 | `sycs_bot_gateway_latency_seconds` | gauge | Discord ゲートウェイまでの往復（秒） |
 | `sycs_groq_requests_total{app,bucket,model,result}` | counter | Bot が Groq を呼んだ回数。`bucket` は用途（`moderation`・`chat`）、`result` は `ok`・`limited`（429）・`error`・`held`（上限に当たって止めているので送らなかった） |
 | `sycs_bot_groq_remaining_moderation`・`…_moderation_fallback`・`…_chat` | gauge | そのモデルの 1 日の回数の残り（最後の応答で聞いた数に、そのあと戻った分を足したもの）。起動してから 1 回も答えをもらっていないモデルは出ない |
+| `sycs_workers_ai_requests_total{app,model,result}` | counter | Bot が投稿の判定で Workers AI を呼んだ回数。`result` は Groq と同じ（`held` は 1 日の無料枠を使い切って送らなかった） |
+| `sycs_workers_ai_input_tokens_total{app,model}` | counter | Workers AI に読ませたトークンの累積。無料枠（1 日 10,000 Neurons）は、Clef 2 なら約 46 万トークン |
 | `sycs_web_cache_items_*` | gauge | Web のプロセスの中の一次キャッシュ件数（`history`・`latest`・`calculate`・`forecast`） |
 
 `app` に入る値は `bot`、`admin`、`cdn`（配信）、`web` です（前の版の Web は `web-<PID>`〔いつも `web-1`〕でした。

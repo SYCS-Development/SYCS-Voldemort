@@ -18,6 +18,7 @@ use crate::security::SecurityConfig;
 use crate::user_state::UserStateConfig;
 use crate::user_state_sync::SyncConfig as UserStateSyncConfig;
 use crate::virustotal::VtConfig;
+use crate::workers_ai::WorkersAiConfig;
 
 /// Bot を動かすのに要る設定。
 #[derive(Debug, Clone)]
@@ -106,6 +107,8 @@ pub struct BotConfig {
     pub moderation_model: String,
     /// 上限に当たったときに判定を尋ね直すモデル（`MODERATION_FALLBACK_MODEL`、既定 `qwen/qwen3.8-27b`）。
     pub moderation_fallback_model: String,
+    /// 投稿の判定を Groq の先に尋ねる Workers AI（`WORKERS_AI_API_TOKEN`・`WORKERS_AI_ACCOUNT_ID`。無ければ使わない）。
+    pub workers_ai: Option<WorkersAiConfig>,
     /// AI の会話に使うモデル（`CHAT_MODEL`、既定 `openai/gpt-oss-120b`）。
     pub chat_model: String,
     /// メッセージと VC の検査の秒・回数・日数（タイムアウトの長さ・スパムと VC の荒らしの数え方・新しい
@@ -195,6 +198,7 @@ impl BotConfig {
                 crate::moderation::FALLBACK_MODEL_ENV,
                 crate::moderation::FALLBACK_MODEL,
             ),
+            workers_ai: WorkersAiConfig::from_env(env),
             chat_model: env.string(crate::chat::MODEL_ENV, crate::chat::MODEL),
             security: SecurityConfig::from_env(env),
             metal: MetalConfig::from_env(env),
@@ -336,6 +340,7 @@ mod tests {
         assert_eq!(c.security, crate::security::SecurityConfig::default());
         assert_eq!(c.vt.api_key, None);
         assert_eq!(c.groq.api_key, None);
+        assert!(c.workers_ai.is_none(), "トークンが無ければ Groq だけ");
         assert_eq!(c.metal.api_key, None);
         assert_eq!(c.metal.cache_ttl_seconds, 1800.0);
         assert_eq!(c.metals_site_url, "https://metals.kawasaki-n3t.f5.si/");
