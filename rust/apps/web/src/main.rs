@@ -115,6 +115,7 @@ async fn main() -> ExitCode {
     let reporter = Arc::new(reporter.with_instance(&instance_name(&env, &metrics_name())));
     let interval = sycs_web::metrics::report_interval(&env);
     let gauges = Arc::clone(&app);
+    let counted = Arc::clone(&reporter);
     tokio::spawn(async move {
         reporter
             .report_forever(interval, move || gauges.gauges())
@@ -148,8 +149,9 @@ async fn main() -> ExitCode {
         Arc::new(sender),
         StartupTestConfig::from_process(),
     );
-    // 予測を作り直す口（W3-6）。為替・ニュース・Groq の設定は、Python と同じ名前の環境変数から読む。
-    let forecasts = Arc::new(WeeklyForecasts::from_process(pool.clone(), clock::system()));
+    // 予測を作り直す口（W3-6）。為替・ニュース・Workers AI・Groq の設定は、Python と同じ名前の環境変数から読む。
+    let forecasts = WeeklyForecasts::from_process(pool.clone(), clock::system(), counted);
+    let forecasts = Arc::new(forecasts);
     let jobs = Jobs::new(Arc::clone(&app), pool.clone(), metal, jobs_config.clone())
         .with_forecasts(forecasts)
         .with_push(Arc::new(webpush));

@@ -343,7 +343,7 @@ kubectl -n sycs create secret generic sycs-app \
 | `DISCORD_BOT_TOKEN` | Bot・管理画面（**これだけは必須**。無いと Pod が起きない） |
 | `DISCORD_CLIENT_ID`・`DISCORD_CLIENT_SECRET`・`ADMIN_FLASK_SECRET_KEY`・`OPENAI_API_KEY` | 管理画面 |
 | `METALPRICE_API_KEY`・`GROQ_API_KEY` | Bot・管理画面・Web |
-| `WORKERS_AI_API_TOKEN`・`WORKERS_AI_ACCOUNT_ID` | Bot。投稿の判定に使う Cloudflare Workers AI（作り方は [SETUP.ja.md](SETUP.ja.md) の環境変数の表）。どちらかが空なら Groq だけに尋ねる |
+| `WORKERS_AI_API_TOKEN`・`WORKERS_AI_ACCOUNT_ID` | Bot・Web。AI を使うところが先に尋ねる Cloudflare Workers AI（作り方は [SETUP.ja.md](SETUP.ja.md) の環境変数の表）。どちらかが空なら Groq だけに尋ねる |
 | `VIRUSTOTAL_API_KEY` | Bot・管理画面 |
 | `VAPID_PUBLIC_KEY`・`VAPID_PRIVATE_KEY` | Web（ふつうは空。入れると表の鍵より勝つ） |
 | `TURNSTILE_SECRET_KEY` | Web。Push 通知の登録の前のボット除け（Cloudflare Turnstile）の秘密のキー。Cloudflare の Turnstile の画面のウィジェット「SYCS Push 通知の登録」から写す。空なら確かめない。あとから足すときは `kubectl -n sycs edit secret sycs-app` か、同じコマンドで作り直す |
@@ -409,8 +409,8 @@ kubectl -n sycs create secret generic sycs-warp --from-file=wg.conf=wgcf-profile
 
 - **warp-proxy は 1 つだけ**（Recreate）。同じ鍵で 2 つが同時につなぐと、どちらもつながりません。手で別の
   wireproxy を立てて試すときは、warp-proxy を 0 にしてからにします。
-- Secret が無いと warp-proxy は起きず、Groq の呼び出しは失敗します（会話・投稿の判定・ニュースの要約・相場の
-  予測。どれも Groq なしで動き続けます）。
+- Secret が無いと warp-proxy は起きず、Groq の呼び出しは失敗します（Groq は会話・投稿の判定・相場の予測の控え。
+  Workers AI は WARP を通らないので、そちらが答える間は変わりません）。
 - 確かめるときは Groq の答えで見ます（`cloudflare.com/cdn-cgi/trace` は WARP 越しにはつながりませんでした）。
 
 ```sh

@@ -1,34 +1,43 @@
-//! Cloudflare Workers AI の呼び出し（投稿の判定に使う、判定専用のモデル Clef 2）。
+//! Cloudflare Workers AI の呼び出し。AI を使うところは、どれもここへ先に尋ね、駄目なら Groq（[`crate::groq`]）に
+//! 尋ね直す。
 //!
-//! Groq の無料枠はモデルごとに 1 日 100 回で、荒らしがまとめて来ると使い切る。Workers AI の無料枠は 1 日 10,000 Neurons
-//! （Clef 2 なら約 2,000 件ぶん。毎日 00:00 UTC に戻る）なので、先にこちらへ尋ねる。
+//! - 判断（投稿の判定・相場の予測の点数）は、判定専用のモデル [`DECISION_MODEL`]。[`decision_body`] で作った問いを
+//!   [`WorkersAi::run`] に渡すと、選択肢ごとの確からしさが返る。文章は書けない
+//! - 文章（AI の会話・予測の根拠の要約）は [`TEXT_MODEL`]。[`WorkersAi::write`] で書かせる
 //!
-//! 再試行はしない。失敗したら、呼ぶ側（[`crate::moderation`]）がすぐ Groq に尋ね直す。1 日の無料枠を使い切ったら
-//! （コード 3036）、戻るまで（上限 [`MAX_HOLD_SECONDS`]）送らない。
+//! 無料枠は 1 日 10,000 Neurons で、アカウントの全部の用途が分け合う（毎日 00:00 UTC に戻る）。1 回に使うのは、投稿の
+//! 判定が約 5、会話が 14〜50（履歴が長いほど多い）、予測の判定が約 28、要約が約 50（2026-12-22 に測った値）。
+//!
+//! 再試行はしない。失敗したら、呼ぶ側がすぐ Groq に尋ね直す。1 日の無料枠を使い切ったら（コード 3036）、戻るまで
+//! （上限 [`MAX_HOLD_SECONDS`]）どの用途からも送らない。
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use serde_json::Value;
-use sycs_core::env::Env;
-use sycs_core::metrics::{Labels, Reporter};
-use tracing::warn;
+use serde_json::{Value, json};
+use tracing::{info, warn};
+
+use crate::env::Env;
+use crate::metrics::{Labels, Reporter};
 
 /// API トークンの環境変数（権限は「Workers AI: 読み取り」だけでよい）。
 pub const TOKEN_ENV: &str = "WORKERS_AI_API_TOKEN";
 /// アカウント ID の環境変数。
 pub const ACCOUNT_ENV: &str = "WORKERS_AI_ACCOUNT_ID";
-/// モデルを決める環境変数。
-pub const MODEL_ENV: &str = "MODERATION_WORKERS_AI_MODEL";
-/// モデルの既定。
-pub const MODEL: &str = "@cf/cloudflare/clef-2";
+/// 判断に使うモデルの既定。
+pub const DECISION_MODEL: &str = "@cf/cloudflare/clef-2";
+/// 文章を書かせるモデルの既定。
+///
+/// Groq で使っているものと同じモデル。2026-12-22 に比べた中で、答えがいちばん正しく、1〜6 秒で安定して返った
+/// （gemma-4-26b は 1 通 2〜4 Neurons で済むが、曜日を間違え、混んでいると 50 秒かかった）。
+pub const TEXT_MODEL: &str = "@cf/openai/gpt-oss-120b";
 /// API の場所。
 pub const DEFAULT_BASE_URL: &str = "https://api.cloudflare.com";
-/// 1 回の送信の上限（ふつうは 0.2〜1.2 秒。遅いときは待たずに Groq へ回す）。
-pub const TIMEOUT: Duration = Duration::from_secs(5);
 /// 無料枠を使い切ったときに送らない長さの上限（秒）。過ぎたら 1 回送って確かめる。
 pub const MAX_HOLD_SECONDS: u64 = 3600;
 
+/// Bot が名乗る送り手の名前。
+const BOT_USER_AGENT: &str = "sycs-bot (workers-ai)";
 /// 1 日の無料枠を使い切ったときのコード（状態は 429。混み合っているだけなら 3040）。
 const DAILY_LIMIT_CODE: i64 = 3036;
 
@@ -39,19 +48,14 @@ pub struct WorkersAiConfig {
     pub api_token: String,
     /// アカウント ID。
     pub account_id: String,
-    /// モデル。
-    pub model: String,
     /// API の場所（テストが差し替える）。
     pub base_url: String,
-    /// 1 回の送信の上限。
-    pub timeout: Duration,
 }
 
 /// トークンとアカウント ID はログに出さない。
 impl std::fmt::Debug for WorkersAiConfig {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("WorkersAiConfig")
-            .field("model", &self.model)
             .field("base_url", &self.base_url)
             .finish_non_exhaustive()
     }
@@ -65,9 +69,7 @@ impl WorkersAiConfig {
             (Some(api_token), Some(account_id)) if is_account_id(&account_id) => Some(Self {
                 api_token,
                 account_id,
-                model: env.string(MODEL_ENV, MODEL),
                 base_url: DEFAULT_BASE_URL.to_string(),
-                timeout: TIMEOUT,
             }),
             _ => {
                 warn!(
@@ -102,6 +104,8 @@ pub enum WorkersAiError {
     Connection(String),
     /// 応答を JSON として読めなかった。
     Decode(String),
+    /// 答えの文が空だった。
+    Empty,
 }
 
 impl std::fmt::Display for WorkersAiError {
@@ -115,8 +119,22 @@ impl std::fmt::Display for WorkersAiError {
             Self::Timeout => f.write_str("時間切れ"),
             Self::Connection(e) => write!(f, "接続の失敗（{e}）"),
             Self::Decode(e) => write!(f, "応答を読めませんでした: {e}"),
+            Self::Empty => f.write_str("答えの文がありません"),
         }
     }
+}
+
+/// 読ませた量の名前（判断のモデル・文章のモデル）。
+const INPUT_TOKENS: [&str; 2] = ["input_tokens", "prompt_tokens"];
+/// 書いた量の名前（判断のモデル〔いつも 0〕・文章のモデル）。
+const OUTPUT_TOKENS: [&str; 2] = ["output_tokens", "completion_tokens"];
+
+/// 答えに付いてくるトークンの数（名前はモデルで違う。無ければ 0）。
+fn tokens(answer: &Value, names: [&str; 2]) -> i64 {
+    names
+        .iter()
+        .find_map(|name| answer["usage"][*name].as_i64())
+        .unwrap_or(0)
 }
 
 /// 1 日の無料枠を使い切ったという答えか。
@@ -134,7 +152,55 @@ pub fn hold_seconds(unix_seconds: u64) -> u64 {
     (86_400 - unix_seconds % 86_400).min(MAX_HOLD_SECONDS)
 }
 
-/// 呼び出し口。
+/// 判定専用のモデル（Clef）へ送る本文。`questions` は「問いの名前 → 問い」（形は Cloudflare の文書の Decision models）。
+pub fn decision_body(model: &str, state: Value, questions: Value) -> Value {
+    json!({
+        // 本文の側には、名前の最後の部分だけを書く決まり。
+        "model": model.rsplit('/').next().unwrap_or(model),
+        "state": state,
+        "questions": questions,
+    })
+}
+
+/// 文章を書かせる依頼。
+#[derive(Clone, Debug)]
+pub struct Writing<'a> {
+    /// モデル。
+    pub model: &'a str,
+    /// 1 回の送信の上限。
+    pub timeout: Duration,
+    /// やり取り（`[{"role": …, "content": …}]`）。
+    pub messages: Value,
+    /// 揺らぎ。
+    pub temperature: f64,
+    /// 書く量の上限（トークン。無ければモデルに任せる）。
+    pub max_tokens: Option<i64>,
+    /// JSON だけで答えさせるか。
+    pub json: bool,
+}
+
+impl Writing<'_> {
+    /// 送る本文。
+    pub fn body(&self) -> Value {
+        let mut body = json!({
+            "messages": self.messages,
+            "temperature": self.temperature,
+            // 考える量を減らす（考えたぶんも枠を使い、返事も遅くなる）。gpt-oss は reasoning_effort を、gemma・glm は
+            // chat_template_kwargs を見る。知らない指定は読み飛ばされるので、モデルを替えてもこのままでよい。
+            "reasoning_effort": "low",
+            "chat_template_kwargs": {"enable_thinking": false},
+        });
+        if let Some(max_tokens) = self.max_tokens {
+            body["max_completion_tokens"] = json!(max_tokens);
+        }
+        if self.json {
+            body["response_format"] = json!({"type": "json_object"});
+        }
+        body
+    }
+}
+
+/// 呼び出し口。無料枠を使い切ったことを全部の用途で分け合うので、プロセスに 1 つだけ作る。
 pub struct WorkersAi {
     config: WorkersAiConfig,
     http: reqwest::Client,
@@ -143,10 +209,15 @@ pub struct WorkersAi {
 }
 
 impl WorkersAi {
-    /// 作る。
+    /// 作る（Bot の名前で名乗る）。
     pub fn new(config: WorkersAiConfig) -> Self {
+        Self::with_user_agent(config, BOT_USER_AGENT)
+    }
+
+    /// 送り手の名前を決めて作る（Web の予測が使う）。
+    pub fn with_user_agent(config: WorkersAiConfig, user_agent: &str) -> Self {
         let http = reqwest::Client::builder()
-            .user_agent("sycs-bot (workers-ai)")
+            .user_agent(user_agent)
             .build()
             .unwrap_or_default();
         Self {
@@ -157,36 +228,56 @@ impl WorkersAi {
         }
     }
 
-    /// 回数を `workers_ai_requests_total{app,model,result}` に、読ませた量を `workers_ai_input_tokens_total{app,model}` に
-    /// 数える。`result` は Groq と同じ（`ok`・`limited`〔429〕・`error`・`held`〔送らなかった〕）。
+    /// 回数を `workers_ai_requests_total{app,model,result}` に、読ませた量と書かせた量を
+    /// `workers_ai_input_tokens_total`・`workers_ai_output_tokens_total`（`{app,model}`）に数える。`result` は Groq と
+    /// 同じ（`ok`・`limited`〔429〕・`error`・`held`〔送らなかった〕）。
     #[must_use]
     pub fn with_reporter(mut self, reporter: Arc<Reporter>) -> Self {
         self.reporter = Some(reporter);
         self
     }
 
-    /// 使うモデル。
-    pub fn model(&self) -> &str {
-        &self.config.model
+    /// 文章を書かせる。答えの文が空なら失敗にする。
+    pub async fn write(&self, ask: &Writing<'_>) -> Result<String, WorkersAiError> {
+        let result = self.run(ask.model, ask.timeout, &ask.body()).await?;
+        let text = result["choices"][0]["message"]["content"]
+            .as_str()
+            .map(str::trim)
+            .filter(|text| !text.is_empty())
+            .ok_or(WorkersAiError::Empty)?;
+        info!(
+            "Workers AI に書かせました model={} 読ませた量={} 書いた量={}",
+            ask.model,
+            tokens(&result, INPUT_TOKENS),
+            tokens(&result, OUTPUT_TOKENS),
+        );
+        Ok(text.to_string())
     }
 
     /// 1 回尋ねる（返すのは、答えの包みの `result`）。
-    pub async fn run(&self, body: &Value) -> Result<Value, WorkersAiError> {
+    pub async fn run(
+        &self,
+        model: &str,
+        timeout: Duration,
+        body: &Value,
+    ) -> Result<Value, WorkersAiError> {
         if self.is_held() {
-            self.count("workers_ai_requests_total", Some("held"), 1);
+            self.count("workers_ai_requests_total", model, Some("held"), 1);
             return Err(WorkersAiError::Held);
         }
-        let outcome = self.send(body).await;
+        let outcome = self.send(model, timeout, body).await;
         let result = match &outcome {
             Ok(_) => "ok",
             Err(WorkersAiError::Status { status: 429, .. }) => "limited",
             Err(_) => "error",
         };
-        self.count("workers_ai_requests_total", Some(result), 1);
+        self.count("workers_ai_requests_total", model, Some(result), 1);
         match &outcome {
             Ok(answer) => {
-                let tokens = answer["usage"]["input_tokens"].as_i64().unwrap_or(0);
-                self.count("workers_ai_input_tokens_total", None, tokens);
+                let read = tokens(answer, INPUT_TOKENS);
+                let written = tokens(answer, OUTPUT_TOKENS);
+                self.count("workers_ai_input_tokens_total", model, None, read);
+                self.count("workers_ai_output_tokens_total", model, None, written);
             }
             Err(WorkersAiError::Status { body, .. }) if is_daily_limit(body) => self.hold(),
             Err(_) => {}
@@ -194,17 +285,22 @@ impl WorkersAi {
         outcome
     }
 
-    async fn send(&self, body: &Value) -> Result<Value, WorkersAiError> {
+    async fn send(
+        &self,
+        model: &str,
+        timeout: Duration,
+        body: &Value,
+    ) -> Result<Value, WorkersAiError> {
         let url = format!(
-            "{}/client/v4/accounts/{}/ai/run/{}",
-            self.config.base_url, self.config.account_id, self.config.model
+            "{}/client/v4/accounts/{}/ai/run/{model}",
+            self.config.base_url, self.config.account_id
         );
         let sent = self
             .http
             .post(&url)
             .bearer_auth(&self.config.api_token)
             .header("Content-Type", "application/json")
-            .timeout(self.config.timeout)
+            .timeout(timeout)
             .body(body.to_string())
             .send()
             .await;
@@ -250,13 +346,13 @@ impl WorkersAi {
         *self.held_until.lock().unwrap_or_else(|p| p.into_inner()) = Some(until);
     }
 
-    fn count(&self, name: &str, result: Option<&str>, amount: i64) {
-        let Some(reporter) = &self.reporter else {
+    fn count(&self, name: &str, model: &str, result: Option<&str>, amount: i64) {
+        let Some(reporter) = self.reporter.as_ref().filter(|_| amount > 0) else {
             return;
         };
         let mut labels = Labels::new();
         labels.insert("app".to_string(), reporter.app().to_string());
-        labels.insert("model".to_string(), self.config.model.clone());
+        labels.insert("model".to_string(), model.to_string());
         if let Some(result) = result {
             labels.insert("result".to_string(), result.to_string());
         }
@@ -287,17 +383,37 @@ mod tests {
         assert!(config(&[(ACCOUNT_ENV, ACCOUNT)]).is_none());
         assert!(config(&[(TOKEN_ENV, "secret-token"), (ACCOUNT_ENV, "../x")]).is_none());
         let c = config(&[(TOKEN_ENV, "secret-token"), (ACCOUNT_ENV, ACCOUNT)]).unwrap();
-        assert_eq!(c.model, MODEL);
         assert_eq!(c.base_url, DEFAULT_BASE_URL);
         let shown = format!("{c:?}");
         assert!(!shown.contains("secret-token"), "{shown}");
         assert!(!shown.contains(ACCOUNT), "{shown}");
-        let other = config(&[
-            (TOKEN_ENV, "t"),
-            (ACCOUNT_ENV, ACCOUNT),
-            (MODEL_ENV, "@cf/cloudflare/clef-flash"),
-        ]);
-        assert_eq!(other.unwrap().model, "@cf/cloudflare/clef-flash");
+    }
+
+    /// 文章の依頼は、考える量を減らすこと。書く量の上限と JSON の指定は、頼んだときだけ付くこと。
+    #[test]
+    fn a_writing_request_keeps_the_thinking_short() {
+        let mut ask = Writing {
+            model: TEXT_MODEL,
+            timeout: Duration::from_secs(1),
+            messages: json!([{"role": "user", "content": "問い"}]),
+            temperature: 0.45,
+            max_tokens: None,
+            json: false,
+        };
+        assert_eq!(
+            ask.body(),
+            json!({
+                "messages": [{"role": "user", "content": "問い"}],
+                "temperature": 0.45,
+                "reasoning_effort": "low",
+                "chat_template_kwargs": {"enable_thinking": false},
+            })
+        );
+        ask.max_tokens = Some(3000);
+        ask.json = true;
+        let body = ask.body();
+        assert_eq!(body["max_completion_tokens"], 3000);
+        assert_eq!(body["response_format"], json!({"type": "json_object"}));
     }
 
     /// 1 日の無料枠（3036）と、混み合っているだけの 429（3040）を分けること。

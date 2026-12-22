@@ -107,8 +107,12 @@ pub struct BotConfig {
     pub moderation_model: String,
     /// 上限に当たったときに判定を尋ね直すモデル（`MODERATION_FALLBACK_MODEL`、既定 `qwen/qwen3.8-27b`）。
     pub moderation_fallback_model: String,
-    /// 投稿の判定を Groq の先に尋ねる Workers AI（`WORKERS_AI_API_TOKEN`・`WORKERS_AI_ACCOUNT_ID`。無ければ使わない）。
+    /// Groq の先に尋ねる Workers AI（`WORKERS_AI_API_TOKEN`・`WORKERS_AI_ACCOUNT_ID`。無ければ使わない）。
     pub workers_ai: Option<WorkersAiConfig>,
+    /// Workers AI で投稿の判定に使うモデル（`MODERATION_WORKERS_AI_MODEL`、既定 `@cf/cloudflare/clef-2`）。
+    pub moderation_workers_ai_model: String,
+    /// Workers AI で AI の会話に使うモデル（`CHAT_WORKERS_AI_MODEL`、既定 `@cf/openai/gpt-oss-120b`）。
+    pub chat_workers_ai_model: String,
     /// AI の会話に使うモデル（`CHAT_MODEL`、既定 `openai/gpt-oss-120b`）。
     pub chat_model: String,
     /// メッセージと VC の検査の秒・回数・日数（タイムアウトの長さ・スパムと VC の荒らしの数え方・新しい
@@ -199,6 +203,14 @@ impl BotConfig {
                 crate::moderation::FALLBACK_MODEL,
             ),
             workers_ai: WorkersAiConfig::from_env(env),
+            moderation_workers_ai_model: env.string(
+                crate::moderation::WORKERS_AI_MODEL_ENV,
+                crate::workers_ai::DECISION_MODEL,
+            ),
+            chat_workers_ai_model: env.string(
+                crate::chat::WORKERS_AI_MODEL_ENV,
+                crate::workers_ai::TEXT_MODEL,
+            ),
             chat_model: env.string(crate::chat::MODEL_ENV, crate::chat::MODEL),
             security: SecurityConfig::from_env(env),
             metal: MetalConfig::from_env(env),
@@ -325,11 +337,15 @@ mod tests {
             ("openai/gpt-oss-20b", "openai/gpt-oss-120b")
         );
         assert_eq!(c.moderation_fallback_model, "qwen/qwen3.8-27b");
+        assert_eq!(c.moderation_workers_ai_model, "@cf/cloudflare/clef-2");
+        assert_eq!(c.chat_workers_ai_model, "@cf/openai/gpt-oss-120b");
         let models = BotConfig::from_env(&env(&[
             ("DISCORD_BOT_TOKEN", "t"),
             ("MODERATION_MODEL", "m/a"),
             ("MODERATION_FALLBACK_MODEL", "m/c"),
             ("CHAT_MODEL", " m/b "),
+            ("MODERATION_WORKERS_AI_MODEL", "@cf/a"),
+            ("CHAT_WORKERS_AI_MODEL", "@cf/b"),
         ]))
         .unwrap();
         assert_eq!(
@@ -337,6 +353,8 @@ mod tests {
             ("m/a", "m/b")
         );
         assert_eq!(models.moderation_fallback_model, "m/c");
+        assert_eq!(models.moderation_workers_ai_model, "@cf/a");
+        assert_eq!(models.chat_workers_ai_model, "@cf/b");
         assert_eq!(c.security, crate::security::SecurityConfig::default());
         assert_eq!(c.vt.api_key, None);
         assert_eq!(c.groq.api_key, None);

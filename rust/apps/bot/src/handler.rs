@@ -123,18 +123,23 @@ impl AppState {
         // Groq は用途ごとの枠を共有するので、プロセスに 1 つだけ作って配る（投稿の判定・ニュースの要約・
         // AI の会話）。
         let groq = Arc::new(Groq::new(config.groq.clone()).with_reporter(Arc::clone(&reporter)));
+        // Groq の先に尋ねる Workers AI。無料枠を使い切ったことを分け合うので、これも 1 つだけ作る。
+        let workers_ai = config
+            .workers_ai
+            .clone()
+            .map(|c| Arc::new(WorkersAi::new(c).with_reporter(Arc::clone(&reporter))));
         let moderation = Arc::new(
             Moderation::new(Arc::clone(&groq), config.moderation_cache_ttl)
                 .with_model(config.moderation_model.clone())
                 .with_fallback_model(config.moderation_fallback_model.clone())
                 .with_workers_ai(
-                    config
-                        .workers_ai
-                        .clone()
-                        .map(|c| WorkersAi::new(c).with_reporter(Arc::clone(&reporter))),
+                    workers_ai.clone(),
+                    config.moderation_workers_ai_model.clone(),
                 ),
         );
-        let chats = Chats::new(Arc::clone(&groq)).with_model(config.chat_model.clone());
+        let chats = Chats::new(Arc::clone(&groq))
+            .with_model(config.chat_model.clone())
+            .with_workers_ai(workers_ai, config.chat_workers_ai_model.clone());
         // ニュースは Groq を使わない（記事の媒体が書いた説明を概要として載せる。2026-12-21 から）。
         let news = News::new(config.news.clone());
         let judges = Judges::new(vt, moderation, config.vt_scan_concurrency);

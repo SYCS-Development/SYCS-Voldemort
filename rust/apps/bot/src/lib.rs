@@ -19,8 +19,10 @@ pub mod earthquake_text;
 pub mod email_date;
 pub mod gateway_leader;
 // Groq の呼び出し。Web の予測も使うので共有の土台へ移した（W3-6。JSON で答えさせる呼び方を足した）。
-// Bot の中からは、いままでと同じ `crate::groq` の名前で使う（Bot の道の振る舞いは移す前と同じ）。
+// Bot の中からは、いままでと同じ `crate::groq` の名前で使う（Bot の道の振る舞いは移す前と同じ）。Groq の先に尋ねる
+// Workers AI（`crate::workers_ai`）も同じ。
 pub use sycs_core::groq;
+pub use sycs_core::workers_ai;
 pub mod guild_retention;
 pub mod handler;
 pub mod html_unescape;
@@ -54,5 +56,3 @@ pub mod vc_notify;
 pub mod virustotal;
 pub mod voice_session;
 pub mod welcome;
-// Cloudflare Workers AI の呼び出し（投稿の判定）。
-pub mod workers_ai;

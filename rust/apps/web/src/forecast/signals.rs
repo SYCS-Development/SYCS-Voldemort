@@ -6,7 +6,7 @@
 //!   題＋説明に決めた語（単語の境目つき）が出た数の差を `tanh(差 ÷ max(2, 件数×1.4))`。見出しは先頭 8 件
 //! - AI の判定（[`fetch_llm_signal`]）と要約（[`fetch_forecast_summaries`]）: Groq に JSON で答えさせる（bucket は
 //!   `forecast`。[`JsonChat`]。本番は [`GroqChat`]）。プロンプトの文字は Python と 1 文字も違わない（基準
-//!   `forecast_signals` が比べる）
+//!   `forecast_signals` が比べる）。Workers AI の設定があれば、同じ材料で先にそちらへ尋ねる（[`super::workers_ai`]）
 //!
 //! どれも、取れない・読めないときは例外にせず「無い」形に倒す（予測そのものは為替・ニュース・AI 抜きでも作る）。
 //! Python が例外を外へ出すところ（倍精度に入らない整数の `float()`・4300 桁を超える整数）だけは、同じ型の
@@ -53,6 +53,8 @@ pub const NEWS_SOURCE_NAME: &str = "Google News RSS";
 pub const FX_LOOKBACK_DAYS: u64 = 45;
 /// 1 つの検索で読む記事の数（`_fetch_news_for_query` の `limit`）。
 pub const NEWS_LIMIT: usize = 18;
+/// 要約の揺らぎ。
+pub const SUMMARY_TEMPERATURE: f64 = 0.3;
 /// AI に渡す見出しの数。
 pub const HEADLINE_SAMPLE: usize = 8;
 /// 予測レンジが「ほぼ横ばい」とみなす 7 日の変化率（%。`FORECAST_FLAT_THRESHOLD_PCT`）。
@@ -344,6 +346,17 @@ pub struct NewsSignal {
 }
 
 impl NewsSignal {
+    /// 記事が 1 件も無いときの形。
+    pub fn empty() -> Self {
+        Self {
+            available: false,
+            source: NEWS_SOURCE_NAME.to_string(),
+            sentiment: IndexMap::new(),
+            article_counts: IndexMap::new(),
+            sample_headlines: IndexMap::new(),
+        }
+    }
+
     /// Python の辞書。
     pub fn to_py(&self) -> PyJson {
         PyJson::dict(vec![
@@ -369,7 +382,7 @@ impl NewsSignal {
 pub struct LlmSignal {
     /// 使えたか。
     pub available: bool,
-    /// 出どころの名前（`Groq`）。
+    /// 出どころの名前（`Groq`・`Workers AI`）。
     pub source: String,
     /// モデルの名前。
     pub model: String,
@@ -825,13 +838,7 @@ pub async fn fetch_news_signals(http: &reqwest::Client, template: &str) -> NewsS
         fetch_news_for_query(http, template, silver.1),
         fetch_news_for_query(http, template, platinum.1),
     );
-    let mut signal = NewsSignal {
-        available: false,
-        source: NEWS_SOURCE_NAME.to_string(),
-        sentiment: IndexMap::new(),
-        article_counts: IndexMap::new(),
-        sample_headlines: IndexMap::new(),
-    };
+    let mut signal = NewsSignal::empty();
     for ((metal, _), (titles, score)) in NEWS_QUERY_BY_METAL.iter().zip([first, second, third]) {
         signal
             .sentiment
@@ -962,6 +969,36 @@ fn llm_metal_input(
     ]))
 }
 
+/// AI に渡す材料（為替と、金属ごとの値段・ニュース・直近の誤差）。
+pub fn llm_inputs(
+    history: &HistoryByMetal,
+    fx: &FxSignal,
+    news: &NewsSignal,
+    recent_accuracy: &IndexMap<String, f64>,
+) -> Result<PyJson, Crash> {
+    let mut metals = Vec::new();
+    for metal in METALS {
+        metals.push((
+            metal.key,
+            llm_metal_input(metal.key, history, news, recent_accuracy)?,
+        ));
+    }
+    Ok(PyJson::dict(vec![
+        (
+            "fx",
+            PyJson::dict(vec![
+                (
+                    "usd_jpy_weekly_change_pct",
+                    PyJson::Float(fx.weekly_change_pct),
+                ),
+                ("usd_jpy_latest", PyJson::optional_float(fx.latest)),
+                ("available", PyJson::Bool(fx.available)),
+            ]),
+        ),
+        ("metals", PyJson::dict(metals)),
+    ]))
+}
+
 /// `_llm_prompts(user_payload)`（system と user）。
 pub fn llm_prompts(user_payload: &PyJson) -> (String, String) {
     let user = format!(
@@ -1033,28 +1070,7 @@ pub async fn fetch_llm_signal(
             "GROQ_API_KEY not configured",
         ));
     }
-    let mut metals = Vec::new();
-    for metal in METALS {
-        metals.push((
-            metal.key,
-            llm_metal_input(metal.key, history, news, recent_accuracy)?,
-        ));
-    }
-    let user_payload = PyJson::dict(vec![
-        (
-            "fx",
-            PyJson::dict(vec![
-                (
-                    "usd_jpy_weekly_change_pct",
-                    PyJson::Float(fx.weekly_change_pct),
-                ),
-                ("usd_jpy_latest", PyJson::optional_float(fx.latest)),
-                ("available", PyJson::Bool(fx.available)),
-            ]),
-        ),
-        ("metals", PyJson::dict(metals)),
-    ]);
-    let (system, user) = llm_prompts(&user_payload);
+    let (system, user) = llm_prompts(&llm_inputs(history, fx, news, recent_accuracy)?);
     let call = ChatCall {
         bucket: GROQ_BUCKET,
         timeout_seconds: config.llm_timeout_seconds as f64,
@@ -1239,6 +1255,37 @@ pub fn accepted_summaries(
     summaries
 }
 
+/// 要約の問い。
+pub struct SummaryQuestion {
+    /// system の文。
+    pub system: String,
+    /// user の文。
+    pub user: String,
+    /// 金属 → レンジの向き（答えが矛盾していないかを見る）。
+    pub directions: IndexMap<String, &'static str>,
+}
+
+/// 予測（金属 → 予測の辞書）から要約の問いを作る（尋ねる金属が無ければ `None`）。
+pub fn summary_question(forecast: &PyJson) -> Result<Option<SummaryQuestion>, Crash> {
+    let mut metals_input = PyJson::Dict(Vec::new());
+    let mut directions = IndexMap::new();
+    for metal in METALS {
+        if let Some((input, direction)) = summary_input(forecast.get(metal.key))? {
+            metals_input.set(metal.key, input);
+            directions.insert(metal.key.to_string(), direction);
+        }
+    }
+    if !metals_input.truthy() {
+        return Ok(None);
+    }
+    let (system, user) = summary_prompts(&metals_input);
+    Ok(Some(SummaryQuestion {
+        system,
+        user,
+        directions,
+    }))
+}
+
 /// `fetch_forecast_summaries(forecast=…)`（根拠を一般の人向けの短い日本語にさせる。`forecast` は金属 → 予測の辞書）。
 ///
 /// 無効・鍵が無い・尋ねる金属が無い・呼び出しの失敗・読めない答えのどれでも、全部の金属が空の文字。
@@ -1250,18 +1297,14 @@ pub async fn fetch_forecast_summaries(
     if !config.summary_enabled || !chat.has_key() {
         return Ok(empty_summaries());
     }
-    let mut metals_input = PyJson::Dict(Vec::new());
-    let mut expected_direction = IndexMap::new();
-    for metal in METALS {
-        if let Some((input, direction)) = summary_input(forecast.get(metal.key))? {
-            metals_input.set(metal.key, input);
-            expected_direction.insert(metal.key.to_string(), direction);
-        }
-    }
-    if !metals_input.truthy() {
+    let Some(SummaryQuestion {
+        system,
+        user,
+        directions,
+    }) = summary_question(forecast)?
+    else {
         return Ok(empty_summaries());
-    }
-    let (system, user) = summary_prompts(&metals_input);
+    };
     let call = ChatCall {
         bucket: GROQ_BUCKET,
         timeout_seconds: config.summary_timeout_seconds as f64,
@@ -1269,7 +1312,7 @@ pub async fn fetch_forecast_summaries(
             model: config.llm_model.clone(),
             messages: vec![("system".into(), system), ("user".into(), user)],
             max_completion_tokens: config.summary_max_completion_tokens,
-            temperature: Some(0.3),
+            temperature: Some(SUMMARY_TEMPERATURE),
             reasoning_effort: config.effort(),
         },
     };
@@ -1281,7 +1324,7 @@ pub async fn fetch_forecast_summaries(
         }
     };
     match pyjson::extract_first_json_object(&content)? {
-        Some(parsed) if parsed.truthy() => Ok(accepted_summaries(&parsed, &expected_direction)),
+        Some(parsed) if parsed.truthy() => Ok(accepted_summaries(&parsed, &directions)),
         _ => {
             warn!(
                 "予測根拠の要約をJSONとして読めなかった（要約なしで出す）。finish_reason={} content_len={} content_head={}",

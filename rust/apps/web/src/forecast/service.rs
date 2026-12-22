@@ -19,6 +19,7 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use sycs_core::env::Env;
 use sycs_core::groq::{Groq, GroqConfig};
+use sycs_core::metrics::Reporter;
 use tracing::{error, info};
 
 use super::models::{
@@ -36,6 +37,7 @@ use super::store::{
     load_stored_weekly_forecast, reconcile_forecast_accuracy, record_forecast_snapshot,
     store_weekly_forecast,
 };
+use super::workers_ai::ForecastAi;
 use crate::clock::{Clock, jst};
 use crate::dates::iso;
 use crate::jobs::{Forecasts, JobError, JobFuture};
@@ -195,10 +197,12 @@ fn live_signals_payload(
     ])
 }
 
-/// 予測を作り直す口の本物（Postgres・Frankfurter・Google News・Groq）。
+/// 予測を作り直す口の本物（Postgres・Frankfurter・Google News・Workers AI・Groq）。
 pub struct WeeklyForecasts {
     pool: PgPool,
     clock: Arc<dyn Clock>,
+    /// Groq（`chat`）の先に尋ねる Workers AI（設定が無ければ使わない）。
+    workers_ai: Option<ForecastAi>,
     chat: Arc<dyn JsonChat>,
     http: reqwest::Client,
     settings: ForecastSettings,
@@ -233,6 +237,7 @@ impl WeeklyForecasts {
         Self {
             pool,
             clock,
+            workers_ai: None,
             chat,
             http,
             settings,
@@ -240,14 +245,21 @@ impl WeeklyForecasts {
         }
     }
 
-    /// このプロセスの環境変数から作る（Groq は `GROQ_*`。鍵が無ければ AI の判定と要約は使わない）。
-    pub fn from_process(pool: PgPool, clock: Arc<dyn Clock>) -> Self {
-        let groq = Groq::with_user_agent(
-            GroqConfig::from_env(&Env::from_process()),
-            WEB_GROQ_USER_AGENT,
-        );
+    /// Groq の先に尋ねる Workers AI を渡す（`None` なら Groq だけ）。
+    #[must_use]
+    pub fn with_workers_ai(mut self, workers_ai: Option<ForecastAi>) -> Self {
+        self.workers_ai = workers_ai;
+        self
+    }
+
+    /// このプロセスの環境変数から作る（Workers AI は `WORKERS_AI_*`、Groq は `GROQ_*`。どちらの鍵も無ければ AI の判定と
+    /// 要約は使わない）。`reporter` には Workers AI を呼んだ回数を数える。
+    pub fn from_process(pool: PgPool, clock: Arc<dyn Clock>, reporter: Arc<Reporter>) -> Self {
+        let env = Env::from_process();
+        let groq = Groq::with_user_agent(GroqConfig::from_env(&env), WEB_GROQ_USER_AGENT);
         let chat: Arc<dyn JsonChat> = Arc::new(GroqChat::new(Arc::new(groq)));
         Self::new(pool, clock, chat, ForecastSettings::from_process())
+            .with_workers_ai(ForecastAi::from_env(&env, reporter))
     }
 
     /// 設定。
@@ -268,15 +280,27 @@ impl WeeklyForecasts {
             fetch_news_signals(&self.http, &signals.news_url_template),
         );
         let fx = fx?;
-        let llm = fetch_llm_signal(
-            self.chat.as_ref(),
-            signals,
-            history,
-            &fx,
-            &news,
-            mae_by_metal,
-        )
-        .await?;
+        let first = match &self.workers_ai {
+            Some(ai) => {
+                ai.signal(signals, history, &fx, &news, mae_by_metal)
+                    .await?
+            }
+            None => None,
+        };
+        let llm = match first {
+            Some(llm) => llm,
+            None => {
+                fetch_llm_signal(
+                    self.chat.as_ref(),
+                    signals,
+                    history,
+                    &fx,
+                    &news,
+                    mae_by_metal,
+                )
+                .await?
+            }
+        };
         Ok(Gathered { fx, news, llm })
     }
 
@@ -351,8 +375,15 @@ impl WeeklyForecasts {
             return Err(JobError::new("RuntimeError", NO_HISTORY));
         }
         // _fill_summaries: 予測のある金属にだけ、空でない要約を入れる。
-        let summaries =
-            fetch_forecast_summaries(self.chat.as_ref(), &self.settings.signals, &forecast).await?;
+        let signals = &self.settings.signals;
+        let first = match &self.workers_ai {
+            Some(ai) => ai.summaries(signals, &forecast).await?,
+            None => None,
+        };
+        let summaries = match first {
+            Some(summaries) => summaries,
+            None => fetch_forecast_summaries(self.chat.as_ref(), signals, &forecast).await?,
+        };
         for (metal, text) in summaries {
             if !text.is_empty()
                 && let Some(item) = forecast.get_mut(&metal)

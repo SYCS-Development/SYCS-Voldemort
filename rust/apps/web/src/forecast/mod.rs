@@ -16,6 +16,7 @@
 //! - [`pyjson`] Python の JSON の値（`json.loads`・`json_dumps`・`extract_first_json_object`・`str()`・`float()`・`int()`。
 //!   LLM の答えと DB の JSON の列を読む。W3-6）
 //! - [`signals`] 材料（為替・ニュース・Groq のプロンプトと答えの読み方。`forecast_signals.py`。W3-6）
+//! - [`workers_ai`] AI の判定と要約を、Groq の先に Cloudflare Workers AI へ尋ねる
 //! - [`store`] 保存・読み出し・答え合わせ（Postgres。`forecast_service.py`・`forecast_accuracy_service.py`。W3-6）
 //! - [`service`] 作り直し（材料 → 計算 → 保存 → 答え合わせの控え。W3-5 の定期の仕事の口 `jobs::Forecasts` の本物。W3-6）
 //! - [`api`] `GET /api/prices/forecast-weekly`（W3-6）
@@ -31,6 +32,7 @@ pub mod signals;
 pub mod store;
 pub mod utils;
 pub mod value;
+pub mod workers_ai;
 
 pub use models::{
     DailyPoint, DriverRow, ForecastConfig, MODEL_VARIANT, MetalForecast, MetalInputs,

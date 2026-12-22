@@ -21,8 +21,10 @@ use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::{AssertSqlSafe, PgPool};
 use sycs_core::python_json::{COMPACT, dumps};
 use sycs_core::python_repr::repr_float;
+use sycs_core::workers_ai::{WorkersAi, WorkersAiConfig};
 use sycs_webapp::forecast::pyjson::{self, PyJson};
 use sycs_webapp::forecast::signals::{NEWS_QUERY_BY_METAL, SignalsConfig};
+use sycs_webapp::forecast::workers_ai::ForecastAi;
 use sycs_webapp::schema;
 
 static COUNTER: AtomicU32 = AtomicU32::new(0);
@@ -344,7 +346,10 @@ struct Shared {
     records: Mutex<Vec<Value>>,
 }
 
-/// 偽の為替・ニュース・Groq（`forecast_harness.FakeRemote` と同じ答え方）。
+/// 偽の Workers AI に渡すアカウント ID。
+pub const ACCOUNT: &str = "0123456789abcdef0123456789abcdef";
+
+/// 偽の為替・ニュース・Groq（`forecast_harness.FakeRemote` と同じ答え方）と Workers AI。
 pub struct FakeRemote {
     /// 行き先の頭（`http://127.0.0.1:口`）。
     pub base: String,
@@ -411,10 +416,48 @@ impl FakeRemote {
         )
     }
 
+    /// 偽の Workers AI につないだ、予測の口（script の `workers` の `signal`・`summary` が答える）。
+    pub fn workers_ai(&self) -> ForecastAi {
+        ForecastAi::new(WorkersAi::new(WorkersAiConfig {
+            api_token: "cf-token".into(),
+            account_id: ACCOUNT.into(),
+            base_url: self.base.clone(),
+        }))
+    }
+
     /// Groq の場所（`GROQ_BASE_URL`）。
     pub fn groq_base(&self) -> String {
         format!("{}/groq", self.base)
     }
+}
+
+/// Workers AI の答えの書き方（script の `workers` に入れる）。
+pub fn workers_reply(result: &Value) -> Value {
+    let body = json!({"success": true, "errors": [], "messages": [], "result": result});
+    json!({"content_type": "application/json", "body": body.to_string()})
+}
+
+/// 判定のモデルの答え（段階の平均・確信度は、どの金属も同じ）。
+pub fn decided(score: f64, confidence: f64) -> Value {
+    let answer = json!({
+        "type": "score",
+        "score": score,
+        "probabilities": {"0": 0.0, "1": 0.1, "2": 0.3, "3": 0.6, "4": 0.0},
+        "confidence": confidence,
+    });
+    workers_reply(&json!({
+        "model": "clef-2",
+        "answers": {"gold": answer, "silver": answer, "platinum": answer},
+        "usage": {"input_tokens": 1275, "output_tokens": 0},
+    }))
+}
+
+/// 文章のモデルの答え。
+pub fn written(text: &str) -> Value {
+    workers_reply(&json!({
+        "choices": [{"message": {"role": "assistant", "content": text}, "finish_reason": "stop"}],
+        "usage": {"prompt_tokens": 600, "completion_tokens": 150},
+    }))
 }
 
 /// `application/x-www-form-urlencoded` の値を戻す（`+` は空白、`%XX` はバイト）。
@@ -476,6 +519,14 @@ fn role_of(target: &str, body: Option<&Value>) -> String {
         }
         return "groq:other".into();
     }
+    if target.starts_with("/client/v4/") {
+        let kind = if target.contains("/clef-") {
+            "signal"
+        } else {
+            "summary"
+        };
+        return format!("workers:{kind}");
+    }
     "other".into()
 }
 
@@ -505,6 +556,8 @@ fn answer(script: &Value, role: &str, body: Option<&Value>) -> Response {
             return reply(400, "application/json", refusal.to_string().into_bytes());
         }
         groq.and_then(|groq| groq.get(kind))
+    } else if let Some(kind) = role.strip_prefix("workers:") {
+        script.get("workers").and_then(|workers| workers.get(kind))
     } else {
         None
     };
@@ -554,7 +607,8 @@ async fn handle(State(shared): State<Arc<Shared>>, request: Request) -> Response
         || parts.uri.path().to_string(),
         |pq| pq.as_str().to_string(),
     );
-    let is_groq = target.starts_with("/groq/");
+    // Groq と Workers AI（同じ控え方をする）。
+    let is_groq = target.starts_with("/groq/") || target.starts_with("/client/v4/");
     let json_body: Option<Value> = if is_groq && !raw.is_empty() {
         serde_json::from_slice(&raw).ok()
     } else {

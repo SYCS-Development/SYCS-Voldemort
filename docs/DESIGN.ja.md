@@ -132,7 +132,7 @@ compose（いまの本番、1 台）と k8s（k3s。複数のノードへ分け�
 
 | 土台 | 中身 | 使う側 |
 |---|---|---|
-| `sycs-core` | 環境変数の読み方（`env`）・接続先（`db`）・ログ（`log`）・心拍と数（`metrics`）・ギルドごとの設定（`settings`）・依頼の表（`signals`）・利用者の状態の表の形（`user_state`）・URL の安全確認（`url_safety`）・期限つきキャッシュ（`ttl_cache`）・Groq（`groq`）・MetalpriceAPI（`metal`）・ホストの CPU とメモリ（`host`）・Python の値の書き方の写し（`python_*`・`pyfloat`） | 4 つのアプリ全部 |
+| `sycs-core` | 環境変数の読み方（`env`）・接続先（`db`）・ログ（`log`）・心拍と数（`metrics`）・ギルドごとの設定（`settings`）・依頼の表（`signals`）・利用者の状態の表の形（`user_state`）・URL の安全確認（`url_safety`）・期限つきキャッシュ（`ttl_cache`）・Cloudflare Workers AI（`workers_ai`）・Groq（`groq`）・MetalpriceAPI（`metal`）・ホストの CPU とメモリ（`host`）・Python の値の書き方の写し（`python_*`・`pyfloat`） | 4 つのアプリ全部 |
 | `sycs-web` | HTTP の待ち受けと止め方・信頼するプロキシ（`TRUSTED_PROXY_CIDRS`）・パスの戻し方・要求の数・`/health`・`Host` の読み方・自分に 1 回尋ねる道具 | 管理画面・Web・配信 |
 | `sycs-text` | 地震の画像の文字（Pillow 13.0.0 と画素まで同じ）と最大震度の札 | Bot |
 | `sycs-imaging` | 図形・重ね合わせ・縮小・ぼかし（Pillow 13.0.0 の C のコードの写し） | Bot（震度の地図） |
@@ -456,7 +456,7 @@ Web は鍵と「担当になったら動かす・降りたら止める」だけ�
 
 | イベント（`handler.rs`） | 主な処理 |
 |---|---|
-| `message` | セキュリティ検査、AI の会話、DJAudio の URL 検知、スティッキー、TTS。**並べて走らせる**（VirusTotal や Groq の待ちで、ほかを遅らせない） |
+| `message` | セキュリティ検査、AI の会話、DJAudio の URL 検知、スティッキー、TTS。**並べて走らせる**（VirusTotal や AI の待ちで、ほかを遅らせない） |
 | `message_delete` / `message_update` | 監査ログ（控えは全体で直近 1000 件。`message_cache.rs`） |
 | `voice_state_update` | VC 通知、VCレイド検出、TTS の入退室読み上げと自動の参加・退出、入室時間の記録 |
 | `guild_member_addition` / `guild_member_removal` | ウェルカム / グッバイ、状態監査 |
@@ -1297,8 +1297,8 @@ nginx が自分で返す画面と `/static/` にも、同じ見出しと許す�
 
 | 相手 | 使う機能 | 集約先 |
 |---|---|---|
-| Groq (LLM) | 会話AI / モデレーション / 週次予測 | `rust/crates/sycs-core/src/groq.rs` |
-| Cloudflare Workers AI | モデレーション（Groq の先に尋ねる） | `rust/apps/bot/src/workers_ai.rs` |
+| Cloudflare Workers AI | 会話AI / モデレーション / 週次予測 | `rust/crates/sycs-core/src/workers_ai.rs` |
+| Groq (LLM) | 上と同じ 3 つの控え | `rust/crates/sycs-core/src/groq.rs` |
 | Discord API | Bot のゲートウェイと送信（serenity）、管理画面のログイン・チャンネル・ロールの一覧 | `rust/apps/bot`、`rust/apps/admin/src/auth.rs`・`apps/choices.rs` |
 | P2PQuake | 地震情報（WebSocket）、開発者パネルの一覧 | `rust/apps/bot/src/earthquake_feed.rs`、`rust/apps/admin/src/dev/remote.rs` |
 | 気象庁 | 地震の詳細ページのリンク | `rust/apps/bot/src/earthquake_feed.rs` |
@@ -1311,7 +1311,23 @@ nginx が自分で返す画面と `/static/` にも、同じ見出しと許す�
 | TTS サービス | 音声合成と声の一覧 | `rust/apps/bot/src/tts.rs`、`rust/apps/admin/src/apps/voices.rs` |
 | Push サービス | Web Push の送信 | `rust/apps/web/src/webpush/send.rs` |
 
-Groq は API キーを4機能で共有している。呼び出し側同士に調整が無いと、ある
+AI を使うところは、どれも Cloudflare Workers AI に先に尋ね、失敗したら再試行せずに Groq へ回す。Workers AI の設定が
+無ければ Groq だけに尋ねる。モデルは仕事で分ける。
+
+| 仕事 | モデル | 1 回に使う Neurons |
+|---|---|---|
+| 投稿の判定（9.1） | Clef 2 | 約 5 |
+| 相場の予測の判定 | Clef 2 | 約 28 |
+| 会話 | gpt-oss-120b | 14〜50（履歴が長いほど多い） |
+| 予測の根拠の要約 | gpt-oss-120b | 約 50 |
+
+Clef 2 は判定専用で、選択肢ごとの確からしさだけを返す（文章は書けない）。予測の判定は、金属ごとの向きを 5 段階で
+答えさせ、段階の平均を -1〜1 のスコアに、答えの確かさを確信度にする。画面の「AI判定所見」には確からしさの内訳を出す。
+
+無料枠は 1 日 10,000 Neurons で、アカウントの全部の用途が分け合う（00:00 UTC に戻る）。使い切った答え（コード 3036）が
+来たら、戻るまで（上限 1 時間ごとに確かめる）プロセスの中のどの用途からも送らず、Groq に尋ねる。
+
+Groq は API キーを 3 つの機能で共有している。呼び出し側同士に調整が無いと、ある
 サービスのバーストが他を巻き込んでレート制限（429）を誘発する。そこで
 **用途ごと（bucket）に同時実行数と最小呼び出し間隔を制御する共通の口**を
 1つ置き、プロセスの中の全員がそこを通る（プロセスをまたいでは数えない）。429 のときは `Retry-After` を見て
@@ -1322,7 +1338,7 @@ Groq の回数の上限は**組織 × モデルごと**（gpt-oss 系は 1 日 1
 通らないので**再試行せずに諦め、そのモデルを言われた待ちのあいだ（上限 1 時間）呼ばない**（止めている間は送らずに
 失敗にする。用途ではなくモデルで止めるのは、上限がモデルごとだから）。2026-12-15 から本番で gpt-oss-120b の
 1 日の上限に当たり続け、ニュースの要約が 1 件ごとに 30 秒 × 2 回待ってから諦めていた（配信が遅れた）ので入れた。
-用途ごとのモデルは環境変数で分けられる（会話 `CHAT_MODEL`・投稿の判定 `MODERATION_MODEL`・相場の予測
+用途ごとの Groq のモデルは環境変数で分けられる（会話 `CHAT_MODEL`・投稿の判定 `MODERATION_MODEL`・相場の予測
 `FORECAST_LLM_MODEL`）。投稿の判定は、上限に当たると別のモデル（`MODERATION_FALLBACK_MODEL`）に尋ね直す（9.1）。
 答えが返るたびに 1 日の残りを INFO のログに出し（`Groq に尋ねました … 1 日の残り=57/100`）、Bot は回数と残りを
 `/metrics` にも出す（MONITORING.ja.md の 3.）。ニュース（Bot の配信と、管理画面の開発者パネルの試し送り）は、2026-12-21 から Groq を

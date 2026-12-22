@@ -1,8 +1,11 @@
 //! AI の会話（応答チャンネルでの受け答え）。Python の `commands/chat_commands.py`（`handle_chatgpt_message`）・
 //! `services/chatgpt_service.py`（`ChatGPT`）・`services/discord_utils.py` の `send_large_message`。
 //!
-//! `/chat set` で決めたチャンネルに人が書くと、Groq に尋ねて返事を書く。会話の履歴は、サーバーと人の組ごとに
+//! `/chat set` で決めたチャンネルに人が書くと、AI に尋ねて返事を書く。会話の履歴は、サーバーと人の組ごとに
 //! Bot が覚える（プロセスが生きている間だけ。直近 20 件）。1 時間使われなかった会話は、20 通に 1 回の掃除で忘れる。
+//!
+//! 尋ねる先は、Workers AI の文章のモデル（設定してあるときだけ）→ Groq の順。Workers AI の失敗はログに出すだけで、
+//! そのまま Groq に尋ね直す。下の Python との比べ方は、どれも Groq の道のこと。
 //!
 //! Groq への問い合わせが失敗したときは、**決まった短い文（[`FAILED_REPLY`]）だけを返し、失敗の文は履歴に入れない**
 //! （Python の `FAILURE_REPLY`）。誤りの中身はログにだけ残す（以前は誤りの文をそのまま返事にしていて、回数制限の文に
@@ -20,7 +23,7 @@ use std::future::Future;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use chrono::{DateTime, FixedOffset};
+use chrono::{DateTime, Datelike, FixedOffset};
 use serde_json::{Value, json};
 use serenity::all::{ChannelId, CreateMessage, GuildId};
 use tracing::{debug, error, warn};
@@ -28,6 +31,7 @@ use tracing::{debug, error, warn};
 use crate::groq::{Groq, GroqError, python_is_space};
 use crate::log_channel::{self, Author, Level, LogSink, python_int};
 use crate::python_repr::python_str;
+use crate::workers_ai::{self, WorkersAi, WorkersAiError, Writing};
 
 /// Groq の枠の名前（投稿の判定・ニュースの要約とは別に数える）。
 pub const BUCKET: &str = "chat";
@@ -35,6 +39,8 @@ pub const BUCKET: &str = "chat";
 pub const MODEL: &str = "openai/gpt-oss-120b";
 /// 使うモデルを決める環境変数。Groq の回数の上限は組織 × モデルごとなので、ほかの用途と枠を分けたいときに変える。
 pub const MODEL_ENV: &str = "CHAT_MODEL";
+/// Workers AI で使うモデルを決める環境変数（既定は [`workers_ai::TEXT_MODEL`]）。
+pub const WORKERS_AI_MODEL_ENV: &str = "CHAT_WORKERS_AI_MODEL";
 /// 1 回の送信の上限。
 pub const TIMEOUT: Duration = Duration::from_secs(30);
 /// 返事の揺らぎ。
@@ -105,15 +111,32 @@ pub fn system_content(now: DateTime<FixedOffset>) -> String {
     )
 }
 
-/// Groq への依頼の本文。最初の文のあとに、履歴を古い順に並べる。
-pub fn request_body(model: &str, history: &[Turn], now: DateTime<FixedOffset>) -> Value {
-    let mut messages = vec![json!({"role": "system", "content": system_content(now)})];
+/// 最初の文のあとに、履歴を古い順に並べる。
+fn messages(system: String, history: &[Turn]) -> Value {
+    let mut messages = vec![json!({"role": "system", "content": system})];
     messages.extend(
         history
             .iter()
             .map(|turn| json!({"role": turn.role.as_str(), "content": turn.content})),
     );
-    json!({"messages": messages, "model": model, "temperature": TEMPERATURE})
+    Value::Array(messages)
+}
+
+/// Groq への依頼の本文。
+pub fn request_body(model: &str, history: &[Turn], now: DateTime<FixedOffset>) -> Value {
+    json!({
+        "messages": messages(system_content(now), history),
+        "model": model,
+        "temperature": TEMPERATURE,
+    })
+}
+
+/// Workers AI に渡すやり取り。日付から曜日を出させると間違えたり長く考えたりするので、曜日も書いておく。
+pub fn workers_ai_messages(history: &[Turn], now: DateTime<FixedOffset>) -> Value {
+    let weekday =
+        ["月", "火", "水", "木", "金", "土", "日"][now.weekday().num_days_from_monday() as usize];
+    let system = format!("{}今日は{weekday}曜日である。", system_content(now));
+    messages(system, history)
 }
 
 /// Python での型の名前（誤りの文に出る）。
@@ -241,6 +264,9 @@ struct State {
 
 /// 会話の覚え（サーバーと人の組ごと）。1 つを使い回す。
 pub struct Chats {
+    /// Groq の先に尋ねる Workers AI（設定が無ければ使わない）。
+    workers_ai: Option<Arc<WorkersAi>>,
+    workers_ai_model: String,
     groq: Arc<Groq>,
     model: String,
     state: Mutex<State>,
@@ -250,6 +276,8 @@ impl Chats {
     /// Groq の呼び出し口を受け取って作る（投稿の判定・ニュースの要約と同じ 1 つを共有する）。モデルは既定の [`MODEL`]。
     pub fn new(groq: Arc<Groq>) -> Self {
         Self {
+            workers_ai: None,
+            workers_ai_model: workers_ai::TEXT_MODEL.to_string(),
             groq,
             model: MODEL.to_string(),
             state: Mutex::default(),
@@ -260,6 +288,18 @@ impl Chats {
     #[must_use]
     pub fn with_model(mut self, model: impl Into<String>) -> Self {
         self.model = model.into();
+        self
+    }
+
+    /// Groq の先に尋ねる Workers AI と、そのモデルを渡す（`None` なら Groq だけ）。
+    #[must_use]
+    pub fn with_workers_ai(
+        mut self,
+        workers_ai: Option<Arc<WorkersAi>>,
+        model: impl Into<String>,
+    ) -> Self {
+        self.workers_ai = workers_ai;
+        self.workers_ai_model = model.into();
         self
     }
 
@@ -289,10 +329,50 @@ impl Chats {
             .retain(|_, talk| unix_now - talk.last_used <= IDLE_SECONDS);
     }
 
-    /// 1 発言ぶん、Groq に尋ねて返事を返す。Python の `ChatGPT.input_message`。
+    /// Workers AI に尋ねる。設定が無い・失敗したときは `None`（Groq に尋ねる）。
+    async fn ask_workers_ai(&self, messages: Value) -> Option<String> {
+        let ai = self.workers_ai.as_ref()?;
+        let ask = Writing {
+            model: &self.workers_ai_model,
+            timeout: TIMEOUT,
+            messages,
+            temperature: TEMPERATURE,
+            max_tokens: None,
+            json: false,
+        };
+        match ai.write(&ask).await {
+            Ok(reply) => Some(reply),
+            // 使い切ったことは、止めたときに 1 回ログに出してある。
+            Err(WorkersAiError::Held) => None,
+            Err(e) => {
+                warn!("Workers AI の会話に失敗しました（Groq に尋ねます）: {e}");
+                None
+            }
+        }
+    }
+
+    /// Groq に尋ねる。失敗は、理由の文と、人が直すまで続くもの（鍵が無い・通らない）か。
+    async fn ask_groq(&self, body: &Value) -> Result<String, (String, bool)> {
+        match self.groq.chat_completion(BUCKET, TIMEOUT, body).await {
+            Ok(response) => answer_text(&response).map_err(|reason| (reason, false)),
+            Err(e) => {
+                let needs_human = matches!(
+                    e,
+                    GroqError::NoKey
+                        | GroqError::Status {
+                            status: 401 | 403,
+                            ..
+                        }
+                );
+                Err((error_text(&e), needs_human))
+            }
+        }
+    }
+
+    /// 1 発言ぶん、AI に尋ねて返事を返す。Python の `ChatGPT.input_message`。
     ///
     /// 失敗しても文字列を返す（決まった文 [`FAILED_REPLY`]。誤りの文はログにだけ残し、失敗の文は履歴に入れない。
-    /// 発言そのものは履歴に残る）。Groq を待つ間は錠を持たない（同じ人の発言が重なったときの履歴の並びは Python と
+    /// 発言そのものは履歴に残る）。AI を待つ間は錠を持たない（同じ人の発言が重なったときの履歴の並びは Python と
     /// 同じ: 発言・発言・返事・返事）。
     pub async fn say(
         &self,
@@ -302,36 +382,27 @@ impl Chats {
         now: DateTime<FixedOffset>,
     ) -> String {
         let key = (guild_id, user_id);
-        let body = {
+        let (asked, body) = {
             let mut state = self.lock();
             let talk = state.talks.entry(key).or_default();
             talk.history.push(Turn {
                 role: Role::User,
                 content: text.to_string(),
             });
-            request_body(&self.model, &talk.history, now)
+            (
+                workers_ai_messages(&talk.history, now),
+                request_body(&self.model, &talk.history, now),
+            )
         };
-        // 鍵が無い・鍵が通らない（401・403）は人が直すまで続くので ERROR。回数制限・5xx・時間切れなどは
-        // 次の発言で取り直せるので WARNING（ログのレベルの決まり）。
-        let mut needs_human = false;
-        let answer = match self.groq.chat_completion(BUCKET, TIMEOUT, &body).await {
-            Ok(response) => answer_text(&response),
-            Err(e) => {
-                needs_human = matches!(
-                    e,
-                    GroqError::NoKey
-                        | GroqError::Status {
-                            status: 401 | 403,
-                            ..
-                        }
-                );
-                Err(error_text(&e))
-            }
+        let answer = match self.ask_workers_ai(asked).await {
+            Some(reply) => Ok(reply),
+            None => self.ask_groq(&body).await,
         };
         let reply = match answer {
             Ok(reply) => Some(reply),
-            Err(reason) => {
-                // 中身はここにだけ残す（利用者には返さない）。
+            Err((reason, needs_human)) => {
+                // 中身はここにだけ残す（利用者には返さない）。鍵が無い・通らないのは人が直すまで続くので ERROR。
+                // 回数制限・5xx・時間切れなどは、次の発言で取り直せるので WARNING（ログのレベルの決まり）。
                 if needs_human {
                     error!(
                         "{FAILED_PREFIX}（鍵を直すまで AI の返事は失敗の文になります）: {reason}"
@@ -551,6 +622,22 @@ mod tests {
             "必要であれば最新情報を要約して提供せよ。穏やかな表現は使うな。威圧的かつ冷徹に、しかし簡潔に話せ。\
              （笑）（冷笑）などの括弧書きは使うな。現在の日時は 2026-11-27 21:05:09 である。"
         ));
+    }
+
+    /// Workers AI には曜日も渡すこと。ほかは Groq と同じ。
+    #[test]
+    fn workers_ai_is_told_the_day_of_the_week() {
+        let history = [Turn {
+            role: Role::User,
+            content: "問い".into(),
+        }];
+        let asked = workers_ai_messages(&history, now());
+        let system = format!("{}今日は金曜日である。", system_content(now()));
+        assert_eq!(asked[0], json!({"role": "system", "content": system}));
+        assert_eq!(
+            asked[1],
+            request_body(MODEL, &history, now())["messages"][1]
+        );
     }
 
     /// 依頼は、最初の文・履歴の順。モデルと揺らぎは決まった値。
