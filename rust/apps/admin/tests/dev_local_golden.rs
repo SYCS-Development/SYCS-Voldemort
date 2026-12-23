@@ -29,9 +29,9 @@ use sycs_admin::apps::store::{self, SettingsStore};
 use sycs_admin::apps::voices::Voices;
 use sycs_admin::apps::{self, Panels};
 use sycs_admin::auth::{Discord, DiscordConfig};
-use sycs_admin::dev::DevPanel;
 use sycs_admin::dev::env_rows::{ConfigValues, EnvRows};
 use sycs_admin::dev::signals::{MemorySignals, SignalStore};
+use sycs_admin::dev::{DevPanel, GUILDS_PATH};
 use sycs_admin::metrics::INCIDENTS_FILE;
 use sycs_admin::routes;
 use sycs_admin::templates::{Pages, PagesConfig};
@@ -388,8 +388,8 @@ async fn run_case(
 
 /// 基準の概要の例から作る、Rust だけの例。
 ///
-/// - Discord がサーバーの一覧を 429 で断ったら、前に取れた一覧で同じ答えを返す（基準の `overview_full` のあとに、
-///   同じ要求をもう 1 回送る）
+/// - 続けて開いたら、サーバーの一覧は Discord に尋ねずに、覚えたもので同じ答えを返す（基準の `overview_full` のあとに、
+///   同じ要求をもう 1 回送る。1 分たったあとと断られたときは `tests/dev_guilds.rs`）
 /// - Access の確かめの道（`/admin/api/dev/access`）は、Discord に何も尋ねずに答え、開発者でなければ概要と同じに断る
 fn cases_added_in_rust(cases: &[Value]) -> Vec<Value> {
     let named = |name: &str| {
@@ -404,18 +404,14 @@ fn cases_added_in_rust(cases: &[Value]) -> Vec<Value> {
             row[2] = json!(row[2].as_u64().unwrap() + 1);
         }
     };
-    let guilds = "GET /users/@me/guilds?limit=200 Bot";
 
-    let mut refused = named("overview_full");
-    refused["name"] = json!("overview_guilds_429_after_success");
-    let mut again = refused["steps"][1].clone();
-    assert!(again["discord_responses"].get(guilds).is_some());
-    again["discord_responses"][guilds] = json!({
-        "status": 429,
-        "json": {"message": "You are being rate limited.", "retry_after": 0.4, "global": false},
-        "headers": {"Retry-After": "1"}
-    });
-    add(&mut refused, again);
+    let mut reused = named("overview_full");
+    reused["name"] = json!("overview_guilds_reused");
+    let mut again = reused["steps"][1].clone();
+    let asked = again["discord"].as_array_mut().unwrap();
+    asked.retain(|request| request["path"] != GUILDS_PATH);
+    assert_eq!(asked.len(), 1);
+    add(&mut reused, again);
 
     let mut probe = named("overview_full");
     probe["name"] = json!("access_asks_discord_nothing");
@@ -432,7 +428,7 @@ fn cases_added_in_rust(cases: &[Value]) -> Vec<Value> {
     }
     add(&mut probe, step);
 
-    let mut added = vec![refused, probe];
+    let mut added = vec![reused, probe];
     for name in [
         "overview_without_session",
         "overview_other_user",
