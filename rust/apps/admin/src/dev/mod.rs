@@ -29,6 +29,7 @@
 //! - [`cache`] DJAudio のキャッシュの置き場（一覧・削除・掃除）
 //! - [`logs`] ログの読み出しと絞り込み
 //! - [`env_rows`] 環境変数の一覧
+//! - [`guilds`] Bot のサーバーの一覧の使い回し（Rust で足した）
 //! - [`pyjson`] Python の `json.loads`・`json.dumps` の写し（地震の電文と依頼の中身）
 //!
 //! 外へ出るもの（earthquakes・send-message・forward-message・news-send・channels・user）は A9（[`remote`]。経路は
@@ -47,6 +48,7 @@
 
 pub mod cache;
 pub mod env_rows;
+pub mod guilds;
 pub mod logs;
 pub mod news;
 pub mod pyjson;
@@ -55,7 +57,7 @@ pub mod signals;
 
 use std::future::Future;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, OnceLock};
 
 use axum::http::Method;
 use regex::Regex;
@@ -79,6 +81,7 @@ use crate::views::Site;
 
 use cache::DjaudioCache;
 use env_rows::EnvRows;
+use guilds::GuildList;
 use logs::LogQuery;
 use pyjson::{LoadError, PyJson};
 use remote::Remote;
@@ -190,8 +193,7 @@ pub struct DevPanel {
     log_db: Option<PgPool>,
     env: EnvRows,
     remote: Remote,
-    /// 最後に取れた Bot のサーバーの一覧（Discord に断られたときに代わりに出す）。
-    last_guilds: Mutex<Option<Value>>,
+    guilds: GuildList,
 }
 
 impl std::fmt::Debug for DevPanel {
@@ -220,7 +222,7 @@ impl DevPanel {
             log_db: None,
             env,
             remote: Remote::unconfigured(),
-            last_guilds: Mutex::new(None),
+            guilds: GuildList::default(),
         }
     }
 
@@ -278,29 +280,6 @@ impl DevPanel {
             error!("Bot への依頼を保存できませんでした（503 を返します） task={task}: {e}");
             Failure::from(HttpError::with_detail(503, SIGNAL_UNSAVED))
         })
-    }
-
-    /// 取れた Bot のサーバーの一覧を覚えて返す。取れなかったら、前に取れた一覧（無ければ `None`）。
-    ///
-    /// Discord はこの一覧を続けて取ると 429 で断る。一覧が無いとサーバーを選べず、パネルのほとんどが使えない。
-    fn guilds_or_last(&self, fetched: Option<Value>) -> Option<Value> {
-        let mut last = self
-            .last_guilds
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        match fetched {
-            Some(Value::Array(_)) => {
-                last.clone_from(&fetched);
-                fetched
-            }
-            Some(other) => Some(other),
-            None => {
-                if last.is_some() {
-                    warn!("Bot のサーバーの一覧は、前に取れたものを出します");
-                }
-                last.clone()
-            }
-        }
     }
 
     /// 待っている依頼の用途名（`_pending_signals`。読めなければ空）。
@@ -598,11 +577,11 @@ fn all_stickies(settings: Option<&Settings>) -> Result<Vec<Value>, Crash> {
 async fn overview(app: Arc<AdminApp>, req: Req, site: Arc<Site>) -> Result<Reply, Failure> {
     app.check_dev(&req)?;
     let discord = site.discord();
+    let clock = || app.now();
     let (guilds, bot_user) = tokio::join!(
-        discord_get(discord, GUILDS_PATH),
+        site.dev().guilds.fetch(discord, &clock),
         discord_get(discord, BOT_USER_PATH),
     );
-    let guilds = site.dev().guilds_or_last(guilds);
     let listed: &[Value] = match &guilds {
         Some(Value::Array(items)) => items,
         _ => &[],
