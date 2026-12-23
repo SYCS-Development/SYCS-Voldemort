@@ -94,8 +94,7 @@ async fn requests_at_the_same_time_ask_once() {
 
     answers(&fake, json!({"json": guilds, "delay": 0.05}));
     let clock = || START;
-    let (first, second) =
-        tokio::join!(list.fetch(&discord, &clock), list.fetch(&discord, &clock));
+    let (first, second) = tokio::join!(list.fetch(&discord, &clock), list.fetch(&discord, &clock));
     assert_eq!(first, Some(guilds.clone()));
     assert_eq!(second, Some(guilds));
     assert_eq!(fake.take().len(), 1);
