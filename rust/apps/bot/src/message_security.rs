@@ -407,16 +407,7 @@ pub async fn check_message<E: Effects>(fx: &E, cx: &Context<'_>, post: &Post) {
     }
     let findings = collect_findings(fx, cx, post, &links, &mut logs).await;
     let enforcement = enforce(fx, cx, post, &findings).await;
-    report(
-        fx,
-        cx,
-        post,
-        &findings,
-        &links,
-        &logs,
-        &enforcement,
-    )
-    .await;
+    report(fx, cx, post, &findings, &links, &logs, &enforcement).await;
 }
 
 /// スパムのログの行（当たった条件ごとに 1 行。何の条件で・何回か。繰り返しはチャンネルの数も）。Python の
