@@ -1,11 +1,12 @@
 //! 開発者パネルの環境変数の一覧。Python の `webapp_admin/api/dev.py` の `_env_rows`・`_resolve_env_value`・
-//! `_normalize_env_value` と、表 `_ENV_DISPLAY`・`_ENV_ALIASES`・`_CONFIG_ENV_ATTRS`（並びも同じ）。
+//! `_normalize_env_value` と、表 `_ENV_DISPLAY`・`_ENV_ALIASES`・`_CONFIG_ENV_ATTRS`（並びも同じ。使っていない
+//! `OPENAI_API_KEY` だけは除いた）。
 //!
 //! 1 行は `{"key", "value", "status", "secret"}`。値の決め方は Python と同じ順:
 //!
 //! 1. 環境変数（要求のたびに読む）。名前、別名（`ADMIN_FLASK_SECRET_KEY` には `FLASK_SECRET_KEY`）の順に、前後の空白を
 //!    落として空でない最初のもの
-//! 2. 無ければ `config.py` が起動のときに決めた値（[`ConfigValues`]。`_CONFIG_ENV_ATTRS` の 9 つだけ）。
+//! 2. 無ければ `config.py` が起動のときに決めた値（[`ConfigValues`]。`_CONFIG_ENV_ATTRS` の 8 つだけ）。
 //!    `DJAUDIO_BASE_URL`・`DJAUDIO_CACHE_DIR`・`METALS_SITE_URL`・`ADMIN_SITE_URL` は既定があるので、環境変数が無くても
 //!    ここで「set」になる（Python と同じ）
 //! 3. それも無ければ表示の既定（`DJAUDIO_CACHE_TTL_SECONDS` など。「default」）、無ければ「missing」（値は null）
@@ -25,7 +26,6 @@ pub const ENV_DISPLAY: &[(&str, bool)] = &[
     ("DISCORD_CLIENT_ID", false),
     ("DISCORD_CLIENT_SECRET", true),
     ("ADMIN_FLASK_SECRET_KEY", true),
-    ("OPENAI_API_KEY", true),
     ("GROQ_API_KEY", true),
     ("VIRUSTOTAL_API_KEY", true),
     ("METALPRICE_API_KEY", true),
@@ -65,7 +65,6 @@ pub const ENV_ALIASES: &[(&str, &[&str])] = &[("ADMIN_FLASK_SECRET_KEY", &["FLAS
 /// `config.py` の解決済みの値も見る名前（`_CONFIG_ENV_ATTRS`。名前と属性は同じ）。
 pub const CONFIG_ENV_ATTRS: &[&str] = &[
     "DISCORD_BOT_TOKEN",
-    "OPENAI_API_KEY",
     "GROQ_API_KEY",
     "VIRUSTOTAL_API_KEY",
     "METALPRICE_API_KEY",
@@ -155,7 +154,6 @@ impl ConfigValues {
         );
         let attrs = vec![
             ("DISCORD_BOT_TOKEN", raw("DISCORD_BOT_TOKEN")),
-            ("OPENAI_API_KEY", raw("OPENAI_API_KEY")),
             ("GROQ_API_KEY", raw("GROQ_API_KEY")),
             ("VIRUSTOTAL_API_KEY", raw("VIRUSTOTAL_API_KEY")),
             ("METALPRICE_API_KEY", raw("METALPRICE_API_KEY")),
@@ -324,7 +322,7 @@ mod tests {
             ConfigValues::from_lookup(&|key: &str| base.get(key).map(|v| (*v).to_string()));
         let now: HashMap<&'static str, &'static str> = [
             ("FLASK_SECRET_KEY", " 0123456789012345678901234567890 "),
-            ("OPENAI_API_KEY", "abcd"),
+            ("VIRUSTOTAL_API_KEY", "abcd"),
             ("USER_STATE_POSTGRES_PORT", " 5432 "),
             ("USER_STATE_SYNC_ON_READY", "   "),
         ]
@@ -348,7 +346,7 @@ mod tests {
         assert_eq!(get("DISCORD_BOT_TOKEN"), set("abcd******"));
         let alias = format!("0123{}", "*".repeat(20));
         assert_eq!(get("ADMIN_FLASK_SECRET_KEY"), set(&alias));
-        assert_eq!(get("OPENAI_API_KEY"), set("****"));
+        assert_eq!(get("VIRUSTOTAL_API_KEY"), set("****"));
         assert_eq!(get("USER_STATE_POSTGRES_PORT"), set("5432"));
         assert_eq!(get("DJAUDIO_BASE_URL"), set("https://dl.example.test"));
         assert_eq!(get("ADMIN_SITE_URL"), set(DEFAULT_ADMIN_SITE_URL));

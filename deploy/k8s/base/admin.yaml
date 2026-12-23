@@ -127,12 +127,6 @@ spec:
                   name: sycs-app
                   key: METALPRICE_API_KEY
                   optional: true
-            - name: OPENAI_API_KEY
-              valueFrom:
-                secretKeyRef:
-                  name: sycs-app
-                  key: OPENAI_API_KEY
-                  optional: true
             - name: GROQ_API_KEY
               valueFrom:
                 secretKeyRef:

@@ -9,7 +9,6 @@
   "DISCORD_BOT_TOKEN": "a8-bot-token-0123456789abcdefghijklmnopqrstuvwxyz",
   "DISCORD_CLIENT_SECRET": "a8-client-secret-value",
   "GROQ_API_KEY": "gsk_a8_0123456789",
-  "OPENAI_API_KEY": "sk-",
   "USER_STATE_POSTGRES_HOST": "postgres",
   "USER_STATE_POSTGRES_PORT": " 5432 ",
   "USER_STATE_POSTGRES_PASSWORD": "abcde",

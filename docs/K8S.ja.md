@@ -327,7 +327,6 @@ kubectl -n sycs create secret generic sycs-app \
   --from-literal=DISCORD_CLIENT_SECRET="$DISCORD_CLIENT_SECRET" \
   --from-literal=ADMIN_FLASK_SECRET_KEY="$ADMIN_FLASK_SECRET_KEY" \
   --from-literal=METALPRICE_API_KEY="$METALPRICE_API_KEY" \
-  --from-literal=OPENAI_API_KEY="$OPENAI_API_KEY" \
   --from-literal=GROQ_API_KEY="$GROQ_API_KEY" \
   --from-literal=WORKERS_AI_API_TOKEN="$WORKERS_AI_API_TOKEN" \
   --from-literal=WORKERS_AI_ACCOUNT_ID="$WORKERS_AI_ACCOUNT_ID" \
@@ -341,7 +340,7 @@ kubectl -n sycs create secret generic sycs-app \
 | キー | 使う Pod |
 |---|---|
 | `DISCORD_BOT_TOKEN` | Bot・管理画面（**これだけは必須**。無いと Pod が起きない） |
-| `DISCORD_CLIENT_ID`・`DISCORD_CLIENT_SECRET`・`ADMIN_FLASK_SECRET_KEY`・`OPENAI_API_KEY` | 管理画面 |
+| `DISCORD_CLIENT_ID`・`DISCORD_CLIENT_SECRET`・`ADMIN_FLASK_SECRET_KEY` | 管理画面 |
 | `METALPRICE_API_KEY`・`GROQ_API_KEY` | Bot・管理画面・Web |
 | `WORKERS_AI_API_TOKEN`・`WORKERS_AI_ACCOUNT_ID` | Bot・Web。AI を使うところが先に尋ねる Cloudflare Workers AI（作り方は [SETUP.ja.md](SETUP.ja.md) の環境変数の表）。どちらかが空なら Groq だけに尋ねる |
 | `VIRUSTOTAL_API_KEY` | Bot・管理画面 |
