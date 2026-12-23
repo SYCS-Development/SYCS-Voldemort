@@ -427,7 +427,9 @@ impl Moderation {
             );
             return None;
         };
-        Some(verdict_of(reply))
+        let verdict = verdict_of(reply);
+        info!("Groq に尋ねました 判定={}", verdict.as_str());
+        Some(verdict)
     }
 
     /// Groq に尋ねる。上限に当たっていたら、控えのモデルに尋ね直す（ほかの失敗は、モデルを替えても直らないのでそのまま）。
