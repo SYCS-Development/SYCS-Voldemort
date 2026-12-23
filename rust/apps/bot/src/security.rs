@@ -1135,6 +1135,42 @@ pub fn enforcement_fields(enforcement: &Enforcement) -> Vec<(String, String)> {
     fields
 }
 
+/// 取った措置を、ログファイルの 1 行に書く形にする（種類・消した数・人への措置）。
+pub fn enforcement_log(enforcement: &Enforcement) -> String {
+    let kind = match enforcement.action {
+        Action::None => "なし",
+        Action::Danger => "危険",
+        Action::Spam => "スパム",
+    };
+    let why = |failure: &StripFailure| match failure {
+        StripFailure::Forbidden => "権限不足",
+        StripFailure::Failed(_) => "失敗",
+    };
+    let person = if let Some(timed_out) = &enforcement.timeout {
+        match &timed_out.failure {
+            None => format!("タイムアウト {}", duration_text(timed_out.seconds)),
+            Some(failure) => format!("タイムアウトできなかった（{}）", why(failure)),
+        }
+    } else if let Some(stripped) = &enforcement.stripped {
+        let (removed, kept) = (stripped.removed.len(), stripped.kept.len());
+        match &stripped.failure {
+            None => format!("ロールを {removed} 個外した"),
+            Some(failure) => {
+                let why = why(failure);
+                format!("ロールを {removed} 個外し、{kept} 個は外せなかった（{why}）")
+            }
+        }
+    } else if enforcement.vc_done {
+        "VC の荒らしで措置済み".to_string()
+    } else {
+        "なし".to_string()
+    };
+    format!(
+        "措置={kind} 消した={} 消せなかった={} 人への措置={person}",
+        enforcement.deleted, enforcement.delete_failed
+    )
+}
+
 /// 措置の一部が失敗したか（消せなかった投稿がある・タイムアウトが断られた・外せないロールが残った）。
 fn partly_failed(enforcement: &Enforcement) -> bool {
     let refused = matches!(&enforcement.timeout, Some(t) if t.failure.is_some());
@@ -2009,6 +2045,69 @@ mod tests {
             [pair("タイムアウトできなかった（失敗）", "24 時間")]
         );
         assert!(enforcement_fields(&Enforcement::default()).is_empty());
+    }
+
+    /// ログの行の書き方: 種類と消した数はいつも出し、人への措置は取った形と断られた理由で書き分ける。
+    #[test]
+    fn the_log_line_tells_what_was_done() {
+        let danger = Enforcement {
+            action: Action::Danger,
+            deleted: 1,
+            ..Enforcement::default()
+        };
+        let roles = |ids: &[u64]| ids.iter().copied().map(RoleId::new).collect::<Vec<_>>();
+        let stripped = |removed: &[u64], kept: &[u64], failure| Enforcement {
+            stripped: Some(Stripped {
+                removed: roles(removed),
+                kept: roles(kept),
+                failure,
+            }),
+            ..danger.clone()
+        };
+        let timeout = |failure| Enforcement {
+            timeout: timed_out(86_400, failure),
+            ..danger.clone()
+        };
+        let boom = || Some(StripFailure::Failed("boom".into()));
+        for (enforcement, person) in [
+            (timeout(None), "タイムアウト 24 時間"),
+            (
+                timeout(Some(StripFailure::Forbidden)),
+                "タイムアウトできなかった（権限不足）",
+            ),
+            (timeout(boom()), "タイムアウトできなかった（失敗）"),
+            (stripped(&[11, 12], &[], None), "ロールを 2 個外した"),
+            (
+                stripped(&[11], &[12, 13], Some(StripFailure::Forbidden)),
+                "ロールを 1 個外し、2 個は外せなかった（権限不足）",
+            ),
+            (
+                stripped(&[], &[11], boom()),
+                "ロールを 0 個外し、1 個は外せなかった（失敗）",
+            ),
+            (
+                Enforcement {
+                    vc_done: true,
+                    ..danger.clone()
+                },
+                "VC の荒らしで措置済み",
+            ),
+        ] {
+            assert_eq!(
+                enforcement_log(&enforcement),
+                format!("措置=危険 消した=1 消せなかった=0 人への措置={person}")
+            );
+        }
+        let spam = Enforcement {
+            action: Action::Spam,
+            deleted: 2,
+            delete_failed: 1,
+            ..Enforcement::default()
+        };
+        assert_eq!(
+            enforcement_log(&spam),
+            "措置=スパム 消した=2 消せなかった=1 人への措置=なし"
+        );
     }
 
     /// 項目: 走査の結果ごと → GPT 判定 → 理由（あれば）。説明はログの行、空なら付けない。時刻は足元。

@@ -986,6 +986,13 @@ DANGEROUS でも確からしさが 0.55（`moderation::DANGER_THRESHOLD`）に�
 サーバーの設定（`security_timeout_enabled`、既定は無効）で有効にしてあり、Bot に権限があるときだけ。
 秒・回数・日数は環境変数（`SECURITY_TIMEOUT_*`・`SPAM_*`・`VC_RAID_*`・`NEW_ACCOUNT_THRESHOLD_DAYS`）。
 
+措置すると、`bot.log` に INFO で 1 行残る（投稿の本文と利用者の名前は出さない）。消せなかった投稿があれば、
+その前に `投稿を消せませんでした … guild=… ch=…: <Discord の答え>` が WARNING で出る。
+
+```
+メッセージの検査で措置しました guild=… user=… ch=… 理由=VT_DANGEROUS,GPT:DANGEROUS 判定=DANGEROUS 措置=危険 消した=1 消せなかった=0 人への措置=タイムアウト 24 時間
+```
+
 進捗は逐次メッセージを更新して見せる（検査に時間がかかるため）。結果の Embed は Discord の上限
 （項目 25・説明 4096・全体 6000 文字）に収める。
 

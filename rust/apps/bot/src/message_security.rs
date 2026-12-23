@@ -410,9 +410,9 @@ pub async fn check_message<E: Effects>(fx: &E, cx: &Context<'_>, post: &Post) {
     report(
         fx,
         cx,
+        post,
         &findings,
         &links,
-        post.attachments.len(),
         &logs,
         &enforcement,
     )
@@ -685,7 +685,10 @@ pub async fn enforce<E: Effects>(
         match fx.delete_message(target.0, target.1).await {
             Ok(()) | Err(DeleteFailure::Gone) => out.deleted += 1,
             Err(DeleteFailure::Failed(e)) => {
-                warn!("投稿を消せませんでした（その件は飛ばして続けます）: {e}");
+                warn!(
+                    "投稿を消せませんでした（その件は飛ばして続けます） guild={} ch={channel}: {e}",
+                    post.guild_id
+                );
                 out.delete_failed += 1;
             }
         }
@@ -718,12 +721,14 @@ pub async fn enforce<E: Effects>(
 /// 最後の「メッセージセキュリティ検査」のログは、途中の送信・書き換えがどう失敗しても必ず出す。見出し・色・水準は
 /// 取った措置から決め（措置したら ERROR。S8）、取った措置（見出し・消した投稿・タイムアウト・剥がしたロール）の
 /// 項目を足す（[`security::enforcement_fields`]）。
+///
+/// 措置したら、ログファイルにも 1 行書く（どのサーバーで・何が理由で・何をしたか。本文と名前は書かない）。
 pub async fn report<E: Effects>(
     fx: &E,
     cx: &Context<'_>,
+    post: &Post,
     findings: &Findings,
     links: &[String],
-    attachments: usize,
     logs: &[String],
     enforcement: &Enforcement,
 ) {
@@ -747,7 +752,7 @@ pub async fn report<E: Effects>(
     );
     let acted = enforcement.action != Action::None;
     let level = if acted { Level::Error } else { Level::Info };
-    if !links.is_empty() || attachments > 0 {
+    if !links.is_empty() || !post.attachments.is_empty() {
         match findings.progress {
             Some(message) => {
                 if let Err(e) = fx.edit_log_embed(message, embed).await {
@@ -786,7 +791,15 @@ pub async fn report<E: Effects>(
     fx.log_action(level, "メッセージセキュリティ検査", &fields, Some(colour))
         .await;
     if acted {
-        info!("メッセージの検査で措置しました");
+        info!(
+            "メッセージの検査で措置しました guild={} user={} ch={} 理由={} 判定={} {}",
+            post.guild_id,
+            post.user_id,
+            post.channel_id,
+            findings.reason_flags.join(","),
+            findings.gpt.as_str(),
+            security::enforcement_log(enforcement)
+        );
     } else {
         debug!("メッセージの検査: 措置なし");
     }
