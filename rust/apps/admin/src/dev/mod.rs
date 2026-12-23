@@ -6,6 +6,7 @@
 //! | 経路 | 確かめ | 制限 | 答え |
 //! |---|---|---|---|
 //! | GET /admin/api/dev/overview | 開発者 | — | Bot の参加サーバー（名前の順）・Bot 自身・設定のあるサーバー・DJAudio のキャッシュ・待っている依頼・定期の処理・環境変数・スティッキー |
+//! | GET /admin/api/dev/access | 開発者 | — | `{"ok": true}` だけ（画面が窓を開く前に Cloudflare Access を通れるかを確かめる道。Discord にも DB にも尋ねない。Rust で足した） |
 //! | POST /admin/api/dev/signal/{task_name} | 開発者・CSRF | 1 分 10 回 | 定期の処理（5 種）を今すぐ（用途ごとに 1 行に畳む） |
 //! | POST /admin/api/dev/test-notify/{kind} | 開発者・CSRF | 1 分 10 回 | 通知のテスト（7 種。`guild_id`・`channel_id`。1 回ごとに 1 行） |
 //! | POST /admin/api/dev/earthquake-replay | 開発者・CSRF | 1 分 5 回 | 地震の電文（`event_json`・`guild_id`・`channel_id`）を流し直す（1 回ごとに 1 行） |
@@ -54,7 +55,7 @@ pub mod signals;
 
 use std::future::Future;
 use std::path::PathBuf;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use axum::http::Method;
 use regex::Regex;
@@ -189,6 +190,8 @@ pub struct DevPanel {
     log_db: Option<PgPool>,
     env: EnvRows,
     remote: Remote,
+    /// 最後に取れた Bot のサーバーの一覧（Discord に断られたときに代わりに出す）。
+    last_guilds: Mutex<Option<Value>>,
 }
 
 impl std::fmt::Debug for DevPanel {
@@ -217,6 +220,7 @@ impl DevPanel {
             log_db: None,
             env,
             remote: Remote::unconfigured(),
+            last_guilds: Mutex::new(None),
         }
     }
 
@@ -276,6 +280,29 @@ impl DevPanel {
         })
     }
 
+    /// 取れた Bot のサーバーの一覧を覚えて返す。取れなかったら、前に取れた一覧（無ければ `None`）。
+    ///
+    /// Discord はこの一覧を続けて取ると 429 で断る。一覧が無いとサーバーを選べず、パネルのほとんどが使えない。
+    fn guilds_or_last(&self, fetched: Option<Value>) -> Option<Value> {
+        let mut last = self
+            .last_guilds
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        match fetched {
+            Some(Value::Array(_)) => {
+                last.clone_from(&fetched);
+                fetched
+            }
+            Some(other) => Some(other),
+            None => {
+                if last.is_some() {
+                    warn!("Bot のサーバーの一覧は、前に取れたものを出します");
+                }
+                last.clone()
+            }
+        }
+    }
+
     /// 待っている依頼の用途名（`_pending_signals`。読めなければ空）。
     async fn pending_signals(&self) -> Value {
         let tasks = match self.signals.pending().await {
@@ -306,6 +333,7 @@ pub fn routes(site: &Arc<Site>) -> Vec<Route> {
     let post = [Method::POST];
     vec![
         Route::new("/admin/api/dev/overview", &get, with_site(site, overview)),
+        Route::new("/admin/api/dev/access", &get, with_site(site, access)),
         Route::new(
             "/admin/api/dev/earthquakes",
             &get,
@@ -574,6 +602,7 @@ async fn overview(app: Arc<AdminApp>, req: Req, site: Arc<Site>) -> Result<Reply
         discord_get(discord, GUILDS_PATH),
         discord_get(discord, BOT_USER_PATH),
     );
+    let guilds = site.dev().guilds_or_last(guilds);
     let listed: &[Value] = match &guilds {
         Some(Value::Array(items)) => items,
         _ => &[],
@@ -635,6 +664,17 @@ async fn overview(app: Arc<AdminApp>, req: Req, site: Arc<Site>) -> Result<Reply
         );
     }
     Ok(jsonsafe::reply(200, payload))
+}
+
+/// GET /admin/api/dev/access。開発者としてここまで届いたことだけを答える。
+///
+/// 画面は、窓を開く前にこの道を読んで Cloudflare Access を通れるかを確かめる（`webapp_admin/static/js/lib/api.js` の
+/// `ACCESS_PROBE`）。すぐあとに [`overview`] を読むので、Discord に尋ねるものをここに足さないこと（前は `overview` で
+/// 確かめていて、続けて 2 回尋ねた 2 回目が 429 になり、サーバーの一覧がいつも空だった）。
+async fn access(app: Arc<AdminApp>, req: Req, _site: Arc<Site>) -> Result<Reply, Failure> {
+    app.check_dev(&req)?;
+    let body = python::object(vec![("ok", Value::Bool(true))]);
+    Ok(jsonsafe::reply(200, body))
 }
 
 /// 問い合わせの文字の欄の `pattern`（pydantic の `string_pattern_mismatch`。長さを先に見る。欄が無ければ既定を
@@ -1044,6 +1084,7 @@ mod tests {
         assert!(position("/admin/api/dev/cache/purge") < position(LEGACY_PANELS[0].0));
         let want = [
             ("/admin/api/dev/overview", "GET"),
+            ("/admin/api/dev/access", "GET"),
             ("/admin/api/dev/earthquakes", "GET"),
             ("/admin/api/dev/send-message", "POST"),
             ("/admin/api/dev/forward-message", "POST"),

@@ -29,8 +29,9 @@ export const ACCESS_LOGIN_PATH = "/admin/dev";
 export const ACCESS_MESSAGE =
   "開発者パネルの Cloudflare Access のログインが切れています。" +
   `${ACCESS_LOGIN_PATH} を開いてログインし直してから、もう一度試してください。`;
-// 確かめに読む道（GET で読むだけ。ログイン済みなら転送されずに答える）。
-const ACCESS_PROBE = "/admin/api/dev/overview";
+// 確かめに読む道（GET で読むだけ。ログイン済みなら転送されずに答える）。窓を開くとすぐあとに中身を読むので、
+// Discord に尋ねる道（overview など）を使わない。続けて 2 回尋ねると、2 回目が 429 で断られる。
+const ACCESS_PROBE = "/admin/api/dev/access";
 
 /* Access の後ろの道を叩く窓（開発者パネルと SQL エディタ。どちらも開発者だけのパネル）。管理画面の中から開くときも、
    開く前に Access を通ったかを確かめ、通っていなければ ACCESS_LOGIN_PATH（Access のログイン）へ移る（本人の指示
