@@ -322,8 +322,8 @@ Cloudflare Access が立ちます（Discord のログインとの二段構え。
   Organization「SYCS-Development」のメンバーで、使う人を増やすときは Org に招待します（Cloudflare 側は触らない）。
   GitHub のログイン（OAuth アプリ「SYCS Cloudflare Access」）は Org の持ち物です
 - **デスクトップの中から開発者パネル・SQL エディタを開くときも、必ず Access を通ります**（2026-12-21 から）。開く前に
-  Access の後ろの道（`/admin/api/dev/overview`）を転送を追わずに読み、Access のログインが要れば（転送された・通信に
-  失敗した）窓を開かずに `/admin/dev` へ移ります。GitHub でログインすると `/admin/overview#dev` に戻り、開こうとした窓
+  Access の後ろの道（`/admin/api/dev/access`。確かめるだけで、Discord には尋ねない）を転送を追わずに読み、
+  Access のログインが要れば（転送された・通信に失敗した）窓を開かずに `/admin/dev` へ移ります。GitHub でログインすると `/admin/overview#dev` に戻り、開こうとした窓
   （SQL エディタなら SQL エディタ）が開きます。Access のログインは 24 時間有効なので、その間は転送されずにそのまま開きます
   （`webapp_admin/static/js/lib/api.js` の `ACCESS_APPS`・`accessPassed`・`goThroughAccess`）
 - 前回の窓の並びを戻すとき（管理画面を開いたとき）は、Access を通れない窓は開かないだけで、ログインへは移りません

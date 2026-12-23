@@ -386,8 +386,69 @@ async fn run_case(
     wrong
 }
 
+/// 基準の概要の例から作る、Rust だけの例。
+///
+/// - Discord がサーバーの一覧を 429 で断ったら、前に取れた一覧で同じ答えを返す（基準の `overview_full` のあとに、
+///   同じ要求をもう 1 回送る）
+/// - Access の確かめの道（`/admin/api/dev/access`）は、Discord に何も尋ねずに答え、開発者でなければ概要と同じに断る
+fn cases_added_in_rust(cases: &[Value]) -> Vec<Value> {
+    let named = |name: &str| {
+        let found = cases.iter().find(|case| case["name"] == name);
+        found
+            .unwrap_or_else(|| panic!("基準に {name} が無い"))
+            .clone()
+    };
+    let add = |case: &mut Value, step: Value| {
+        case["steps"].as_array_mut().unwrap().push(step);
+        for row in case["counters"].as_array_mut().unwrap() {
+            row[2] = json!(row[2].as_u64().unwrap() + 1);
+        }
+    };
+    let guilds = "GET /users/@me/guilds?limit=200 Bot";
+
+    let mut refused = named("overview_full");
+    refused["name"] = json!("overview_guilds_429_after_success");
+    let mut again = refused["steps"][1].clone();
+    assert!(again["discord_responses"].get(guilds).is_some());
+    again["discord_responses"][guilds] = json!({
+        "status": 429,
+        "json": {"message": "You are being rate limited.", "retry_after": 0.4, "global": false},
+        "headers": {"Retry-After": "1"}
+    });
+    add(&mut refused, again);
+
+    let mut probe = named("overview_full");
+    probe["name"] = json!("access_asks_discord_nothing");
+    let mut step = probe["steps"][1].clone();
+    let body = r#"{"ok":true}"#;
+    step["request"]["target"] = json!("/admin/api/dev/access");
+    step["discord_responses"] = json!({});
+    step["discord"] = json!([]);
+    step["response"]["body"] = json!(body);
+    for header in step["response"]["headers"].as_array_mut().unwrap() {
+        if header[0] == "content-length" {
+            header[1] = json!(body.len().to_string());
+        }
+    }
+    add(&mut probe, step);
+
+    let mut added = vec![refused, probe];
+    for name in [
+        "overview_without_session",
+        "overview_other_user",
+        "overview_dev_disabled",
+    ] {
+        let mut case = named(name);
+        case["name"] = json!(name.replace("overview", "access"));
+        case["steps"][0]["request"]["target"] = json!("/admin/api/dev/access");
+        added.push(case);
+    }
+    added
+}
+
 /// 概要・ログ・設定の書き出しと取り込み・キャッシュの一覧と削除と掃除・定期の処理・通知のテスト・地震のリプレイが、
-/// 確かめ・検証・回数の制限・断る文・依頼の表の行・書いたあとの設定まで、Python と同じであること。
+/// 確かめ・検証・回数の制限・断る文・依頼の表の行・書いたあとの設定まで、Python と同じであること。Rust で足した
+/// 振る舞い（[`cases_added_in_rust`]）も同じ比べ方で確かめる（ログの置き場が 1 つなので、同じテストの中で順に回す）。
 #[tokio::test]
 async fn the_developer_panel_answers_like_python() {
     let data = expected();
@@ -396,7 +457,7 @@ async fn the_developer_panel_answers_like_python() {
     let pages = pages();
     let fake = FakeDiscord::start().await;
     let mut wrong = Vec::new();
-    for case in cases {
+    for case in cases.iter().chain(&cases_added_in_rust(cases)) {
         wrong.extend(run_case(&data, case, &pages, &fake).await);
     }
     finish(&wrong);

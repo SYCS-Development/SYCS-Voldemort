@@ -433,7 +433,10 @@ class AccessHintTests(unittest.TestCase):
             bases.add(base.group(1))
         self.assertEqual(guarded, bases)
         self.assertIn('export const ACCESS_LOGIN_PATH = "/admin/dev";', api)
-        self.assertIn('const ACCESS_PROBE = "/admin/api/dev/overview";', api)
+        # 確かめる道は、Discord に尋ねない専用の道（overview だと、窓が続けて読む 2 回目を Discord が 429 で断る）。
+        self.assertIn('const ACCESS_PROBE = "/admin/api/dev/access";', api)
+        dev = (ROOT / "rust" / "apps" / "admin" / "src" / "dev" / "mod.rs").read_text(encoding="utf-8")
+        self.assertIn('Route::new("/admin/api/dev/access", &get, with_site(site, access)),', dev)
         # 転送を追わずに読み直して、別オリジンへの転送（Access）かを見分ける。
         self.assertIn('redirect: "manual"', api)
         self.assertIn('probe.type === "opaqueredirect"', api)
