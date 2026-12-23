@@ -49,7 +49,7 @@ export BACKUP_IMAGE=sycs-postgres-backup:final BACKUP_PULL_POLICY=never
 export STATUSPAGE_IMAGE=sycs-statuspage-report:final STATUSPAGE_PULL_POLICY=never
 # 鍵の類は確かめ用の値か空（外へは出ない）。空のものも書いておく（compose の「未設定」の警告を出さない）。
 export DISCORD_BOT_TOKEN="" DISCORD_CLIENT_ID=0 DISCORD_CLIENT_SECRET=smoke-only ADMIN_FLASK_SECRET_KEY=""
-export METALPRICE_API_KEY="" GROQ_API_KEY="" VIRUSTOTAL_API_KEY="" OPENAI_API_KEY=""
+export METALPRICE_API_KEY="" GROQ_API_KEY="" VIRUSTOTAL_API_KEY=""
 export VAPID_PUBLIC_KEY="" VAPID_PRIVATE_KEY=""
 # 定期の仕事（取り込み・予測・通知。外の API へ出る）は動かさない。
 export WEB_SCHEDULER_ENABLED=false
