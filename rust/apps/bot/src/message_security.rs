@@ -680,7 +680,7 @@ pub async fn enforce<E: Effects>(
                     "投稿を消せませんでした（その件は飛ばして続けます） guild={} ch={channel}: {e}",
                     post.guild_id
                 );
-                out.delete_failed += 1;
+                out.delete_failed.push((target.0, e));
             }
         }
     }

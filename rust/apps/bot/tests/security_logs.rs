@@ -90,11 +90,12 @@ const OTHER_CHANNEL: u64 = 3004;
 const TEXT: &str = "限定セール https://sale.example/x";
 const NAME: &str = "nelly";
 
-/// 偽物の Discord。決めたチャンネルの削除と、決めたロールの剥奪だけを、権限が無いと断る。
+/// 偽物の Discord。決めたチャンネルの削除・決めたロールの剥奪・タイムアウトを、権限が無いと断る。
 #[derive(Default)]
 struct Fake {
     locked_channel: Option<u64>,
     locked_role: Option<u64>,
+    timeout_denied: bool,
 }
 
 impl Effects for Fake {
@@ -114,6 +115,9 @@ impl Effects for Fake {
     }
 
     async fn timeout(&self, _: i64) -> Result<(), StripFailure> {
+        if self.timeout_denied {
+            return Err(StripFailure::Forbidden);
+        }
         Ok(())
     }
 
@@ -225,6 +229,26 @@ async fn a_dangerous_post_leaves_the_reason_and_the_action() {
     );
 }
 
+/// 削除もタイムアウトも断られたとき: どちらの理由も、措置の 1 行で分かること。
+#[tokio::test]
+async fn refusals_are_explained_on_the_same_line() {
+    let fx = Fake {
+        locked_channel: Some(CHANNEL),
+        timeout_denied: true,
+        ..Fake::default()
+    };
+    let settings = json!({"security_timeout_enabled": true});
+    let spam = SpamDetector::default();
+    let lines = check(&fx, settings, &spam, 0, Verdict::Dangerous).await;
+    assert_eq!(
+        lines.last().unwrap(),
+        "INFO メッセージの検査で措置しました guild=1001 user=2002 ch=3003 \
+         理由=GPT:DANGEROUS 判定=DANGEROUS 措置=危険 消した=0 \
+         消せなかった=1（ch=3003: Missing Permissions） \
+         人への措置=タイムアウトできなかった（権限不足）"
+    );
+}
+
 /// 消せなかった投稿: サーバーと、その投稿があったチャンネル（検査した投稿のチャンネルではない）が出ること。
 #[tokio::test]
 async fn a_failed_delete_names_the_server_and_the_channel() {
@@ -250,7 +274,8 @@ async fn a_failed_delete_names_the_server_and_the_channel() {
         [
             "WARN 投稿を消せませんでした（その件は飛ばして続けます） guild=1001 ch=3004: Missing Permissions",
             "INFO メッセージの検査で措置しました guild=1001 user=2002 ch=3003 \
-             理由=SPAM,GPT:SAFE 判定=SAFE 措置=スパム 消した=2 消せなかった=1 人への措置=なし",
+             理由=SPAM,GPT:SAFE 判定=SAFE 措置=スパム 消した=2 \
+             消せなかった=1（ch=3004: Missing Permissions） 人への措置=なし",
         ]
     );
 }
